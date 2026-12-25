@@ -253,7 +253,12 @@ function render() {
     $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), trialNote(), miniPage()].filter(Boolean));
     return;
   }
-  const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  const show = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page];
+  let body;
+  try { body = show(); } catch (e) { // the other pages still work
+    console.error(e);
+    body = h("div", { className: "page" }, empty(t("broken"), t("broken_t"), h("div", { className: "row middle" }, primary(t("i_report"), () => showReport(e)))));
+  }
   const next = host.update?.new;
   $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
@@ -685,6 +690,9 @@ function dialog(title, fields, save, extra) {
   d.scrollTop = 0;
   return form;
 }
+// The second click of a double click is meant for the button that opened the
+// dialog. On the backdrop it would select the nearest text.
+$("dialog").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget && e.detail > 1) e.preventDefault(); });
 // Escape must not throw away what was typed. The second one does.
 $("dialog").addEventListener("cancel", (e) => {
   const form = $("dialog").firstElementChild;
@@ -1364,9 +1372,10 @@ const DEVELOPER = "Недбайло Костянтин Геннадійович"
 
 // showReport shows everything that would go to the developer. The user sends it,
 // not the program.
-async function showReport() {
+async function showReport(error) {
   let text;
   try { ({ text } = await api("report")); } catch (e) { return toast(e.message); }
+  if (error instanceof Error) text += `\n\n${error.message}\n${error.stack}`;
   const pre = h("pre", { className: "mono", tabIndex: 0 }, text);
   dialog(t("i_report"), [h("p", {}, t("rp_t")), pre], null, [
     h("button", { type: "button", onclick: () => copy(text) }, t("copy")),
