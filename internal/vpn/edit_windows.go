@@ -10,6 +10,7 @@ import (
 // its files, and OpenVPN has only text files.
 
 func Get(string) (Settings, error)                    { return Settings{}, errUnknown }
+func Secrets(string) (Keys, error)                    { return Keys{}, errUnknown }
 func Save(Settings) error                             { return errUnknown }
 func Trial(string) int                                { return 0 }
 func Keep(string)                                     {}

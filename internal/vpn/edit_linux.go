@@ -1,6 +1,8 @@
 package vpn
 
 import (
+	"crypto/ecdh"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -142,10 +144,25 @@ func (p profile) dns() (out []string) {
 
 func (p profile) settings(id string) Settings {
 	auto, ok := p["connection"]["autoconnect"].Value().(bool)
-	s := Settings{ID: id, Kind: "VPN", Name: get[string](p, "connection", "id"), Auto: auto || !ok, DNS: p.dns()}
+	s := Settings{ID: id, Kind: "VPN", Name: get[string](p, "connection", "id"), Auto: auto || !ok, DNS: p.dns(), Metric: -1}
+	if m, ok := p["ipv4"]["route-metric"].Value().(int64); ok {
+		s.Metric = m
+	}
+	for _, ip := range []string{"ipv4", "ipv6"} {
+		texts, _ := p.data(ip, "route-data")
+		s.Routes = append(s.Routes, texts...)
+		for _, d := range get[[]string](p, ip, "dns-search") {
+			if !slices.Contains(s.Search, d) {
+				s.Search = append(s.Search, d)
+			}
+		}
+	}
 	if get[string](p, "connection", "type") == "wireguard" {
 		s.Kind = "WireGuard"
-		w := &WireGuard{Port: get[uint32](p, "wireguard", "listen-port"), MTU: get[uint32](p, "wireguard", "mtu")}
+		w := &WireGuard{Port: get[uint32](p, "wireguard", "listen-port"), MTU: get[uint32](p, "wireguard", "mtu"),
+			FwMark: get[uint32](p, "wireguard", "fwmark"), Interface: get[string](p, "connection", "interface-name")}
+		routes, ok := p["wireguard"]["peer-routes"].Value().(bool)
+		w.PeerRoutes = routes || !ok
 		for _, ip := range []string{"ipv4", "ipv6"} {
 			texts, _ := p.data(ip, "address-data")
 			w.Addresses = append(w.Addresses, texts...)
@@ -162,15 +179,15 @@ func (p profile) settings(id string) Settings {
 		s.WireGuard = w
 		return s
 	}
+	s.Default = !get[bool](p, "ipv4", "never-default")
+	s.IgnoreDNS = get[bool](p, "ipv4", "ignore-auto-dns")
+	s.IgnoreRoutes = get[bool](p, "ipv4", "ignore-auto-routes")
 	if strings.HasSuffix(get[string](p, "vpn", "service-type"), ".openvpn") {
 		s.Kind = "OpenVPN"
-	}
-	data := get[map[string]string](p, "vpn", "data")
-	s.Remote, s.User = data["remote"], data["username"]
-	s.Default = !get[bool](p, "ipv4", "never-default")
-	for _, ip := range []string{"ipv4", "ipv6"} {
-		texts, _ := p.data(ip, "route-data")
-		s.Routes = append(s.Routes, texts...)
+		s.Options = maps.Clone(get[map[string]string](p, "vpn", "data"))
+		s.Remote, s.User = s.Options["remote"], s.Options["username"]
+		delete(s.Options, "remote")
+		delete(s.Options, "username")
 	}
 	return s
 }
@@ -246,39 +263,56 @@ func (p profile) apply(s Settings) (reconnect bool) {
 		p.setDNS(s.DNS)
 		reconnect = true
 	}
-	if w := s.WireGuard; w != nil && was.WireGuard != nil {
-		return p.applyWireGuard(*w, *was.WireGuard) || reconnect
+	if !slices.Equal(s.Search, was.Search) {
+		p.set("ipv4", "dns-search", append([]string{}, s.Search...))
+		if _, ok := p["ipv6"]["dns-search"]; ok {
+			p.set("ipv6", "dns-search", append([]string{}, s.Search...))
+		}
+		reconnect = true
 	}
 	if !slices.Equal(s.Routes, was.Routes) {
 		p.setData("route-data", s.Routes)
 		reconnect = true
 	}
-	if s.Default != was.Default {
-		p.set("ipv4", "never-default", !s.Default)
-		p.set("ipv6", "never-default", !s.Default)
+	both := func(key string, value any) {
+		p.set("ipv4", key, value)
+		p.set("ipv6", key, value)
 		reconnect = true
 	}
-	if s.Kind != "OpenVPN" || s.Remote == was.Remote && s.User == was.User && s.Password == "" {
+	if s.Metric != was.Metric {
+		both("route-metric", max(s.Metric, -1))
+	}
+	if w := s.WireGuard; w != nil && was.WireGuard != nil {
+		return p.applyWireGuard(*w, *was.WireGuard) || reconnect
+	}
+	if s.Default != was.Default {
+		both("never-default", !s.Default)
+	}
+	if s.IgnoreDNS != was.IgnoreDNS {
+		both("ignore-auto-dns", s.IgnoreDNS)
+	}
+	if s.IgnoreRoutes != was.IgnoreRoutes {
+		both("ignore-auto-routes", s.IgnoreRoutes)
+	}
+	if was.Kind != "OpenVPN" || s.Remote == was.Remote && s.User == was.User && s.Password == "" && s.CertPassword == "" && maps.Equal(s.Options, was.Options) {
 		return reconnect
 	}
-	data := maps.Clone(get[map[string]string](p, "vpn", "data"))
-	put := func(key, value string) {
-		if data[key] = value; value == "" {
-			delete(data, key)
+	data := map[string]string{}
+	maps.Copy(data, s.Options)
+	data["remote"], data["username"] = s.Remote, s.User
+	secrets := map[string]string{}
+	maps.Copy(secrets, get[map[string]string](p, "vpn", "secrets"))
+	for key, value := range map[string]string{"password": s.Password, "cert-pass": s.CertPassword} {
+		if value != "" {
+			secrets[key] = value
+			data[key+"-flags"] = "0" // the system keeps it
 		}
 	}
-	put("remote", s.Remote)
-	put("username", s.User)
-	if s.Password != "" {
-		put("password-flags", "0") // the system keeps it
-		secrets := maps.Clone(get[map[string]string](p, "vpn", "secrets"))
-		if secrets == nil {
-			secrets = map[string]string{}
-		}
-		secrets["password"] = s.Password
+	maps.DeleteFunc(data, func(_, v string) bool { return v == "" })
+	p.set("vpn", "data", data)
+	if len(secrets) > 0 {
 		p.set("vpn", "secrets", secrets)
 	}
-	p.set("vpn", "data", data)
 	return true
 }
 
@@ -289,6 +323,18 @@ func (p profile) applyWireGuard(w, was WireGuard) (reconnect bool) {
 	}
 	if w.Port != was.Port {
 		p.set("wireguard", "listen-port", w.Port)
+		reconnect = true
+	}
+	if w.Interface != was.Interface {
+		p.set("connection", "interface-name", w.Interface)
+		reconnect = true
+	}
+	if w.FwMark != was.FwMark {
+		p.set("wireguard", "fwmark", w.FwMark)
+		reconnect = true
+	}
+	if w.PeerRoutes != was.PeerRoutes {
+		p.set("wireguard", "peer-routes", w.PeerRoutes)
 		reconnect = true
 	}
 	if w.MTU != was.MTU {
@@ -344,6 +390,33 @@ func Get(id string) (Settings, error) {
 		return Settings{}, err
 	}
 	return p.settings(id), nil
+}
+
+// Secrets reads the keys of a WireGuard connection.
+func Secrets(id string) (Keys, error) {
+	m, uuid := split(id)
+	if m != "nm" {
+		return Keys{}, errUnknown
+	}
+	o, p, err := load(uuid)
+	if err == nil {
+		err = addSecrets(o, p, "wireguard")
+	}
+	if err != nil {
+		return Keys{}, err
+	}
+	k := Keys{Private: get[string](p, "wireguard", "private-key"), Shared: map[string]string{}}
+	if b, err := base64.StdEncoding.DecodeString(k.Private); err == nil {
+		if key, err := ecdh.X25519().NewPrivateKey(b); err == nil {
+			k.Public = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+		}
+	}
+	for _, peer := range get[[]map[string]dbus.Variant](p, "wireguard", "peers") {
+		if psk, _ := peer["preshared-key"].Value().(string); psk != "" {
+			k.Shared[peer["public-key"].Value().(string)] = psk
+		}
+	}
+	return k, nil
 }
 
 // trial is a change of a running connection that the user has not confirmed.
@@ -420,7 +493,7 @@ func Save(s Settings) error {
 		if err := addSecrets(o, before, "wireguard"); err != nil {
 			return err
 		}
-	} else if s.Password != "" {
+	} else if s.Password != "" || s.CertPassword != "" {
 		addSecrets(o, before, "vpn") // there may be none
 	}
 	after := before.clone()
