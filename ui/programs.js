@@ -3,7 +3,7 @@
 
 function programsSection() {
   const full = !host.programs || host.programs.full;
-  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !state.profiles.length && !state.system.length, onclick: programForm.bind(null, null) }, t("g_add"))], t("g_t"),
+  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !state.profiles.length && !state.system.length, onclick: programForm.bind(null, null) }, t("g_add"))], t("g_about"),
     !full && h("div", { className: "note" }, t("g_windows")),
     state.programs.length > 0 && h("div", { className: "list" }, state.programs.map((p) => h("div", { className: "item" },
       h("div", { className: "row wrap" },

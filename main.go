@@ -36,7 +36,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.11.0"
+var version = "0.13.0"
 
 const usage = `Network_Mesh %s
 
@@ -52,6 +52,8 @@ const usage = `Network_Mesh %s
   network-mesh service remove       stop doing that
   network-mesh permit               set up the network for bridges that need
                                       administrator rights (asks for sudo)
+  network-mesh share NETWORK        let another computer control this one through
+                                      a Tailscale network; prints the code for it
   network-mesh url                  print the address of a running "serve" or service
 
   -hidden   start in the tray
@@ -64,6 +66,7 @@ func main() {
 		fatal(err)
 	}
 	dir := flag.String("dir", cmp.Or(os.Getenv("NETWORK_MESH_DIR"), os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
+	engine.Version = version
 	hidden := flag.Bool("hidden", false, "start in the tray")
 	flag.Usage = func() { fmt.Fprintf(os.Stderr, usage, version, defDir) }
 	flag.Parse()
@@ -113,6 +116,8 @@ func main() {
 		if r, err = findRemote(*dir); err == nil {
 			fmt.Println(r.openURL())
 		}
+	case "share":
+		err = share(*dir, flag.Arg(1))
 	case "nc":
 		if flag.NArg() != 3 {
 			flag.Usage()

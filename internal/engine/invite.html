@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root { color-scheme: light dark; --bg: #f4f5f3; --panel: #fff; --ink: #16211b; --dim: #5d6a62; --line: #d9ded9; --accent: #1f5c46; --on: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #141a17; --panel: #1c2420; --ink: #e8eeea; --dim: #a3b0a8; --line: #33403a; --accent: #7fd1ae; --on: #10201a; } }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", Ubuntu, sans-serif; }
+main { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px; margin: 20px; max-width: 420px; box-sizing: border-box; }
+h1 { font-size: 22px; margin: 0 0 8px; }
+p { margin: 0 0 14px; color: var(--dim); }
+strong { color: var(--ink); overflow-wrap: anywhere; }
+code { display: block; padding: 12px 14px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 9px; font: 15px ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; overflow-wrap: anywhere; user-select: all; }
+button { font: inherit; font-weight: 600; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on); cursor: pointer; }
+footer { margin-top: 18px; font-size: 13px; color: var(--dim); }
+</style>
+<main>
+<h1>{{.Title}}</h1>
+{{if .Name}}<p><strong>{{.Name}}</strong></p>{{end}}
+<p>{{.Text}}</p>
+{{if .Service}}<code>{{.Service}}</code>{{end}}
+{{if .Command}}<code>{{.Command}}</code>{{end}}
+{{if .Ask}}<form method="post"><button>{{.Button}}</button></form>{{end}}
+<footer>{{if .Until}}{{.Until}} <time data-ms="{{.Expires}}"></time>. {{end}}Network_Mesh</footer>
+</main>
+<script>for (const t of document.querySelectorAll("time")) t.textContent = new Date(+t.dataset.ms).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });</script>
+</html>
