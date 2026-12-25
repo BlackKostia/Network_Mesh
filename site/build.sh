@@ -2,8 +2,9 @@
 # Puts the site together: build.sh <output folder>. "Try it" is the program's
 # own interface from ui/, answered by try/demo.js instead of the program.
 set -eu
+mkdir -p "$1"
+out=$(realpath "$1") # before cd, or a relative path would end up in site/
 cd "$(dirname "$0")"
-out=$1
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
