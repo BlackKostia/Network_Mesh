@@ -174,6 +174,8 @@ type wgNet struct {
 	started time.Time // of the current attempt to reach the server
 	rx, tx  int64
 	asked   bool
+	since   time.Time // of the first packet without an answer
+	from    int64     // tx before it
 }
 
 func startWireGuard(n Net, changed func()) (*wgNet, error) {
@@ -296,10 +298,10 @@ func (w *wgNet) run(ctx context.Context) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {
-		shook, asked := w.look(dev)
+		shook, asked, mute := w.look(dev)
 		// The server has two minutes for a new handshake once the phone wants
 		// something. Without traffic there is none, which is no fault.
-		quiet := time.Since(shook) > 180*time.Second
+		quiet := mute || time.Since(shook) > 180*time.Second
 		w.smu.Lock()
 		since := time.Since(w.started)
 		w.smu.Unlock()
@@ -369,8 +371,10 @@ func (w *wgNet) knock(ctx context.Context) {
 }
 
 // look returns the time of the last handshake with any server, and whether the
-// phone has sent something since the last answer.
-func (w *wgNet) look(dev *device.Device) (last time.Time, asked bool) {
+// phone has sent something since the last answer. mute is a server that should
+// have answered by now: it gets much more than keepalives, which need no answer,
+// and WireGuard's own confirmation takes 10 seconds at most.
+func (w *wgNet) look(dev *device.Device) (last time.Time, asked, mute bool) {
 	text, err := dev.IpcGet()
 	if err != nil {
 		return
@@ -393,9 +397,13 @@ func (w *wgNet) look(dev *device.Device) (last time.Time, asked bool) {
 	}
 	w.smu.Lock()
 	defer w.smu.Unlock()
-	asked = tx > w.tx && rx == w.rx || w.asked && rx == w.rx
-	w.rx, w.tx, w.asked = rx, tx, asked
-	return last, asked
+	if rx != w.rx {
+		w.asked = false
+	} else if tx > w.tx && !w.asked {
+		w.asked, w.since, w.from = true, time.Now(), w.tx
+	}
+	w.rx, w.tx = rx, tx
+	return last, w.asked, w.asked && tx-w.from >= 500 && time.Since(w.since) > 20*time.Second
 }
 
 func (w *wgNet) moved() {

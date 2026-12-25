@@ -90,6 +90,7 @@ sh("svc power stayon true; wm dismiss-keyguard");
 check("the outside server answers without the VPN", say(outHost, outPort) === "outside hi", say(outHost, outPort));
 
 await openApp();
+await sleep(1500);
 shot("empty");
 const id = {};
 for (const n of lab.nets.slice(0, 5)) id[n.name] = await ask("saveNet", n);
@@ -145,7 +146,9 @@ await reach("the internet through WireGuard", "93.184.216.34", 80, "exit site", 
 check("nothing goes past it", say(outHost, outPort) === "", say(outHost, outPort));
 await everything("with the internet through WireGuard: ");
 await tell("exit off");
-await until("the exit does not answer", async () => { const s = (await ask("state")).nets.find(n => n.id === id.exit).state; return s === "noanswer" || s; }, 200);
+check("not a single packet past it", say(outHost, outPort) === "");
+await until("the exit does not answer", async () => { const s = (await ask("state")).nets.find(n => n.id === id.exit).state; return s === "noanswer" || s; }, 60);
+// It has to stop from the first moment, not only once the app knows.
 let leaks = 0;
 for (let i = 0; i < 5; i++) if (say(outHost, outPort) !== "") leaks++;
 check("the internet stops instead of going past the VPN", leaks === 0, leaks);
@@ -176,7 +179,7 @@ sh("am kill " + app);
 await reach("with the window closed", "nas.zavod.tsm", 80, "openvpn");
 // Android ends the program: the service comes back by itself.
 const old = sh(`pidof ${app}`);
-sh(`run-as ${app} kill -9 ${old}`);
+sh(`su 0 kill -9 ${old}`);
 await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old; }, 60);
 await everything("after that: ");
 await openApp();

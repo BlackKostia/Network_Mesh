@@ -28,6 +28,8 @@ const TEXT = {
   first: ['Зробити першою', 'Make it first'], n_devices: ['Пристроїв: {a}', 'Devices: {a}'],
 
   conflict: ['Однакові адреси', 'Same addresses'],
+  conflict_sub: ['Збігів: {a}. Імена пристроїв працюють', 'Matches: {a}. Names of devices work'], conflict_none: ['Збігів уже немає', 'No matches any more'],
+  conflict_why: ['Дві мережі мають ту саму адресу, тому програма вибирає одну з них. Щоб не залежати від цього, відкривайте пристрої за іменами зі сторінки «Пристрої».', 'Two networks have the same address, so the app chooses one of them. Open devices by the names from the "Devices" page to avoid this.'],
   conflict_text: ['{r} є і в «{a}», і в «{b}». За числовою адресою відкриється «{a}». Імена пристроїв працюють для обох.', '{r} is in both "{a}" and "{b}". The numeric address opens "{a}". Names of devices work for both.'],
   conflict_lan: ['{r} є і в «{a}», і у Wi-Fi, до якого підключено телефон. Пристрої цього Wi-Fi можуть бути недоступні.', '{r} is in both "{a}" and the Wi-Fi that the phone is in. Devices in this Wi-Fi may be out of reach.'],
   prefer: ['Відкривати «{a}»', 'Open "{a}" instead'],

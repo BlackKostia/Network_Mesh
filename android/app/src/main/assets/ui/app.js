@@ -242,10 +242,16 @@ function mainSwitch() {
   return h('.card', {}, h('.main', {}, h('span.dot' + (dot && '.' + dot)), h('.grow', {}, h('.big', {}, t(title)), sub && h('.small', {}, sub)), toggle(on, t('vpn'), turn)));
 }
 
+const names = (c) => ({ r: c.range, a: netOf(c.first)?.name, b: netOf(c.second)?.name });
+const conflictNote = (c) => note('warn', '', t(c.second ? 'conflict_text' : 'conflict_lan', names(c)),
+  ...(c.second ? [button(t('prefer', { a: names(c).b }), () => first(c.second))] : []));
+// Several can come at once, so the list of networks shows only that they are there.
 function conflicts() {
-  const names = (c) => ({ r: c.range, a: netOf(c.first)?.name, b: netOf(c.second)?.name });
-  return state.on && state.conflicts.map((c) => note('warn', t('conflict'), t(c.second ? 'conflict_text' : 'conflict_lan', names(c)),
-    ...(c.second ? [button(t('prefer', { a: names(c).b }), () => first(c.second))] : [])));
+  return state.on && state.conflicts.length > 0 && h('.card.alert', {}, link(t('conflict'), t('conflict_sub', { a: state.conflicts.length }), () => push({
+    live: true,
+    title: () => t('conflict'),
+    draw: () => state.conflicts.length ? [h('p.hint', {}, t('conflict_why')), state.conflicts.map(conflictNote)] : h('.empty', {}, t('conflict_none')),
+  })));
 }
 function first(id) {
   const ids = state.nets.map((n) => n.id).filter((x) => x !== id);
@@ -294,6 +300,7 @@ function netPage(id) {
         h('.card', {}, h('.main', {}, h('span.dot' + (dotOf(n) && '.' + dotOf(n))), h('.grow', {}, h('.big', {}, stateText(n)), h('.small', {}, kindName(kindOf(n)))),
           toggle(n.on, n.name, (on) => act('setNet', { id, on })))),
         trouble(n),
+        state.on && state.conflicts.filter((c) => c.first === id || c.second === id).map(conflictNote),
         h('.card', {},
           copyRow(t('phone_addr'), n.ips.join(', ')),
           n.self && copyRow(t('node_id'), n.self),
