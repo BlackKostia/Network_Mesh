@@ -164,7 +164,13 @@ Section "$(Program)"
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
   Pop $0
 
-  ; The program updates itself with /S /RELAUNCH.
+  ; The program updates itself with /S /RELAUNCH from a folder of its own, in
+  ; which this installer still runs. Windows clears it at its next start.
+  RMDir /r "$INSTDIR\update"
+  ${If} $EXEDIR == "$INSTDIR\update"
+    Delete /REBOOTOK "$EXEPATH"
+    RMDir /REBOOTOK "$INSTDIR\update"
+  ${EndIf}
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/RELAUNCH" $1
@@ -199,6 +205,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\uninstall.exe"
+  RMDir /r "$INSTDIR\update"
   RMDir "$INSTDIR" ; only if nothing else is there
   DeleteRegKey HKLM "${UNINST_KEY}"
   DeleteRegKey HKLM "SOFTWARE\Network_Mesh"

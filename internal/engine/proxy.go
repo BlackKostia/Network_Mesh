@@ -13,6 +13,8 @@ import (
 	"slices"
 	"time"
 
+	"network-mesh/internal/owner"
+
 	"tailscale.com/net/proxymux"
 	"tailscale.com/net/socks5"
 	"tailscale.com/types/logger"
@@ -33,7 +35,7 @@ func startProxy(m *Manager, port uint16) (*proxy, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	socksLn, httpLn := proxymux.SplitSOCKSAndHTTP(ln)
+	socksLn, httpLn := proxymux.SplitSOCKSAndHTTP(owner.Only(ln))
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 		defer cancel()

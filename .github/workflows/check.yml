@@ -36,7 +36,9 @@ jobs:
       - name: Test
         run: go test -tags headless ./...
       - name: Build
-        run: ./build.sh
+        run: |
+          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
+          go run ./packaging/sign/check sign "$RUNNER_TEMP/key" dist/*.deb dist/network-mesh-setup-*.exe > dist/proof.txt
       - name: Build the tests for real systems
         run: |
           go test -c -tags headless -o dist/real.test ./internal/engine
@@ -48,6 +50,7 @@ jobs:
             dist/*.deb
             dist/network-mesh-setup-*.exe
             dist/real.test*
+            dist/proof.txt
           retention-days: 3
 
   units-windows:
@@ -154,13 +157,37 @@ jobs:
           Start-Sleep 10
           & $cli -q listnetworks
           ./real.test.exe '-test.run=^TestRealZeroTier$' '-test.v' '-test.timeout=8m'
+      # As the button "Update" does it, after the question for the administrator.
+      - name: Update from the program
+        if: ${{ !cancelled() }}
+        run: |
+          $dir = 'C:\Program Files\Network_Mesh'
+          $mark = "$dir\uninstall.exe" # the installer brings it back
+          $setup = (Get-Item network-mesh-setup-*.exe).FullName
+          $proof = Get-Content proof.txt
+          $plain = [Convert]::ToHexString([Text.Encoding]::ASCII.GetBytes('sha256:' + (Get-FileHash $setup).Hash.ToLower()))
+          Copy-Item $setup changed.exe
+          Add-Content changed.exe x
+          Remove-Item $mark
+          foreach ($bad in @("$PWD\changed.exe", $proof), @($setup, $plain)) {
+            $p = Start-Process -PassThru -Wait $env:NM_REAL_EXE (@('install-update') + $bad)
+            (Get-ItemProperty HKLM:\Software\Network_Mesh).Error
+            if ($p.ExitCode -eq 0 -or (Test-Path "$dir\update") -or (Test-Path $mark)) { throw 'took a wrong file' }
+          }
+          Start-Process -Wait $env:NM_REAL_EXE @('install-update', $setup, $proof)
+          foreach ($i in 1..60) { if ((Test-Path $mark) -and -not (Get-Process setup -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+          Get-ChildItem $dir -Recurse
+          (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations
+          if (-not (Test-Path $mark) -or (Get-Process setup -ErrorAction SilentlyContinue)) { throw 'did not install' }
+          Start-Sleep 5
+          Get-Process network-mesh -ErrorAction SilentlyContinue
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
           $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
-          if ($left.Count -or (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+          if ($left.Count -or (Test-Path 'C:\Program Files\Network_Mesh')) { exit 1 }
 
   window:
     needs: build
@@ -256,6 +283,18 @@ jobs:
       - name: A bridge opens nothing else
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
+      - name: Update from the program
+        if: ${{ !cancelled() }}
+        run: |
+          deb=$(realpath network-mesh_*.deb)
+          (cat "$deb"; echo x) > /tmp/changed.deb
+          before=$(stat -c %Z "$NM_REAL_EXE")
+          plain=$(printf 'sha256:%s' "$(sha256sum "$deb" | cut -d ' ' -f 1)" | xxd -p | tr -d '\n')
+          ! sudo "$NM_REAL_EXE" install-update /tmp/changed.deb "$(cat proof.txt)" || exit 1
+          ! sudo "$NM_REAL_EXE" install-update "$deb" "$plain" || exit 1
+          [ "$before" = "$(stat -c %Z "$NM_REAL_EXE")" ]
+          sudo "$NM_REAL_EXE" install-update "$deb" "$(cat proof.txt)"
+          [ "$before" != "$(stat -c %Z "$NM_REAL_EXE")" ]
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |

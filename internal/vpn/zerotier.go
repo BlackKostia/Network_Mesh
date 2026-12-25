@@ -45,6 +45,10 @@ func ztCheck(args []string) error {
 	return nil
 }
 
+func ztCLI(args ...string) (string, error) {
+	return system(ztTool, append(slices.Clone(ztFlags), args...)...)
+}
+
 func ztHelper(args []string, out io.Writer) error {
 	if err := ztCheck(args); err != nil {
 		return err
@@ -52,14 +56,14 @@ func ztHelper(args []string, out io.Writer) error {
 	var err error
 	switch len(args) {
 	case 2:
-		_, err = system(ztTool, args...)
+		_, err = ztCLI(args...)
 	case 3:
-		_, err = system(ztTool, "set", args[1], args[0]+"="+args[2])
+		_, err = ztCLI("set", args[1], args[0]+"="+args[2])
 	}
 	if err != nil {
 		return err
 	}
-	text, err := system(ztTool, "-j", "listnetworks")
+	text, err := ztCLI("-j", "listnetworks")
 	if err != nil {
 		return err
 	}

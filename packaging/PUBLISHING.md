@@ -6,11 +6,18 @@
 2. **GitHub Pages.** [Settings → Pages](https://github.com/BlackKostia/Network_Mesh/settings/pages), “Source”: **GitHub Actions**.
 3. **The site.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → “Run workflow”. A minute later it is at https://blackkostia.github.io/Network_Mesh/
 
+4. **The key for updates.** Installed copies on Windows, macOS and Debian update themselves only to versions that you have signed on your own computer. This is a different key than `SIGNING_KEY`, and it must never go to GitHub: it protects the users in case somebody takes over the account.
+   - Build the tool with `go build -o network-mesh-sign ./packaging/sign` and run `./network-mesh-sign key`. It asks for a password and says where the key is. Keep a copy of that file on a USB stick.
+   - Put the line that it prints, the public part, into `trusted` in `internal/update/sign.go`. The next release is the first one that asks for signatures. Older copies get it without one.
+   - Without the key or its password installed copies can never be updated again; people would have to install the next version by hand.
+
 The one-command install for Fedora and openSUSE works from the first release that has an `.rpm`.
 
 ## Every release
 
 [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) → “Run workflow”, as before. The site and the apt and dnf repositories then update themselves.
+
+Then sign it, once the release also has the file for macOS: `./network-mesh-sign 0.15.0`, with the number of the version. The tool shows the files, asks for the password and says where to drop the `.sig` file. Until then the program tells its users that the version is not signed yet. If the tool lists a release that you have not made, do not sign: somebody else has been in your account.
 
 ## winget
 

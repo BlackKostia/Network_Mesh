@@ -63,6 +63,8 @@ type conn struct {
 	// statistics use them.
 	in, out int64
 	moved   map[string][2]int64
+
+	echoes []*echoRule // replaced, never changed
 }
 
 func startConn(dir string, p config.Profile, authKey string, routes []netip.Prefix, changed func()) *conn {
@@ -125,6 +127,7 @@ func (c *conn) run(ctx context.Context) {
 		c.changed()
 		return
 	}
+	c.guardEcho()
 	lc, err := c.srv.LocalClient()
 	if err != nil {
 		c.logf("local client: %v", err)
@@ -373,4 +376,17 @@ func (c *conn) ping(ctx context.Context, ip netip.Addr) (*ipnstate.PingResult, e
 		return nil, err
 	}
 	return lc.Ping(ctx, ip, tailcfg.PingDisco)
+}
+
+// pingWith returns nil if ip answers.
+func (c *conn) pingWith(ctx context.Context, ip netip.Addr, kind tailcfg.PingType) error {
+	lc, err := c.srv.LocalClient()
+	if err != nil {
+		return err
+	}
+	res, err := lc.Ping(ctx, ip, kind)
+	if err == nil && res.Err != "" {
+		err = errors.New(res.Err)
+	}
+	return err
 }

@@ -57,6 +57,7 @@ jobs:
             "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-$VERSION-1.x86_64.rpm" "dist/network-mesh-setup-$VERSION.exe" \
             dist/network-mesh-cli-linux-amd64 dist/network-mesh-cli-linux-arm64
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Now sign it on your computer, after the file for macOS is there: \`network-mesh-sign $VERSION\`, see packaging/PUBLISHING.md. Installed copies wait for the signature." >> "$GITHUB_STEP_SUMMARY"
 
   # Adds the installer for macOS, which can be built only on a Mac. GitHub is
   # sometimes short of them, and that must not hold up the others: the version

@@ -50,11 +50,12 @@ jobs:
         if: matrix.part == 'package'
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
-          PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
+          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
+          go run ./packaging/sign/check sign "$RUNNER_TEMP/key" dist/*.pkg > "$RUNNER_TEMP/proof"
 
       - name: Try the package
         if: matrix.part == 'package'
-        run: SHOTS="$RUNNER_TEMP/shots" packaging/macos/check.sh dist/*.pkg
+        run: SHOTS="$RUNNER_TEMP/shots" packaging/macos/check.sh dist/*.pkg "$RUNNER_TEMP/proof"
 
       - uses: actions/upload-artifact@v7
         if: always() && matrix.part == 'package'

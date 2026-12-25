@@ -507,6 +507,9 @@ func startBridge(ctx context.Context, l *link, b config.Bridge, from *conn, to d
 				}, l.cnt)
 			}, true
 		}))
+		if b.Kind == config.BridgeSubnet {
+			l.closers = append(l.closers, from.addEcho(&echoRule{nets: nets, gate: l.cnt.gate, ctx: ctx, ping: pinger(to)}))
+		}
 		return nil
 	}
 	return errors.New("unknown bridge kind")

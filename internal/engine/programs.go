@@ -27,6 +27,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/owner"
 )
 
 // A program with a network of its own starts through the launcher, see package
@@ -382,7 +383,7 @@ func (m *Manager) proxyFor(id string) (string, error) {
 	cnt := cmp.Or(m.programs.cnt[id], &counters{})
 	m.programs.cnt[id] = cnt
 	ctx, cancel := context.WithCancel(m.ctx)
-	socksLn, httpLn := proxymux.SplitSOCKSAndHTTP(ln)
+	socksLn, httpLn := proxymux.SplitSOCKSAndHTTP(owner.Only(ln))
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 		defer cancel()
