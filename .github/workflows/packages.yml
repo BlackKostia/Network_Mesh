@@ -1,0 +1,72 @@
+# Checks that the program installs with one command: from the apt and dnf
+# repositories in clean Linux systems, and with winget on Windows. It publishes
+# nothing.
+name: Packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [packaging/**, site/pages/install.sh, build.sh, .github/workflows/packages.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev apt-utils createrepo-c rpm
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build the packages
+        run: |
+          wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o network-mesh
+          version=$(jq -r .info.productVersion wails.json)
+          mkdir -p dist
+          packaging/deb/build.sh build/bin/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
+          packaging/rpm/build.sh build/bin/network-mesh "$version" "dist/network-mesh-$version-1.x86_64.rpm"
+      - name: Install in clean systems
+        run: packaging/repo/test.sh dist
+
+  winget:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the manifests for the latest release
+        shell: bash
+        run: |
+          version=$(gh release view --json tagName --jq .tagName)
+          gh release download "$version" --dir windows --pattern 'network-mesh-setup-*.exe'
+          packaging/winget/build.sh "${version#v}" windows/*.exe winget
+          echo "MANIFEST=winget/manifests/b/BlackKostia/NetworkMesh/${version#v}" >> "$GITHUB_ENV"
+      - name: Check, install and remove
+        shell: pwsh
+        run: |
+          winget --version
+          winget validate --manifest $env:MANIFEST
+          if ($LASTEXITCODE) { exit 1 }
+          winget settings --enable LocalManifestFiles
+          winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = "$env:ProgramFiles\Network_Mesh\network-mesh.exe"
+          (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion
+          winget list --name Network_Mesh --accept-source-agreements --disable-interactivity
+          winget uninstall --manifest $env:MANIFEST --silent --disable-interactivity
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Sleep 5
+          if (Test-Path $exe) { throw "The program is still there" }

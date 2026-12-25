@@ -1,0 +1,85 @@
+# Publishes the site with the apt and dnf repositories, and prepares the files
+# for winget. It runs after every release, and when somebody presses "Run
+# workflow". Until GitHub Pages and the secret SIGNING_KEY are set up (see
+# packaging/PUBLISHING.md) it does nothing after a release.
+name: Site
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: site
+
+jobs:
+  site:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Check that everything is set up
+        id: ready
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          missing=
+          [ -n "$SIGNING_KEY" ] || missing="the secret SIGNING_KEY"
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ] || missing="${missing:+$missing and }GitHub Pages with the source GitHub Actions"
+          if [ -z "$missing" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; exit; fi
+          text="The site is not published. Missing: $missing. See packaging/PUBLISHING.md"
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then echo "::notice::$text"; else echo "::error::$text"; exit 1; fi
+
+      - name: Get the latest release
+        run: |
+          version=$(gh release view --json tagName --jq .tagName)
+          echo "VERSION=${version#v}" >> "$GITHUB_ENV"
+          mkdir packages windows
+          gh release download "$version" --dir packages --pattern '*.deb' --pattern '*.rpm'
+          gh release download "$version" --dir windows --pattern 'network-mesh-setup-*.exe'
+
+      - name: Prepare the files for winget
+        run: packaging/winget/build.sh "$VERSION" windows/*.exe winget
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget-${{ env.VERSION }}
+          path: winget
+
+      - name: Build
+        if: steps.ready.outputs.yes
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm
+          export GNUPGHOME="$RUNNER_TEMP/gpg"
+          mkdir -m700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          site/build.sh public
+          packaging/repo/build.sh packages public
+          gpgconf --kill all
+          rm -rf "$GNUPGHOME"
+
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.ready.outputs.yes
+        with:
+          path: public
+
+      - uses: actions/deploy-pages@v5
+        id: deploy
+        if: steps.ready.outputs.yes
