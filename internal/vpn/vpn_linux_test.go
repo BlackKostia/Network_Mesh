@@ -23,16 +23,24 @@ func TestFindAndHelper(t *testing.T) {
 	write("etc/wireguard/bad name.conf", "")
 	write("etc/openvpn/client/home.conf", "")
 	write("sys/class/net/hand/uevent", "DEVTYPE=wireguard\nINTERFACE=hand\n")
+	write("sys/class/net/other/uevent", "DEVTYPE=wireguard\n")
+	write("sys/class/net/tun0/tun_flags", "0x1001\n") // the one of NetworkManager
+	write("sys/class/net/tun1/tun_flags", "0x1001\n")
+	write("sys/class/net/vnet0/tun_flags", "0x1002\n")
+	write("sys/class/net/ztabc/tun_flags", "0x1002\n")
+	write("sys/class/net/tsmany0/tun_flags", "0x1001\n")
+	write("proc/77/comm", "openvpn\n")
 	var ran []string
 	system = func(name string, args ...string) (string, error) {
 		line := name + " " + strings.Join(args, " ")
 		ran = append(ran, line)
 		switch {
 		case strings.HasPrefix(line, "nmcli -t"):
-			return `u1:vpn:yes:/etc/NetworkManager/system-connections/a.nmconnection:Work\: main
-u2:wireguard:no:/etc/NetworkManager/system-connections/b.nmconnection:wg-nm
-u3:wireguard:yes:/run/NetworkManager/system-connections/hand.nmconnection:hand
-u4:802-3-ethernet:yes:/etc/x:Wired
+			return `u1:vpn:yes:eth0:/run/NetworkManager/system-connections/netplan-NM-a.nmconnection:Work\: main
+u2:wireguard:no::/etc/NetworkManager/system-connections/b.nmconnection:wg-nm
+u3:wireguard:yes:hand:/run/NetworkManager/system-connections/hand.nmconnection:hand
+u4:802-3-ethernet:yes:eth0:/etc/x:Wired
+u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection:other
 `, nil
 		case strings.HasPrefix(line, "nmcli -g"):
 			return "org.freedesktop.NetworkManager.openvpn\n", nil
@@ -44,9 +52,9 @@ u4:802-3-ethernet:yes:/etc/x:Wired
 		return "", nil
 	}
 	want := []VPN{
-		{"ovpn:home", "OpenVPN", "home", false}, {"nm:u1", "OpenVPN", "Work: main", true},
-		{"wg:hand", "WireGuard", "hand", true}, {"wg:office", "WireGuard", "office", true},
-		{"nm:u2", "WireGuard", "wg-nm", false}, {"zt:", "ZeroTier", "ZeroTier", false},
+		{"ovpn:home", "OpenVPN", "home", false, false}, {"if:tun1", "OpenVPN", "tun1", true, true}, {"nm:u1", "OpenVPN", "Work: main", true, false},
+		{"wg:hand", "WireGuard", "hand", true, false}, {"wg:office", "WireGuard", "office", true, false}, {"if:other", "WireGuard", "other", true, true},
+		{"nm:u2", "WireGuard", "wg-nm", false, false}, {"zt:", "ZeroTier", "ZeroTier", false, false},
 	}
 	if got := Find([]string{"wg:office", "wg:../x", "nm:evil"}); !reflect.DeepEqual(got.VPNs, want) {
 		t.Errorf("got %+v", got.VPNs)

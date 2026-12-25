@@ -31,6 +31,7 @@ const MANUAL = {
     ["vpn", "WireGuard, OpenVPN і ZeroTier", [
       "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати й вимикати підключення, які вже налаштовані в системі.",
       "Нові підключення створюються у своїх програмах або в меню мережі системи. Якщо частину конфігурацій видно лише адміністратору, з'явиться кнопка **Знайти всі**.",
+      "Напис «увімкнено іншою програмою» означає, що VPN запущено, наприклад, у терміналі, і вимкнути його можна лише там. Щоб керувати ним звідси, вимкніть його там і натисніть **Додати з файлу .ovpn або .conf**. Для OpenVPN у Linux потрібен пакет network-manager-openvpn.",
       "ZeroTier вмикається цілком, з усіма своїми мережами. Щоб з'єднати таку мережу з Tailscale, увімкніть її та створіть міст.",
     ]],
     ["limits", "Обмежити міст", [
@@ -105,6 +106,7 @@ const MANUAL = {
     ["vpn", "WireGuard, OpenVPN and ZeroTier", [
       "**Other VPNs** at the end of the list on the **Networks** page turns connections on and off that are already set up in the system.",
       "New connections are made in their own programs or in the system's network menu. If only the administrator can see some configurations, there is a button **Find all**.",
+      "“Turned on by another program” means that the VPN was started, for example, in a terminal and can only be turned off there. To control it from here, turn it off there and press **Add a .ovpn or .conf file**. OpenVPN on Linux needs the package network-manager-openvpn.",
       "ZeroTier is turned on as a whole, with all its networks. To link such a network with Tailscale, turn it on and create a bridge.",
     ]],
     ["limits", "Limit a bridge", [

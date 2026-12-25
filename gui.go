@@ -99,6 +99,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		PickFile:      w.pickFile,
 		SetVPN:        w.setVPN,
 		ScanVPN:       w.scanVPNs,
+		ImportVPN:     w.importVPN,
 		CheckUpdate:   w.checkUpdate,
 		InstallUpdate: w.installUpdate,
 		Permit:        w.permit,

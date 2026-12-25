@@ -7,14 +7,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/netsetup"
 )
 
 // System runs a command. Tests replace it.
 var system = func(name string, args ...string) (string, error) {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	c := exec.Command(name, args...)
+	c.Env = append(os.Environ(), "LC_ALL=C") // the output is read by this program
+	out, err := c.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
@@ -52,21 +57,29 @@ func fields(line string) []string {
 	return append(out, b.String())
 }
 
+// foreign reports whether NetworkManager only shows a connection that another
+// program has set up. Those exist in memory alone. Ubuntu and Mint also keep
+// the user's own connections there, made from files of netplan.
+func foreign(file string) bool {
+	return strings.HasPrefix(file, "/run/") && !strings.HasPrefix(filepath.Base(file), "netplan-")
+}
+
 // networkManager lists the connections that the desktop's network menu has.
-func networkManager() (out []VPN) {
-	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,FILENAME,NAME", "connection", "show")
+func networkManager() (out []VPN, devices map[string]bool) {
+	devices = map[string]bool{}
+	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,NAME", "connection", "show")
 	if err != nil {
-		return nil
+		return nil, devices
 	}
 	for line := range strings.Lines(text) {
 		f := fields(strings.TrimRight(line, "\n"))
-		// What another program has set up appears here too, but only in memory.
-		if len(f) != 5 || strings.HasPrefix(f[3], "/run/") {
+		if len(f) != 6 || foreign(f[4]) {
 			continue
 		}
-		v := VPN{ID: "nm:" + f[0], Name: f[4], On: f[2] == "yes", Kind: "WireGuard"}
+		v := VPN{ID: "nm:" + f[0], Name: f[5], On: f[2] == "yes", Kind: "WireGuard"}
 		switch f[1] {
 		case "wireguard":
+			devices[f[3]] = true
 		case "vpn":
 			service, _ := system("nmcli", "-g", "vpn.service-type", "connection", "show", f[0])
 			service = strings.TrimSpace(service[strings.LastIndex(service, ".")+1:])
@@ -78,7 +91,7 @@ func networkManager() (out []VPN) {
 		}
 		out = append(out, v)
 	}
-	return out
+	return out, devices
 }
 
 // services lists the units that systemd knows: running, failed or enabled.
@@ -136,7 +149,8 @@ func configs() (ids []string, hidden bool) {
 // Find lists the VPNs. known are the configurations that an earlier Scan has
 // found.
 func Find(known []string) List {
-	out := append(networkManager(), services()...)
+	out, devices := networkManager()
+	out = append(out, services()...)
 	ids, hidden := configs()
 	if known != nil {
 		hidden = false
@@ -160,8 +174,90 @@ func Find(known []string) List {
 			out[i].On = wireguardUp(name)
 		}
 	}
-	return List{sorted(out), hidden}
+	out = append(out, others(out, devices)...)
+	_, err := exec.LookPath("nmcli")
+	return List{sorted(out), hidden, err == nil}
 }
+
+// others lists running tunnels that none of the known managers holds, such as
+// an OpenVPN that was started in a terminal. devices are those already known.
+func others(known []VPN, devices map[string]bool) (out []VPN) {
+	tunnels := 0 // of managers that do not tell the name of their adapter
+	for _, v := range known {
+		m, name := split(v.ID)
+		if m == "wg" {
+			devices[name] = true
+		} else if v.On && m != "zt" && v.Kind != "WireGuard" {
+			tunnels++
+		}
+	}
+	dir := filepath.Join(root, "sys/class/net")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		name := e.Name()
+		if devices[name] || name == netsetup.Device || strings.HasPrefix(name, "tailscale") || strings.HasPrefix(name, "zt") {
+			continue
+		}
+		v := VPN{ID: "if:" + name, Kind: "VPN", Name: name, On: true, Fixed: true}
+		flags, err := os.ReadFile(filepath.Join(dir, name, "tun_flags"))
+		n, _ := strconv.ParseUint(strings.TrimSpace(string(flags)), 0, 32)
+		switch {
+		case wireguardUp(name):
+			v.Kind = "WireGuard"
+		case err == nil && (n&1 != 0 || strings.HasPrefix(name, "tap")): // other taps belong to virtual machines
+			if tunnels > 0 {
+				tunnels--
+				continue
+			}
+			if openvpnRuns() {
+				v.Kind = "OpenVPN"
+			}
+		default:
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func openvpnRuns() bool {
+	names, _ := filepath.Glob(filepath.Join(root, "proc/[0-9]*/comm"))
+	for _, f := range names {
+		if b, _ := os.ReadFile(f); strings.HasPrefix(string(b), "openvpn") {
+			return true
+		}
+	}
+	return false
+}
+
+// Import adds a configuration file to the desktop's network menu, from where
+// it can be turned on and off.
+func Import(path string) error {
+	kind := "openvpn"
+	if b, err := os.ReadFile(path); err != nil {
+		return err
+	} else if strings.Contains(string(b), "[Interface]") {
+		kind = "wireguard"
+	}
+	out, err := system("nmcli", "connection", "import", "type", kind, "file", path)
+	if err != nil {
+		return err
+	}
+	// It must wait for its switch. NetworkManager starts WireGuard right away.
+	id := uuidRE.FindString(out)
+	if id == "" {
+		return nil
+	}
+	if _, err := system("nmcli", "connection", "modify", "uuid", id, "connection.autoconnect", "no"); err != nil {
+		return err
+	}
+	if kind == "wireguard" {
+		system("nmcli", "connection", "down", "uuid", id)
+	}
+	return nil
+}
+
+var uuidRE = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
 
 func wireguardUp(name string) bool {
 	b, _ := os.ReadFile(filepath.Join(root, "sys/class/net", name, "uevent"))

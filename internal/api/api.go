@@ -58,6 +58,7 @@ type Host struct {
 	CheckUpdate   func() error
 	InstallUpdate func() error
 	ScanVPN       func() error // asks the administrator to look for more
+	ImportVPN     func() error // lets the user choose a file
 	Permit        func() error // asks for the administrator's password and sets up the network
 }
 
@@ -196,6 +197,12 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			return nil, errNotFound
 		}
 		return nil, host.ScanVPN()
+	})
+	post(mux, "host/vpnimport", func(r *http.Request, in struct{}) (any, error) {
+		if host.ImportVPN == nil {
+			return nil, errNotFound
+		}
+		return nil, host.ImportVPN()
 	})
 	post(mux, "host/save", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
 		if host.SaveFile == nil {

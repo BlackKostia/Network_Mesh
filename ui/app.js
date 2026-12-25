@@ -212,16 +212,17 @@ async function vpnAct(id, path, body) {
 }
 function otherVPNs() {
   const v = host.vpn;
-  if (!v || !v.vpns?.length && !v.hidden) return "";
+  if (!v || !v.vpns?.length && !v.hidden && !v.canImport) return "";
   return h("div", { className: "others" },
     h("h2", {}, t("v_title")),
     (v.vpns || []).map((x) => {
       const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
       sw.disabled = vpnBusy.has(x.id);
-      return h("div", { className: "net other" }, h("span", { className: "dot sys" + (x.on ? "" : " off") }), h("strong", { className: "cut" }, x.name), sw,
-        h("span", { className: "sub dim small" }, x.name === x.kind ? "" : x.kind + ", ", t(vpnBusy.has(x.id) ? "v_wait" : x.on ? "v_on" : "v_off")));
+      return h("div", { className: "net other" }, h("span", { className: "dot sys" + (x.on ? "" : " off") }), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
+        h("span", { className: "sub dim small" }, x.name === x.kind ? "" : x.kind + ", ", t(vpnBusy.has(x.id) ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")));
     }),
-    v.hidden && h("button", { className: "quiet small", disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")));
+    v.hidden && h("button", { className: "quiet small", disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")),
+    v.canImport && h("button", { className: "quiet small", disabled: vpnBusy.has("import"), title: t("v_import_h"), onclick: () => vpnAct("import", "host/vpnimport", {}) }, t("v_import")));
 }
 
 function networkDetails(p) {

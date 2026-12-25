@@ -15,6 +15,9 @@ type VPN struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	On   bool   `json:"on"`
+	// Fixed means that another program holds the connection, so that it can only
+	// be shown.
+	Fixed bool `json:"fixed,omitempty"`
 }
 
 // List is what was found.
@@ -22,6 +25,8 @@ type List struct {
 	VPNs []VPN `json:"vpns"`
 	// Hidden means that there may be more, which only the administrator can see.
 	Hidden bool `json:"hidden"`
+	// CanImport means that Import works here.
+	CanImport bool `json:"canImport"`
 }
 
 var errUnknown = errors.New("this VPN is not there any more")
