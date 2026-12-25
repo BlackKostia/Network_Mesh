@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -71,4 +72,39 @@ func (w *window) scanVPNs() error {
 	}
 	w.findVPNs()
 	return err
+}
+
+// vpnList adds the time that is left for changes on trial.
+func (w *window) vpnList() *vpn.List {
+	l := w.vpns.Load()
+	if l == nil {
+		return nil
+	}
+	out := *l
+	out.VPNs = slices.Clone(l.VPNs)
+	for i := range out.VPNs {
+		out.VPNs[i].Trial = vpn.Trial(out.VPNs[i].ID)
+	}
+	return &out
+}
+
+func (w *window) saveVPN(s vpn.Settings) error {
+	err := vpn.Save(s)
+	w.findVPNs()
+	return err
+}
+
+func (w *window) confirmVPN(id string, keep bool) error {
+	if keep {
+		vpn.Keep(id)
+		return nil
+	}
+	err := vpn.Undo(id)
+	w.findVPNs()
+	return err
+}
+
+func (w *window) zeroTier(args []string) ([]vpn.ZTNetwork, error) {
+	l, err := vpn.ZeroTier(w.target.Exe, args...)
+	return l, declined(err)
 }

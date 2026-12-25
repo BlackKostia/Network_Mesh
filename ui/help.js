@@ -12,6 +12,7 @@ const MANUAL = {
     ["devices", "Мережі та пристрої", [
       "На сторінці **Мережі** ліворуч список мереж із перемикачами, праворуч пристрої вибраної мережі.",
       { list: ["**Перевірити** показує, чи відповідає пристрій і чи з'єднання пряме.", "**Під'єднатися** відкриває SSH або віддалений стіл.", "**Порт** робить порт пристрою доступним на цьому комп'ютері.", "Натискання на ім'я або адресу копіює їх."] },
+      "Крапка біля назви показує стан: зелена означає, що мережа працює, жовта чекає або підключається, червона має помилку, порожнє сіре кільце означає вимкнено.",
       "Однакові імена пристроїв у різних мережах не заважають. Повна адреса з коротким іменем мережі, наприклад nas.work.tsm, завжди веде в потрібну мережу. Коротке ім'я видно під кнопкою **Змінити**.",
       "Для Headscale вкажіть адресу свого сервера в полі **Сервер керування** серед додаткових параметрів.",
     ]],
@@ -29,10 +30,11 @@ const MANUAL = {
       "Деяким мостам потрібен дозвіл адміністратора. Тоді програма покаже кнопку **Надати доступ**, а система запитає пароль. У Windows програма при цьому один раз завантажить драйвер віртуального адаптера з сайту його розробника wintun.net.",
     ]],
     ["vpn", "WireGuard, OpenVPN і ZeroTier", [
-      "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати й вимикати підключення, які вже налаштовані в системі.",
+      "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати, вимикати й налаштовувати підключення, які вже є в системі.",
+      "Щоб змінити налаштування, натисніть на назву підключення, а потім **Змінити**. Якщо підключення увімкнено, воно перезапуститься, і програма дасть хвилину на перевірку. Натисніть **Залишити нові**, якщо все працює. Інакше попередні налаштування повернуться самі. У Windows кнопка **Налаштування** відкриває вікно або файл відповідного VPN.",
       "Нові підключення створюються у своїх програмах або в меню мережі системи. Якщо частину конфігурацій видно лише адміністратору, з'явиться кнопка **Знайти всі**.",
-      "Напис «увімкнено іншою програмою» означає, що VPN запущено, наприклад, у терміналі, і вимкнути його можна лише там. Щоб керувати ним звідси, вимкніть його там і натисніть **Додати з файлу .ovpn або .conf**. Для OpenVPN у Linux потрібен пакет network-manager-openvpn.",
-      "ZeroTier вмикається цілком, з усіма своїми мережами. Щоб з'єднати таку мережу з Tailscale, увімкніть її та створіть міст.",
+      "Напис «Увімкнено іншою програмою» означає, що VPN запущено, наприклад, у терміналі, і вимкнути його можна лише там. Щоб керувати ним звідси, вимкніть його там і натисніть **Додати з файлу .ovpn або .conf**. Для OpenVPN у Linux потрібен пакет network-manager-openvpn.",
+      "ZeroTier вмикається цілком, з усіма своїми мережами. Щоб з'єднати таку мережу з Tailscale, увімкніть її та створіть міст. Щоб приєднатися до мережі або вийти з неї, натисніть на **ZeroTier** у списку. Потрібен пароль адміністратора.",
     ]],
     ["limits", "Обмежити міст", [
       "У вікні моста можна вибрати:",
@@ -87,6 +89,7 @@ const MANUAL = {
     ["devices", "Networks and devices", [
       "The **Networks** page has your networks with switches on the left and the devices of the chosen network on the right.",
       { list: ["**Test** shows whether a device answers and whether the connection is direct.", "**Connect** opens SSH or remote desktop.", "**Port** makes a port of the device available on this computer.", "Click a name or an address to copy it."] },
+      "The dot next to a name shows the state: green works, yellow waits or connects, red has an error, an empty gray ring is off.",
       "Devices with the same name in different networks are fine. A full address with the network's short name, such as nas.work.tsm, always leads to the right network. You find the short name under **Edit**.",
       "For Headscale, enter your server's address as **Control server** among the additional options.",
     ]],
@@ -104,10 +107,11 @@ const MANUAL = {
       "Some bridges need an administrator. The program then shows **Allow**, and the system asks for the password. On Windows the program then downloads the driver of the virtual adapter once from its author's site, wintun.net.",
     ]],
     ["vpn", "WireGuard, OpenVPN and ZeroTier", [
-      "**Other VPNs** at the end of the list on the **Networks** page turns connections on and off that are already set up in the system.",
+      "**Other VPNs** at the end of the list on the **Networks** page turns connections of the system on and off and changes their settings.",
+      "To change the settings, press the name of a connection and then **Edit**. If the connection is on, it starts again, and you have a minute to check it. Press **Keep the new ones** if everything works. Otherwise the old settings return by themselves. On Windows **Settings** opens the window or file of that VPN.",
       "New connections are made in their own programs or in the system's network menu. If only the administrator can see some configurations, there is a button **Find all**.",
       "“Turned on by another program” means that the VPN was started, for example, in a terminal and can only be turned off there. To control it from here, turn it off there and press **Add a .ovpn or .conf file**. OpenVPN on Linux needs the package network-manager-openvpn.",
-      "ZeroTier is turned on as a whole, with all its networks. To link such a network with Tailscale, turn it on and create a bridge.",
+      "ZeroTier is turned on as a whole, with all its networks. To link such a network with Tailscale, turn it on and create a bridge. To join or leave a network, press **ZeroTier** in the list. It needs the administrator's password.",
     ]],
     ["limits", "Limit a bridge", [
       "In the bridge's window you can choose:",

@@ -29,12 +29,12 @@ function mapNetwork(id) {
   const p = netOf(id);
   const peers = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const sites = state.sites.filter((s) => s.profile === id && s.enabled);
-  return h("div", { className: "place", "data-node": id, color: colorOf(id), role: "button", tabIndex: 0,
+  return h("div", { className: "place " + look(p.state), "data-node": id, role: "button", tabIndex: 0,
     onclick: () => { page = "networks"; selected = id; render(); }, onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
-    h("div", { className: "row" }, dot(p), h("strong", { className: "grow cut" }, p.name)),
+    h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut" }, p.name)),
     p.state !== "on" ? h("div", {}, pill(p.state, "st_")) : [
       h("ul", {}, peers.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") },
-        h("span", { className: "dot" + (d.online ? "" : " off"), color: d.online ? "var(--ok)" : "" }), d.name))),
+        dot(d.online ? "on" : "off"), d.name))),
       peers.length > MAX_DEVICES && h("div", { className: "dim small" }, t("map_more", peers.length - MAX_DEVICES)),
       !peers.length && h("div", { className: "dim small" }, t("no_devices")),
     ],
@@ -43,8 +43,8 @@ function mapNetwork(id) {
 
 function mapSystem(id) {
   const s = sideOf(id);
-  return h("div", { className: "place sys" + (s.state === "on" ? "" : " gone"), "data-node": id },
-    h("div", { className: "row" }, h("span", { className: "dot sys" + (s.state === "on" ? "" : " off") }), h("strong", { className: "grow cut" }, id === ANY ? t("map_any") : s.name)),
+  return h("div", { className: "place sys " + look(s.state) + (s.state === "on" ? "" : " gone"), "data-node": id },
+    h("div", { className: "row" }, dot(s.state, "sys"), h("strong", { className: "grow cut" }, id === ANY ? t("map_any") : s.name)),
     s.ips.length > 0 && h("div", { className: "mono dim cut" }, s.ips[0]),
     s.state !== "on" && h("div", { className: "dim small" }, t("map_gone")));
 }

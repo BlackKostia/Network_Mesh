@@ -54,12 +54,22 @@ type Host struct {
 	SaveFile      func(name, text string) (string, error)
 	PickFile      func() (string, error)
 	Connect       func(Remote) error
-	SetVPN        func(id string, on bool) error
 	CheckUpdate   func() error
 	InstallUpdate func() error
-	ScanVPN       func() error // asks the administrator to look for more
-	ImportVPN     func() error // lets the user choose a file
+	VPN           *VPNHost
 	Permit        func() error // asks for the administrator's password and sets up the network
+}
+
+// VPNHost controls the other VPNs of the computer.
+type VPNHost struct {
+	Set      func(id string, on bool) error
+	Scan     func() error // asks the administrator to look for more
+	Import   func() error // lets the user choose a file
+	Get      func(id string) (vpn.Settings, error)
+	Save     func(vpn.Settings) error
+	Confirm  func(id string, keep bool) error // ends the trial of a change
+	Open     func(id string) error            // shows the settings in another window
+	ZeroTier func(args []string) ([]vpn.ZTNetwork, error)
 }
 
 // Remote is a device to open in a remote access program.
@@ -176,12 +186,16 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		return nil, host.Connect(in)
 	})
-	post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) {
-		if host.SetVPN == nil {
-			return nil, errNotFound
-		}
-		return nil, host.SetVPN(in.ID, in.Enabled)
-	})
+	if v := host.VPN; v != nil {
+		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
+		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
+		post(mux, "host/vpnimport", func(r *http.Request, in struct{}) (any, error) { return nil, v.Import() })
+		post(mux, "host/vpnget", func(r *http.Request, in idInput) (any, error) { return v.Get(in.ID) })
+		post(mux, "host/vpnsave", func(r *http.Request, in vpn.Settings) (any, error) { return nil, v.Save(in) })
+		post(mux, "host/vpnconfirm", func(r *http.Request, in idInput) (any, error) { return nil, v.Confirm(in.ID, in.Enabled) })
+		post(mux, "host/vpnopen", func(r *http.Request, in idInput) (any, error) { return nil, v.Open(in.ID) })
+		post(mux, "host/vpnzt", func(r *http.Request, in struct{ Args []string }) (any, error) { return v.ZeroTier(in.Args) })
+	}
 	post(mux, "host/update", func(r *http.Request, in struct{ Install bool }) (any, error) {
 		f := host.CheckUpdate
 		if in.Install {
@@ -191,18 +205,6 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			return nil, errNotFound
 		}
 		return nil, f()
-	})
-	post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) {
-		if host.ScanVPN == nil {
-			return nil, errNotFound
-		}
-		return nil, host.ScanVPN()
-	})
-	post(mux, "host/vpnimport", func(r *http.Request, in struct{}) (any, error) {
-		if host.ImportVPN == nil {
-			return nil, errNotFound
-		}
-		return nil, host.ImportVPN()
 	})
 	post(mux, "host/save", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
 		if host.SaveFile == nil {

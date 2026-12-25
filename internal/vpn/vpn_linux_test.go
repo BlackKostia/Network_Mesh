@@ -12,6 +12,7 @@ import (
 
 func TestFindAndHelper(t *testing.T) {
 	root = t.TempDir()
+	editor = "no-such-program"
 	write := func(path, text string) {
 		p := filepath.Join(root, path)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o755), os.WriteFile(p, []byte(text), 0o644)); err != nil {
@@ -52,9 +53,9 @@ u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection
 		return "", nil
 	}
 	want := []VPN{
-		{"ovpn:home", "OpenVPN", "home", false, false}, {"if:tun1", "OpenVPN", "tun1", true, true}, {"nm:u1", "OpenVPN", "Work: main", true, false},
-		{"wg:hand", "WireGuard", "hand", true, false}, {"wg:office", "WireGuard", "office", true, false}, {"if:other", "WireGuard", "other", true, true},
-		{"nm:u2", "WireGuard", "wg-nm", false, false}, {"zt:", "ZeroTier", "ZeroTier", false, false},
+		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Edit: true},
+		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true},
+		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true},
 	}
 	if got := Find([]string{"wg:office", "wg:../x", "nm:evil"}); !reflect.DeepEqual(got.VPNs, want) {
 		t.Errorf("got %+v", got.VPNs)

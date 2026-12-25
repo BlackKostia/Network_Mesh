@@ -116,11 +116,15 @@ async function refresh(force) {
 }
 
 const netOf = (id) => state.profiles.find((p) => p.id === id);
-const colorOf = (id) => `var(--n${Math.max(0, state.profiles.findIndex((p) => p.id === id)) % 6})`;
 const PILL = { on: "ok", login: "warn", approval: "warn", permit: "warn", noroute: "warn", error: "bad" };
 const pill = (st, prefix) => h("span", { className: "pill " + (PILL[st] || "") }, t(prefix + st));
-const dot = (p) => h("span", { className: "dot" + (p.state === "on" ? "" : " off"), color: colorOf(p.id) });
-const netName = (id) => h("span", { className: "netname" }, isSystem(id) ? h("span", { className: "dot sys" + (sideOf(id).state === "on" ? "" : " off") }) : dot(netOf(id)), h("span", { className: "cut" }, sideOf(id).name));
+// The color of a dot always means the state, here and on the map: green works,
+// yellow waits, red is broken, an empty ring is off.
+const LOOK = { on: "on", off: "off", stopping: "off", error: "error" };
+const look = (st) => LOOK[st] || "wait";
+const dot = (st, extra) => h("span", { className: `dot ${look(st)} ${extra || ""}` });
+const status = (st, ...text) => h("span", { className: "status small " + look(st) }, ...text);
+const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state, isSystem(id) && "sys"), h("span", { className: "cut" }, sideOf(id).name));
 
 // A side of a bridge is one of our networks, or a network of this computer:
 // "if:eth0", or "if:*" for all of them.
@@ -181,27 +185,32 @@ const toggle = (id, checked, onchange, label) =>
 
 /* Networks */
 
+// choose makes a line of the list open its details.
+const choose = (id) => ({
+  tabIndex: 0, id: "net-" + id, role: "button", "aria-pressed": String(id === selected),
+  onclick: () => { selected = id; query = ""; render(); },
+  onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) e.currentTarget.click(); },
+});
+
 function networksPage() {
-  if (!state.profiles.length)
+  const other = host.vpn?.vpns?.find((x) => x.id === selected);
+  if (!state.profiles.length && !other)
     return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())), otherVPNs());
-  if (!netOf(selected)) selected = state.profiles[0].id;
+  if (!netOf(selected) && !other) selected = state.profiles[0].id;
   return h("div", { className: "split" },
     h("div", { className: "side", "data-scroll": "side" },
       h("div", { className: "row top" }, h("h1", {}, t("networks")), h("button", { onclick: () => networkForm() }, t("add"))),
       state.profiles.map((p) => h("div", {
-        className: "net" + (p.id === selected ? " sel" : ""), tabIndex: 0, id: "net-" + p.id, role: "button",
-        onclick: () => { selected = p.id; query = ""; render(); },
-        onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) e.currentTarget.click(); },
-      },
-        dot(p), h("strong", { className: "cut" }, p.name),
+        className: `net ${look(p.state)}`, ...choose(p.id) },
+        dot(p.state), h("strong", { className: "cut" }, p.name),
         toggle("on-" + p.id, p.enabled, (on) => act("profile/enable", { id: p.id, enabled: on }), p.name),
-        h("span", { className: "sub dim small cut" }, p.state === "on"
-          ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state)))),
+        h("div", { className: "sub cut" }, status(p.state, t("st_" + p.state)),
+          p.state === "on" && h("span", { className: "dim small" }, " · " + t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length))))),
       otherVPNs()),
-    networkDetails(netOf(selected)));
+    other ? vpnDetails(other) : networkDetails(netOf(selected)));
 }
 
-// otherVPNs are connections of other programs. They are only turned on and off.
+// otherVPNs are connections of other programs.
 const vpnBusy = new Set();
 async function vpnAct(id, path, body) {
   vpnBusy.add(id);
@@ -210,6 +219,7 @@ async function vpnAct(id, path, body) {
   vpnBusy.delete(id);
   render();
 }
+const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
 function otherVPNs() {
   const v = host.vpn;
   if (!v || !v.vpns?.length && !v.hidden && !v.canImport) return "";
@@ -218,11 +228,146 @@ function otherVPNs() {
     (v.vpns || []).map((x) => {
       const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
       sw.disabled = vpnBusy.has(x.id);
-      return h("div", { className: "net other" }, h("span", { className: "dot sys" + (x.on ? "" : " off") }), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
-        h("span", { className: "sub dim small" }, x.name === x.kind ? "" : x.kind + ", ", t(vpnBusy.has(x.id) ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")));
+      const st = vpnState(x);
+      return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
+        h("div", { className: "sub cut" }, status(st, t(x.trial ? "v_trial" : st === "wait" ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")),
+          x.name !== x.kind && h("span", { className: "dim small" }, " · " + x.kind)));
     }),
     v.hidden && h("button", { className: "quiet small", disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")),
     v.canImport && h("button", { className: "quiet small", disabled: vpnBusy.has("import"), title: t("v_import_h"), onclick: () => vpnAct("import", "host/vpnimport", {}) }, t("v_import")));
+}
+
+// vpnInfo holds the settings that were read, by the connection's id. ZeroTier
+// has a list of networks there, once the administrator has shown it.
+const vpnInfo = {};
+async function loadVPN(x) {
+  if (!vpnInfo[x.id]?.id) vpnInfo[x.id] = {};
+  else vpnInfo[x.id].trial = false; // or drawing would ask again
+  try { vpnInfo[x.id] = await api("host/vpnget", { id: x.id }); }
+  catch (e) { vpnInfo[x.id] = { error: e.message }; }
+  render();
+}
+
+function vpnDetails(x) {
+  const zt = x.id === "zt:", form = x.edit && !zt, st = vpnState(x);
+  // The settings may have changed when a trial ends.
+  if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
+  const s = vpnInfo[x.id] || {};
+  s.trial = x.trial > 0;
+  const confirm = (keep) => vpnAct(x.id, "host/vpnconfirm", { id: x.id, enabled: keep }).then(() => form && loadVPN(x));
+  return h("div", { className: "page", "data-scroll": "vpn" + x.id },
+    h("div", { className: "head" },
+      h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name),
+        h("span", { className: "pill " + { on: "ok", wait: "warn" }[st] }, t(x.trial ? "v_trial" : "v_" + st))),
+      x.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t(form ? "v_all" : "v_settings")),
+      form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id]); } }, t("edit"))),
+    x.trial > 0 && h("div", { className: "note warn" }, t("v_trial_t", x.trial),
+      h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), vpnBusy.has(x.id)), h("button", { disabled: vpnBusy.has(x.id), onclick: () => confirm(false) }, t("v_undo")))),
+    s.error && h("div", { className: "note bad" }, s.error),
+    x.fixed && h("div", { className: "note" }, t("v_fixed_t")),
+    !x.fixed && !x.edit && !x.open && h("div", { className: "note" }, t(x.kind === "ZeroTier" ? "v_own_t" : "v_file_t")),
+    zt && zeroTier(x),
+    s.id && vpnFacts(s));
+}
+
+function vpnFacts(s) {
+  const fact = (k, v) => v && [h("dt", {}, t(k)), h("dd", {}, v)];
+  const many = (l) => !!l?.length && h("span", { className: "mono" }, l.join(", "));
+  const w = s.wireguard, yes = (b) => t(b ? "yes" : "no");
+  return [
+    h("dl", { className: "facts" },
+      fact("v_kind", s.kind),
+      fact("v_remote", many(s.remote && [s.remote])), fact("v_user", s.user),
+      fact("address", many(w?.addresses)), fact("v_dns", many(s.dns)),
+      fact("v_routes", many(s.routes)), !w && fact("v_default", yes(s.default)),
+      w && fact("v_auto", yes(s.auto))),
+    w && [h("h2", {}, t("v_peers")), (w.peers || []).map((p) => h("dl", { className: "facts" },
+      fact("v_endpoint", many(p.endpoint && [p.endpoint])), fact("v_allowed", many(p.allowedIPs)),
+      fact("v_public", many([p.publicKey]))))],
+  ];
+}
+
+function vpnForm(s) {
+  const secret = (name) => h("input", { type: "password", name, autocomplete: "off", placeholder: t("v_secret") });
+  const number = (name, value, max, placeholder) => h("input", { type: "number", name, value: value || "", min: 0, max, placeholder });
+  const list = (name, l) => text(name, (l || []).join(", "), { className: "mono" });
+  const w = s.wireguard;
+  const peers = h("div", { className: "peers" });
+  const addPeer = (p) => {
+    const box = h("fieldset", { "data-was": p.was || "" },
+      field(t("v_endpoint"), text("endpoint", p.endpoint, { className: "mono", placeholder: "vpn.example.com:51820" })),
+      field(t("v_allowed"), list("allowed", p.allowedIPs), t("v_allowed_h")),
+      field(t("v_public"), text("public", p.publicKey, { className: "mono", required: true })),
+      h("div", { className: "two" },
+        field(t("v_shared"), secret("shared")),
+        field(t("v_alive"), number("alive", p.keepAlive, 65535, "0"), t("v_alive_h"))),
+      h("button", { type: "button", className: "quiet danger", onclick: () => box.remove() }, t("v_peer_del")));
+    peers.append(box);
+  };
+  (w?.peers || []).forEach(addPeer);
+  const f = dialog(s.name, [
+    field(t("f_name"), text("name", s.name, { required: true })),
+    w && field(t("v_addresses"), list("addresses", w.addresses)),
+    s.kind === "OpenVPN" && [
+      field(t("v_remote"), text("remote", s.remote, { className: "mono", required: true }), t("v_remote_h")),
+      h("div", { className: "two" }, field(t("v_user"), text("user", s.user)), field(t("v_password"), secret("password")))],
+    field(t("v_dns"), list("dns", s.dns), t(w ? "v_dns_hw" : "v_dns_h")),
+    !w && [
+      check("default", s.default, t("v_default"), t("v_default_h")),
+      field(t("v_routes"), list("routes", s.routes), t("v_routes_h"))],
+    w && check("auto", s.auto, t("v_auto")), // NetworkManager ignores it for the others
+    w && [h("h2", {}, t("v_peers")), peers, h("button", { type: "button", style: "justify-self:start", onclick: () => addPeer({}) }, t("v_peer_add")),
+      h("details", {}, h("summary", {}, t("f_more")), h("div", {},
+        field(t("v_private"), secret("private")),
+        h("div", { className: "two" }, field(t("v_port"), number("port", w.port, 65535, t("v_any"))), field("MTU", number("mtu", w.mtu, 9000, t("v_any"))))))],
+    h("p", { className: "dim small" }, t("v_save_h")),
+  ], async (d) => {
+    const in_ = { id: s.id, kind: s.kind, name: d.get("name"), auto: w ? d.has("auto") : s.auto, dns: words(d.get("dns")) };
+    if (w) in_.wireguard = {
+      addresses: words(d.get("addresses")), port: +d.get("port"), mtu: +d.get("mtu"), privateKey: d.get("private").trim(),
+      peers: [...peers.children].map((b) => {
+        const v = (n) => b.querySelector(`[name=${n}]`).value.trim();
+        return { was: b.dataset.was, publicKey: v("public"), sharedKey: v("shared"), endpoint: v("endpoint"), allowedIPs: words(v("allowed")), keepAlive: +v("alive") };
+      }),
+    };
+    else Object.assign(in_, { remote: d.get("remote")?.trim() ?? "", user: d.get("user")?.trim() ?? "", password: d.get("password") ?? "", default: d.has("default"), routes: routes(d.get("routes")) });
+    const b = f.querySelector(".actions .primary");
+    b.textContent = t("v_wait");
+    try { await api("host/vpnsave", in_); }
+    finally { b.textContent = t("save"); loadVPN(s); }
+  });
+  f.closest("dialog").classList.add("wide");
+}
+// A route can have spaces in it: "10.1.0.0/16 via 10.0.0.1".
+const routes = (s) => s.split(/[,;\n]+/).map((r) => r.trim().replace(/\s+/g, " ")).filter(Boolean);
+
+function zeroTier(x) {
+  const run = async (...args) => {
+    vpnBusy.add(x.id); render();
+    try { vpnInfo[x.id] = { networks: await api("host/vpnzt", { args }) }; }
+    catch (e) { toast(e.message); }
+    vpnBusy.delete(x.id);
+    await refresh(true); render();
+  };
+  const join = () => dialog(t("zt_join"), [field(t("zt_id"), text("id", "", { className: "mono", required: true, placeholder: "8056c2e21c000001" }), t("zt_id_h"))],
+    async (d) => { vpnInfo[x.id] = { networks: await api("host/vpnzt", { args: ["join", d.get("id").trim().toLowerCase()] }) }; render(); });
+  const list = vpnInfo[x.id]?.networks, busy = vpnBusy.has(x.id);
+  const option = (n, o) => {
+    const sw = toggle(`zt-${n.id}-${o}`, n[o], (on) => run(o, n.id, on ? "1" : "0"), t("zt_" + o));
+    sw.disabled = busy;
+    return h("label", { className: "check" }, sw, h("span", {}, t("zt_" + o)));
+  };
+  if (!x.on) return h("div", { className: "note" }, t("zt_off"));
+  if (!list) return [h("p", { className: "dim" }, t("zt_t")), h("p", {}, h("button", { disabled: busy, onclick: () => run() }, t("zt_show")))];
+  return [
+    h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { disabled: busy, onclick: join }, t("zt_join"))),
+    !list.length && h("p", { className: "dim" }, t("zt_none")),
+    h("div", { className: "list" }, list.map((n) => h("div", { className: "item" },
+      h("div", { className: "row" }, h("strong", { className: "grow cut" }, n.name || n.id),
+        h("button", { className: "quiet danger", disabled: busy, onclick: () => confirmBox(t("zt_leave_t", n.name || n.id), t("zt_leave"), async () => { vpnInfo[x.id] = { networks: await api("host/vpnzt", { args: ["leave", n.id] }) }; render(); }) }, t("zt_leave"))),
+      h("div", { className: "meta small dim" }, h("span", { className: "mono" }, n.id), h("span", {}, STRINGS.en["zt_" + n.status] ? t("zt_" + n.status) : n.status), h("span", { className: "mono" }, (n.assignedAddresses || []).join(", "))),
+      h("div", { className: "options" }, ["allowManaged", "allowGlobal", "allowDefault", "allowDNS"].map((o) => option(n, o)))))),
+  ];
 }
 
 function networkDetails(p) {

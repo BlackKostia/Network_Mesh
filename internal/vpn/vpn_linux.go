@@ -18,7 +18,7 @@ import (
 // System runs a command. Tests replace it.
 var system = func(name string, args ...string) (string, error) {
 	c := exec.Command(name, args...)
-	c.Env = append(os.Environ(), "LC_ALL=C") // the output is read by this program
+	c.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=") // the output is read by this program
 	out, err := c.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out)))
@@ -67,6 +67,8 @@ func foreign(file string) bool {
 // networkManager lists the connections that the desktop's network menu has.
 func networkManager() (out []VPN, devices map[string]bool) {
 	devices = map[string]bool{}
+	_, err := exec.LookPath(editor)
+	window := err == nil
 	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,NAME", "connection", "show")
 	if err != nil {
 		return nil, devices
@@ -76,7 +78,7 @@ func networkManager() (out []VPN, devices map[string]bool) {
 		if len(f) != 6 || foreign(f[4]) {
 			continue
 		}
-		v := VPN{ID: "nm:" + f[0], Name: f[5], On: f[2] == "yes", Kind: "WireGuard"}
+		v := VPN{ID: "nm:" + f[0], Name: f[5], On: f[2] == "yes", Kind: "WireGuard", Edit: true, Open: window}
 		switch f[1] {
 		case "wireguard":
 			devices[f[3]] = true
@@ -117,7 +119,7 @@ func services() (out []VPN) {
 	}
 	for _, n := range names {
 		if n == ztUnit {
-			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n]})
+			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n], Edit: true})
 			continue
 		}
 		for m, u := range units {
@@ -277,6 +279,7 @@ func Set(exe, id string, on bool) error {
 	m, name := split(id)
 	if m == "nm" {
 		// The network menu's own service checks the rights and asks for secrets.
+		switched(id, on)
 		_, err := system("nmcli", "--wait", "40", "connection", word, "uuid", name)
 		return err
 	}
@@ -293,6 +296,9 @@ func Helper(args []string, out io.Writer) error {
 			fmt.Fprintln(out, id)
 		}
 		return nil
+	}
+	if len(args) > 0 && args[0] == "zt" {
+		return ztHelper(args[1:], out)
 	}
 	if len(args) != 2 || args[0] != "up" && args[0] != "down" {
 		return errors.New("bad request")

@@ -88,18 +88,19 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, Tray: trayVisible(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
-				VPN: w.vpns.Load(), Update: w.updateInfo(),
+				VPN: w.vpnList(), Update: w.updateInfo(),
 			}
 		},
-		SetLogin:      func(on bool) error { return autostart.SetLogin(w.target, on) },
-		SetService:    w.setService,
-		SetBrowser:    w.setBrowser,
-		Connect:       w.connectTo,
-		SaveFile:      w.saveFile,
-		PickFile:      w.pickFile,
-		SetVPN:        w.setVPN,
-		ScanVPN:       w.scanVPNs,
-		ImportVPN:     w.importVPN,
+		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
+		SetService: w.setService,
+		SetBrowser: w.setBrowser,
+		Connect:    w.connectTo,
+		SaveFile:   w.saveFile,
+		PickFile:   w.pickFile,
+		VPN: &api.VPNHost{
+			Set: w.setVPN, Scan: w.scanVPNs, Import: w.importVPN,
+			Get: vpn.Get, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier,
+		},
 		CheckUpdate:   w.checkUpdate,
 		InstallUpdate: w.installUpdate,
 		Permit:        w.permit,
@@ -147,6 +148,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever, // avoids blank windows with some drivers
 		},
 	})
+	vpn.UndoAll()
 	w.mu.Lock()
 	w.closed = true
 	w.mu.Unlock()
