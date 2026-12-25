@@ -18,6 +18,7 @@ func RequestSudo(string, Plan) error { return errUnsupported }
 func Defaults() []string             { return nil }
 func Routes() []SysRoute             { return nil }
 func Upstreams() []netip.Addr        { return nil }
+func DNSOf(string) []netip.Addr      { return nil }
 func validIface(string) bool         { return false }
 func Helper(io.Reader) error         { return errUnsupported }
 

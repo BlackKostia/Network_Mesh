@@ -28,7 +28,7 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => { throw new Error(t("lost")); });
-  if (!r.ok) throw new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error);
+  if (!r.ok) throw Object.assign(new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error), { code: data.code });
   return data;
 }
 
@@ -153,7 +153,7 @@ const sysKind = (name) => [
   [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
 ].find(([re]) => re.test(name))?.[1];
 function sideOf(id) {
-  if (!isSystem(id)) return netOf(id);
+  if (!isSystem(id)) return netOf(id) || { id, name: "?", state: "off", ips: [], subnets: [] };
   if (id === ANY) return { id, name: t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
   const n = state.system.find((x) => x.id === id);
   const name = id.slice(3), kind = sysKind(name);
@@ -261,6 +261,7 @@ function attention() {
   if (a.state === "permit" || a.state === "error" || a.names === "blocked") add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
+  for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
   const wanted = (w) => isSystem(w.net) || netOf(w.net)?.enabled;
@@ -890,14 +891,14 @@ function leftover() {
 
 function bridgesPage() {
   const add = () => primary(t("add_bridge"), () => bridgeForm());
-  if (!state.bridges.length && bridgeView === "list")
-    return h("div", { className: "page" }, leftover(), empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how")))));
-  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id));
+  const none = () => empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how"))));
+  const invited = state.invites.filter((v) => !over(v)).length;
+  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id), id === "invites" && invited > 0 && ` (${invited})`);
   return h("div", { className: "page", "data-scroll": "bridges" + bridgeView },
-    title("bridges", t(bridgeView === "map" ? "map_t" : "bridges_t"), "bridges", add()),
+    title("bridges", t({ map: "map_t", invites: "n_about" }[bridgeView] || "bridges_t"), bridgeView === "invites" ? "invites" : "bridges", bridgeView === "invites" ? state.invites.length > 0 && inviteButton() : (state.bridges.length > 0 || bridgeView === "map") && add()),
     leftover(),
-    h("div", { className: "choices" }, tab("list"), tab("map")),
-    bridgeView === "map" ? mapView() : h("div", { className: "list" }, state.bridges.map(bridgeItem)));
+    h("div", { className: "choices" }, tab("list"), tab("invites"), tab("map")),
+    bridgeView === "map" ? mapView() : bridgeView === "invites" ? invitesView() : state.bridges.length ? h("div", { className: "list" }, state.bridges.map(bridgeItem)) : none());
 }
 
 const permitRow = (label) => h("div", { className: "row" }, host.window
@@ -1233,7 +1234,7 @@ function accessPage() {
   return h("div", { className: "page", "data-scroll": "access" },
     title("access", t("a_t"), "access"),
     leftover(),
-    h("div", { className: "ways" }, state.allApps.supported && appsSection(), sitesSection(), portsSection()));
+    h("div", { className: "ways" }, state.allApps.supported && appsSection(), programsSection(), sitesSection(), portsSection()));
 }
 
 const way = (name, look, sw, text, ...rest) => h("section", { className: "way" },
