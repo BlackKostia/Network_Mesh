@@ -40,7 +40,10 @@ const reach = (what, host, port, want, seconds) => until(`${what}: ${host}`, () 
 let socket, last = 0;
 const answers = new Map();
 const trouble = () => sh("logcat -d -t 6000").split("\n").filter(l => /networkmesh|NetworkMesh|libmesh|GoLog|AndroidRuntime|DEBUG  /.test(l)).slice(-80).join("\n");
+const front = () => (sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes(app));
+let ready = false;
 async function openApp() {
+  ready = false;
   let start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
   for (let i = 0; ; i++) {
     try {
@@ -55,13 +58,21 @@ async function openApp() {
       if (await js("typeof state === 'object' && !!state") !== true) throw new Error("the page is empty");
       // On a slow emulator the home screen may still come up, over the app.
       await sleep(2000);
-      if (!(sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes(app))) throw new Error("not on the screen");
+      if (!front()) throw new Error("not on the screen");
+      ready = true;
       return;
     } catch (e) { if (i > 20) throw e; start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`); }
     await sleep(500);
   }
 }
 async function js(expression) {
+  // A page that is not on the screen sleeps. The home screen of a slow emulator
+  // comes up over the app as late as a minute after the start.
+  if (ready && !front()) {
+    console.log("the app was not on the screen");
+    sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
+    await sleep(1000);
+  }
   const id = ++last;
   const m = await new Promise((ok, fail) => {
     answers.set(id, ok);
