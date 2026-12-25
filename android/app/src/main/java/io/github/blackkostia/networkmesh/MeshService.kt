@@ -44,7 +44,14 @@ class MeshService : VpnService() {
         return START_STICKY
     }
 
+    /** With "Block connections without VPN" Android lets nothing past us, so we carry the rest too. */
+    private fun lockdown() {
+        val on = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled
+        (application as App).worker.post { Core.call("lockdown", JSONObject().put("on", on).toString()) }
+    }
+
     private fun begin() {
+        lockdown()
         running = true
         try {
             startService(Intent(this, Keeper::class.java))
@@ -150,6 +157,7 @@ class MeshService : VpnService() {
     /** Keeps the notification true. The screen shows more, so rarely is enough. */
     private val watch = object : Runnable {
         override fun run() {
+            lockdown()
             (application as App).worker.post {
                 val text = summary()
                 main.post {

@@ -41,11 +41,13 @@ type Manager struct {
 	totals  map[string]*traffic
 	// kept are the routes of networks that are on. A network that is away for a
 	// moment keeps them, so that nothing meant for it goes another way.
-	kept    map[string][]netip.Prefix
-	plan    Plan
-	planned chan struct{} // closed when the plan changes
-	direct  context.Context
-	drop    context.CancelFunc // ends the direct connections
+	kept map[string][]netip.Prefix
+	plan Plan
+	// lockdown is Android's "Block connections without VPN".
+	lockdown bool
+	planned  chan struct{} // closed when the plan changes
+	direct   context.Context
+	drop     context.CancelFunc // ends the direct connections
 }
 
 type running struct {
@@ -334,7 +336,11 @@ func (m *Manager) planLocked() {
 		for _, r := range m.kept {
 			all = append(all, r...)
 		}
-		if m.cfg.Internet != "" {
+		if m.lockdown {
+			// Android lets nothing past the VPN, so what is not ours goes through
+			// here as well, and on from the app itself. See pick.
+			all = append(all, netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
+		} else if m.cfg.Internet != "" {
 			// Also while that network is away: rather no internet than one that
 			// goes past the VPN.
 			for _, l := range m.system.local() {
@@ -543,7 +549,7 @@ func (m *Manager) pick(ctx context.Context, ip netip.Addr) (way, error) {
 	if ip.IsLoopback() || !ip.IsGlobalUnicast() || ip == selfAddr || ip == self6 {
 		return way{}, errNotIn // the app itself must not become a door to the phone
 	}
-	if m.cfg.Internet == "" && !near {
+	if m.cfg.Internet == "" && !near && (!m.lockdown || tsaddr.IsTailscaleIP(ip)) {
 		return way{}, errNotIn // no route of ours leads there
 	}
 	t := m.totals[""]

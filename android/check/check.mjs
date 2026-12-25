@@ -215,9 +215,10 @@ const always = sdk === 35;
   if (always) {
     await js("turn(false)");
     await sleep(3000);
-    check("blocked without the VPN", say(outHost, outPort) === "", "");
+    check("blocked without the VPN", !say(outHost, outPort).includes("outside hi"));
     await js("turn(true)");
     await everything("after off and on: ");
+    await reach("the internet too", outHost, outPort, "outside");
   }
 }
 

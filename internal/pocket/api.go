@@ -254,6 +254,14 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 			m.Moved()
 		}
 		return nil, nil
+	case "lockdown":
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.lockdown != a.On {
+			m.lockdown = a.On
+			m.poke()
+		}
+		return nil, nil
 	case "screen":
 		asleep.Store(!a.On)
 		if a.On {

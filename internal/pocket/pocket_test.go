@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -576,6 +577,16 @@ func TestInternet(t *testing.T) {
 	waitOn(t, m, id)
 	if _, err := say(apps, "tcp", "93.184.216.34:80"); err == nil {
 		t.Error("the internet goes through a network that nobody has chosen for it")
+	}
+	call(t, m, "lockdown", map[string]any{"on": true})
+	eventually(t, "everything comes here", func() error {
+		if p, _ := m.WaitPlan(0); !slices.Contains(p.Routes, "0.0.0.0/0") {
+			return fmt.Errorf("%v", p.Routes)
+		}
+		return nil
+	})
+	if w, err := m.pick(t.Context(), netip.MustParseAddr("93.184.216.34")); err != nil || w.ctx != m.direct {
+		t.Error("the usual way is closed:", err)
 	}
 	call(t, m, "internet", map[string]any{"id": id})
 	expect(t, apps, "tcp", "93.184.216.34:80", "site hi")
