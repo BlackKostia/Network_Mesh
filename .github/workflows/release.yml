@@ -13,7 +13,26 @@ permissions:
 concurrency: release
 
 jobs:
+  macos: # the window of macOS can be built only there
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*.pkg
+          if-no-files-found: error
+
   release:
+    needs: macos
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -50,10 +69,16 @@ jobs:
       - name: Build
         run: ./build.sh
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dist
+
       - name: Publish
         run: |
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Network_Mesh $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-setup-$VERSION.exe" \
+            "dist/network-mesh-$VERSION-macos.pkg" \
             dist/network-mesh-cli-linux-amd64 dist/network-mesh-cli-linux-arm64
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"

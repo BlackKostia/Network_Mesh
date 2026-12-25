@@ -16,11 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # Separate machines, because the parts change the system. It is quicker too.
+  mac:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-15-intel]
+        part: [test, system, package]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -30,24 +32,28 @@ jobs:
           go-version-file: go.mod
 
       - name: Test
+        if: matrix.part == 'test'
         run: go test -tags headless ./...
 
       - name: Test with the system
+        if: matrix.part == 'system'
         run: |
           go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
           export NM_MAC_TEST="$RUNNER_TEMP/network-mesh"
-          go test ./internal/engine ./internal/sysproxy -run TestMac -v -count=1
+          go test ./internal/sysproxy ./internal/engine -run TestMac -v -count=1
 
       - name: Build the package
+        if: matrix.part == 'package'
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
 
       - name: Try the package
+        if: matrix.part == 'package'
         run: SHOTS="$RUNNER_TEMP/shots" packaging/macos/check.sh dist/*.pkg
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && matrix.part == 'package'
         with:
           name: ${{ matrix.os }}
           path: |
