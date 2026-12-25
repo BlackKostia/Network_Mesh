@@ -58,7 +58,8 @@ for (const id of ["nav-home", "nav-networks"]) {
 const key = execFileSync("C:\\Program Files\\WireGuard\\wg.exe", ["genkey"], { encoding: "utf8" }).trim();
 const added = await call("host/vpnimport", { name: "nm-added", text: `[Interface]\nPrivateKey = ${key}\nAddress = 10.71.0.1/24\n` });
 check("WireGuard is added", added.id === "wg:nm-added" && (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.remove), JSON.stringify(added));
-check("other accounts cannot read its key", !/Users|Everyone/.test(ps("(Get-Acl 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*').Access.IdentityReference")), ps("(Get-Acl 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*').Access.IdentityReference"));
+const rights = ps("icacls 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*'");
+check("other accounts cannot read its key", /Administrators/.test(rights) && !/Users|Everyone/.test(rights), rights);
 await call("host/vpn", { id: "wg:nm-added", enabled: true });
 await until("the added WireGuard is on", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.on && v.devs?.length));
 await call("host/vpnremove", { id: "wg:nm-added" });
