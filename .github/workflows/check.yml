@@ -131,18 +131,18 @@ jobs:
           Get-ChildItem 'C:\Program Files\Network_Mesh'
           if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
       - name: All programs, bridges and the service
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealAllApps$' '-test.v' '-test.timeout=15m'
       - name: WireGuard
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 5
           ./real.test.exe '-test.run=^TestRealWireGuard$' '-test.v' '-test.timeout=8m'
       - name: A bridge opens nothing else
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealForwarding$' '-test.v' '-test.timeout=8m'
       - name: ZeroTier
-        if: always() && matrix.os == 'windows-2025'
+        if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
         run: |
           choco install zerotier-one -y --no-progress | Select-Object -Last 5
           foreach ($i in 1..60) { gh run download $env:GITHUB_RUN_ID -R $env:GITHUB_REPOSITORY -n zerotier 2>$null; if (Test-Path zt.txt) { break }; Start-Sleep 5 }
@@ -155,7 +155,7 @@ jobs:
           & $cli -q listnetworks
           ./real.test.exe '-test.run=^TestRealZeroTier$' '-test.v' '-test.timeout=8m'
       - name: Uninstall
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
           $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
@@ -191,7 +191,7 @@ jobs:
           Start-Process 'C:\Program Files\Network_Mesh\network-mesh.exe'
           node packaging/windows/check-window.mjs
       - name: What the screen shows
-        if: always()
+        if: ${{ !cancelled() }}
         shell: powershell
         run: |
           Get-CimInstance Win32_Process | Where-Object Name -match 'network-mesh|webview2' | Format-List Name,CommandLine
@@ -208,7 +208,7 @@ jobs:
           [Convert]::ToBase64String($m.ToArray())
           "::endgroup::"
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: window
           path: shots
@@ -239,13 +239,13 @@ jobs:
       - name: All programs, bridges and the service
         run: ./real.test -test.run '^TestRealAllApps$' -test.v -test.timeout 15m
       - name: WireGuard
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
       - name: A bridge opens nothing else
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
       - name: ZeroTier
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL https://install.zerotier.com -o /tmp/zt.sh
           sudo bash /tmp/zt.sh || true
@@ -257,7 +257,7 @@ jobs:
           sudo zerotier-cli listnetworks
           ./real.test -test.run '^TestRealZeroTier$' -test.v -test.timeout 8m
       - name: Uninstall
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get remove -y network-mesh
           ! ip link show tsmany0

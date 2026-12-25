@@ -58,6 +58,13 @@ func shell(line string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// realLab is newLab for the installed program, which leaves the names of
+// Tailscale to Tailscale's own server.
+func realLab(t *testing.T) *lab {
+	labZone = "example.net"
+	return newLab(t)
+}
+
 // app is the installed program with its own data directory.
 type app struct {
 	t        *testing.T
@@ -229,7 +236,7 @@ func osDial(network, addr string) func() (string, error) {
 
 func TestRealAllApps(t *testing.T) {
 	realExe(t)
-	l := newLab(t)
+	l := realLab(t)
 	a := newApp(t, l)
 	routes := map[bool]string{
 		true:  "Get-NetRoute -AddressFamily IPv4 | Where-Object InterfaceAlias -ne 'tsmany0' | Sort-Object DestinationPrefix,ifIndex | ForEach-Object { \"$($_.DestinationPrefix) $($_.NextHop) $($_.InterfaceAlias)\" }",
@@ -261,11 +268,11 @@ func TestRealAllApps(t *testing.T) {
 			err := a.call("state", nil, &s)
 			return s.AllApps.State + " " + s.AllApps.Names + " " + s.AllApps.Error, err
 		})
-		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.ts.net:80"))
+		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.example.net:80"))
 		expect(t, "name with the network "+when, "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
 		expect(t, "short name "+when, "work-server hi", osDial("tcp", "server:80"))
 		expect(t, "behind a router "+when, "lan-10.77.0.8:22 hi", osDial("tcp", "10.77.0.8.home.tsm:22"))
-		expect(t, "udp "+when, "udp hi", osDial("udp", "nas.home-net.ts.net:53"))
+		expect(t, "udp "+when, "udp hi", osDial("udp", "nas.home-net.example.net:53"))
 		outside(when)
 	}
 	works("at first")
@@ -476,6 +483,12 @@ func TestRealWireGuard(t *testing.T) {
 // this computer, and nothing else.
 func TestRealForwarding(t *testing.T) {
 	exe := realExe(t)
+	if !onWindows {
+		// Docker has made these machines route, and refuses what is not its own.
+		if out := shell("sudo sysctl -qw net.ipv4.ip_forward=0 && sudo iptables -P FORWARD ACCEPT"); out != "" {
+			t.Fatal(out)
+		}
+	}
 	first, second := wireguard(t, "nm-first", "10.68.0"), wireguard(t, "nm-second", "10.69.0")
 	if _, err := vpn.Scan(exe); err != nil {
 		t.Fatal(err)
@@ -537,7 +550,7 @@ func TestRealForwarding(t *testing.T) {
 	t.Logf("one side is enough: %v", passes())
 	forwarding(false, "nm-first")
 
-	l := newLab(t)
+	l := realLab(t)
 	a := newApp(t, l)
 	defer a.kill()
 	id := a.bridge(config.Bridge{Name: "device", Kind: "device", From: "if:nm-first", To: "h", TargetHost: "nas"})
@@ -576,7 +589,7 @@ func TestRealForwarding(t *testing.T) {
 // in both directions. self and far are the addresses there of this computer
 // and of the other device.
 func acrossBridges(t *testing.T, peer farDial, side, self, far, who string) {
-	l := newLab(t)
+	l := realLab(t)
 	a := newApp(t, l)
 	defer a.kill()
 	eventually(t, "the app sees "+side, func() error {
@@ -708,11 +721,15 @@ func TestRealZeroTier(t *testing.T) {
 		}
 	}()
 	patient := func(what string) {
-		for range 6 { // two computers take a while to find each other
+		for range 12 { // two computers take a while to find each other
 			if got, _ := osDial("tcp", far+":80")(); got != "" {
 				break
 			}
-			t.Log(what, "waits for the other computer")
+			line := "sudo zerotier-cli peers"
+			if onWindows {
+				line = `& 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe' -q peers`
+			}
+			t.Logf("%s waits for the other computer\n%s", what, shell(line))
 			time.Sleep(8 * time.Second)
 		}
 		expect(t, what, "zerotier hi", osDial("tcp", far+":80"))
