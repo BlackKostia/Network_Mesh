@@ -2,7 +2,7 @@
 # Builds everything into dist/. Runs on Linux and needs Go, the Wails CLI
 # (go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4) and, for the
 # Linux window, libgtk-3-dev and libwebkit2gtk-4.1-dev. The installers need
-# dpkg-deb and makensis (package nsis).
+# dpkg-deb, rpmbuild (package rpm) and makensis (package nsis).
 set -eu
 cd "$(dirname "$0")"
 rm -rf dist build/bin
@@ -12,6 +12,7 @@ wails build -s -skipbindings -platform windows/amd64 -o network-mesh.exe
 cp build/bin/network-mesh build/bin/network-mesh.exe dist/
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 packaging/deb/build.sh dist/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
+packaging/rpm/build.sh "dist/network-mesh_${version}_amd64.deb" "$version" "dist/network-mesh-$version-1.x86_64.rpm"
 wails=$(go list -m -f '{{.Dir}}' github.com/wailsapp/wails/v2)
 makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DPROGRAM="$PWD/dist/network-mesh.exe" \
   -DWEBVIEW="$wails/internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe" \

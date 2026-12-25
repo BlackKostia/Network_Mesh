@@ -59,7 +59,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis rpm
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
@@ -78,7 +78,7 @@ jobs:
         run: |
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Network_Mesh $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-setup-$VERSION.exe" \
+            "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-$VERSION-1.x86_64.rpm" "dist/network-mesh-setup-$VERSION.exe" \
             "dist/network-mesh-$VERSION-macos.pkg" \
             dist/network-mesh-cli-linux-amd64 dist/network-mesh-cli-linux-arm64
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,61 @@
+"use strict";
+/* Pictures of the interface for the site and the README:
+   node shots.js <built site> <output folder>
+   It opens every page and fails if one has an error, so it is also the test of
+   the demo: a change of the interface can need a change of try/demo.js. */
+const { chromium } = require("playwright");
+const http = require("http"), fs = require("fs"), path = require("path");
+const [site, out] = process.argv.slice(2);
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+(async () => {
+  const server = http.createServer((q, r) => {
+    const name = path.normalize(decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
+    fs.readFile(path.join(site, name), (e, data) => { r.writeHead(e ? 404 : 200, { "Content-Type": TYPES[path.extname(name)] || "application/octet-stream" }); r.end(data); });
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const browser = await chromium.launch();
+  for (const lang of ["en", "uk"]) {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 690 }, deviceScaleFactor: 2 });
+    page.on("pageerror", (e) => { console.error(lang, e.message); process.exitCode = 1; });
+    await page.clock.install({ time: new Date("2026-06-17T14:20:00") });
+    await page.goto(`http://127.0.0.1:${server.address().port}/try/?lang=${lang}`);
+    await page.addStyleTag({ content: "* { transition: none !important; }" });
+    await page.waitForSelector("#nav-home");
+    const shot = async (name) => {
+      await page.clock.runFor(1700);
+      await page.screenshot({ path: path.join(out, `${name}.${lang}.png`) });
+    };
+    await shot("overview");
+    for (const button of await page.locator("#nav button").all()) {
+      await button.click();
+      await page.clock.runFor(1700);
+      if (!await page.locator("main > .page, main > .split").count()) throw new Error("An empty page: " + await button.textContent());
+    }
+    await page.click("#nav-devices");
+    await shot("devices");
+    await page.click("#nav-bridges");
+    await page.click(".choices button:nth-child(2)"); // the invitations
+    if (!await page.locator(".list .item").count()) throw new Error("No invitations");
+    await page.click(".choices button:last-child");
+    await shot("map");
+    await page.click("#nav-stats");
+    await page.clock.runFor(500);
+    await page.click(".choices button:nth-child(4)");
+    await shot("statistics");
+    // Another computer in the same window.
+    await page.click("#nav-settings");
+    await page.evaluate(() => addComputer());
+    await page.clock.runFor(1000);
+    await page.fill("[name=code]", "12345678");
+    await page.click("#dialog .actions .primary");
+    await page.clock.runFor(1000);
+    for (const button of await page.locator("#nav button").all()) {
+      await button.click();
+      await page.clock.runFor(3500);
+      if (await page.evaluate(() => !far || !!farProblem)) throw new Error("No other computer: " + await button.textContent());
+    }
+    await page.close();
+  }
+  await browser.close();
+  server.close();
+})().catch((e) => { console.error(e); process.exit(1); });

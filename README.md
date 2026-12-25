@@ -1,195 +1,92 @@
 # Network_Mesh
 
-Програма для Linux, Windows і macOS, яка збирає в одному вікні всі мережі комп'ютера. Вона тримає підключеними кілька мереж Tailscale і Headscale одночасно, вмикає та налаштовує WireGuard, OpenVPN і ZeroTier і за потреби будує мости між будь-якими з них.
+**All your networks in one window.** Network_Mesh keeps several Tailscale and Headscale networks connected at the same time, switches WireGuard, OpenVPN and ZeroTier next to them, and builds bridges between any of them. For Linux, Windows and macOS, in English and Ukrainian.
 
-Розробник: Недбайло Костянтин Геннадійович, [BlackKostia](https://github.com/BlackKostia) на GitHub, пошта ChessPlayerSedoy@gmail.com. Ліцензія: GNU GPL v3. Повідомити про проблему: [Issues](https://github.com/BlackKostia/Network_Mesh/issues).
+[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (51 s)](site/pages/img/demo.en.mp4)
 
-## Встановлення
+![Map of bridges between the networks Home, Work, Lab, WireGuard and Docker](site/pages/img/map.en.webp)
 
-**Linux (Debian, Ubuntu 22.04+, Mint 21+).** Програма з'явиться в меню застосунків:
+The networks in the picture are invented.
 
-    sudo apt install ./network-mesh_0.13.0_amd64.deb
+## What it is for
 
-Оновлення ставиться так само: нова версія закриває стару, а мережі, мости й налаштування лишаються. Видалення: `sudo apt remove network-mesh`.
+- **Home and work at once.** Stay in several Tailscale networks (tailnets), under different accounts, without switching between them.
+- **Devices by name in every program.** SSH, remote desktop, databases and browsers open `nas.your-net.ts.net` as usual. If two networks have a device with the same name or address, both stay reachable.
+- **Bridges.** Let colleagues in the work network use one port of your home NAS, without letting them into the home network. A bridge opens a port, a whole device or a subnet, and also works with WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. You can limit it to chosen devices or to a few hours, and see who used it.
+- **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
+- **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
+- **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
+- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
+- **One place for other VPNs.** Turn WireGuard, OpenVPN and ZeroTier connections on and off. On Linux you can also edit their settings, and a change to a running VPN is undone unless you confirm it.
 
-Раніше програма називалася Tailscale Many. Пакет `network-mesh` замінює пакет `tailscale-many` і працює з тими самими даними. Команда `tailscale-many` далі діє для старих налаштувань SSH. Під час цього одного переходу мости, яким потрібні права адміністратора, попросять надати доступ ще раз.
+It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
 
-**Windows 10/11 (64-розрядна).** Запустіть `network-mesh-setup-0.13.0.exe`. Встановлювач підтримує українську та англійську, додає ярлики, за потреби ставить WebView2 і оновлює попередню версію разом зі службою. Видалення — у параметрах Windows, «Програми». Tailscale Many буде замінено, другої копії не з'явиться. Файл не підписаний, тому SmartScreen може показати попередження.
+## Install
 
-**macOS 13 і новіші (Apple silicon та Intel).** Відкрийте `network-mesh-<версія>-macos.pkg`. Файл не підписаний сертифікатом Apple, тому перший раз macOS його зупинить. Відкрийте «Системні параметри» → «Приватність і безпека», внизу натисніть «Усе одно відкрити» і введіть пароль. Програма стане в «Програми» і зберігає дані під час оновлень. Коли macOS спитає про доступ до пристроїв у локальній мережі, дозвольте його, інакше мости до домашньої мережі не працюватимуть. Видалення:
+**Linux** (Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora, openSUSE; x86-64):
 
-    sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh
+    curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh
 
-Видалення програми лишає теку даних (див. «Дані»).
+[The script](site/pages/install.sh) adds a signed package repository, so new versions arrive with the other updates of the system. You can also download the package from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest) and install it yourself, for example with `sudo apt install ./network-mesh_*_amd64.deb`. That copy offers new versions in its window.
 
-**Без встановлення.** Windows: `network-mesh.exe`. Linux: `network-mesh-linux-amd64.tar.gz`, потрібен пакет `libwebkit2gtk-4.1-0`.
+**Windows 10/11** (64-bit): run `network-mesh-setup-*.exe` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed, so SmartScreen may show a warning.
 
-Особливості macOS:
+**macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest); versions after 0.13.0 have it. It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
 
-- Червона кнопка вікна ховає програму, а завершує її «Вийти» в меню значка вгорі або Cmd+Q.
-- «Для всіх програм» і мости з адаптером тримає невелика служба `com.blackkostia.networkmesh.net`. Вона відкриває адаптер `utun7213`, коли програма працює, і прибирає його разом із маршрутами та іменами, коли програма закрита. Імена йдуть через `/etc/resolver`.
-- Міст з адаптером («увесь пристрій», «підмережа») працює лише для «Цей комп'ютер». Іншим пристроям мережі можна дати один порт. Причина: macOS уміє пересилати пакети тільки між усіма своїми мережами відразу.
-- Порти до 1024 пароля не потребують.
-- Інші VPN: перемикаються підключення із системних параметрів (зокрема з програми WireGuard), `wg-quick` і ZeroTier. Змінювати їхні параметри тут не можна.
+**Without a window** (servers, also ARM64): `network-mesh-cli-linux-* serve` prints an address that opens the same interface in a browser. `… service install` keeps it running.
 
-**Без вікна** (сервер): `network-mesh-cli-linux-amd64 serve` друкує адресу з токеном, за якою той самий інтерфейс відкривається в браузері.
+## State of the project
 
-## Трей і автозапуск
-
-Усе вмикається на сторінці «Налаштування».
-
-- **Згортати в трей при закритті вікна.** Мережі працюють далі. У меню значка можна відкрити вікно, вмикати й вимикати мережі та вийти. У GNOME трей показує розширення AppIndicator; без нього вікно повертає повторний запуск програми.
-- **Запускати під час входу в систему.** Програма стартує згорнутою в трей.
-- **Працювати як служба.** Мережі підключаються разом із системою, ще до входу, і не залежать від вікна. Вікно тоді лише керує службою.
-  - Linux: служба systemd користувача з увімкненим `linger`.
-  - macOS: служба `com.blackkostia.networkmesh.service` з правами звичайного користувача. Увімкнення та вимкнення потребують пароля.
-  - Windows: служба `TailscaleMany` під власним обмеженим обліковим записом, який має доступ лише до теки даних і файлу програми. Увімкнення та вимкнення потребують підтвердження адміністратора.
-
-Якщо програма не встановлена, а просто лежить у теці, то перед переміщенням або заміною файлу вимкніть службу та автозапуск, а потім увімкніть їх знову.
-
-На сервері без вікна: `network-mesh-cli-linux-amd64 service install`, далі `… url` друкує адресу інтерфейсу, а `… service remove` вимикає службу.
-
-## Як це працює
-
-Для кожної мережі програма запускає окремий вузол Tailscale у власному процесі (бібліотека `tsnet`). Тому мережі не заважають ні одна одній, ні офіційному клієнту Tailscale. У кожній мережі цей комп'ютер видно як окремий пристрій `network-mesh`.
-
-Самі підключення не потребують прав адміністратора. Найпростіше дістатися до пристроїв через режим «Для всіх програм» (див. нижче). Способи без прав адміністратора:
-
-| Спосіб | Для чого |
+| | |
 |---|---|
-| Локальний проксі `127.0.0.1:11055` (SOCKS5 і HTTP) | Браузер та програми з підтримкою проксі. Мережа вибирається сама |
-| `http://127.0.0.1:11055/proxy.pac` | Те саме, але через проксі йдуть лише адреси ваших мереж |
-| Локальний порт, наприклад `127.0.0.1:3390 → pc:3389` | Віддалений стіл, бази даних, усе інше на TCP або UDP |
-| `ssh -o ProxyCommand="network-mesh nc %h %p" user@nas` | SSH |
+| Linux | In daily use. This is the main platform. |
+| Windows | Complete, but not yet tested enough on real computers. That concerns most of all “For all programs”, statistics, and bridges that need administrator rights. |
+| macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
+| Security | No independent audit yet. |
 
-Імена однакові для всіх способів, їх перелік є в розділі «Для всіх програм».
+Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).
 
-## Програми й сайти
+## How it works
 
-Сторінка «Програми й сайти» визначає, як програми цього комп'ютера потрапляють у ваші мережі. Є чотири способи.
+Every Tailscale network gets its own node inside the program (the `tsnet` library), so the networks do not disturb each other or the official client. Each network sees this computer as a separate device called `network-mesh`. Connecting needs no administrator rights.
 
-### Для всіх програм
+There are three ways for programs to reach the devices:
 
-Пристрої з усіх мереж відкриваються за іменем у будь-якій програмі: SSH, RDP, бази даних, файлові менеджери, браузери. Пароль адміністратора система запитує один раз, далі режим вмикається й вимикається без нього.
-
-| Ім'я | Що це |
-|---|---|
-| `nas.your-net.ts.net` | Повне ім'я пристрою |
-| `nas` | Коротке ім'я, перша мережа у списку, де воно є |
-| `nas.<коротке ім'я мережі>.tsm` | Пристрій саме цієї мережі |
-| `192.168.1.10.<коротке ім'я мережі>.tsm` | Адреса за маршрутизатором цієї мережі |
-
-Як це влаштовано:
-
-- **Адреси.** Різні мережі Tailscale можуть мати однакові адреси `100.x`, тому кожен пристрій отримує на цьому комп'ютері власну сталу адресу з `198.18.0.0/16` (діапазон для тестування мереж, якого немає в інтернеті). Якщо цей діапазон уже зайнятий, береться інший вільний. Відповідність зберігається в `addresses.json`.
-- **Маршрути.** На адаптер `tsmany0` іде лише цей діапазон, підмережі мостів і мережі, які ви відкрили самі. Типовий маршрут і маршрути інших VPN не змінюються. Правило `ip rule` з пріоритетом 5200 діє тільки для цих самих адрес.
-- **Імена.** Linux: systemd-resolved надсилає програмі лише питання про домени ваших мереж (split DNS). Windows: те саме роблять правила NRPT. Решта імен іде до звичайного DNS.
-- **Вимкнення.** Коли режим вимкнено або програма не працює, адаптер неактивний, і система не вживає ні його маршрутів, ні його DNS. «Прибрати з системи» видаляє все.
-
-Обмеження: лише IPv4, TCP, UDP і ping. Без systemd-resolved працюють адреси, але не імена. Якщо до тієї самої мережі підключений ще й офіційний Tailscale, повні імена її пристроїв відкриває він. **Частина для Windows написана, але на справжній Windows ще не перевірена.**
-
-### Окремі програми
-
-Програма з правилом ходить лише через вибрану мережу, решта програм цього не помічає. Наприклад, окремий браузер для робочого VPN. Запускати її треба кнопкою «Запустити», ярликом із меню програм або командою `network-mesh run "Назва" [інша команда]`.
-
-- **Linux.** Програма отримує власний простір мережі (user, network і mount namespace) з одним адаптером, який тримає Network_Mesh. Обійти правило з'єднання не може, запити імен теж ідуть через вибрану мережу. Прав адміністратора не треба. В Ubuntu 24.04 і новіших потрібен пакет .deb: він додає профіль AppArmor із дозволом `userns`.
-- **Мережа системи (OpenVPN, WireGuard, Wi-Fi).** Усі з'єднання прив'язані до її адаптера. Немає адаптера, немає й зв'язку.
-- **Tailscale і Headscale.** Адреси мережі йдуть у неї, решта інтернету напряму, через вихідний вузол або нікуди, як вибрано.
-- **Windows.** Браузери отримують окремий профіль і проксі. Інші програми лише змінні `HTTP_PROXY` і `HTTPS_PROXY`. На справжній Windows ще не перевірено.
-
-Обмеження: лише IPv4, TCP, UDP і ping. Програми snap не підтримуються, крім браузерів (через проксі). Усередині не працює `sudo`.
-
-### У браузерах
-
-Пристрої мереж і сайти зі списку відкриваються у браузері за звичайною адресою, пароль не потрібен. Для сайту поза мережами виберіть, через яку мережу його відкривати. Правило діє і для піддоменів. Якщо вибрана мережа не підключена, сайт не відкриється, але й не піде іншим шляхом. Сайт можна відкрити так само й для всіх програм.
-
-Перемикач записує адресу `proxy.pac` у налаштування проксі вашого користувача (Linux: Cinnamon, GNOME, MATE, KDE; Windows: «Параметри браузера»; macOS: проксі кожного підключення). Інші сайти відкриваються напряму. Якщо в системі вже є інший проксі, програма його не змінює. Firefox має використовувати «налаштування проксі системи» (так і є за замовчуванням). В інших середовищах вкажіть `http://127.0.0.1:11055/proxy.pac` у браузері самі.
-
-Звичайний сайт, якого немає в самій мережі, відкривається через її вихідний вузол (exit node). Виберіть його в параметрах мережі; на інший трафік він не впливає.
-
-Перш ніж видаляти програму в Linux, вимкніть цей перемикач.
-
-### Локальні порти
-
-Порт пристрою стає доступним як `127.0.0.1:порт`. Потрібно для програм, які приймають лише таку адресу, або коли режим «Для всіх програм» вимкнено.
-
-## Мости
-
-Міст пускає пристрої мережі А до ресурсів мережі Б через цей комп'ютер, поки програма працює. А і Б можуть бути мережами Tailscale або мережами самого комп'ютера: Wi-Fi, Ethernet, WireGuard та інші VPN, Docker, віртуальні машини. «Цей комп'ютер» означає всі його мережі разом із програмами на ньому.
-
-- **Один порт** (TCP або UDP): `network-mesh:8000` в А веде на `nas:80` у Б.
-- **Увесь пристрій** (TCP): будь-який порт `network-mesh` в А веде на той самий порт пристрою в Б.
-- **Підмережа** (TCP): А отримує маршрут, наприклад до `192.168.1.0/24` за Б. Маршрут треба схвалити в консолі мережі А, а на Linux-клієнтах увімкнути `--accept-routes`.
-
-Якщо А — мережа комп'ютера, то:
-
-| Міст | Як працює | Права адміністратора |
+| Way | How | Administrator |
 |---|---|---|
-| Один порт | Порт цього комп'ютера у вибраній мережі | Лише в Linux для портів до 1024 |
-| Увесь пристрій | Пристрій отримує власну адресу, наприклад `10.213.77.2`, з усіма портами TCP і UDP | Так |
-| Підмережа | Адреси підмережі відкриваються напряму, TCP і UDP | Так |
+| For all programs | A virtual adapter gives each device its own lasting address from `198.18.0.0/16`, and the system asks Network_Mesh only about names in your networks. The default route and the routes of other VPNs do not change. | Once |
+| In browsers | The system's proxy settings point to a PAC file that covers only your networks and the sites you choose | No |
+| Local ports | `127.0.0.1:3390` leads to `pc:3389` | No |
 
-Пароль система запитує один раз, коли з'являється міст, якому потрібне щось нове. Права отримує не програма, а короткий допоміжний запуск: він створює адаптер `tsmany0`, маршрути та правила iptables. Юніт `tailscale-many-net.service` відновлює їх після перезавантаження. Без графічного вікна те саме робить `tailscale-many permit`. Коли мости видалено, сторінка «Мости» пропонує прибрати зайве.
+There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCommand="network-mesh nc %h %p" user@nas`.
 
-Щоб інші пристрої мережі А (не лише цей комп'ютер) дістались до адреси моста, їм потрібен маршрут через цей комп'ютер. У Docker і віртуальних машин він зазвичай уже є.
+“For all programs” carries IPv4 only: TCP, UDP and ping. On Linux, names need systemd-resolved; without it the addresses still work.
 
-У Windows для цього потрібна встановлена програма (не окремий файл). Адаптер тримає невелика служба `NetworkMeshNet`; драйвер [Wintun](https://www.wintun.net/) завантажується один раз із сайту розробника зі звіркою контрольної суми. **Ця частина для Windows написана, але на справжній Windows ще не перевірена.**
+A bridge runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
-Міст працює в один бік; для зворотного доступу створіть другий.
+## Your data
 
-**Безпека.** Мостом може скористатися кожен, кому правила доступу (ACL) мережі А дозволяють з'єднання з пристроєм `network-mesh`. У мережі Б такі з'єднання мають вигляд з'єднань цього комп'ютера, тож правила Б не розрізняють, хто за ними стоїть. Обмежуйте доступ в ACL мережі А і переконайтеся, що власники обох мереж не проти.
+Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
-Доступ до моста можна обмежити вибраними пристроями й адресами або часом (1–24 години). «Журнал» біля моста показує останні 200 з'єднань, зокрема відхилені; він зберігається лише в пам'яті.
+Network_Mesh has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 
-### Запрошення
+## A similar program
 
-Посилання або QR-код відкриває гостеві один сервіс на час від години до місяця («Мости» → «Запрошення»). Гість не ставить нічого.
+[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN and ZeroTier.
 
-- **Сайт** програма передає через себе (зворотний проксі). Посилання містить випадковий ключ, далі гостя впізнає cookie, тож ключ не лишається в адресі сторінок.
-- **Інший сервіс** (SSH, RDP, база даних) отримує власний порт, відкритий лише для адреси гостя, який натиснув «Відкрити».
-- Коли час вийшов, усі з'єднання гостя закриваються.
-- З Tailscale і Headscale дорога зашифрована. З Wi-Fi чи Ethernet це звичайний HTTP. З інтернету гостя пускає Tailscale Funnel, його треба дозволити в консолі.
+## Development
 
-### Кілька комп'ютерів
+Go, with a window made with [Wails](https://wails.io) and an interface in plain HTML, CSS and JavaScript.
 
-З одного вікна можна керувати мережами й мостами на інших своїх комп'ютерах («Налаштування» → «Кілька комп'ютерів»). Програма, якій це дозволено, слухає порт 41230 лише всередині вибраної мережі Tailscale або Headscale.
+    ./build.sh                    # everything, in dist/
+    packaging/macos/build.sh      # the installer for macOS, only on a Mac
+    go test ./internal/...        # with two real test networks in one process
+    site/build.sh /tmp/site       # the site with the interface to try
 
-- Перший доступ дає восьмизначний код: 10 хвилин, один раз, до п'яти спроб. На сервері без екрана його показує `network-mesh share МЕРЕЖА`.
-- Далі потрібні і випадковий ключ, і той самий пристрій мережі (за сталим ідентифікатором вузла). Керований комп'ютер зберігає лише хеш ключа, у резервну копію ключі не потрапляють.
-- Здалеку не можна запускати програми, створювати запрошення, читати резервну копію, змінювати налаштування й вимикати мережу, через яку йде керування.
+[README.uk.md](README.uk.md) (in Ukrainian) describes the design and the folders in more detail. [packaging/PUBLISHING.md](packaging/PUBLISHING.md) tells how the site and the packages get published.
 
-## Інші можливості
+## License
 
-- **Огляд**: що працює, що потребує уваги, і головні перемикачі.
-- **Карта** на сторінці «Мости»: мережі, пристрої та мости на одній схемі.
-- **Статистика**: швидкість і обсяг за 5 хвилин, годину, добу та 30 днів. Для мереж Tailscale лічильники дає сам вузол, окремо для кожного пристрою, разом зі службовими пакетами WireGuard. Мости й порти рахує програма, а інші VPN та Wi-Fi рахуються за лічильниками мережевого адаптера (`/sys/class/net`, у Windows `GetIfTable2Ex`). Історія лежить у `stats.json` у теці даних і містить лише обсяги. Вміст та адреси не записуються. Затримку й шлях можна дізнатися тільки для пристроїв Tailscale. **У Windows цю частину ще не перевірено.**
-- **Діагностика**: перевіряє шлях від мережі до пристрою, порту та сайту й каже, де обрив.
-- **Режими**: одним натисканням вмикають вибрані мережі, мости, сайти й порти, а решту вимикають. Є також у меню трея.
-- **Під'єднатися** біля пристрою: SSH або віддалений стіл через тимчасовий порт на `127.0.0.1`, який закривається після двох хвилин без з'єднань. У Linux для віддаленого стола потрібен freerdp або Remmina.
-- **Сповіщення**, коли мережа або міст відпали, потрібен вхід чи скоро закінчиться ключ.
-- **Резервна копія** у налаштуваннях: усе, крім входів у мережі.
-- **Інші VPN**: вмикає й вимикає WireGuard, OpenVPN та ZeroTier, які вже налаштовані в системі. Linux: через NetworkManager або systemd. Windows: через їхні власні програми та служби.
-- **Оновлення**: програма кілька разів на день дивиться на останній випуск у GitHub, показує кнопку «Встановити», звіряє контрольну суму файлу й запускає звичайне встановлення з паролем адміністратора. Вимикається в налаштуваннях. Працює для встановленої програми.
-- **Довідка** українською та англійською всередині програми.
+[GNU GPL v3](LICENSE). Made by Kostiantyn Nedbailo ([BlackKostia](https://github.com/BlackKostia)).
 
-## Дані
-
-`~/.config/network-mesh`, `%AppData%\network-mesh` або `~/Library/Application Support/network-mesh`. Якщо програма була встановлена ще як Tailscale Many, тека й далі називається `tailscale-many`. Там лежать ключі вузлів, тож не копіюйте теку на інші комп'ютери. Ключі авторизації (`tskey-…`) на диск не записуються. Як і звичайний клієнт, вузли надсилають діагностичні журнали компанії Tailscale; вимкнути це можна змінною `TS_NO_LOGS_NO_SUPPORT=true`.
-
-## Розробка
-
-Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json` і `main.go`, описати її в `CHANGELOG.md`, а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
-
-    ./build.sh                                      # усе в dist/
-    packaging/macos/build.sh                        # встановлювач для macOS, лише на Mac
-    go test ./internal/...                          # дві справжні тестові мережі в одному процесі
-    go test ./internal/engine -run TestLab -lab -v  # ті самі мережі для ручної перевірки
-
-- `internal/config` — файл налаштувань і його перевірка
-- `internal/engine` — вузли, мости, локальні порти, проксі, адреси й імена для всіх програм
-- `internal/api` — JSON API між інтерфейсом і рушієм
-- `internal/netsetup` — зміни в системі, які потребують прав адміністратора
-- `internal/sysproxy` — налаштування проксі системи для браузерів
-- `internal/autostart` — запуск під час входу та служба
-- `packaging` — пакет .deb і встановлювачі Windows та macOS
-- `ui` — інтерфейс (звичайні HTML, CSS і JS)
+An independent project, not affiliated with Tailscale, WireGuard, OpenVPN or ZeroTier. The names belong to their owners.

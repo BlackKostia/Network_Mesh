@@ -1,0 +1,97 @@
+# Checks that the program installs with one command: from the apt and dnf
+# repositories in clean Linux systems, and with winget on Windows. It publishes
+# nothing. It also opens every page of the demo that is on the site.
+name: Packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [packaging/**, site/**, ui/**, build.sh, .github/workflows/packages.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open every page of the demo
+        run: |
+          mkdir "$RUNNER_TEMP/test"
+          npm install --silent --prefix "$RUNNER_TEMP/test" playwright@1.63.0
+          "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps chromium
+          site/build.sh "$RUNNER_TEMP/site"
+          NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/shots.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev apt-utils createrepo-c rpm
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build the packages
+        run: |
+          wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o network-mesh
+          version=$(jq -r .info.productVersion wails.json)
+          mkdir -p dist
+          packaging/deb/build.sh build/bin/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
+          packaging/rpm/build.sh "dist/network-mesh_${version}_amd64.deb" "$version" "dist/network-mesh-$version-1.x86_64.rpm"
+      - name: Install in clean systems
+        run: packaging/repo/test.sh dist
+
+  winget:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the manifests for the latest release
+        shell: bash
+        run: |
+          version=$(gh release view --json tagName --jq .tagName)
+          gh release download "$version" --dir windows --pattern 'network-mesh-setup-*.exe'
+          packaging/winget/build.sh "${version#v}" windows/*.exe winget
+          echo "MANIFEST=winget/manifests/b/BlackKostia/NetworkMesh/${version#v}" >> "$GITHUB_ENV"
+      - name: Check, install and remove
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          winget --version
+          # Warnings also give an exit code: winget 1.11 has one for the schema header of 1.12.
+          $found = winget validate --manifest $env:MANIFEST | Out-String
+          $found
+          if ($found -notmatch "validation succeeded") { exit 1 }
+          winget settings --enable LocalManifestFiles
+          # From a local manifest, winget marks the file as one from the internet, and
+          # Windows asks about its unknown publisher. Nobody can answer here.
+          New-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations -Force | Set-ItemProperty -Name LowRiskFileTypes -Value ".exe"
+          winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = "$env:ProgramFiles\Network_Mesh\network-mesh.exe"
+          (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion
+          winget list --name Network_Mesh --accept-source-agreements --disable-interactivity
+          winget uninstall --manifest $env:MANIFEST --silent --disable-interactivity
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Sleep 5
+          if (Test-Path $exe) { throw "The program is still there" }
+      - name: Show what is still running
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Sort-Object CreationDate | Select-Object -Last 25 | Format-Table -Wrap ProcessId, ParentProcessId, CommandLine
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" -ErrorAction Ignore | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 60

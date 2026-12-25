@@ -17,7 +17,7 @@ install -Dm644 "$here/network-mesh.policy" "$root/usr/share/polkit-1/actions/net
 install -Dm644 "$here/../../icons/app.png" "$root/usr/share/icons/hicolor/256x256/apps/network-mesh.png"
 install -Dm644 "$here/../../icons/app.svg" "$root/usr/share/icons/hicolor/scalable/apps/network-mesh.svg"
 install -Dm644 "$here/apparmor" "$root/usr/share/network-mesh/apparmor"
-install -Dm644 "$here/../../README.md" -t "$root/usr/share/doc/network-mesh"
+install -Dm644 "$here/../../README.md" "$here/../../README.uk.md" -t "$root/usr/share/doc/network-mesh"
 install -d "$root/DEBIAN"
 install -m755 "$here/prerm" "$here/postinst" "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOT
