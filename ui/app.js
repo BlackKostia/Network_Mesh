@@ -266,27 +266,33 @@ function attention() {
 }
 
 function homePage() {
-  if (!state.profiles.length)
+  const vpns = host.vpn?.vpns || [];
+  if (!state.profiles.length && !vpns.length)
     return h("div", { className: "page", "data-scroll": "home" }, h("div", { className: "hero" },
       h("img", { src: "icon.png", width: 72, height: 72, alt: "" }), h("h1", {}, t("h_hello")), h("p", { className: "dim" }, t("h_hello_t")),
-      h("div", { className: "row" }, primary(t("add_network"), () => networkForm()), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
+      h("div", { className: "row" }, primary(t("add_network"), () => networkForm()), h("button", { onclick: () => go("vpn") }, t("vpn")), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
   const on = state.profiles.filter((p) => p.state === "on"), todo = attention();
   const devices = on.reduce((n, p) => n + p.peers.filter((d) => d.online).length, 0);
-  const starting = state.profiles.some((p) => p.state === "starting");
+  const starting = state.profiles.some((p) => p.state === "starting"), working = on.length + vpns.filter((x) => x.on).length;
   return h("div", { className: "page", "data-scroll": "home" },
     title("home", "", "start"),
-    h("div", { className: "sum " + (todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off") }, dot(todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off"),
-      h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
-        h("div", { className: "dim small" }, t("h_count", on.length, state.profiles.length, devices))),
+    h("div", { className: "sum " + (todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : working ? "on" : "off") }, dot(todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : working ? "on" : "off"),
+      h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : working ? "h_good" : "h_off")),
+        h("div", { className: "dim small" }, t("h_count", working, state.profiles.length + vpns.length), state.profiles.length > 0 && t("h_online", devices))),
       on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(speed(on.reduce((n, p) => n + (p.in || 0), 0)), speed(on.reduce((n, p) => n + (p.out || 0), 0))))),
     todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
-    firstSteps(),
+    state.profiles.length > 0 && firstSteps(),
     h("div", { className: "tiles" },
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: () => networkForm() }, t("add"))),
         state.profiles.map((p) => h("div", { className: "line" }, dot(p.state),
           h("button", { className: "link cut", title: p.name, onclick: () => p.state === "on" ? go("devices", () => { inNetwork = p.id; query = ""; }) : go("networks") }, p.name),
           h("span", { className: "dim small" }, p.state === "on" ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state)),
-          toggle("home-" + p.id, p.enabled, (x) => act("profile/enable", { id: p.id, enabled: x }), p.name)))),
+          toggle("home-" + p.id, p.enabled, (x) => act("profile/enable", { id: p.id, enabled: x }), p.name))),
+        !state.profiles.length && h("p", { className: "dim small" }, t("h_no_networks"))),
+      vpns.length > 0 && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("vpn")), h("button", { className: "quiet small", onclick: () => go("vpn") }, t("t_show"))),
+        vpns.map((x) => h("div", { className: "line" }, dot(vpnState(x), "sys"),
+          h("button", { className: "link cut", title: x.name, onclick: () => go("vpn", () => { selected = x.id; }) }, x.name),
+          h("span", { className: "dim small" }, x.name !== x.kind && x.kind), x.fixed ? h("span", { className: "dim small" }, t("v_fixed")) : vpnToggle(x, "home-vpn-")))),
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
         host.canProxy && h("div", { className: "line" }, dot(host.browser ? "on" : "off"), h("span", { className: "grow" }, t("a_browser")), browserToggle("home-browser")),
@@ -420,6 +426,11 @@ function trialNote() {
   box.prepend(h("strong", {}, x.name + ". "));
   return box;
 }
+const vpnToggle = (x, prefix) => {
+  const sw = toggle(prefix + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
+  sw.disabled = vpnBusy.has(x.id);
+  return sw;
+};
 const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
 function vpnPage() {
   const v = host.vpn || {}, list = v.vpns || [];
@@ -434,10 +445,8 @@ function vpnPage() {
     h("div", { className: "side", "data-scroll": "side" },
       h("div", { className: "row top" }, h("h1", {}, t("vpn")), about("vpn")),
       list.map((x) => {
-        const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
-        sw.disabled = vpnBusy.has(x.id);
         const st = vpnState(x);
-        return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
+        return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : vpnToggle(x, "vpn-"),
           h("div", { className: "sub cut" }, status(st, t(x.trial ? "v_trial" : st === "wait" ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")),
             x.name !== x.kind && h("span", { className: "dim small" }, " · " + x.kind)));
       }),
@@ -464,7 +473,7 @@ function vpnDetails(x) {
   s.trial = x.trial > 0;
   return h("div", { className: "page", "data-scroll": "vpn" + x.id },
     h("div", { className: "head" },
-      h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name),
+      h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name), about({ WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" }[x.kind] || "vpn"),
         h("span", { className: "pill " + { on: "ok", wait: "warn" }[st] }, t(x.trial ? "v_trial" : "v_" + st))),
       x.open && !form && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
       form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x); } }, t("edit"))),
@@ -914,7 +923,7 @@ function bridgeItem(b) {
       virtual && b.state === "on" && b.from !== ANY && !/^(docker|br-|virbr|vmnet|vboxnet)/.test(b.from.slice(3)) && from.ips[0] &&
         h("span", {}, t("via_t", b.virtualIP || b.subnets.join(", "), from.ips[0]))),
     b.state === "permit" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(b.kind === "port" ? "permit_port" : "permit_t"), permitRow("permit")),
-    b.state === "approval" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t("approve_t", from.name, self.split(".")[0]),
+    b.state === "approval" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(from.controlURL ? "approve_hs" : "approve_t", from.name, self.split(".")[0]),
       !from.controlURL && h("div", { className: "row" }, h("button", { onclick: () => openURL("https://login.tailscale.com/admin/machines") }, t("console")))),
     b.state === "noroute" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(isSystem(b.to) ? "noroute_sys" : "noroute_t", to.name)));
 }

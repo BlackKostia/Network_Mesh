@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Network_Mesh
-Comment=Several Tailscale networks at once, with bridges
-Comment[uk]=Кілька мереж Tailscale одночасно та мости між ними
+Comment=Tailscale, WireGuard, OpenVPN and ZeroTier networks at once, with bridges
+Comment[uk]=Мережі Tailscale, WireGuard, OpenVPN і ZeroTier одночасно та мости між ними
 Exec=network-mesh
 Icon=network-mesh
 Terminal=false
 Categories=Network;
-Keywords=vpn;tailscale;headscale;bridge;
+Keywords=vpn;tailscale;headscale;wireguard;openvpn;zerotier;bridge;
 StartupWMClass=network-mesh
