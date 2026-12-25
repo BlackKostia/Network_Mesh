@@ -1,0 +1,273 @@
+"use strict";
+/* The program's own interface with an invented computer behind it. This file
+   answers instead of the program, so the page needs no server and touches no
+   real network. The site, its pictures and its video all use it.
+
+   All names are invented. Addresses are private, or from the ranges for
+   documentation. */
+(() => {
+  const lang = new URLSearchParams(location.search).get("lang") === "uk" ? "uk" : "en";
+  const L = (en, uk) => lang === "uk" ? uk : en;
+  const now = () => Date.now();
+  const inDays = (n) => new Date(now() + n * 864e5).toISOString();
+
+  let addr = 10;
+  const device = (net, name, os, ip, more) => ({
+    id: net + "-" + name, name, os, ips: [ip], dns: `${name}.${net}-example.ts.net`, online: true, direct: true,
+    routes: [], exit: false, addr: "198.18.0." + addr++, user: net + "@example.com", ...more,
+  });
+  const profile = (id, name, ip, peers, more) => ({
+    id, name, alias: id, hostname: "network-mesh", acceptRoutes: true, enabled: true, lastSuffix: id + "-example.ts.net", state: "on",
+    tailnet: id + "-example.ts.net", user: id + "@example.com", self: `network-mesh.${id}-example.ts.net`, ips: [ip], health: [], keyEnds: inDays(140), peers, ...more,
+  });
+  const link = (state, total, bytes) => ({ state, total, bytes, active: state === "on" ? 1 : 0 });
+  const kinds = { nas: "linux", tv: "android", phone: "iOS" };
+
+  let state = {
+    profiles: [
+      profile("home", L("Home", "Дім"), "100.64.1.1", [
+        device("home", "nas", kinds.nas, "100.64.1.10", { routes: ["192.168.50.0/24"] }),
+        device("home", "desktop", "windows", "100.64.1.11"),
+        device("home", "media", "linux", "100.64.1.12"),
+        device("home", "phone", kinds.phone, "100.64.1.13", { direct: false }),
+        device("home", "tv", kinds.tv, "100.64.1.14", { online: false, direct: false }),
+      ]),
+      profile("work", L("Work", "Робота"), "100.64.2.1", [
+        device("work", "build-server", "linux", "100.64.2.10"),
+        device("work", "database", "linux", "100.64.2.11"),
+        device("work", "wiki", "linux", "100.64.2.12"),
+        device("work", "nas", "linux", "100.64.2.13", { direct: false }),
+        device("work", "laptop-olena", "macOS", "100.64.2.14"),
+        device("work", "laptop-mark", "windows", "100.64.2.15", { online: false, direct: false }),
+      ]),
+      profile("lab", L("Lab (Headscale)", "Лабораторія (Headscale)"), "100.64.3.1", [
+        device("lab", "sensor-hub", "linux", "100.64.3.10"),
+        device("lab", "printer-3d", "linux", "100.64.3.11"),
+      ], { controlURL: "https://headscale.example.com" }),
+    ],
+    system: [
+      { id: "if:docker0", name: "docker0", ips: ["172.17.0.1"], subnets: ["172.17.0.0/16"] },
+      { id: "if:wg0", name: "wg0", ips: ["10.20.0.2"], subnets: ["10.20.0.0/24"] },
+      { id: "if:wlan0", name: "wlan0", ips: ["192.168.1.20"], subnets: ["192.168.1.0/24"] },
+      { id: "if:ztexample1", name: "ztexample1", ips: ["10.147.20.5"], subnets: ["10.147.20.0/24"] },
+    ],
+    bridges: [
+      { id: "b1", name: L("Office printer for home", "Офісний принтер для дому"), kind: "port", from: "home", to: "if:wg0", proto: "tcp", listenPort: 9100, targetHost: "10.20.0.40", targetPort: 9100, enabled: true, ...link("on", 12, 48e6) },
+      { id: "b2", name: L("Lab sensors in Docker", "Датчики лабораторії в Docker"), kind: "device", from: "if:docker0", to: "lab", targetHost: "sensor-hub", virtualIP: "10.213.77.2", enabled: true, ...link("on", 341, 96e6) },
+    ],
+    forwards: [{ id: "f1", name: L("Work database", "Робоча база даних"), profile: "work", proto: "tcp", listenHost: "127.0.0.1", listenPort: 5432, targetHost: "database", targetPort: 5432, enabled: true, ...link("on", 57, 212e6) }],
+    sites: [{ id: "s1", name: L("Team wiki", "Вікі команди"), url: "https://wiki.work-example.ts.net", host: "wiki.work-example.ts.net", profile: "work", enabled: true }],
+    reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "if:wg0", host: "10.20.0.11", state: "ok" }] }],
+    conflicts: [],
+    programs: [
+      { id: "p1", name: L("Firefox for work", "Firefox для роботи"), command: "firefox", net: "work", direct: false, state: "on", running: 1, active: 4, bytes: 184e6 },
+      { id: "p2", name: L("Office mail", "Пошта офісу"), command: "thunderbird", net: "if:wg0", direct: true, state: "on", running: 0, active: 0, bytes: 0 },
+    ],
+    invites: [{ id: "v1", name: L("Family photos", "Сімейні фото"), kind: "web", net: "home", via: "home", host: "nas", port: 5000, path: "/", listenPort: 41231, once: false,
+      expires: inDays(2), url: "http://network-mesh.home-example.ts.net:41231/example", ...link("on", 6, 38e6) }],
+    computers: { share: "", link: { state: "off" }, trusted: [], list: [] },
+    version: "VERSION",
+    modes: [
+      { id: "m1", name: L("Office day", "Робочий день"), profiles: ["home", "work", "lab"], bridges: ["b1", "b2"], forwards: ["f1"], sites: ["s1"] },
+      { id: "m2", name: L("Only home", "Лише дім"), profiles: ["home"], bridges: [], forwards: [], sites: [] },
+    ],
+    users: {}, pac: "", dataDir: "~/.config/network-mesh", exe: "/usr/bin/network-mesh",
+    allApps: { supported: true, ready: true, state: "on", names: "ok", other: [], active: 3, bytes: 31e6 },
+    settings: { proxyEnabled: true, proxyPort: 11055, allowDirect: false, keepRunning: true, language: lang, notify: true, updates: true, allApps: true },
+    net: { supported: true, pending: false, plan: {} },
+  };
+  // Another computer, which the visitor can add with any code.
+  const garage = { id: "c1", name: "garage-pc", net: "home", online: true };
+  const farState = {
+    version: "VERSION", profiles: [state.profiles[0]].map((p) => ({ ...p, self: "garage-pc.home-example.ts.net", ips: ["100.64.1.15"] })),
+    system: [{ id: "if:eth0", name: "eth0", ips: ["192.168.8.2"], subnets: ["192.168.8.0/24"] }],
+    bridges: [{ id: "g1", name: L("Garage camera", "Камера в гаражі"), kind: "port", from: "home", to: "if:eth0", proto: "tcp", listenPort: 8080, targetHost: "192.168.8.30", targetPort: 80, enabled: true, ...link("on", 23, 71e6) }],
+    forwards: [], sites: [], reserves: [], conflicts: [], programs: [], modes: [], users: {},
+    allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
+  };
+  const vpns = [
+    { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
+    { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
+    { id: "zt:", kind: "ZeroTier", name: "ZeroTier", on: true, devs: ["ztexample1"] },
+  ];
+  const host = {
+    window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
+    vpn: { vpns, hidden: false, canImport: true }, programs: { full: true, menu: true, shortcuts: ["p1"] }, update: { version: "VERSION", new: null, busy: false },
+  };
+  const settingsOf = {
+    "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
+      wireguard: { interface: "wg0", addresses: ["10.20.0.2/24"], peerRoutes: true,
+        peers: [{ was: "x", publicKey: "ExampleExampleExampleExampleExampleExampleE=", endpoint: "vpn.example.com:51820", allowedIPs: ["10.20.0.0/24", "10.30.0.0/16"], keepAlive: 25 }] } },
+    "nm:client": { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), remote: "vpn.client.example.net:1194", user: "contractor", dns: [], routes: ["10.80.0.0/16"], search: [], metric: -1, default: false, options: {} },
+  };
+  let ztNets = [{ id: "8056c2e21c000001", name: L("Friends", "Друзі"), status: "OK", assignedAddresses: ["10.147.20.5/24"], allowManaged: true, allowGlobal: false, allowDefault: false, allowDNS: false }];
+
+  /* Traffic: smooth, invented, and the same for the same moment. */
+  const seed = (s) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+  const wave = (id, ms) => {
+    const k = seed(id), x = ms / 1000;
+    return Math.max(0.05, 0.55 + 0.3 * Math.sin(x / (17 + k % 9) + k) + 0.2 * Math.sin(x / 5.3 + k * 2) + 0.12 * Math.sin(x / 2.1 + k * 3));
+  };
+  const SIZE = { "n:home": [2.4e6, 6.1e5], "n:work": [8.2e5, 3.4e5], "n:lab": [4.6e4, 9e3], "i:wg0": [3.1e5, 1.2e5], "i:ztexample1": [2.2e4, 1.6e4], "i:wlan0": [3.9e6, 1.1e6], "i:docker0": [8.4e4, 5e4], "b:b1": [2e3, 6.4e4], "b:b2": [9e3, 3.8e4], "f:f1": [1.6e5, 2.4e4] };
+  const speedOf = (id, ms) => (SIZE[id] || [3e4, 1.4e4]).map((n, i) => Math.round(n * wave(id + i, ms)));
+  const isOn = (id) => {
+    const key = id.slice(2);
+    if (id[0] === "n") return state.profiles.find((p) => p.id === key)?.state === "on";
+    if (id === "i:wg0") return vpns[0].on;
+    if (id === "i:ztexample1") return vpns[2].on;
+    const l = [...state.bridges, ...state.forwards].find((x) => x.id === key);
+    return !l || l.state === "on";
+  };
+  function statistics({ period, id }) {
+    const to = now(), step = { live: 2000, hour: 6e4, day: 36e5, month: 864e5 }[period], n = { live: 150, hour: 60, day: 24, month: 30 }[period];
+    const busy = (ms) => period === "month" ? ([0, 6].includes(new Date(ms).getDay()) ? 0.45 : 1) : period === "day" ? 0.25 + 0.75 * Math.max(0, Math.sin((new Date(ms).getHours() - 6) / 18 * Math.PI)) : 1;
+    const points = (key) => [...Array(n)].map((_, i) => {
+      const at = Math.floor(to / step) * step - (n - 1 - i) * step, [a, b] = speedOf(key, period === "live" ? at : at / 40);
+      const amount = period === "live" ? 1 : step / 1000 * busy(at) * (period === "hour" ? 1 : 0.12);
+      return [at, Math.round(a * amount), Math.round(b * amount), step / 1000];
+    });
+    const ids = [...state.profiles.map((p) => "n:" + p.id), ...state.system.map((s) => "i:" + s.name), ...state.bridges.map((b) => "b:" + b.id), ...state.forwards.map((f) => "f:" + f.id)];
+    const rows = ids.map((key) => {
+      const l = points(key), each = period === "live" ? 2 : 1, up = isOn(key), [a, b] = up ? speedOf(key, to) : [0, 0];
+      const name = { "i:wg0": vpns[0].name, "i:ztexample1": "ZeroTier" }[key] || (key[0] === "i" ? key.slice(2) : "");
+      return { id: key, name, kind: name && name !== key.slice(2) ? "vpn" : "", up, in: a, out: b, sumIn: l.reduce((s, p) => s + p[1] * each, 0), sumOut: l.reduce((s, p) => s + p[2] * each, 0), points: key === id ? l : [] };
+    });
+    const row = rows.find((r) => r.id === id), peers = state.profiles.find((p) => "n:" + p.id === id)?.peers.filter((d) => d.online) || [];
+    const share = peers.map((_, i) => 0.55 ** i), all = share.reduce((a, b) => a + b, 0);
+    return { period, from: to - n * step, to, since: to - 41 * 864e5, rows, devices: peers.map((d, i) => ({
+      id: d.id, name: d.name, ip: d.ips[0], online: true, path: d.direct ? "direct" : "relay", via: d.direct ? "" : "fra",
+      in: 0, out: 0, sumIn: Math.round(row.sumIn * share[i] / all), sumOut: Math.round(row.sumOut * share[i] / all) })) };
+  }
+
+  /* Answers */
+  const find = (list, id) => list.find((x) => x.id === id);
+  const later = (ms) => new Promise((done) => setTimeout(done, ms));
+  const ping = (id) => { const d = state.profiles.flatMap((p) => p.peers).find((x) => x.ips[0] === id || x.name === id || x.dns === id); return { latencyMs: 3 + seed(id) % 19 + 0.4 + (d?.direct === false ? 31 : 0), direct: d?.direct !== false, via: "fra" }; };
+  function settle() { // what follows from what is on
+    for (const p of state.profiles) p.state = p.enabled ? "on" : "off";
+    const up = (id) => id === "if:*" || (id.startsWith("if:") ? state.system.some((s) => s.id === id) : find(state.profiles, id)?.state === "on");
+    for (const b of state.bridges) b.state = !b.enabled ? "off" : up(b.from) && up(b.to) ? "on" : "waiting";
+    for (const f of state.forwards) f.state = !f.enabled ? "off" : up(f.profile) ? "on" : "waiting";
+    for (const p of state.programs) p.state = up(p.net) ? "on" : "waiting";
+    for (const r of state.reserves) {
+      for (const w of r.ways) w.state = up(w.net) ? "ok" : "off";
+      r.active = r.ways.findIndex((w) => w.state === "ok");
+    }
+  }
+  function save(list, x) {
+    const old = find(list, x.id);
+    if (old) return Object.assign(old, x).id;
+    x.id = "x" + now();
+    list.push({ total: 0, bytes: 0, active: 0, ...x });
+    return x.id;
+  }
+  const step = (key, code, detail, s = "ok") => ({ key, code, detail, state: s });
+  function report(kind, id) {
+    const x = { profile: state.profiles, bridge: state.bridges, forward: state.forwards, site: state.sites }[kind]?.find((y) => y.id === id);
+    const name = (p) => p.startsWith("if:") ? p : find(state.profiles, p).name;
+    const steps = [];
+    if (kind === "apps") steps.push(step("adapter", "on", "198.18.0.0/16"), step("names", "ok"));
+    if (kind === "profile") steps.push(step("net", "on", x.name));
+    if (kind === "bridge") steps.push(step("net", "on", name(x.from)), step("net", "on", name(x.to)), step("listen", "on"));
+    if (kind === "forward" || kind === "site") steps.push(step("net", "on", name(x.profile)));
+    const target = x?.targetHost || x?.host;
+    if (target) steps.push(.../^\d/.test(target) ? [step("route", "found")] : [step("find", "found", target), step("path", "direct", String(Math.round(ping(target).latencyMs)))]);
+    if (x?.targetPort) steps.push(step("port", "open", String(x.targetPort)));
+    if (kind === "site") steps.push(step("port", "open", "443"), step("web", "answers", "200 OK"));
+    return { kind, id, steps };
+  }
+  const sorry = () => { throw new Error(L("This is a demo: there is no real network here. Install the program to do that.", "Це демонстрація, справжньої мережі тут немає. Для цього встановіть програму.")); };
+
+  const answers = {
+    state: () => state,
+    host: () => host,
+    stats: statistics,
+    "stats/clear": sorry,
+    settings: (s) => Object.assign(state.settings, s, { allApps: state.settings.allApps }) && {},
+    allapps: ({ enabled }) => { state.settings.allApps = enabled; Object.assign(state.allApps, { state: enabled ? "on" : "off" }); },
+    "profile/enable": ({ id, enabled }) => { find(state.profiles, id).enabled = enabled; },
+    "profile/save": (p) => { const old = find(state.profiles, p.id); if (!old) sorry(); delete p.authKey; Object.assign(old, p); return { id: p.id }; },
+    "profile/ping": async ({ ip }) => { await later(400); return ping(ip); },
+    "profile/logs": () => ({ lines: ["12:00:01 connected", "12:00:01 direct connection to nas"] }),
+    "profile/remove": ({ id }) => { state.profiles = state.profiles.filter((p) => p.id !== id); state.bridges = state.bridges.filter((b) => b.from !== id && b.to !== id); state.forwards = state.forwards.filter((f) => f.profile !== id); state.sites = state.sites.filter((s) => s.profile !== id); },
+    "bridge/save": (b) => ({ id: save(state.bridges, b.kind !== "port" && b.from.startsWith("if:") ? { virtualIP: b.kind === "device" ? "10.213.77.3" : undefined, ...b } : b) }),
+    "bridge/remove": ({ id }) => { state.bridges = state.bridges.filter((b) => b.id !== id); },
+    "bridge/log": ({ id }) => [1, 4, 9, 22].map((m, i) => ({ time: new Date(now() - m * 6e4).toISOString(), device: ["laptop-olena", "build-server"][i % 2], ip: ["100.64.2.14", "100.64.2.10"][i % 2], to: find(state.bridges, id).targetHost, bytes: 1.7e6 / m, seconds: i ? m * 3 : -1 })),
+    "forward/save": (f) => { save(state.forwards, f); },
+    "forward/remove": ({ id }) => { state.forwards = state.forwards.filter((f) => f.id !== id); },
+    "site/save": (s) => { save(state.sites, { ...s, host: s.url.replace(/^\w+:\/\//, "").split(/[/:?]/)[0] }); },
+    "site/remove": ({ id }) => { state.sites = state.sites.filter((s) => s.id !== id); },
+    "reserve/save": (r) => { save(state.reserves, r); },
+    "reserve/remove": ({ id }) => { state.reserves = state.reserves.filter((r) => r.id !== id); },
+    "profile/order": (ids) => { state.profiles.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); },
+    "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
+    "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
+    "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
+    "host/apps": () => [["Firefox", "firefox"], ["Thunderbird", "thunderbird"], ["DBeaver", "dbeaver"]].map(([name, command]) => ({ name, command })),
+    "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
+    "host/forget": () => {},
+    "invite/save": (v) => {
+      const old = find(state.invites, v.id);
+      if (old) { old.expires = v.expires; return { id: v.id }; }
+      return { id: save(state.invites, { ...v, listenPort: 41232, state: "on", url: v.via.startsWith("public:") ? "https://network-mesh.home-example.ts.net/example" : "http://network-mesh.home-example.ts.net:41232/example" }) };
+    },
+    "invite/remove": ({ id }) => { state.invites = state.invites.filter((v) => v.id !== id); },
+    "invite/qr": sorry, // the window then shows the link alone
+    "computers/find": async () => { await later(600); return [{ net: garage.net, node: "n1", name: garage.name, device: L("any code works in this demo", "у цій демонстрації підійде будь-який код"), version: "VERSION", known: state.computers.list.length > 0 }]; },
+    "computers/pair": () => { state.computers.list = [garage]; return { id: garage.id }; },
+    "computers/rename": ({ name }) => { garage.name = name; },
+    "computers/remove": () => { state.computers.list = []; },
+    "computers/share": ({ id }) => { state.computers.share = id; state.computers.link.state = id ? "on" : "off"; },
+    "computers/code": () => ({ code: "12345678", until: new Date(now() + 6e5).toISOString() }),
+    "computers/distrust": () => {},
+    "mode/save": (m) => { save(state.modes, m); },
+    "mode/remove": ({ id }) => { state.modes = state.modes.filter((m) => m.id !== id); },
+    "mode/apply": ({ id }) => { const m = find(state.modes, id); for (const list of ["profiles", "bridges", "forwards", "sites"]) for (const x of state[list]) x.enabled = m[list].includes(x.id); },
+    check: async ({ kind, id }) => { await later(300); return report(kind, id); },
+    "check/all": async () => {
+      await later(700);
+      return [["apps", ""], ...[["profile", "profiles"], ["bridge", "bridges"], ["forward", "forwards"], ["site", "sites"]].flatMap(([k, l]) => state[l].filter((x) => x.enabled).map((x) => [k, x.id]))].map(([k, id]) => report(k, id));
+    },
+    "check/device": async ({ profile: p, host: name, port }) => {
+      await later(400);
+      const net = find(state.profiles, p), d = net.peers.find((x) => [x.name, x.dns, x.ips[0]].includes(name));
+      if (!d) return { steps: [step("net", "on", net.name), step("find", "missing", name, "fail")] };
+      if (!d.online) return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("device", "offline", new Date(now() - 95 * 6e4).toISOString(), "fail")] };
+      return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("path", d.direct ? "direct" : "relay", String(Math.round(ping(name).latencyMs)), d.direct ? "ok" : "warn"), ...(port ? [step("port", "open", String(port))] : [])] };
+    },
+    "host/vpn": async ({ id, enabled }) => { await later(500); find(vpns, id).on = enabled; },
+    "host/vpnget": ({ id }) => settingsOf[id],
+    "host/vpnzt": ({ args: [what, id, on] = [] }) => { const n = find(ztNets, id); if (what === "join") sorry(); if (what === "leave") ztNets = ztNets.filter((x) => x !== n); else if (what) n[what] = on === "1"; return ztNets; },
+    "host/login": ({ enabled }) => { host.login = enabled; },
+    "host/service": ({ enabled }) => { host.service = enabled; },
+    "host/browser": ({ enabled }) => { host.browser = enabled; },
+    "host/update": () => {},
+    "host/permit": () => {},
+    open: ({ url }) => { if (/^https:\/\/github\.com\//.test(url)) window.open(url, "_blank", "noopener"); else sorry(); },
+  };
+  function follow() {
+    settle();
+    for (const p of state.profiles) [p.in, p.out] = p.state === "on" ? speedOf("n:" + p.id, now()) : [0, 0];
+  }
+  // The other computer can only do what needs no waiting, so nothing else sees its state.
+  function onGarage(path, input) {
+    if (!["state", "stats", "profile/enable", "bridge/save", "bridge/remove", "bridge/log"].includes(path)) sorry();
+    const here = state;
+    state = farState;
+    try {
+      const out = answers[path](input);
+      follow();
+      return structuredClone(out);
+    } finally { state = here; }
+  }
+  window.fetch = async (url, options) => {
+    const reply = (body, status = 200) => new Response(JSON.stringify(body ?? {}), { status, headers: { "Content-Type": "application/json" } });
+    try {
+      const path = String(url).replace(/^\/api\//, ""), input = options?.body ? JSON.parse(options.body) : {};
+      if (path.startsWith("on/")) return reply(onGarage(path.split("/").slice(2).join("/"), input));
+      const out = await (answers[path] || sorry)(input);
+      follow();
+      return reply(out);
+    } catch (e) { return reply({ error: e.message }, 400); }
+  };
+})();
