@@ -111,7 +111,7 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } }'; `;
 // The icon is moved out of the hidden ones and clicked with the mouse: only
 // after a real click does Windows let the program take the focus.
-ps("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*network-mesh*' } | Set-ItemProperty -Name IsPromoted -Value 1 -Type DWord");
+ps("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*network-mesh*' } | ForEach-Object { $null = New-ItemProperty -Path $_.PSPath -Name IsPromoted -Value 1 -PropertyType DWord -Force }");
 await sleep(3000);
 const icons = ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
