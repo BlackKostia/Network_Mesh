@@ -1398,7 +1398,7 @@ async function setHost(key, on) {
   refresh(true);
 }
 
-const DEVELOPER = "BlackKostia", CODE = "https://github.com/BlackKostia/Network_Mesh";
+const DEVELOPER = "Недбайло Костянтин Геннадійович", MAIL = "ChessPlayerSedoy@gmail.com", CODE = "https://github.com/BlackKostia/Network_Mesh";
 
 // aboutProgram tells the version, who makes the program and where its code is.
 function aboutProgram(watch) {
@@ -1408,7 +1408,9 @@ function aboutProgram(watch) {
     h("div", { className: "row" }, h("img", { src: "icon.png", width: 48, height: 48, alt: "" }),
       h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
-      h("dt", {}, t("i_developer")), h("dd", {}, link(DEVELOPER, "https://github.com/" + DEVELOPER)),
+      h("dt", {}, t("i_developer")), h("dd", {}, DEVELOPER),
+      h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
+      h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
       h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),
       h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE"))),
     u?.new && updateNote(u.new),

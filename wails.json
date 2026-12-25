@@ -4,8 +4,8 @@
   "outputfilename": "network-mesh",
   "frontend:dir": "ui",
   "info": {
-    "companyName": "BlackKostia",
-    "copyright": "BlackKostia, GNU GPL v3",
+    "companyName": "Недбайло Костянтин Геннадійович",
+    "copyright": "Недбайло Костянтин Геннадійович, GNU GPL v3",
     "productName": "Network_Mesh",
     "productVersion": "0.9.2",
     "comments": "Tailscale, WireGuard, OpenVPN and ZeroTier networks at once, with bridges between them"
