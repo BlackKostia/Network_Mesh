@@ -30,6 +30,7 @@ import (
 	"tailscale-many/internal/config"
 	"tailscale-many/internal/engine"
 	"tailscale-many/internal/netsetup"
+	"tailscale-many/internal/sysproxy"
 )
 
 const appID = "tailscale-many-5f0c1d"
@@ -42,11 +43,14 @@ type window struct {
 	shell    http.Handler
 	quitting atomic.Bool
 	canServe bool
+	canProxy bool
 
 	backend atomic.Pointer[backend]
 	mu      sync.Mutex // held while the backend is being replaced
 	closed  bool
-	updated bool // an older service has been replaced
+	browser atomic.Bool // the system uses our proxy settings
+	proxyMu sync.Mutex  // held while the proxy settings of the system change
+	updated bool        // an older service has been replaced
 }
 
 type backend struct {
@@ -70,7 +74,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 	if err != nil {
 		return err
 	}
-	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported()}
+	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
 	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
 		Quit:    w.quit,
 		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
@@ -78,10 +82,12 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			return api.Info{
 				Window: true, Tray: trayVisible(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
+				CanProxy: w.canProxy, Browser: w.browser.Load(),
 			}
 		},
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
 		SetService: w.setService,
+		SetBrowser: w.setBrowser,
 		Permit:     w.permit,
 	})
 	err = wails.Run(&options.App{
@@ -101,6 +107,9 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OnStartup: func(ctx context.Context) {
 			w.ctx = ctx
 			go w.supervise()
+			if w.canProxy {
+				go w.syncBrowser()
+			}
 			go runTray(w)
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)
@@ -227,6 +236,60 @@ func (w *window) setService(on bool) error {
 		}
 	}
 	return errors.Join(errors.New("the service did not start"), autostart.RemoveService(w.target), w.connect(true))
+}
+
+func proxyFile(s engine.State) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/proxy.pac?v=%s", s.Settings.ProxyPort, s.PAC)
+}
+
+// setBrowser makes the system's browsers open sites and devices through their
+// networks, or stops that.
+func (w *window) setBrowser(on bool) error {
+	w.proxyMu.Lock()
+	defer w.proxyMu.Unlock()
+	if !on {
+		err := sysproxy.Disable()
+		w.browser.Store(err != nil)
+		return err
+	}
+	var s engine.State
+	if err := w.call("GET", "state", nil, &s); err != nil {
+		return err
+	}
+	if !s.Settings.ProxyEnabled {
+		s.Settings.ProxyEnabled = true
+		var out any
+		if err := w.call("POST", "settings", s.Settings, &out); err != nil {
+			return err
+		}
+	}
+	err := sysproxy.Enable(proxyFile(s))
+	w.browser.Store(err == nil)
+	return err
+}
+
+// syncBrowser gives browsers the new proxy file whenever it changes. They keep
+// the old one for as long as its address stays the same.
+func (w *window) syncBrowser() {
+	step := func() error {
+		w.proxyMu.Lock()
+		defer w.proxyMu.Unlock()
+		have, on := sysproxy.Enabled()
+		w.browser.Store(on)
+		var s engine.State
+		if !on || w.call("GET", "state", nil, &s) != nil {
+			return nil
+		}
+		if want := proxyFile(s); want != have {
+			return sysproxy.Enable(want)
+		}
+		return nil
+	}
+	for ; ; time.Sleep(3 * time.Second) {
+		if err := step(); err != nil {
+			log.Printf("system proxy: %v", err)
+		}
+	}
 }
 
 // permit has the administrator set up the network that bridges need.

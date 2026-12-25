@@ -85,3 +85,30 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("%+v, %v", got, err)
 	}
 }
+
+func TestSites(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://echo.some-net.ts.net/login?redirect=%2F": "https://echo.some-net.ts.net/login?redirect=%2F echo.some-net.ts.net",
+		"Example.com":           "https://Example.com example.com",
+		"nas:8080":              "http://nas:8080 nas",
+		"10.0.0.5:81":           "http://10.0.0.5:81 10.0.0.5",
+		"http://[fd7a::1]:80/x": "http://[fd7a::1]:80/x fd7a::1",
+		"приклад.укр":           "https://приклад.укр xn--80aikifvh.xn--j1amh",
+		"ftp://x.y":             "", "https://u:p@x.y": "", "http://localhost:80": "", "http://127.0.0.1": "", "": "", "https://a b": "",
+	} {
+		c := Default()
+		c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "a", Hostname: "a"}}
+		c.Sites = []Site{{ID: "1", URL: in, Profile: "a"}}
+		got := ""
+		if c.Validate() == nil {
+			got = c.Sites[0].URL + " " + c.Sites[0].Host
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	s := Site{Host: "example.com"}
+	if !s.Match("www.example.com") || s.Match("badexample.com") || (Site{Host: "10.0.0.5"}).Match("1.10.0.0.5") {
+		t.Error("wrong match")
+	}
+}

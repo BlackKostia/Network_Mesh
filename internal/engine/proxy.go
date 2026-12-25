@@ -1,13 +1,16 @@
 package engine
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"slices"
 	"time"
 
 	"tailscale.com/net/proxymux"
@@ -107,11 +110,33 @@ func httpProxy(ctx context.Context, m *Manager, port uint16, dial func(context.C
 // pac returns a proxy auto-configuration file that sends only addresses of the
 // connected networks to the proxy.
 func (m *Manager) pac(port uint16) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pacLocked(port)
+}
+
+// pacVersionLocked identifies the contents of the PAC file. Browsers reload
+// the file only when its address changes, so the version goes into the address.
+func (m *Manager) pacVersionLocked() string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(m.pacLocked(m.cfg.Settings.ProxyPort))))[:12]
+}
+
+func (m *Manager) pacLocked(port uint16) string {
 	suffixes := []string{"." + AliasZone}
 	ips := map[string]bool{}
 	names := map[string]bool{}
 	nets := [][2]string{}
-	m.mu.Lock()
+	for _, s := range m.cfg.Sites {
+		if !s.Enabled {
+			continue
+		}
+		if _, err := netip.ParseAddr(s.Host); err == nil {
+			ips[s.Host] = true
+		} else {
+			names[s.Host] = true
+			suffixes = append(suffixes, "."+s.Host)
+		}
+	}
 	for _, p := range m.cfg.Profiles {
 		if p.LastSuffix != "" {
 			suffixes = append(suffixes, "."+p.LastSuffix)
@@ -142,7 +167,9 @@ func (m *Manager) pac(port uint16) string {
 			}
 		}
 	}
-	m.mu.Unlock()
+	// The same networks must give the same file, see pacVersionLocked.
+	slices.SortFunc(nets, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
+	nets = slices.Compact(nets)
 	js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
 	return fmt.Sprintf(`var suffixes = %s, ips = %s, names = %s, nets = %s;
 function FindProxyForURL(url, host) {

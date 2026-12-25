@@ -479,8 +479,102 @@ func TestLab(t *testing.T) {
 		t.Skip("use -lab")
 	}
 	l := newLab(t)
+	for _, d := range []*tsnet.Server{l.homePC, l.workServer} {
+		ln, err := d.Listen("tcp", ":8080")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, "<title>%s</title><h1>Hello from %s</h1>%s", d.Hostname, d.Hostname, r.Host)
+		}))
+	}
 	fmt.Printf("work %s\nhome %s\nREADY\n", l.work.url, l.home.url)
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt)
 	<-ch
+}
+
+func TestSites(t *testing.T) {
+	l := newLab(t)
+	m := newManager(t, l, t.TempDir())
+	waitOn(t, m, 2, "w", "h")
+	lan, all4, all6 := netip.MustParsePrefix(homeLAN), netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")
+	// The router is an exit node too, and says where a connection wanted to go.
+	l.homeRouter.RegisterFallbackTCPHandler(func(_, dst netip.AddrPort) (func(net.Conn), bool) {
+		return func(c net.Conn) { greet(c, "exit-"+dst.String()) }, true
+	})
+	lc, _ := l.homeRouter.LocalClient()
+	if _, err := lc.EditPrefs(t.Context(), &ipn.MaskedPrefs{
+		Prefs: ipn.Prefs{AdvertiseRoutes: []netip.Prefix{lan, all4, all6}}, AdvertiseRoutesSet: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l.home.control.SetSubnetRoutes(l.home.nodeKey(t, "router"), []netip.Prefix{lan, all4, all6})
+
+	site := func(id, addr, profile string) config.Site {
+		return config.Site{ID: id, URL: addr, Profile: profile, Enabled: true}
+	}
+	before := m.State().PAC
+	if before != m.State().PAC {
+		t.Error("the PAC version is not stable")
+	}
+	update(t, m, func(c *config.Config) {
+		c.Sites = []config.Site{
+			site("net", "https://10.77.0.4/x", "h"),
+			site("dev", "nas", "h"),
+			site("pub", "http://203.0.113.5", "h"),
+			site("wrong", "http://203.0.113.6", "w"),
+		}
+	})
+	if m.State().PAC == before || !strings.Contains(m.pac(1), "203.0.113.5") {
+		t.Error("the PAC file does not know the sites")
+	}
+	open := func(addr string) func() (string, error) {
+		return func() (string, error) { return ask(m.Dial(t.Context(), "tcp", addr)) }
+	}
+	expect(t, "device", "home-nas hi", open("nas:80"))
+	expect(t, "subnet", "exit-10.77.0.4:443 hi", open("10.77.0.4:443"))
+	code := func(id string) string {
+		_, err := m.CheckSite(t.Context(), id)
+		var ce *config.Error
+		if errors.As(err, &ce) {
+			return ce.Code
+		}
+		return fmt.Sprint(err)
+	}
+	for _, id := range []string{"pub", "wrong"} {
+		if got := code(id); got != "site_outside" {
+			t.Errorf("%s without an exit node: %s", id, got)
+		}
+	}
+	var exit string
+	eventually(t, "exit node is offered", func() error {
+		for _, p := range m.State().Profiles[1].Peers {
+			if p.Exit {
+				exit = p.ID
+				return nil
+			}
+		}
+		return errors.New("no exit node")
+	})
+	update(t, m, func(c *config.Config) { c.Profile("h").ExitNode = exit })
+	expect(t, "public site", "exit-203.0.113.5:80 hi", open("203.0.113.5:80"))
+	expect(t, "check", "<nil>", func() (string, error) { return code("pub"), nil })
+	// The exit node is for assigned sites only.
+	if _, err := m.conn("h").dial(t.Context(), "tcp", "203.0.113.7", 80); !errors.Is(err, ErrNotInNetwork) {
+		t.Errorf("a bridge could use the exit node: %v", err)
+	}
+	if c, _, err := m.route("203.0.113.7"); c != nil || err != nil {
+		t.Errorf("another address goes through a network: %v", err)
+	}
+	if got := code("wrong"); got != "site_outside" {
+		t.Errorf("a site leaked out of its network: %s", got)
+	}
+	update(t, m, func(c *config.Config) { c.Profile("h").ExitNode = "nosuch" })
+	expect(t, "missing exit node", "site_no_exit", func() (string, error) { return code("pub"), nil })
+	update(t, m, func(c *config.Config) { c.Profile("h").Enabled = false })
+	expect(t, "network off", "site_offline", func() (string, error) { return code("pub"), nil })
+	if _, err := open("203.0.113.5:80")(); !errors.Is(err, ErrOffline) {
+		t.Errorf("network off: %v", err)
+	}
 }

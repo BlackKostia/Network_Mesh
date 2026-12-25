@@ -33,7 +33,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 const usage = `Tailscale Many %s
 

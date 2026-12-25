@@ -5,7 +5,7 @@
   "frontend:dir": "ui",
   "info": {
     "productName": "Tailscale Many",
-    "productVersion": "0.3.0",
+    "productVersion": "0.4.0",
     "comments": "Several Tailscale networks at once, with bridges between them"
   }
 }

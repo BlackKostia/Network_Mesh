@@ -15,6 +15,7 @@ import (
 	"tailscale.com/client/local"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/net/tsaddr"
 	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 
@@ -28,6 +29,9 @@ var ErrNotInNetwork = errors.New("address is not in this network")
 
 // ErrOffline means that the network is not connected.
 var ErrOffline = errors.New("network is not connected")
+
+// ErrNoExitNode means that the chosen exit node is not available now.
+var ErrNoExitNode = errors.New("exit node is not available")
 
 const maxLogLines = 300
 
@@ -44,6 +48,7 @@ type conn struct {
 	status *ipnstate.Status
 	err    error
 	routes []netip.Prefix // what bridges want advertised
+	exit   string         // the exit node to use, or empty
 	logs   []string
 }
 
@@ -51,7 +56,7 @@ func startConn(dir string, p config.Profile, authKey string, routes []netip.Pref
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &conn{
 		profile: p, cancel: cancel, done: make(chan struct{}),
-		changed: changed, routes: routes,
+		changed: changed, routes: routes, exit: p.ExitNode,
 	}
 	c.srv = &tsnet.Server{
 		Dir:        profileDir(dir, p.ID),
@@ -102,15 +107,16 @@ func (c *conn) run(ctx context.Context) {
 		return
 	}
 	var applied []netip.Prefix
+	var appliedExit string
 	havePrefs := false // tsnet resets preferences on every start
 	var lastKey string
 	var lastLogin time.Time
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
-		if want := c.wantRoutes(); !havePrefs || !slices.Equal(want, applied) {
-			if err := c.applyPrefs(ctx, lc, want); err == nil {
-				applied, havePrefs = want, true
+		if want, exit := c.wantPrefs(); !havePrefs || exit != appliedExit || !slices.Equal(want, applied) {
+			if err := c.applyPrefs(ctx, lc, want, exit); err == nil {
+				applied, appliedExit, havePrefs = want, exit, true
 			} else if ctx.Err() == nil {
 				c.logf("setting preferences: %v", err)
 			}
@@ -146,22 +152,28 @@ func (c *conn) run(ctx context.Context) {
 	}
 }
 
-// setRoutes says what to advertise. run applies it within a second.
-func (c *conn) setRoutes(routes []netip.Prefix) {
+// setPrefs says what to advertise and which exit node to use. run applies it
+// within a second.
+func (c *conn) setPrefs(routes []netip.Prefix, exit string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.routes = routes
+	c.routes, c.exit = routes, exit
 }
 
-func (c *conn) wantRoutes() []netip.Prefix {
+func (c *conn) wantPrefs() ([]netip.Prefix, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.Clone(c.routes)
+	return slices.Clone(c.routes), c.exit
 }
 
-func (c *conn) applyPrefs(ctx context.Context, lc *local.Client, routes []netip.Prefix) error {
+func (c *conn) applyPrefs(ctx context.Context, lc *local.Client, routes []netip.Prefix, exit string) error {
 	_, err := lc.EditPrefs(ctx, &ipn.MaskedPrefs{
-		Prefs:              ipn.Prefs{RouteAll: c.profile.AcceptRoutes, AdvertiseRoutes: routes},
+		Prefs: ipn.Prefs{
+			RouteAll: c.profile.AcceptRoutes, AdvertiseRoutes: routes,
+			ExitNodeID: tailcfg.StableNodeID(exit),
+		},
+		ExitNodeIDSet:      true,
+		ExitNodeIPSet:      true,
 		RouteAllSet:        true,
 		AdvertiseRoutesSet: true,
 	})
@@ -203,7 +215,7 @@ func ownerOf(st *ipnstate.Status, ip netip.Addr, acceptRoutes bool) (peer *ipnst
 			continue
 		}
 		for _, r := range p.PrimaryRoutes.All() {
-			// A default route is an exit node, which this app does not use.
+			// A default route is an exit node, which only dialSite uses.
 			if r.Bits() > 0 && r.Contains(ip) && r.Bits() > bits {
 				peer, bits = p, r.Bits()
 			}
@@ -267,6 +279,65 @@ func (c *conn) dial(ctx context.Context, network, host string, port uint16) (net
 		return nil, err
 	}
 	return c.srv.Dial(ctx, network, netip.AddrPortFrom(ip, port).String())
+}
+
+// dialSite is dial for a site that the user has assigned to this network. A
+// site outside the network goes through the exit node, if there is one.
+func (c *conn) dialSite(ctx context.Context, network, host string, port uint16) (net.Conn, error) {
+	conn, err := c.dial(ctx, network, host, port)
+	if err == nil || errors.Is(err, ErrOffline) {
+		return conn, err
+	}
+	var dns *net.DNSError
+	if !errors.Is(err, ErrNotInNetwork) && !errors.As(err, &dns) {
+		return nil, err
+	}
+	st, ok := c.running()
+	if !ok {
+		return nil, ErrOffline
+	}
+	if _, want := c.wantPrefs(); want == "" {
+		return nil, err
+	}
+	// Without a usable exit node the traffic would leave directly.
+	usable := false
+	for _, p := range st.Peer {
+		usable = usable || p.ExitNode && p.Online
+	}
+	if !usable {
+		return nil, ErrNoExitNode
+	}
+	ips, err := c.outsideIPs(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if conn, err = c.srv.Dial(ctx, network, netip.AddrPortFrom(ip, port).String()); err == nil {
+			return conn, nil
+		}
+	}
+	return nil, err
+}
+
+// outsideIPs returns the public addresses of host, IPv4 first.
+func (c *conn) outsideIPs(ctx context.Context, host string) ([]netip.Addr, error) {
+	ips := []netip.Addr{}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ips = append(ips, ip)
+	} else if ips, err = c.srv.LookupIP(ctx, "ip", host); err != nil || len(ips) == 0 {
+		if ips, err = net.DefaultResolver.LookupNetIP(ctx, "ip", host); err != nil {
+			return nil, err
+		}
+	}
+	for i := range ips {
+		ips[i] = ips[i].Unmap()
+	}
+	ips = slices.DeleteFunc(ips, func(ip netip.Addr) bool { return !ip.IsGlobalUnicast() || ip.IsPrivate() || tsaddr.IsTailscaleIP(ip) })
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("%s: %w", host, ErrNotInNetwork)
+	}
+	slices.SortStableFunc(ips, func(a, b netip.Addr) int { return a.BitLen() - b.BitLen() })
+	return ips, nil
 }
 
 func (c *conn) ping(ctx context.Context, ip netip.Addr) (*ipnstate.PingResult, error) {

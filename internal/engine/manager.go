@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -191,7 +192,7 @@ func (m *Manager) reconcile() {
 			}
 			continue
 		}
-		c.setRoutes(m.routesLocked(p.ID))
+		c.setPrefs(m.routesLocked(p.ID), p.ExitNode)
 		if st, ok := c.running(); ok {
 			delete(m.authKeys, p.ID) // used; from now on the saved identity counts
 			if s := suffixOf(st); s != "" && s != p.LastSuffix {
@@ -553,6 +554,7 @@ func (m *Manager) RemoveProfile(ctx context.Context, id string) error {
 		c.Profiles = slices.DeleteFunc(c.Profiles, func(p config.Profile) bool { return p.ID == id })
 		c.Bridges = slices.DeleteFunc(c.Bridges, func(b config.Bridge) bool { return b.From == id || b.To == id })
 		c.Forwards = slices.DeleteFunc(c.Forwards, func(f config.Forward) bool { return f.Profile == id })
+		c.Sites = slices.DeleteFunc(c.Sites, func(s config.Site) bool { return s.Profile == id })
 		m.wipe[id] = true
 		delete(m.authKeys, id)
 		return nil
@@ -611,6 +613,12 @@ func (m *Manager) Dial(ctx context.Context, network, addr string) (net.Conn, err
 	if err != nil {
 		return nil, err
 	}
+	if c, name, ok := m.site(host); ok {
+		if c == nil {
+			return nil, fmt.Errorf("%s: %w", name, ErrOffline)
+		}
+		return c.dialSite(ctx, network, normalizeHost(host), uint16(port))
+	}
 	c, host, err := m.route(host)
 	if err != nil {
 		return nil, err
@@ -620,6 +628,68 @@ func (m *Manager) Dial(ctx context.Context, network, addr string) (net.Conn, err
 		return d.DialContext(ctx, network, addr)
 	}
 	return c.dial(ctx, network, host, uint16(port))
+}
+
+// site finds the network that the user has chosen for host. The conn is nil if
+// that network is off. A site never opens any other way.
+func (m *Manager) site(host string) (c *conn, network string, ok bool) {
+	host = normalizeHost(host)
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best config.Site
+	for _, s := range m.cfg.Sites {
+		if s.Enabled && s.Match(host) && len(s.Host) > len(best.Host) {
+			best = s
+		}
+	}
+	if best.Host == "" {
+		return nil, "", false
+	}
+	return m.conns[best.Profile], m.cfg.Profile(best.Profile).Name, true
+}
+
+// CheckSite connects to a site through its network and explains a failure.
+func (m *Manager) CheckSite(ctx context.Context, id string) (PingResult, error) {
+	m.mu.Lock()
+	i := slices.IndexFunc(m.cfg.Sites, func(s config.Site) bool { return s.ID == id })
+	if i < 0 {
+		m.mu.Unlock()
+		return PingResult{}, &config.Error{Code: "not_found"}
+	}
+	s := m.cfg.Sites[i]
+	c, name := m.conns[s.Profile], m.cfg.Profile(s.Profile).Name
+	m.mu.Unlock()
+	if c == nil {
+		return PingResult{}, &config.Error{Code: "site_offline", Detail: name}
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		return PingResult{}, err
+	}
+	port, err := net.LookupPort("tcp", cmp.Or(u.Port(), u.Scheme))
+	if err != nil {
+		return PingResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	start := time.Now()
+	conn, err := c.dialSite(ctx, "tcp", s.Host, uint16(port))
+	var dns *net.DNSError
+	switch {
+	case errors.Is(err, ErrOffline):
+		return PingResult{}, &config.Error{Code: "site_offline", Detail: name}
+	case errors.Is(err, ErrNoExitNode):
+		return PingResult{}, &config.Error{Code: "site_no_exit", Detail: name}
+	case errors.Is(err, ErrNotInNetwork) || errors.As(err, &dns):
+		return PingResult{}, &config.Error{Code: "site_outside", Detail: name}
+	case err != nil:
+		return PingResult{}, err
+	}
+	conn.Close()
+	return PingResult{LatencyMS: float64(time.Since(start).Microseconds()) / 1000}, nil
 }
 
 // AliasZone is the made-up domain of "<device>.<alias>.tsm" names, which pick
@@ -703,6 +773,8 @@ type Peer struct {
 	Online bool     `json:"online"`
 	Direct bool     `json:"direct"`
 	Routes []string `json:"routes"`
+	ID     string   `json:"id"`
+	Exit   bool     `json:"exit"` // can be an exit node
 	User   string   `json:"user"`
 }
 
@@ -759,11 +831,14 @@ type State struct {
 	System   []SystemNet     `json:"system"`
 	Bridges  []BridgeState   `json:"bridges"`
 	Forwards []ForwardState  `json:"forwards"`
+	Sites    []config.Site   `json:"sites"`
 	Settings config.Settings `json:"settings"`
-	ProxyErr string          `json:"proxyErr,omitempty"`
-	DataDir  string          `json:"dataDir"`
-	Net      NetState        `json:"net"`
-	Exe      string          `json:"exe"`
+	// PAC changes whenever the proxy's auto-configuration file does.
+	PAC      string   `json:"pac"`
+	ProxyErr string   `json:"proxyErr,omitempty"`
+	DataDir  string   `json:"dataDir"`
+	Net      NetState `json:"net"`
+	Exe      string   `json:"exe"`
 }
 
 // State returns a snapshot for the UI.
@@ -775,6 +850,7 @@ func (m *Manager) State() State {
 	s := State{
 		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
+		Sites: m.cfg.Clone().Sites, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
@@ -936,8 +1012,8 @@ func peerOf(st *ipnstate.Status, ps *ipnstate.PeerStatus) Peer {
 	name, _, _ := strings.Cut(dns, ".")
 	p := Peer{
 		Name: cmp.Or(name, ps.HostName, ps.TailscaleIPs[0].String()), DNS: dns, OS: ps.OS, Online: ps.Online,
-		Direct: ps.CurAddr != "",
-		User:   st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
+		Direct: ps.CurAddr != "", ID: string(ps.ID), Exit: ps.ExitNodeOption,
+		User: st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
 	}
 	for _, ip := range ps.TailscaleIPs {
 		p.IPs = append(p.IPs, ip.String())

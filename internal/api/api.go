@@ -20,11 +20,13 @@ import (
 
 // Info says what the surrounding application can do.
 type Info struct {
-	Window  bool `json:"window"`   // the UI is in a desktop window
-	Tray    bool `json:"tray"`     // the desktop shows a tray icon
-	CanServ bool `json:"canServe"` // the system can run the program as a service
-	Login   bool `json:"login"`    // starts at login
-	Service bool `json:"service"`  // installed as a service
+	Window   bool `json:"window"`   // the UI is in a desktop window
+	Tray     bool `json:"tray"`     // the desktop shows a tray icon
+	CanServ  bool `json:"canServe"` // the system can run the program as a service
+	Login    bool `json:"login"`    // starts at login
+	Service  bool `json:"service"`  // installed as a service
+	CanProxy bool `json:"canProxy"` // the program can change the system's proxy settings
+	Browser  bool `json:"browser"`  // browsers get the proxy from the system
 }
 
 // Host is what the surrounding application does for the UI. Only Quit is
@@ -35,6 +37,7 @@ type Host struct {
 	Info       func() Info
 	SetLogin   func(bool) error
 	SetService func(bool) error
+	SetBrowser func(bool) error
 	Permit     func() error // asks for the administrator's password and sets up the network
 }
 
@@ -121,6 +124,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	}
 	post(mux, "host/login", set(host.SetLogin))
 	post(mux, "host/service", set(host.SetService))
+	post(mux, "host/browser", set(host.SetBrowser))
 	post(mux, "host/permit", func(r *http.Request, in struct{}) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
@@ -249,6 +253,21 @@ func Engine(m *engine.Manager) http.Handler {
 			c.Forwards = slices.DeleteFunc(c.Forwards, func(f config.Forward) bool { return f.ID == in.ID })
 			return nil
 		})
+	})
+	post(mux, "site/save", func(r *http.Request, in config.Site) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Sites, err = upsert(c.Sites, in, func(s *config.Site) *string { return &s.ID })
+			return err
+		})
+	})
+	post(mux, "site/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Sites = slices.DeleteFunc(c.Sites, func(s config.Site) bool { return s.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "site/check", func(r *http.Request, in idInput) (any, error) {
+		return m.CheckSite(r.Context(), in.ID)
 	})
 	post(mux, "settings", func(r *http.Request, in config.Settings) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {

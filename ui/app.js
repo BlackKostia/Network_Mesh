@@ -154,13 +154,13 @@ function render() {
   document.documentElement.lang = state.settings.language;
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Tailscale Many"),
-    ...[["networks", state.profiles], ["bridges", state.bridges], ["ports", state.forwards], ["settings"]].map(([p, list]) =>
+    ...[["networks", state.profiles], ["bridges", state.bridges], ["sites", state.sites], ["ports", state.forwards], ["settings"]].map(([p, list]) =>
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => { page = p; render(); } },
         t(p), list?.length ? h("span", { className: "dim" }, String(list.length)) : "")),
     h("div", { className: "foot small " + (state.proxyErr ? "err" : "dim") },
       state.proxyErr ? t("proxy_err") : state.settings.proxyEnabled ? t("proxy_on", state.settings.proxyPort) : t("proxy_off")));
 
-  const body = { networks: networksPage, bridges: bridgesPage, ports: portsPage, settings: settingsPage }[page]();
+  const body = { networks: networksPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, settings: settingsPage }[page]();
   if (lost) body.prepend(h("div", { className: "note bad", style: "grid-column:1/-1" }, t("lost")));
   $("main").replaceChildren(body);
   for (const [k, top] of scroll) {
@@ -305,6 +305,15 @@ function slug(s) {
   return out;
 }
 
+// The exit node opens sites that are not in the network itself.
+function exitField(p) {
+  const exits = p.peers.filter((d) => d.exit);
+  if (!exits.length && !p.exitNode) return field(t("f_exit"), h("select", { disabled: true }, h("option", {}, t("f_exit_no"))), t("f_exit_h0"));
+  const options = [["", t("f_exit_no")], ...exits.map((d) => [d.id, d.name + (d.online ? "" : ` (${t("offline").toLowerCase()})`)])];
+  if (p.exitNode && !exits.some((d) => d.id === p.exitNode)) options.push([p.exitNode, t("f_exit_gone")]);
+  return field(t("f_exit"), select("exitNode", p.exitNode || "", options), t("f_exit_h"));
+}
+
 function networkForm(p) {
   const aliasHint = h("span", { className: "dim small" });
   const alias = text("alias", p?.alias ?? "", { oninput: () => { alias.touched = true; hint(); } });
@@ -318,11 +327,12 @@ function networkForm(p) {
       field(t("f_control"), text("controlURL", p?.controlURL, { placeholder: "https://controlplane.tailscale.com" }), t("f_control_h")),
       field(t("f_hostname"), text("hostname", p?.hostname ?? "tailscale-many")),
       field(t("f_alias"), alias, aliasHint),
+      p && exitField(p),
       check("acceptRoutes", p?.acceptRoutes ?? true, t("f_routes"), t("f_routes_h")))),
   ], async (f) => {
     const r = await api("profile/save", {
       id: p?.id ?? "", name: f.get("name"), alias: f.get("alias"), hostname: f.get("hostname"),
-      controlURL: f.get("controlURL"), acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: true,
+      controlURL: f.get("controlURL"), exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: true,
     });
     if (!p) { selected = r.id; page = "networks"; }
   }, p && [
@@ -443,6 +453,74 @@ function bridgeForm(b) {
   }), b && h("button", { type: "button", className: "danger", onclick: async () => { await act("bridge/remove", { id: b.id }); $("dialog").close(); } }, t("remove")));
 }
 
+/* Sites */
+
+function browserNote() {
+  if (host.browser) return h("div", { className: "note" }, t("w_ready"));
+  if (host.canProxy) return h("div", { className: "note warn" }, t("w_off"),
+    h("div", { className: "row" }, h("button", { onclick: () => act("host/browser", { enabled: true }, t("s_saved")) }, t("w_turn_on"))));
+  const pac = `http://127.0.0.1:${state.settings.proxyPort}/proxy.pac`;
+  return h("div", { className: "note warn" }, t("w_manual"),
+    h("div", { className: "copy", style: "margin-top:9px" }, h("code", { className: "mono" }, pac), h("button", { onclick: () => copy(pac) }, t("copy"))));
+}
+
+const checks = {}; // site id -> text
+async function checkSite(s) {
+  checks[s.id] = { text: t("pinging") };
+  render();
+  try {
+    const r = await api("site/check", { id: s.id });
+    checks[s.id] = { text: t("w_ok", Math.max(1, Math.round(r.latencyMs))) };
+  } catch (e) { checks[s.id] = { text: e.message, bad: true }; }
+  render();
+}
+
+function sitesPage() {
+  const ready = state.profiles.length > 0;
+  const add = () => primary(t("add_site"), () => siteForm(), !ready);
+  if (!state.sites.length)
+    return h("div", { className: "page" }, empty(t("no_sites"), t("no_sites_t") + (ready ? "" : " " + t("need_one")), add()));
+  return h("div", { className: "page", "data-scroll": "sites" },
+    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("sites")), h("p", { className: "dim" }, t("sites_t"))), add()),
+    browserNote(),
+    h("div", { className: "list" }, state.sites.map((s) => {
+      const st = !s.enabled ? "off" : netOf(s.profile).state === "on" ? "on" : "waiting";
+      return h("div", { className: "item" + (s.enabled ? "" : " off") },
+        h("div", { className: "row" },
+          h("div", { className: "path" }, h("span", { className: "mono" }, s.host), h("span", { className: "arrow" }, "→"), netName(s.profile)),
+          st !== "on" && pill(st, "l_"),
+          h("button", { className: "quiet", onclick: () => checkSite(s) }, t("ping")),
+          h("button", { className: "quiet", onclick: () => openURL(s.url) }, t("open")),
+          h("button", { className: "quiet", onclick: () => siteForm(s) }, t("edit")),
+          toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host)),
+        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name),
+          checks[s.id] && h("span", { className: checks[s.id].bad ? "err" : "" }, checks[s.id].text)));
+    })));
+}
+
+function siteForm(s) {
+  const v = { profile: state.profiles[0].id, enabled: true, ...s };
+  const url = text("url", v.url, { required: true, placeholder: "https://site.example.com" });
+  const net = select("profile", v.profile, nets());
+  // The name often tells the network already.
+  net.addEventListener("change", () => { net.touched = true; });
+  url.addEventListener("input", () => {
+    const host = url.value.replace(/^\w+:\/\//, "").split(/[/:?]/)[0].toLowerCase();
+    const p = state.profiles.find((p) => p.lastSuffix && host.endsWith("." + p.lastSuffix));
+    if (p && !s && !net.touched) net.value = p.id;
+  });
+  dialog(t(s ? "w_title" : "w_title_new"), [
+    field(t("w_url"), url, t("w_url_h")),
+    field(t("w_net"), net),
+    field(t("b_name"), text("name", v.name)),
+    host.canProxy && !host.browser && check("browser", true, t("w_browser"), t("w_browser_h")),
+  ], async (d) => {
+    await api("site/save", { id: s?.id ?? "", name: d.get("name"), url: d.get("url"), profile: d.get("profile"), enabled: v.enabled });
+    page = "sites";
+    if (d.has("browser")) await api("host/browser", { enabled: true }).catch((e) => toast(e.message));
+  }, s && h("button", { type: "button", className: "danger", onclick: async () => { await act("site/remove", { id: s.id }); $("dialog").close(); } }, t("remove")));
+}
+
 /* Local ports */
 
 function portsPage() {
@@ -529,6 +607,7 @@ function settingsPage() {
         opt("allowDirect", t("s_direct"), t("s_direct_h")),
         h("label", { className: "field", style: "width:130px" }, h("span", {}, t("s_port")),
           h("input", { type: "number", id: "set-port", min: 1, max: 65535, value: s.proxyPort, onchange: (e) => set({ proxyPort: Math.max(0, Math.min(65535, Math.trunc(+e.target.value))) }) })),
+        host.canProxy && hostOpt("browser", t("w_browser"), t("w_browser_h")),
         s.proxyEnabled && [
           code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
           code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "tailscale-many" : state.exe} nc %h %p" user@nas`),

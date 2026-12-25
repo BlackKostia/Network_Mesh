@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/net/idna"
 	"tailscale.com/net/tsaddr"
 )
 
@@ -54,7 +55,10 @@ type Profile struct {
 	Hostname     string `json:"hostname"`
 	ControlURL   string `json:"controlURL,omitempty"`
 	AcceptRoutes bool   `json:"acceptRoutes"`
-	Enabled      bool   `json:"enabled"`
+	// ExitNode is the stable ID of the device that opens sites outside the
+	// network. Only sites assigned to this network go through it.
+	ExitNode string `json:"exitNode,omitempty"`
+	Enabled  bool   `json:"enabled"`
 	// LastSuffix is the MagicDNS suffix seen on the last connection. It lets
 	// the proxy refuse names of a network that is currently offline instead of
 	// sending them to the public internet.
@@ -93,6 +97,56 @@ type Forward struct {
 	Enabled    bool   `json:"enabled"`
 }
 
+// Site is a web site, or any other name, that always opens through one network.
+// It includes the subdomains of its host.
+type Site struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	URL     string `json:"url"` // what to open
+	Host    string `json:"host"`
+	Profile string `json:"profile"`
+	Enabled bool   `json:"enabled"`
+}
+
+// Match reports whether host belongs to the site.
+func (s Site) Match(host string) bool {
+	if host == s.Host {
+		return true
+	}
+	_, err := netip.ParseAddr(s.Host)
+	return err != nil && strings.HasSuffix(host, "."+s.Host)
+}
+
+// normalize fills Host from URL. An address without a scheme is fine too.
+func (s *Site) normalize() error {
+	raw := strings.TrimSpace(s.URL)
+	if !strings.Contains(raw, "://") {
+		scheme := "https://"
+		host, _, _ := strings.Cut(raw, "/")
+		if _, err := netip.ParseAddrPort(host); err == nil || !strings.Contains(host, ".") || parseAddr(host).IsValid() {
+			scheme = "http://" // devices rarely have a certificate for these
+		}
+		raw = scheme + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.User != nil {
+		return bad("bad_site", s.URL)
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip := parseAddr(host); ip.IsValid() {
+		host = ip.Unmap().String()
+	} else if host, err = idna.Lookup.ToASCII(host); err != nil || !validHost(host) {
+		return bad("bad_site", s.URL)
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || parseAddr(host).IsLoopback() || parseAddr(host).IsUnspecified() {
+		return bad("bad_site", s.URL)
+	}
+	s.URL, s.Host = raw, host
+	return nil
+}
+
+func parseAddr(s string) netip.Addr { a, _ := netip.ParseAddr(s); return a }
+
 // Settings holds application-wide options.
 type Settings struct {
 	ProxyEnabled bool   `json:"proxyEnabled"`
@@ -111,6 +165,7 @@ type Config struct {
 	Profiles []Profile `json:"profiles"`
 	Bridges  []Bridge  `json:"bridges"`
 	Forwards []Forward `json:"forwards"`
+	Sites    []Site    `json:"sites"`
 	Settings Settings  `json:"settings"`
 }
 
@@ -120,6 +175,7 @@ func Default() Config {
 		Profiles: []Profile{},
 		Bridges:  []Bridge{},
 		Forwards: []Forward{},
+		Sites:    []Site{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Language: "uk"},
 	}
 }
@@ -128,6 +184,7 @@ func Default() Config {
 func (c Config) Clone() Config {
 	c.Profiles = append([]Profile{}, c.Profiles...)
 	c.Forwards = append([]Forward{}, c.Forwards...)
+	c.Sites = append([]Site{}, c.Sites...)
 	c.Bridges = append([]Bridge{}, c.Bridges...)
 	for i := range c.Bridges {
 		c.Bridges[i].Subnets = slices.Clone(c.Bridges[i].Subnets)
@@ -390,6 +447,22 @@ func (c *Config) Validate() error {
 			return bad("port_taken", fmt.Sprint(f.ListenPort))
 		}
 		used[k] = true
+	}
+
+	sites := map[string]bool{}
+	for i := range c.Sites {
+		s := &c.Sites[i]
+		s.Name = strings.TrimSpace(s.Name)
+		if err := s.normalize(); err != nil {
+			return err
+		}
+		if c.Profile(s.Profile) == nil {
+			return bad("unknown_network")
+		}
+		if sites[s.Host] {
+			return bad("site_taken", s.Host)
+		}
+		sites[s.Host] = true
 	}
 
 	if c.Settings.ProxyPort == 0 {

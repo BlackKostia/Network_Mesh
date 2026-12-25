@@ -134,6 +134,13 @@ Section "Uninstall"
   Pop $0
   !insertmacro StopProgram
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TailscaleMany"
+  ; Browsers must not look for the proxy of a program that is gone.
+  !define INET "Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+  ReadRegStr $0 HKCU "${INET}" "AutoConfigURL"
+  StrCpy $0 $0 17
+  ${If} $0 == "http://127.0.0.1:"
+    DeleteRegValue HKCU "${INET}" "AutoConfigURL"
+  ${EndIf}
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"
