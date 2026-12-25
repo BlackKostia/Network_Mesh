@@ -109,7 +109,16 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } }'; `;
-const tap = () => ps(win + "[W]::PostMessage([W]::FindWindowEx(0, 0, 'SystrayClass', [NullString]::Value), 0x401, 0, 0x202)");
+// The icon is moved out of the hidden ones and clicked with the mouse: only
+// after a real click does Windows let the program take the focus.
+ps("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*network-mesh*' } | Set-ItemProperty -Name IsPromoted -Value 1 -Type DWord");
+await sleep(3000);
+const icons = ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
+  [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'Shell_TrayWnd' } | ForEach-Object { $_.FindAll('Descendants', $c) } | ForEach-Object { $r = $_.Current.BoundingRectangle; "$([int]($r.X + $r.Width / 2)) $([int]($r.Y + $r.Height / 2)) $($_.Current.Name)" }`).split(/\r?\n/);
+const icon = icons.find(i => i.includes("Network_Mesh"))?.split(" ").map(Number);
+check("the icon is by the clock", icon, JSON.stringify(icons));
+const tap = () => icon && ps(win + `[W]::Click(${icon[0]}, ${icon[1]})`);
 const place = () => { // of the program's window: left, top, right, bottom, or nothing if it is hidden
   const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
   return out && out.split(" ").map(Number);
@@ -133,9 +142,13 @@ if (small) {
   await until("it hides after a click elsewhere", () => !place());
   tap();
   await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
-  // Windows gives the focus only after a real click on the icon, so click here.
-  ps(win + `[W]::Click(${(small[0] + small[2]) >> 1}, ${small[3] - 90}); Start-Sleep 1; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
+  ps(win + `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
   await until("it hides after Esc", () => !place());
+  tap();
+  await until("it comes back again", () => place());
+  tap();
+  await sleep(2000);
+  check("a click on the icon hides it", !place());
   tap();
   await sleep(2000);
   await connect();
