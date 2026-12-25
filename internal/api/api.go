@@ -375,6 +375,21 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	post(mux, "conflict/ignore", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.IgnoreConflict(in.ID, in.Enabled)
+	})
+	post(mux, "reserve/save", func(r *http.Request, in config.Reserve) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Reserves, err = upsert(c.Reserves, in, func(v *config.Reserve) *string { return &v.ID })
+			return err
+		})
+	})
+	post(mux, "reserve/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Reserves = slices.DeleteFunc(c.Reserves, func(v config.Reserve) bool { return v.ID == in.ID })
+			return nil
+		})
+	})
 	post(mux, "check", func(r *http.Request, in struct{ Kind, ID string }) (any, error) {
 		return m.Check(r.Context(), in.Kind, in.ID)
 	})
