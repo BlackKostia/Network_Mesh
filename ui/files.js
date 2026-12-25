@@ -16,6 +16,9 @@ async function upload(path, query, file) {
   return data;
 }
 
+// fileFailed is called by the window.
+const fileFailed = (name, e) => { toast(`${name}: ${STRINGS.en["e_" + e.code] ? t("e_" + e.code, e.detail) : e.error}`); refresh(true); };
+
 async function sendTo(d) {
   if (!direct(d)) return linkFile(d.net);
   const to = { net: d.net.side, host: d.host };
@@ -25,7 +28,7 @@ async function sendTo(d) {
     } else {
       const files = await pickHere(true);
       if (!files.length) return;
-      (async () => { for (const f of files) await upload("file/send", to, f).catch(() => {}); refresh(true); })();
+      (async () => { for (const f of files) await upload("file/send", to, f).catch((e) => toast(`${f.name}: ${e.message}`)); refresh(true); })();
     }
     const show = () => go("devices", () => { deviceView = "files"; });
     if (mini()) full(show); else show();

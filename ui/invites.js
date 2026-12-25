@@ -114,9 +114,9 @@ function shareInvite(id) {
       h("div", { className: "row middle" }, h("button", { type: "button", onclick: () => copy(words) }, t("n_copy_message")),
         h("select", { "aria-label": t("n_long"), onchange: async (e) => { await act("invite/save", { ...v, expires: ends(e.target.value) }, t("s_saved")); draw(); } },
           h("option", { value: "", selected: true, disabled: true }, t("n_more_time", when(v.expires))), LIMITS.map((n) => h("option", { value: n }, t("n_from_now", limitName(n)))))),
-      h("p", { className: "dim small" }, t(v.via.startsWith(PUBLIC) ? "n_who_public" : isSystem(v.via) ? "n_who_system" : "n_who_ours", viaName(v.via)), " ", t(v.kind === "tcp" ? "n_press" : v.once ? "n_first" : "n_anybody")));
+      h("p", { className: "dim small" }, t(v.via.startsWith(PUBLIC) ? "n_who_public" : isSystem(v.via) ? "n_who_system" : "n_who_ours", viaName(v.via)), " ", t(v.kind === "file" ? (v.once ? "fl_first" : "fl_all") : v.kind === "tcp" ? "n_press" : v.once ? "n_first" : "n_anybody")));
   };
-  dialog(t("n_ready"), [box], null);
+  dialog(t(state.invites.find((x) => x.id === id)?.kind === "file" ? "fl_link" : "n_ready"), [box], null);
   draw();
   const timer = setInterval(() => box.isConnected && $("dialog").open ? draw() : clearInterval(timer), 700);
 }

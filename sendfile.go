@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,7 +45,19 @@ func (w *window) sendFiles(in api.SendFiles) (id string, n int, err error) {
 	// The page shows how far they are and what went wrong.
 	go func() {
 		for _, p := range paths {
-			w.upload("file/send", url.Values{"net": {in.Net}, "host": {in.Host}}, p, nil)
+			err := w.upload("file/send", url.Values{"net": {in.Net}, "host": {in.Host}}, p, nil)
+			if err == nil {
+				continue
+			}
+			e := map[string]string{"error": err.Error()}
+			if ce := (*config.Error)(nil); errors.As(err, &ce) {
+				e["code"], e["detail"] = ce.Code, ce.Detail
+			}
+			if name, err := json.Marshal(filepath.Base(p)); err == nil {
+				if b, err := json.Marshal(e); err == nil {
+					runtime.WindowExecJS(w.ctx, fmt.Sprintf("fileFailed(%s, %s)", name, b))
+				}
+			}
 		}
 	}()
 	return "", len(paths), nil
