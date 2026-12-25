@@ -6,7 +6,7 @@ import (
 	"net"
 	"os/exec"
 	"path/filepath"
-	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -19,16 +19,24 @@ func inTerminal(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := exec.Command(filepath.Join(dir, "cmd.exe"))
-	c.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NEW_CONSOLE,
-		CmdLine:       `cmd.exe /d /s /c "` + windows.ComposeCommandLine(args) + ` & if errorlevel 255 pause"`,
-	}
-	if err := c.Start(); err != nil {
+	exe, err := windows.UTF16PtrFromString(filepath.Join(dir, "cmd.exe"))
+	if err != nil {
 		return err
 	}
-	go c.Wait()
-	return nil
+	line, err := windows.UTF16PtrFromString(`cmd.exe /d /s /c "` + windows.ComposeCommandLine(args) + ` & if errorlevel 255 pause"`)
+	if err != nil {
+		return err
+	}
+	// Package exec would connect the input and output of ssh to nothing instead of
+	// the new window.
+	var info windows.StartupInfo
+	info.Cb = uint32(unsafe.Sizeof(info))
+	var p windows.ProcessInformation
+	if err := windows.CreateProcess(exe, line, nil, nil, false, windows.CREATE_NEW_CONSOLE, nil, nil, &info, &p); err != nil {
+		return err
+	}
+	windows.CloseHandle(p.Thread)
+	return windows.CloseHandle(p.Process)
 }
 
 // openDesktop shows the Windows desktop at addr. The program asks for the

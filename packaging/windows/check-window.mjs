@@ -64,6 +64,7 @@ await call("host/vpn", { id: "wg:nm-added", enabled: true });
 await until("the added WireGuard is on", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.on && v.devs?.length));
 await call("host/vpnremove", { id: "wg:nm-added" });
 await until("WireGuard is deleted", async () => !(await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added") && !ps("Get-ChildItem 'C:\\Program Files\\WireGuard\\Data\\Configurations' -Filter nm-added*"));
+await until("its adapter is gone", () => !ps("ipconfig").includes("10.71.0.1") || (console.log(ps("ipconfig; Get-CimInstance Win32_Service -Filter \"Name like 'WireGuard%'\" | Format-List Name,State,ProcessId,PathName")), false));
 const wrong = await call("host/vpnimport", { name: "nm-wrong", text: "[Interface]\nPrivateKey = no\n" }).catch(e => e.message);
 check("wrong settings are refused", /vpn_file/.test(wrong), JSON.stringify(wrong));
 
@@ -87,6 +88,9 @@ check("the shortcut is gone", ps(`@(Get-ChildItem "${link}" -ErrorAction Silentl
 // desktop asks for the password of the right user. The screenshot shows both.
 await call("host/connect", { kind: "ssh", profile: "if:nm-window", host: "10.70.0.1", port: 9, user: "someone" });
 await until("the window of ssh stays", async () => { await sleep(4000); return ps(`(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -match HostKeyAlias).CommandLine`); });
+ps("(New-Object -ComObject WScript.Shell).AppActivate('cmd.exe')");
+const shot = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $m = New-Object System.IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`;
+console.log(`::group::ssh.jpg\n${ps(shot)}\n::endgroup::`);
 await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
 await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
 

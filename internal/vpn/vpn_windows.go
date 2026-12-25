@@ -408,6 +408,15 @@ func remove(id string) error {
 		if err := run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name); err != nil {
 			return err
 		}
+		for range 60 { // WireGuard does not wait for the end of its service
+			if there, _ = state(wgService + name); !there {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if there {
+			return fmt.Errorf("the service of %s does not stop", name)
+		}
 	}
 	for f := wireguardFile(name); f != ""; f = wireguardFile(name) {
 		if err := os.Remove(f); err != nil {
