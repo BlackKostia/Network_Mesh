@@ -408,6 +408,20 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	post(mux, "invite/save", func(r *http.Request, in config.Invite) (any, error) {
+		id, err := m.Invite(in)
+		return idInput{ID: id}, err
+	})
+	post(mux, "invite/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Invites = slices.DeleteFunc(c.Invites, func(v config.Invite) bool { return v.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "invite/qr", func(r *http.Request, in idInput) (any, error) {
+		img, err := m.InviteQR(in.ID)
+		return map[string]string{"image": img}, err
+	})
 	post(mux, "program/save", func(r *http.Request, in config.Program) (any, error) {
 		if in.ID == "" {
 			in.ID = config.NewID()
@@ -495,7 +509,9 @@ func Engine(m *engine.Manager) http.Handler {
 	// A backup holds the settings, but no identity: two computers must not
 	// share one.
 	mux.HandleFunc("GET /api/backup", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, backup{backupFormat, m.Config()}, nil)
+		c := m.Config()
+		c.Invites = []config.Invite{} // they are for this computer and soon over
+		reply(w, backup{backupFormat, c}, nil)
 	})
 	post(mux, "backup/import", func(r *http.Request, in struct{ Text string }) (any, error) {
 		b := backup{Config: config.Default()}

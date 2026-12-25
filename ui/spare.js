@@ -100,6 +100,7 @@ function deviceMenu(p, d) {
   const item = (name, about, onclick) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, name), h("span", { className: "dim small" }, about));
   dialog(d.name, [h("p", { className: "dim small" }, `${p.name} · ${d.ips[0] || ""}`), h("div", { className: "menu" },
     item(t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: p.id, host: d.dns || d.ips[0] }])),
+    item(t("n_add"), t("n_menu_t"), () => inviteForm({ net: p.id, via: state.profiles.find((x) => x.id !== p.id && x.state === "on")?.id ?? p.id, address: "http://" + (d.dns || d.ips[0]) })),
     item(t("m_port"), t("m_port_t"), () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] })))]);
 }
 
