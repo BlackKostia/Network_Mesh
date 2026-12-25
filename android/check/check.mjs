@@ -41,7 +41,7 @@ let socket, last = 0;
 const answers = new Map();
 const trouble = () => sh("logcat -d -t 6000").split("\n").filter(l => /networkmesh|NetworkMesh|libmesh|GoLog|AndroidRuntime|DEBUG  /.test(l)).slice(-80).join("\n");
 async function openApp() {
-  const start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
+  let start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
   for (let i = 0; ; i++) {
     try {
       const pid = sh(`pidof ${app}`).split(" ")[0];
@@ -52,9 +52,12 @@ async function openApp() {
       socket = new WebSocket(page.webSocketDebuggerUrl);
       socket.onmessage = e => { const m = JSON.parse(e.data); answers.get(m.id)?.(m); answers.delete(m.id); };
       await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("socket")); });
-      if (await js("typeof state === 'object' && !!state") === true) return;
-      throw new Error("the page is empty");
-    } catch (e) { if (i > 20) throw e; }
+      if (await js("typeof state === 'object' && !!state") !== true) throw new Error("the page is empty");
+      // On a slow emulator the home screen may still come up, over the app.
+      await sleep(2000);
+      if (!(sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes(app))) throw new Error("not on the screen");
+      return;
+    } catch (e) { if (i > 20) throw e; start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`); }
     await sleep(500);
   }
 }

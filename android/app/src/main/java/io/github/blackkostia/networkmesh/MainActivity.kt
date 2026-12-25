@@ -86,6 +86,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         web.onResume()
+        // The VPN should be on, but Android has ended it and not brought it back.
+        (application as App).worker.post {
+            if (!MeshService.running && Core.state().optBoolean("on")) {
+                if (VpnService.prepare(this) == null) runOnUiThread { MeshService.turn(this, true) } else Core.power(false)
+            }
+        }
     }
 
     override fun onStop() {
