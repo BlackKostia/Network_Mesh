@@ -1,4 +1,4 @@
-module tailscale-many
+module network-mesh
 
 go 1.27.5
 

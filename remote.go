@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"tailscale-many/internal/api"
+	"network-mesh/internal/api"
 )
 
 // remote is a "serve" process or service that owns the data directory. Its

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"tailscale-many/internal/autostart"
+	"network-mesh/internal/autostart"
 )
 
 //go:embed icons/app.png
@@ -29,9 +29,12 @@ func integrate(t autostart.Target) error {
 		}
 		data = filepath.Join(home, ".local", "share")
 	}
+	// The entry from when the program was called Tailscale Many.
+	os.Remove(filepath.Join(data, "icons", "hicolor", "256x256", "apps", "tailscale-many.png"))
+	os.Remove(filepath.Join(data, "applications", "tailscale-many.desktop"))
 	for path, want := range map[string][]byte{
-		filepath.Join(data, "icons", "hicolor", "256x256", "apps", "tailscale-many.png"): appIcon,
-		filepath.Join(data, "applications", "tailscale-many.desktop"):                    []byte(autostart.MenuEntry(t)),
+		filepath.Join(data, "icons", "hicolor", "256x256", "apps", "network-mesh.png"): appIcon,
+		filepath.Join(data, "applications", "network-mesh.desktop"):                    []byte(autostart.MenuEntry(t)),
 	} {
 		if installed {
 			os.Remove(path) // it would hide the system-wide entry

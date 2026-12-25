@@ -6,7 +6,7 @@ package sysproxy
 import (
 	"net/url"
 
-	"tailscale-many/internal/config"
+	"network-mesh/internal/config"
 )
 
 // ours reports whether an auto-configuration address belongs to this program.

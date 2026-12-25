@@ -10,8 +10,12 @@ RequestExecutionLevel admin
 !include WinVer.nsh
 !include FileFunc.nsh
 
-!define NAME "Tailscale Many"
-!define EXE "tailscale-many.exe"
+!define NAME "Network_Mesh"
+!define EXE "network-mesh.exe"
+; The program used to be called Tailscale Many. The key stays, so that this
+; installer updates the old program instead of adding a second one.
+!define OLD_NAME "Tailscale Many"
+!define OLD_EXE "tailscale-many.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany"
 !define EDGE "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -51,6 +55,8 @@ LangString OldWindows ${LANG_UKRAINIAN} "${NAME} потребує 64-розря�
 LangString WebView ${LANG_ENGLISH} "Installing Microsoft WebView2, which shows the window..."
 LangString WebView ${LANG_UKRAINIAN} "Встановлення Microsoft WebView2, потрібного для вікна..."
 
+Var OldDir
+
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
@@ -60,11 +66,13 @@ Function .onInit
   ${EndIf}
   SetRegView 64
   SetShellVarContext all
-  ; An update goes where the program already is.
-  ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
-  ${If} $0 != ""
+  ; An update goes where the program already is, except from the folder with
+  ; the old name.
+  ReadRegStr $OldDir HKLM "${UNINST_KEY}" "InstallLocation"
+  ${If} $OldDir != ""
+  ${AndIf} $OldDir != "$PROGRAMFILES64\${OLD_NAME}"
   ${AndIf} $INSTDIR == "$PROGRAMFILES64\${NAME}"
-    StrCpy $INSTDIR $0
+    StrCpy $INSTDIR $OldDir
   ${EndIf}
 FunctionEnd
 
@@ -84,6 +92,8 @@ FunctionEnd
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
   Pop $0
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${OLD_EXE}'
+  Pop $0
   Sleep 500
 !macroend
 
@@ -92,6 +102,16 @@ Section "$(Program)"
   !insertmacro StopProgram
   SetOutPath $INSTDIR
   File "/oname=${EXE}" "${PROGRAM}"
+  ${If} $OldDir != ""
+    Delete "$OldDir\${OLD_EXE}"
+    ${If} $OldDir != $INSTDIR
+      Delete "$OldDir\${EXE}"
+      Delete "$OldDir\uninstall.exe"
+      RMDir "$OldDir" ; only if nothing else is there
+    ${EndIf}
+  ${EndIf}
+  Delete "$SMPROGRAMS\${OLD_NAME}.lnk"
+  Delete "$DESKTOP\${OLD_NAME}.lnk"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"

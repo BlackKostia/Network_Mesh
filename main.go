@@ -1,4 +1,4 @@
-// Tailscale Many keeps several Tailscale networks connected at once and builds
+// Network_Mesh keeps several Tailscale networks connected at once and builds
 // bridges between them.
 package main
 
@@ -23,30 +23,30 @@ import (
 	"github.com/gofrs/flock"
 	xproxy "golang.org/x/net/proxy"
 
-	"tailscale-many/internal/api"
-	"tailscale-many/internal/autostart"
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/engine"
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/api"
+	"network-mesh/internal/autostart"
+	"network-mesh/internal/config"
+	"network-mesh/internal/engine"
+	"network-mesh/internal/netsetup"
 )
 
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.4.0"
+var version = "0.5.0"
 
-const usage = `Tailscale Many %s
+const usage = `Network_Mesh %s
 
-  tailscale-many                      open the window
-  tailscale-many serve [-port 11080]  run without a window, control from a browser
-  tailscale-many nc HOST PORT         connect stdin/stdout to a device, for example
-                                      ssh -o ProxyCommand="tailscale-many nc %%h %%p" HOST
+  network-mesh                      open the window
+  network-mesh serve [-port 11080]  run without a window, control from a browser
+  network-mesh nc HOST PORT         connect stdin/stdout to a device, for example
+                                      ssh -o ProxyCommand="network-mesh nc %%h %%p" HOST
 
-  tailscale-many service install      run in the background from system start
-  tailscale-many service remove       stop doing that
-  tailscale-many permit               set up the network for bridges that need
+  network-mesh service install      run in the background from system start
+  network-mesh service remove       stop doing that
+  network-mesh permit               set up the network for bridges that need
                                       administrator rights (asks for sudo)
-  tailscale-many url                  print the address of a running "serve" or service
+  network-mesh url                  print the address of a running "serve" or service
 
   -hidden   start in the tray
   -dir DIR  data directory (before the command), default %s
@@ -57,7 +57,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	dir := flag.String("dir", cmp.Or(os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
+	dir := flag.String("dir", cmp.Or(os.Getenv("NETWORK_MESH_DIR"), os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
 	hidden := flag.Bool("hidden", false, "start in the tray")
 	flag.Usage = func() { fmt.Fprintf(os.Stderr, usage, version, defDir) }
 	flag.Parse()
@@ -104,7 +104,7 @@ func main() {
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "tailscale-many:", err)
+	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	showError(err.Error())
 	os.Exit(1)
 }

@@ -8,8 +8,8 @@ import (
 	"net/netip"
 	"slices"
 
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
 )
 
 // lowPortBase plus a low port is where the app listens for it. The firewall

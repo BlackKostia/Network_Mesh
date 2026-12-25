@@ -9,23 +9,28 @@ arch=$(dpkg --print-architecture)
 # The oldest C library that the program runs with.
 libc=$(objdump -T "$1" | grep -oP 'GLIBC_\K[0-9.]+' | sort -uV | tail -1)
 
-install -Dm755 "$1" "$root/usr/bin/tailscale-many"
-install -Dm644 "$here/tailscale-many.desktop" -t "$root/usr/share/applications"
-install -Dm644 "$here/tailscale-many.policy" "$root/usr/share/polkit-1/actions/net.tailscale-many.policy"
-install -Dm644 "$here/../../icons/app.png" "$root/usr/share/icons/hicolor/256x256/apps/tailscale-many.png"
-install -Dm644 "$here/../../icons/app.svg" "$root/usr/share/icons/hicolor/scalable/apps/tailscale-many.svg"
-install -Dm644 "$here/../../README.md" -t "$root/usr/share/doc/tailscale-many"
+install -Dm755 "$1" "$root/usr/bin/network-mesh"
+# The first name of the program. SSH settings and services of users may have it.
+ln -s network-mesh "$root/usr/bin/tailscale-many"
+install -Dm644 "$here/network-mesh.desktop" -t "$root/usr/share/applications"
+install -Dm644 "$here/network-mesh.policy" "$root/usr/share/polkit-1/actions/net.network-mesh.policy"
+install -Dm644 "$here/../../icons/app.png" "$root/usr/share/icons/hicolor/256x256/apps/network-mesh.png"
+install -Dm644 "$here/../../icons/app.svg" "$root/usr/share/icons/hicolor/scalable/apps/network-mesh.svg"
+install -Dm644 "$here/../../README.md" -t "$root/usr/share/doc/network-mesh"
 install -d "$root/DEBIAN"
 install -m755 "$here/prerm" "$here/postinst" "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOT
-Package: tailscale-many
+Package: network-mesh
 Version: $2
 Architecture: $arch
-Maintainer: Tailscale Many <noreply@localhost>
+Maintainer: Network_Mesh <noreply@localhost>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Section: net
 Priority: optional
 Depends: libc6 (>= $libc), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, iproute2, procps
+Conflicts: tailscale-many
+Replaces: tailscale-many
+Provides: tailscale-many
 Recommends: pkexec | policykit-1, iptables, libayatana-appindicator3-1
 Description: several Tailscale networks at once, with bridges between them
  Keeps several Tailscale or Headscale networks connected at the same time,

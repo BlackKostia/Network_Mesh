@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Tailscale Many
+Name=Network_Mesh
 Comment=Several Tailscale networks at once, with bridges
 Comment[uk]=Кілька мереж Tailscale одночасно та мости між ними
-Exec=tailscale-many
-Icon=tailscale-many
+Exec=network-mesh
+Icon=network-mesh
 Terminal=false
 Categories=Network;
 Keywords=vpn;tailscale;headscale;bridge;
-StartupWMClass=tailscale-many
+StartupWMClass=network-mesh

@@ -28,7 +28,7 @@ import (
 	"tailscale.com/types/key"
 	"tailscale.com/types/logger"
 
-	"tailscale-many/internal/config"
+	"network-mesh/internal/config"
 )
 
 // tailnet is a private Tailscale network with its own control server.

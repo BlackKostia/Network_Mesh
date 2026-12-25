@@ -19,7 +19,7 @@ import (
 	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 
-	"tailscale-many/internal/config"
+	"network-mesh/internal/config"
 )
 
 // ErrNotInNetwork means that an address does not belong to the network it was

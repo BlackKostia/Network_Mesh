@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"tailscale-many/internal/autostart"
+	"network-mesh/internal/autostart"
 )
 
 var appIcon []byte // Windows takes the icon from the executable

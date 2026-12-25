@@ -9,8 +9,8 @@ import (
 	"net/netip"
 	"slices"
 
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
 )
 
 // SystemNet is a network that this computer is connected to outside this app,

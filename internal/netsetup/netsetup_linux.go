@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	// Names from the first name of the program, so that an update finds them.
 	runFile  = "/run/tailscale-many/net.json" // what is in effect; gone after a reboot
 	bootFile = "/etc/tailscale-many/net.json"
 	unitFile = "/etc/systemd/system/tailscale-many-net.service"
@@ -73,7 +74,7 @@ func request(plan Plan, name string, args ...string) error {
 	var ee *exec.ExitError
 	if name == "pkexec" && errors.As(err, &ee) && (ee.ExitCode() == 126 || ee.ExitCode() == 127) {
 		if strings.Contains(out.String(), "agent") {
-			return errors.New("this desktop has no password prompt; run in a terminal: tailscale-many permit")
+			return errors.New("this desktop has no password prompt; run in a terminal: network-mesh permit")
 		}
 		return ErrDeclined
 	}
@@ -86,7 +87,7 @@ func request(plan Plan, name string, args ...string) error {
 // Request asks for the password in a window and applies the plan.
 func Request(exe string, plan Plan) error {
 	if _, err := exec.LookPath("pkexec"); err != nil {
-		return errors.New("pkexec is not installed; run in a terminal: tailscale-many permit")
+		return errors.New("pkexec is not installed; run in a terminal: network-mesh permit")
 	}
 	return request(plan, "pkexec", exe, "helper")
 }
@@ -184,7 +185,7 @@ func run(cmds []command) error {
 // tools: a file of the user must never be run as root unasked.
 func unit(p Plan, uid int) (string, error) {
 	var b strings.Builder
-	b.WriteString("[Unit]\nDescription=Network setup for Tailscale Many\nAfter=network-pre.target docker.service\n\n" +
+	b.WriteString("[Unit]\nDescription=Network setup for Network_Mesh\nAfter=network-pre.target docker.service\n\n" +
 		"[Service]\nType=oneshot\nRemainAfterExit=yes\nRuntimeDirectory=tailscale-many\n")
 	lines := func(key string, cmds []command) error {
 		for _, c := range cmds {

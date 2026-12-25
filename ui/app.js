@@ -153,7 +153,7 @@ function render() {
 
   document.documentElement.lang = state.settings.language;
   $("nav").replaceChildren(
-    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Tailscale Many"),
+    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
     ...[["networks", state.profiles], ["bridges", state.bridges], ["sites", state.sites], ["ports", state.forwards], ["settings"]].map(([p, list]) =>
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => { page = p; render(); } },
         t(p), list?.length ? h("span", { className: "dim" }, String(list.length)) : "")),
@@ -325,7 +325,7 @@ function networkForm(p) {
     field(t("f_key"), h("input", { type: "password", name: "authKey", autocomplete: "off", placeholder: "tskey-auth-…" }), t(p ? "f_key_h2" : "f_key_h")),
     h("details", { open: !!p }, h("summary", {}, t("f_more")), h("div", {},
       field(t("f_control"), text("controlURL", p?.controlURL, { placeholder: "https://controlplane.tailscale.com" }), t("f_control_h")),
-      field(t("f_hostname"), text("hostname", p?.hostname ?? "tailscale-many")),
+      field(t("f_hostname"), text("hostname", p?.hostname ?? "network-mesh")),
       field(t("f_alias"), alias, aliasHint),
       p && exitField(p),
       check("acceptRoutes", p?.acceptRoutes ?? true, t("f_routes"), t("f_routes_h")))),
@@ -610,7 +610,7 @@ function settingsPage() {
         host.canProxy && hostOpt("browser", t("w_browser"), t("w_browser_h")),
         s.proxyEnabled && [
           code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
-          code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "tailscale-many" : state.exe} nc %h %p" user@nas`),
+          code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "network-mesh" : state.exe} nc %h %p" user@nas`),
         ]),
       h("section", {}, h("h2", {}, t("s_app")),
         host.window && [

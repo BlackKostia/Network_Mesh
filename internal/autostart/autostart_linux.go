@@ -14,6 +14,8 @@ import (
 	"syscall"
 )
 
+// The names of the unit and of the autostart entry come from the first name of
+// the program, Tailscale Many. They stay, so that an update finds them.
 const unitName = "tailscale-many.service"
 
 // lingerMark in the unit file says that we turned lingering on, so removing
@@ -43,7 +45,7 @@ func quoteAll(args []string, r *strings.Replacer) string {
 func entry(args []string, more string) string {
 	// The Exec key is unescaped twice: as a string, then as a command line.
 	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`)
-	return "[Desktop Entry]\nType=Application\nName=Tailscale Many\nIcon=tailscale-many\nTerminal=false\nExec=" +
+	return "[Desktop Entry]\nType=Application\nName=Network_Mesh\nIcon=network-mesh\nTerminal=false\nExec=" +
 		quoteAll(args, r) + "\n" + more
 }
 
@@ -58,7 +60,7 @@ func MenuEntry(t Target) string {
 	return entry([]string{t.Exe, "-dir", t.Dir}, `Comment=Several Tailscale networks at once, with bridges
 Comment[uk]=Кілька мереж Tailscale одночасно та мости між ними
 Categories=Network;
-StartupWMClass=tailscale-many
+StartupWMClass=network-mesh
 `)
 }
 
@@ -66,7 +68,7 @@ var unitQuote = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`)
 
 func unitFile(t Target) string {
 	return `[Unit]
-Description=Tailscale Many: several Tailscale networks at once
+Description=Network_Mesh: several Tailscale networks at once
 StartLimitIntervalSec=0
 # Quietly do nothing once the program has been uninstalled.
 ConditionFileIsExecutable=` + strings.ReplaceAll(t.Exe, "%", "%%") + `

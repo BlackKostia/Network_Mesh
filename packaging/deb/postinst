@@ -1,11 +1,16 @@
 #!/bin/sh
 set -e
-# After an upgrade, a copy that still runs is the old one. It quits and saves
-# its state. Services start again by themselves, a window waits for its user.
-if [ "$1" = configure ] && [ -n "$2" ]; then
-    users=$(pgrep -x -f '/usr/bin/tailscale-many .*service run' | xargs -r -n1 ps -o uid= -p | sort -u || true)
+# After an update, a copy that still runs is the old one. It quits and saves
+# its state. Services start again, a window waits for its user.
+if [ "$1" = configure ]; then
+    pkill -x network-mesh || true
     pkill -x tailscale-many || true
-    for uid in $users; do
-        systemctl --user --machine="$uid@.host" restart tailscale-many.service || true
+    for dir in /run/user/*; do
+        uid=${dir##*/}
+        home=$(getent passwd "$uid" | cut -d: -f6)
+        # The service that the program has set up for this user, if any.
+        if [ -n "$home" ] && [ -e "$home/.config/systemd/user/default.target.wants/tailscale-many.service" ]; then
+            systemctl --user --machine="$uid@.host" restart tailscale-many.service || true
+        fi
     done
 fi

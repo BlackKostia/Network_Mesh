@@ -9,7 +9,7 @@ import (
 
 	"fyne.io/systray"
 
-	"tailscale-many/internal/engine"
+	"network-mesh/internal/engine"
 )
 
 const trayNetworks = 20 // menu entries prepared for networks
@@ -24,8 +24,8 @@ func runTray(w *window) {
 	goruntime.LockOSThread() // Windows delivers messages to the creating thread
 	systray.Run(func() {
 		systray.SetIcon(trayIcon)
-		systray.SetTitle("Tailscale Many")
-		systray.SetTooltip("Tailscale Many")
+		systray.SetTitle("Network_Mesh")
+		systray.SetTooltip("Network_Mesh")
 		systray.SetOnTapped(w.show)
 		go trayMenu(w)
 	}, nil)
@@ -74,7 +74,7 @@ func trayMenu(w *window) {
 		last = key
 		open.SetTitle(text["open"])
 		quit.SetTitle(text["quit"])
-		systray.SetTooltip("Tailscale Many. " + fmt.Sprintf(text["status"], on, len(s.Profiles)))
+		systray.SetTooltip("Network_Mesh. " + fmt.Sprintf(text["status"], on, len(s.Profiles)))
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(s.Profiles) {

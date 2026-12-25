@@ -2,6 +2,6 @@
 set -e
 if [ "$1" = remove ]; then
     # Take back the virtual adapter, its routes and the port redirects.
-    echo '{}' | /usr/bin/tailscale-many helper || true
-    pkill -x tailscale-many || true
+    echo '{}' | /usr/bin/network-mesh helper || true
+    pkill -x network-mesh || true
 fi

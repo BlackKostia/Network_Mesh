@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/engine"
+	"network-mesh/internal/config"
+	"network-mesh/internal/engine"
 )
 
 // Info says what the surrounding application can do.

@@ -16,6 +16,8 @@ import (
 )
 
 const (
+	// These names come from the first name of the program, Tailscale Many. They
+	// stay, so that an update finds them.
 	serviceName = "TailscaleMany"
 	// The service runs under its own unprivileged account. It gets access to
 	// the data directory and the executable, and to nothing else of the user.
@@ -69,6 +71,23 @@ func MoveLogin(t Target) error {
 	return SetLogin(t, true)
 }
 
+// moveLoginTo makes an existing login entry start exe with the same arguments.
+func moveLoginTo(exe string) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(runValue)
+	if err != nil {
+		return
+	}
+	if args, err := windows.DecomposeCommandLine(v); err == nil && len(args) > 0 {
+		args[0] = exe
+		k.SetStringValue(runValue, windows.ComposeCommandLine(args))
+	}
+}
+
 // serviceTarget returns what the installed service runs.
 func serviceTarget() (Target, bool) {
 	// mgr.Connect asks for rights that an ordinary user does not have.
@@ -110,6 +129,7 @@ func ServiceExists(t Target) bool {
 // UpdateService makes an existing service run exe and starts it. The installer
 // calls this after it has replaced the program.
 func UpdateService(exe string) error {
+	moveLoginTo(exe)
 	s, ok := serviceTarget()
 	if !ok {
 		return nil
@@ -132,7 +152,7 @@ func InstallService(t Target) error {
 	}
 	defer m.Disconnect()
 	s, err := m.CreateService(serviceName, t.Exe, mgr.Config{
-		DisplayName:      "Tailscale Many",
+		DisplayName:      "Network_Mesh",
 		Description:      "Several Tailscale networks at once, with bridges between them",
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,

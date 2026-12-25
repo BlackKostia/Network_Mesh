@@ -25,7 +25,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/netsetup"
 )
 
 const (

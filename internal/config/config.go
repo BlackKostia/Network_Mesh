@@ -215,8 +215,15 @@ func DefaultDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "tailscale-many"), nil
+	// The program used to be called Tailscale Many. A folder from that time
+	// stays where it is, because a running service may use it.
+	if old := filepath.Join(d, "tailscale-many"); exists(old) {
+		return old, nil
+	}
+	return filepath.Join(d, "network-mesh"), nil
 }
+
+func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 func path(dir string) string { return filepath.Join(dir, "config.json") }
 

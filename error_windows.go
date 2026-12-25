@@ -8,6 +8,6 @@ func showError(msg string) {
 	if err != nil {
 		return
 	}
-	title, _ := windows.UTF16PtrFromString("Tailscale Many")
+	title, _ := windows.UTF16PtrFromString("Network_Mesh")
 	windows.MessageBox(0, text, title, windows.MB_ICONERROR|windows.MB_OK)
 }

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
 )
 
 func localGreeter(t *testing.T, addr, who string) uint16 {

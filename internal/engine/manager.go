@@ -20,8 +20,8 @@ import (
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
 
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/netsetup"
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
 )
 
 func init() {

@@ -7,19 +7,19 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf dist build/bin
 mkdir -p dist
-wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o tailscale-many
-wails build -s -skipbindings -platform windows/amd64 -o tailscale-many.exe
-cp build/bin/tailscale-many build/bin/tailscale-many.exe dist/
+wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o network-mesh
+wails build -s -skipbindings -platform windows/amd64 -o network-mesh.exe
+cp build/bin/network-mesh build/bin/network-mesh.exe dist/
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
-packaging/deb/build.sh dist/tailscale-many "$version" "dist/tailscale-many_${version}_amd64.deb"
+packaging/deb/build.sh dist/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
 wails=$(go list -m -f '{{.Dir}}' github.com/wailsapp/wails/v2)
-makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DPROGRAM="$PWD/dist/tailscale-many.exe" \
+makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DPROGRAM="$PWD/dist/network-mesh.exe" \
   -DWEBVIEW="$wails/internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe" \
-  -DOUT="$PWD/dist/tailscale-many-setup-$version.exe" packaging/windows/installer.nsi
+  -DOUT="$PWD/dist/network-mesh-setup-$version.exe" packaging/windows/installer.nsi
 # Without a window: static, for servers and for the "serve" and "nc" commands.
 for t in linux/amd64/ linux/arm64/ windows/amd64/.exe; do
   os=${t%%/*}; rest=${t#*/}; arch=${rest%%/*}; ext=${rest#*/}
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -tags headless -ldflags "-s -w" \
-    -o "dist/tailscale-many-cli-$os-$arch$ext" .
+    -o "dist/network-mesh-cli-$os-$arch$ext" .
 done
 ls -l dist

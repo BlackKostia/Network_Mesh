@@ -65,7 +65,7 @@ func httpProxy(ctx context.Context, m *Manager, port uint16, dial func(context.C
 		// cannot outlive a change of the networks or of the settings.
 		Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			http.Error(w, "Tailscale Many: "+err.Error(), http.StatusBadGateway)
+			http.Error(w, "Network_Mesh: "+err.Error(), http.StatusBadGateway)
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func httpProxy(ctx context.Context, m *Manager, port uint16, dial func(context.C
 		case r.Method == http.MethodConnect:
 			out, err := dial(r.Context(), "tcp", r.RequestURI)
 			if err != nil {
-				http.Error(w, "Tailscale Many: "+err.Error(), http.StatusBadGateway)
+				http.Error(w, "Network_Mesh: "+err.Error(), http.StatusBadGateway)
 				return
 			}
 			in, buf, err := http.NewResponseController(w).Hijack()

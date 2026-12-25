@@ -25,12 +25,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"tailscale-many/internal/api"
-	"tailscale-many/internal/autostart"
-	"tailscale-many/internal/config"
-	"tailscale-many/internal/engine"
-	"tailscale-many/internal/netsetup"
-	"tailscale-many/internal/sysproxy"
+	"network-mesh/internal/api"
+	"network-mesh/internal/autostart"
+	"network-mesh/internal/config"
+	"network-mesh/internal/engine"
+	"network-mesh/internal/netsetup"
+	"network-mesh/internal/sysproxy"
 )
 
 const appID = "tailscale-many-5f0c1d"
@@ -91,7 +91,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Permit:     w.permit,
 	})
 	err = wails.Run(&options.App{
-		Title:            "Tailscale Many",
+		Title:            "Network_Mesh",
 		Width:            1120,
 		Height:           740,
 		MinWidth:         760,
@@ -126,7 +126,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OnBeforeClose: w.beforeClose,
 		Linux: &linux.Options{
 			Icon:             appIcon,
-			ProgramName:      "tailscale-many",            // the name of the menu entry
+			ProgramName:      "network-mesh",              // the name of the menu entry
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever, // avoids blank windows with some drivers
 		},
 	})
@@ -172,7 +172,7 @@ func (w *window) supervise() {
 			if err := w.connect(time.Since(missing) > 15*time.Second); err != nil {
 				w.mu.Unlock()
 				runtime.MessageDialog(w.ctx, runtime.MessageDialogOptions{
-					Type: runtime.ErrorDialog, Title: "Tailscale Many", Message: err.Error(),
+					Type: runtime.ErrorDialog, Title: "Network_Mesh", Message: err.Error(),
 				})
 				w.quit()
 				return
@@ -189,7 +189,10 @@ func (w *window) supervise() {
 // before this process takes the data directory for itself.
 func (w *window) connect(serviceLate bool) error {
 	if r, err := findRemote(w.target.Dir); err == nil {
-		if r.Version == version {
+		// After an update the service can still have the settings of the old
+		// version, with its name and place.
+		outdated := autostart.ServiceExists(w.target) && !autostart.ServiceInstalled(w.target)
+		if r.Version == version && (!outdated || w.updated) {
 			w.backend.Store(remoteBackend(r))
 			return nil
 		}
@@ -197,7 +200,12 @@ func (w *window) connect(serviceLate bool) error {
 			return fmt.Errorf("version %q of the program is still running without a window; stop it first", r.Version)
 		}
 		w.updated = true
-		return autostart.InstallService(w.target) // the program was updated
+		err := autostart.InstallService(w.target) // the program was updated
+		if err != nil && r.Version == version {
+			log.Printf("updating the service: %v", err) // it works as it is
+			return nil
+		}
+		return err
 	}
 	if !serviceLate && autostart.ServiceInstalled(w.target) {
 		return nil
