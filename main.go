@@ -18,11 +18,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/gofrs/flock"
 	xproxy "golang.org/x/net/proxy"
 
 	"tailscale-many/internal/api"
+	"tailscale-many/internal/autostart"
 	"tailscale-many/internal/config"
 	"tailscale-many/internal/engine"
 )
@@ -30,7 +32,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 const usage = `Tailscale Many %s
 
@@ -39,6 +41,11 @@ const usage = `Tailscale Many %s
   tailscale-many nc HOST PORT         connect stdin/stdout to a device, for example
                                       ssh -o ProxyCommand="tailscale-many nc %%h %%p" HOST
 
+  tailscale-many service install      run in the background from system start
+  tailscale-many service remove       stop doing that
+  tailscale-many url                  print the address of a running "serve" or service
+
+  -hidden   start in the tray
   -dir DIR  data directory (before the command), default %s
 `
 
@@ -48,18 +55,30 @@ func main() {
 		fatal(err)
 	}
 	dir := flag.String("dir", cmp.Or(os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
+	hidden := flag.Bool("hidden", false, "start in the tray")
 	flag.Usage = func() { fmt.Fprintf(os.Stderr, usage, version, defDir) }
 	flag.Parse()
 	ui, _ := fs.Sub(uiFiles, "ui")
+	if *dir, err = filepath.Abs(*dir); err != nil {
+		fatal(err)
+	}
 
 	switch flag.Arg(0) {
 	case "":
-		err = runGUI(*dir, ui)
+		err = runGUI(*dir, ui, *hidden)
 	case "serve":
 		fl := flag.NewFlagSet("serve", flag.ExitOnError)
 		port := fl.Int("port", 11080, "port on 127.0.0.1")
 		fl.Parse(flag.Args()[1:])
-		err = serve(*dir, ui, *port)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err = serve(ctx, stop, *dir, ui, *port)
+	case "service":
+		err = service(*dir, ui, flag.Arg(1))
+	case "url":
+		var r remote
+		if r, err = findRemote(*dir); err == nil {
+			fmt.Println(r.openURL())
+		}
 	case "nc":
 		if flag.NArg() != 3 {
 			flag.Usage()
@@ -105,24 +124,71 @@ func open(dir string) (*engine.Manager, func(), error) {
 	return m, func() { m.Close(); lock.Unlock() }, nil
 }
 
-func serve(dir string, ui fs.FS, port int) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+// openWait is open for a program that takes over from a copy that is closing.
+func openWait(ctx context.Context, dir string) (*engine.Manager, func(), error) {
+	for i := 0; ; i++ {
+		m, closeAll, err := open(dir)
+		if !errors.Is(err, errRunning) || i == 24 {
+			return m, closeAll, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func serve(ctx context.Context, stop func(), dir string, ui fs.FS, port int) error {
 	defer stop()
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
 	}
-	m, closeAll, err := open(dir)
+	defer ln.Close()
+	m, closeAll, err := openWait(ctx, dir)
 	if err != nil {
 		return err
 	}
 	defer closeAll()
-	token := rand.Text()
-	srv := &http.Server{Handler: api.RequireToken(token, api.Handler(m, ui, api.Host{Quit: stop}))}
-	fmt.Printf("Open http://%s/?token=%s\n", ln.Addr(), token)
+	r := remote{Addr: ln.Addr().String(), Token: rand.Text()}
+	shell := api.Shell(api.Engine(m), ui, api.Host{Quit: stop})
+	srv := &http.Server{Handler: api.RequireToken(r.Token, shell)}
 	go srv.Serve(ln)
+	forget, err := r.save(dir)
+	if err != nil {
+		return err
+	}
+	defer forget()
+	if port != 0 { // a service must not write its token to the system log
+		fmt.Println("Open", r.openURL())
+	}
 	<-ctx.Done()
 	return srv.Close()
+}
+
+func service(dir string, ui fs.FS, action string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	t := autostart.Target{Exe: exe, Dir: dir}
+	switch action {
+	case "install":
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		return autostart.InstallService(t)
+	case "remove":
+		return autostart.RemoveService(t)
+	case "run":
+		return autostart.RunService(func(stop <-chan struct{}) error {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() { <-stop; cancel() }()
+			return serve(ctx, cancel, dir, ui, 0)
+		})
+	}
+	return errors.New("use: service install or service remove")
 }
 
 // netcat connects through the proxy of the running application.

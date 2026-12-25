@@ -1,5 +1,5 @@
 "use strict";
-let state = null, lastJSON = "", page = "networks", selected = "", query = "", lost = false, closed = false;
+let moving = "", state = null, host = {}, lastJSON = "", page = "networks", selected = "", query = "", lost = false, closed = false;
 const pings = {}; // "<network> <ip>" -> text
 
 const $ = (id) => document.getElementById(id);
@@ -63,8 +63,7 @@ async function copy(text) {
 async function openURL(url) {
   // A browser blocks windows opened after waiting, so open one right away
   // when the UI is itself in a browser.
-  const inBrowser = location.protocol === "http:" && /^(127\.|localhost)/.test(location.host) && location.port;
-  if (inBrowser) window.open(url, "_blank", "noopener");
+  if (!host.window) window.open(url, "_blank", "noopener");
   else await act("open", { url });
 }
 
@@ -77,19 +76,22 @@ const busy = () => pointerDown || $("main").contains(document.activeElement) && 
 
 async function refresh(force) {
   if (closed) return;
-  let text;
+  let text, next;
   try {
     const r = await fetch("/api/state");
     if (!r.ok) throw new Error(r.status);
     text = await r.text();
+    next = JSON.parse(text);
+    host = await api("host");
+    text += JSON.stringify(host);
   } catch {
-    if (!lost) { lost = true; render(); }
+    if (!lost && !moving) { lost = true; render(); }
     return;
   }
   if (!force && (busy() || text === lastJSON && !lost)) return;
   lost = false;
   lastJSON = text;
-  state = JSON.parse(text);
+  state = next;
   render();
 }
 
@@ -423,11 +425,28 @@ function portForm(f, preset) {
 
 /* Settings */
 
+
+async function setHost(key, on) {
+  moving = key;
+  render();
+  await act("host/" + key, { enabled: on }, t("s_saved"));
+  moving = "";
+  refresh(true);
+}
+
 function settingsPage() {
   const s = state.settings;
   const set = (change) => act("settings", { ...s, ...change }, t("s_saved"));
-  const opt = (key, label, hint) => h("label", { className: "check" }, toggle("set-" + key, s[key], (on) => set({ [key]: on }), label),
+  const opt = (key, label, hint) => h("label", { className: "check" }, toggle("set-" + key, s[key], (on) => key in s ? set({ [key]: on }) : setHost(key, on), label),
     h("span", {}, label, hint && h("div", { className: "dim small" }, hint)));
+  // Moving to the service takes a while and may ask for a password.
+  const hostOpt = (key, label, hint) => {
+    const e = opt(key, label, moving === key ? t("s_moving") : hint);
+    const box = e.querySelector("input");
+    box.checked = !!host[key];
+    box.disabled = moving !== "";
+    return e;
+  };
   const code = (title, value, hint) => h("div", { className: "field" }, h("span", {}, title),
     h("div", { className: "copy" }, h("code", { className: "mono" }, value), h("button", { onclick: () => copy(value) }, t("copy"))),
     hint && h("span", { className: "dim small" }, hint));
@@ -446,7 +465,11 @@ function settingsPage() {
           code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "tailscale-many" : state.exe} nc %h %p" user@nas`),
         ]),
       h("section", {}, h("h2", {}, t("s_app")),
-        opt("keepRunning", t("s_keep"), t("s_keep_h")),
+        host.window && [
+          opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
+          hostOpt("login", t("s_login"), t("s_login_h")),
+          host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
+        ],
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
             [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
@@ -456,7 +479,7 @@ function settingsPage() {
             closed = true;
             document.body.replaceChildren(h("p", { className: "empty", style: "grid-column:1/-1" }, t("s_closed")));
           },
-        }, t("s_quit")), h("span", { className: "dim small" }, t("s_quit_h"))),
+        }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir)))));
 }
 

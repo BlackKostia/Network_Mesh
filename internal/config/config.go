@@ -78,7 +78,7 @@ type Settings struct {
 	ProxyPort    uint16 `json:"proxyPort"`
 	// AllowDirect lets the proxy open addresses outside every network directly.
 	AllowDirect bool `json:"allowDirect"`
-	// KeepRunning keeps connections alive after the window is closed.
+	// KeepRunning hides the window in the tray when it is closed.
 	KeepRunning bool   `json:"keepRunning"`
 	Language    string `json:"language"`
 }
@@ -97,7 +97,7 @@ func Default() Config {
 		Profiles: []Profile{},
 		Bridges:  []Bridge{},
 		Forwards: []Forward{},
-		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, Language: "uk"},
+		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Language: "uk"},
 	}
 }
 

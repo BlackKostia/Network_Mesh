@@ -18,12 +18,23 @@ import (
 	"tailscale-many/internal/engine"
 )
 
-// Host is what the surrounding application offers.
+// Info says what the surrounding application can do.
+type Info struct {
+	Window  bool `json:"window"`   // the UI is in a desktop window
+	Tray    bool `json:"tray"`     // the desktop shows a tray icon
+	CanServ bool `json:"canServe"` // the system can run the program as a service
+	Login   bool `json:"login"`    // starts at login
+	Service bool `json:"service"`  // installed as a service
+}
+
+// Host is what the surrounding application does for the UI. Only Quit is
+// always there; the rest is nil if the UI is in a browser.
 type Host struct {
-	// OpenURL opens the system browser. Nil if the UI is itself in a browser.
-	OpenURL func(string)
-	// Quit ends the application.
-	Quit func()
+	Quit       func()
+	OpenURL    func(string)
+	Info       func() Info
+	SetLogin   func(bool) error
+	SetService func(bool) error
 }
 
 type profileInput struct {
@@ -86,10 +97,51 @@ func upsert[T any](list []T, v T, id func(*T) *string) ([]T, error) {
 	return list, nil
 }
 
-// Handler serves the UI files and the API.
-func Handler(m *engine.Manager, ui fs.FS, host Host) http.Handler {
+// Shell serves the UI files and what the surrounding application does. All
+// other API requests go to eng.
+func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(ui))
+	mux.Handle("/", http.FileServerFS(ui))
+	mux.Handle("/api/", eng)
+	mux.HandleFunc("GET /api/host", func(w http.ResponseWriter, r *http.Request) {
+		var i Info
+		if host.Info != nil {
+			i = host.Info()
+		}
+		reply(w, i, nil)
+	})
+	set := func(f func(bool) error) func(r *http.Request, in idInput) (any, error) {
+		return func(r *http.Request, in idInput) (any, error) {
+			if f == nil {
+				return nil, errNotFound
+			}
+			return nil, f(in.Enabled)
+		}
+	}
+	post(mux, "host/login", set(host.SetLogin))
+	post(mux, "host/service", set(host.SetService))
+	post(mux, "open", func(r *http.Request, in idInput) (any, error) {
+		// Login pages come from the server, so check what is being opened.
+		u, err := url.Parse(in.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return nil, &config.Error{Code: "bad_url"}
+		}
+		if host.OpenURL == nil {
+			return nil, errNotFound
+		}
+		host.OpenURL(u.String())
+		return nil, nil
+	})
+	post(mux, "quit", func(r *http.Request, in struct{}) (any, error) {
+		go host.Quit()
+		return nil, nil
+	})
+	return mux
+}
+
+// Engine serves the part of the API that belongs to the engine.
+func Engine(m *engine.Manager) http.Handler {
+	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, m.State(), nil)
 	})
@@ -183,26 +235,11 @@ func Handler(m *engine.Manager, ui fs.FS, host Host) http.Handler {
 			return nil
 		})
 	})
-	post(mux, "open", func(r *http.Request, in idInput) (any, error) {
-		// Login pages come from the server, so check what is being opened.
-		u, err := url.Parse(in.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			return nil, &config.Error{Code: "bad_url"}
-		}
-		if host.OpenURL == nil {
-			return map[string]bool{"opened": false}, nil
-		}
-		host.OpenURL(u.String())
-		return map[string]bool{"opened": true}, nil
-	})
-	post(mux, "quit", func(r *http.Request, in struct{}) (any, error) {
-		go host.Quit()
-		return nil, nil
-	})
 	return mux
 }
 
-const cookieName = "tsmany_token"
+// CookieName is the cookie that carries the token of RequireToken.
+const CookieName = "tsmany_token"
 
 // RequireToken protects a handler that listens on localhost. Other programs
 // and web pages can reach that port too, so requests need the token and must
@@ -220,12 +257,12 @@ func RequireToken(token string, next http.Handler) http.Handler {
 		}
 		if r.URL.Path == "/" && ok(r.URL.Query().Get("token")) {
 			http.SetCookie(w, &http.Cookie{
-				Name: cookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+				Name: CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
 			})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		if c, err := r.Cookie(cookieName); err != nil || !ok(c.Value) {
+		if c, err := r.Cookie(CookieName); err != nil || !ok(c.Value) {
 			http.Error(w, "Open the address with the token that the program printed.", http.StatusUnauthorized)
 			return
 		}

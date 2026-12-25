@@ -3,12 +3,16 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -20,47 +24,81 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"tailscale-many/internal/api"
+	"tailscale-many/internal/autostart"
 	"tailscale-many/internal/engine"
 )
 
 const appID = "tailscale-many-5f0c1d"
 
-// window ties the engine to the desktop window.
+// window ties the desktop window and the tray icon to the engine. The engine
+// runs in this process, or in the service if that is installed.
 type window struct {
-	dir      string
-	ui       fs.FS
+	target   autostart.Target
 	ctx      context.Context
+	shell    http.Handler
 	quitting atomic.Bool
-	running  atomic.Pointer[running]
+	canServe bool
+
+	backend atomic.Pointer[backend]
+	mu      sync.Mutex // held while the backend is being replaced
+	closed  bool
 }
 
-type running struct {
-	m       *engine.Manager
+type backend struct {
 	handler http.Handler
+	remote  *remote // nil if the engine is in this process
 	close   func()
+}
+
+func localBackend(m *engine.Manager, closeAll func()) *backend {
+	return &backend{handler: api.Engine(m), close: closeAll}
+}
+
+func remoteBackend(r remote) *backend {
+	return &backend{handler: r.handler(), remote: &r, close: func() {}}
 }
 
 // runGUI opens the window. The UI talks to the engine through the window's
 // in-process request handler, so nothing listens on the network for it.
-func runGUI(dir string, ui fs.FS) error {
-	w := &window{dir: dir, ui: ui}
-	err := wails.Run(&options.App{
+func runGUI(dir string, ui fs.FS, hidden bool) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported()}
+	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
+		Quit:    w.quit,
+		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
+		Info: func() api.Info {
+			return api.Info{
+				Window: true, Tray: trayVisible(), CanServ: w.canServe,
+				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
+			}
+		},
+		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
+		SetService: w.setService,
+	})
+	err = wails.Run(&options.App{
 		Title:            "Tailscale Many",
 		Width:            1120,
 		Height:           740,
 		MinWidth:         760,
 		MinHeight:        520,
+		StartHidden:      hidden,
 		BackgroundColour: options.NewRGB(244, 245, 243),
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               appID,
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { w.show() },
 		},
-		AssetServer: &assetserver.Options{Handler: w},
+		AssetServer: &assetserver.Options{Handler: w.shell},
+		// This runs only after the single-instance check has passed.
 		OnStartup: func(ctx context.Context) {
 			w.ctx = ctx
-			go w.start()
+			go w.supervise()
+			go runTray(w)
 			go func() {
-				// Without this, "keep running" would also ignore a system shutdown.
+				// Without this, hiding instead of closing would also ignore a
+				// system shutdown.
 				ch := make(chan os.Signal, 1)
 				signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
 				<-ch
@@ -70,46 +108,142 @@ func runGUI(dir string, ui fs.FS) error {
 		OnBeforeClose: w.beforeClose,
 		Linux:         &linux.Options{ProgramName: "tailscale-many"},
 	})
-	if r := w.running.Load(); r != nil {
-		r.close()
-	}
+	w.mu.Lock()
+	w.closed = true
+	w.mu.Unlock()
+	w.drop()
 	return err
 }
 
-// start runs only after the single-instance check has passed. The directory
-// can still be locked by "serve" mode, or briefly by a copy that is closing.
-func (w *window) start() {
-	var m *engine.Manager
-	var closeAll func()
-	var err error
-	for range 12 {
-		if m, closeAll, err = open(w.dir); !errors.Is(err, errRunning) {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
+// drop closes the current backend, if there is one.
+func (w *window) drop() {
+	if b := w.backend.Swap(nil); b != nil {
+		b.close()
 	}
-	if err != nil {
-		runtime.MessageDialog(w.ctx, runtime.MessageDialogOptions{
-			Type: runtime.ErrorDialog, Title: "Tailscale Many", Message: err.Error(),
-		})
-		w.quit()
-		return
-	}
-	w.running.Store(&running{m, api.Handler(m, w.ui, api.Host{
-		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
-		Quit:    w.quit,
-	}), closeAll})
 }
 
-func (w *window) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	if run := w.running.Load(); run != nil {
-		run.handler.ServeHTTP(rw, r)
-	} else if r.URL.Path == "/api/state" {
-		http.Error(rw, "starting", http.StatusServiceUnavailable) // the UI asks again
-	} else {
-		http.FileServerFS(w.ui).ServeHTTP(rw, r)
+// supervise keeps a backend available: the service if it answers, otherwise
+// an engine in this process.
+func (w *window) supervise() {
+	var missing time.Time // since when there is no backend
+	failures := 0
+	for ; ; time.Sleep(time.Second) {
+		w.mu.Lock()
+		if w.closed {
+			w.mu.Unlock()
+			return
+		}
+		b := w.backend.Load()
+		switch {
+		case b != nil && b.remote == nil:
+		case b != nil:
+			if b.remote.check() == nil {
+				failures = 0
+			} else if failures++; failures >= 3 {
+				w.backend.Store(nil)
+			}
+		default:
+			failures = 0
+			if missing.IsZero() {
+				missing = time.Now()
+			}
+			if err := w.connect(time.Since(missing) > 15*time.Second); err != nil {
+				w.mu.Unlock()
+				runtime.MessageDialog(w.ctx, runtime.MessageDialogOptions{
+					Type: runtime.ErrorDialog, Title: "Tailscale Many", Message: err.Error(),
+				})
+				w.quit()
+				return
+			}
+		}
+		if w.backend.Load() != nil {
+			missing = time.Time{}
+		}
+		w.mu.Unlock()
 	}
 }
+
+// connect tries once to get a backend. The service gets some time to come up
+// before this process takes the data directory for itself.
+func (w *window) connect(serviceLate bool) error {
+	if r, err := findRemote(w.target.Dir); err == nil {
+		w.backend.Store(remoteBackend(r))
+		return nil
+	}
+	if !serviceLate && autostart.ServiceInstalled(w.target) {
+		return nil
+	}
+	m, closeAll, err := open(w.target.Dir)
+	if errors.Is(err, errRunning) {
+		return nil // a copy that is closing, or a "serve" that is starting
+	}
+	if err != nil {
+		return err
+	}
+	w.backend.Store(localBackend(m, closeAll))
+	return nil
+}
+
+// setService moves the engine into the service or back.
+func (w *window) setService(on bool) error {
+	w.mu.Lock() // keeps supervise away until the move is over
+	defer w.mu.Unlock()
+	if !on {
+		if err := autostart.RemoveService(w.target); err != nil {
+			return err
+		}
+		w.backend.Store(nil)
+		return w.connect(true)
+	}
+	w.drop()
+	err := autostart.InstallService(w.target)
+	if err != nil {
+		return errors.Join(err, w.connect(true))
+	}
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
+		if r, err := findRemote(w.target.Dir); err == nil {
+			w.backend.Store(remoteBackend(r))
+			return nil
+		}
+	}
+	return errors.Join(errors.New("the service did not start"), autostart.RemoveService(w.target), w.connect(true))
+}
+
+func (w *window) serveEngine(rw http.ResponseWriter, r *http.Request) {
+	if b := w.backend.Load(); b != nil {
+		b.handler.ServeHTTP(rw, r)
+		return
+	}
+	http.Error(rw, "starting", http.StatusServiceUnavailable) // the UI asks again
+}
+
+// call sends a request to the engine for the tray icon.
+func (w *window) call(method, path string, in, out any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(method, "http://engine/api/"+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	rec := &recorder{header: http.Header{}}
+	w.serveEngine(rec, req)
+	if rec.code != 0 && rec.code != http.StatusOK {
+		return errors.New(rec.body.String())
+	}
+	return json.Unmarshal(rec.body.Bytes(), out)
+}
+
+type recorder struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+}
+
+func (r *recorder) Header() http.Header         { return r.header }
+func (r *recorder) WriteHeader(c int)           { r.code = cmp.Or(r.code, c) }
+func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }
 
 func (w *window) quit() {
 	w.quitting.Store(true)
@@ -124,9 +258,10 @@ func (w *window) show() {
 	}
 }
 
+// beforeClose hides the window in the tray instead of closing it.
 func (w *window) beforeClose(ctx context.Context) bool {
-	run := w.running.Load()
-	if w.quitting.Load() || run == nil || !run.m.Config().Settings.KeepRunning {
+	var s engine.State
+	if w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
 		return false
 	}
 	runtime.WindowHide(ctx)

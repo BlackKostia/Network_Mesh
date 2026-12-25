@@ -7,6 +7,6 @@ import (
 	"io/fs"
 )
 
-func runGUI(string, fs.FS) error {
+func runGUI(string, fs.FS, bool) error {
 	return errors.New(`this build has no window; use "tailscale-many serve"`)
 }
