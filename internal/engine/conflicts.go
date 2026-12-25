@@ -134,8 +134,11 @@ func findConflicts(routes []netsetup.SysRoute, own []Claim, tunnel func(string) 
 	}
 	for i, a := range own {
 		for _, b := range own[i+1:] {
+			if a.Side == b.Side { // a network can have thousands
+				continue
+			}
 			p, q := netip.MustParsePrefix(a.Net), netip.MustParsePrefix(b.Net)
-			if a.Side == b.Side || !p.Overlaps(q) {
+			if !p.Overlaps(q) {
 				continue
 			}
 			if q.Bits() > p.Bits() { // as in route

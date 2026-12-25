@@ -3,6 +3,8 @@ set -e
 # After an update, a copy that still runs is the old one. It quits and saves
 # its state. Services start again, a window waits for its user.
 if [ "$1" = configure ]; then
+    # What an older version has set up in the system gets the rules of this one.
+    /usr/bin/network-mesh helper reapply || true
     # Ubuntu 24.04 and later let only programs with a profile give another
     # program a network of its own. Older systems do not know this rule.
     if [ -e /etc/apparmor.d/abi/4.0 ]; then

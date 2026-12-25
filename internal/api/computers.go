@@ -57,7 +57,9 @@ func remote(mux http.Handler, m *engine.Manager) http.Handler {
 // through. Nobody could undo that from afar.
 func cutsOff(m *engine.Manager, path string, body []byte) bool {
 	var in idInput
-	json.Unmarshal(body, &in) // the handler complains about a bad one
+	// Read as post does, or the two could understand a request differently. The
+	// handler complains about a bad one.
+	json.NewDecoder(bytes.NewReader(body)).Decode(&in)
 	net := m.SharedNet()
 	switch path {
 	case "profile/save":

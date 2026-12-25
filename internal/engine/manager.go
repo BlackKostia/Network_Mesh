@@ -69,6 +69,11 @@ func New(dir string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range cfg.Profiles { // saved by a version that did not check
+		if p := &cfg.Profiles[i]; p.LastSuffix != "" && !mayHold(&cfg, p.ID, p.LastSuffix) {
+			p.LastSuffix = ""
+		}
+	}
 	// Identities of removed networks can be left behind if the program was
 	// killed before it deleted them.
 	saved, _ := os.ReadDir(profileDir(dir, ""))
@@ -228,8 +233,14 @@ func (m *Manager) reconcile() {
 		c.setPrefs(m.routesLocked(p.ID), p.ExitNode)
 		if st, ok := c.running(); ok {
 			delete(m.authKeys, p.ID) // used; from now on the saved identity counts
-			if s := suffixOf(st); s != "" && s != p.LastSuffix {
-				p.LastSuffix, saved = s, true
+			if s := suffixOf(st); s != "" {
+				if !mayHold(&m.cfg, p.ID, s) {
+					c.refuseNames(s)
+					s = ""
+				}
+				if s != p.LastSuffix {
+					p.LastSuffix, saved = s, true
+				}
 			}
 		}
 	}
@@ -764,7 +775,7 @@ func (m *Manager) route(host string) (*conn, string, error) {
 	ip = ip.Unmap()
 	var best *conn
 	bestBits := -1
-	for _, c := range conns {
+	for i, c := range conns {
 		if c == nil {
 			continue
 		}
@@ -774,10 +785,10 @@ func (m *Manager) route(host string) (*conn, string, error) {
 		}
 		if ipErr == nil {
 			// The most specific route wins, then the order of the list.
-			if p, bits := ownerOf(st, ip, c.profile.AcceptRoutes); p != nil && bits > bestBits {
+			if p, bits := ownerOf(st, ip, c.profile.AcceptRoutes); p != nil && bits > bestBits && (ownsIP(ip) || !slices.Contains(p.TailscaleIPs, ip)) {
 				best, bestBits = c, bits
 			}
-		} else if _, ok := lookupPeer(st, host); ok {
+		} else if _, ok := lookupPeer(st, host); ok && (!strings.Contains(host, ".") || speaksFor(cfg.Profiles[i], host)) {
 			return c, host, nil
 		}
 	}

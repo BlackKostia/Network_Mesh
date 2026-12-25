@@ -52,6 +52,7 @@ type conn struct {
 	routes   []netip.Prefix // what bridges want advertised
 	exit     string         // the exit node to use, or empty
 	logs     []string
+	refused  string // the last suffix that refuseNames has reported
 
 	// Traffic of all devices together, and what each counter showed. Only the
 	// statistics use them.
@@ -87,6 +88,17 @@ func (c *conn) logf(format string, a ...any) {
 	c.logs = append(c.logs, line)
 	if n := len(c.logs) - maxLogLines; n > 0 {
 		c.logs = slices.Delete(c.logs, 0, n)
+	}
+}
+
+// refuseNames says once in the log why full names do not lead here.
+func (c *conn) refuseNames(suffix string) {
+	c.mu.Lock()
+	known := c.refused == suffix
+	c.refused = suffix
+	c.mu.Unlock()
+	if !known {
+		c.logf("names in %q are not used: they belong to another network or to the internet. Use <device>.%s.%s", suffix, c.profile.Alias, AliasZone)
 	}
 }
 

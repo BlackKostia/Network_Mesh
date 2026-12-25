@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -22,17 +23,39 @@ func installed(exe string) bool {
 	return err == nil && exe == "/usr/bin/network-mesh"
 }
 
+// InstallAsRoot installs the package at path if it has the given digest. The
+// file is in a folder of the user, where any program of the user can change it
+// until the last moment. So this checks a copy that only root can change.
+func InstallAsRoot(path, digest string) error {
+	if os.Geteuid() != 0 {
+		return errors.New("must run as root")
+	}
+	os.Setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+	dir, err := os.MkdirTemp("/var/tmp", "network-mesh-") // only root can open it
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "network-mesh.deb")
+	if err := copyChecked(file, path, digest); err != nil {
+		return err
+	}
+	c := exec.Command("apt-get", "install", "-y", file)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	return c.Run()
+}
+
 // Install asks for the password and installs the package. The package closes
 // this process; a shell of its own then opens the new version with args.
-func Install(path, exe string, args ...string) error {
+func (r *Release) Install(path, exe string, args ...string) error {
 	log := path + ".log"
 	// The old window needs a moment to close. A new one would only call it up.
-	script := `file=$1 log=$2 old=$3; shift 3
-pkexec apt-get install -y "$file" >"$log" 2>&1 </dev/null || exit
+	script := `file=$1 sum=$2 log=$3 old=$4; shift 4
+pkexec "$1" install-update "$file" "$sum" >"$log" 2>&1 </dev/null || exit
 n=0
 while kill -0 "$old" 2>/dev/null && [ $n -lt 100 ]; do sleep 0.2; n=$((n+1)); done
 exec "$@" >>"$log" 2>&1`
-	c := exec.Command("sh", append([]string{"-c", script, "sh", path, log, strconv.Itoa(os.Getpid()), exe}, args...)...)
+	c := exec.Command("sh", append([]string{"-c", script, "sh", path, r.asset.Digest, log, strconv.Itoa(os.Getpid()), exe}, args...)...)
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err := c.Run()
 	var ee *exec.ExitError
