@@ -27,6 +27,7 @@ func TestCheck(t *testing.T) {
 		"loopback":        func(p *Plan) { p.Addr = "127.0.0.1/8" },
 		"injected device": func(p *Plan) { p.Forward = []string{"eth0 -j ACCEPT"} },
 		"device path":     func(p *Plan) { p.Forward = []string{"../all"} },
+		"every device":    func(p *Plan) { p.Forward = []string{"all"} },
 		"option":          func(p *Plan) { p.Forward = []string{"-i"} },
 		"high port":       func(p *Plan) { p.Ports = []Port{{Proto: "tcp", Port: 8080, To: 42000}} },
 		"no adapter":      func(p *Plan) { p.Addr = "" },
@@ -52,7 +53,7 @@ func TestUnit(t *testing.T) {
 			t.Skip("no", c)
 		}
 	}
-	text, err := unit(full, 1000)
+	text, err := unit(full, 1000, true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -156,7 +156,7 @@ func (m *Manager) lookupName(ctx context.Context, name string) (ip netip.Addr, o
 			continue
 		}
 		if st, ok := c.running(); ok {
-			if id, ok := lookupNode(st, name); ok && strings.Contains(name, ".") {
+			if id, ok := lookupNode(st, name); ok && strings.Contains(name, ".") && speaksFor(cfg.Profiles[i], name) {
 				return give(target{Net: cfg.Profiles[i].ID, Node: id})
 			}
 		}

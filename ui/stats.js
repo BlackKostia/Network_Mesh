@@ -8,7 +8,10 @@ const delays = {}; // "<network> <ip>" -> { text, at }
 
 // adapterNames tells the program which VPN an adapter belongs to.
 const adapterNames = () => Object.fromEntries((host.vpn?.vpns || []).flatMap((v) => (v.devs || []).map((d) => [d, v.name])));
-const loadStats = async () => { stats = await api("stats", { period: statsPeriod, id: statsRow, names: adapterNames() }); };
+const loadStats = async () => {
+  const from = far, got = await api("stats", { period: statsPeriod, id: statsRow, names: adapterNames() });
+  if (from === far) stats = got; // the window may show another computer by now
+};
 
 const speed = (n) => t("x_speed", bytes(Math.round(n)));
 const isTunnel = (r) => r.kind === "vpn" || /^if:(tailscale|zt|wg|tun|tap|ppp)/i.test("if:" + r.id.slice(2));
@@ -88,7 +91,7 @@ function statsDetails(r) {
       r.id.startsWith("i:") && h("p", { className: "dim small under-tile" }, t(isTunnel(r) ? "x_vpn_t" : "x_sys_t")),
     ],
     h("div", { className: "row wrap foot" }, h("span", { className: "dim small grow" }, stats.since ? t("x_since", new Date(stats.since).toLocaleString(state.settings.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : ""),
-      h("button", { className: "small", onclick: () => confirmBox(t("x_clear_t"), t("x_clear"), async () => { await api("stats/clear", {}); }) }, t("x_clear"))));
+      !far && h("button", { className: "small", onclick: () => confirmBox(t("x_clear_t"), t("x_clear"), async () => { await api("stats/clear", {}); }) }, t("x_clear"))));
 }
 
 /* The way to the devices */

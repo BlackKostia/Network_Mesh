@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -60,4 +61,22 @@ func TestCheckAndDownload(t *testing.T) {
 		t.Error("kept a damaged file")
 	}
 	latestURL = srv.URL + "/none"
+}
+
+func TestCopyChecked(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "to")
+	sum := sha256.Sum256([]byte("package"))
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	os.WriteFile(from, []byte("exchanged"), 0o600)
+	if err := copyChecked(to, from, digest); err == nil {
+		t.Error("took a file that has changed since the download")
+	}
+	if _, err := os.Stat(to); err == nil {
+		t.Error("kept it")
+	}
+	os.WriteFile(from, []byte("package"), 0o600)
+	if err := copyChecked(to, from, digest); err != nil {
+		t.Error(err)
+	}
 }

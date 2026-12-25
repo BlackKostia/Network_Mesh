@@ -784,5 +784,8 @@ func nameServers(of func(iface string) bool) (out []netip.Addr) {
 	return out
 }
 
+// Reapply is not needed: the service sets everything up when it starts.
+func Reapply() error { return errors.New("not used on this system") }
+
 // Helper is for systems that can pass the plan as input.
 func Helper(io.Reader) error { return errors.New("not used on this system") }

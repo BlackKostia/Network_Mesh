@@ -784,7 +784,7 @@ func (c *Config) Validate() error {
 			return bad("unknown_network")
 		}
 		if s.Backup != "" && (s.Backup == s.Profile || c.Profile(s.Backup) == nil) {
-			return bad("bad_backup")
+			return bad("bad_spare")
 		}
 		if sites[s.Host] {
 			return bad("site_taken", s.Host)

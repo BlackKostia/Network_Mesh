@@ -57,6 +57,7 @@ type Manager struct {
 	names      namesState
 	reserves   reserves
 	programs   programs
+	comp       computers
 	conflicts  []Conflict
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
@@ -67,6 +68,11 @@ func New(dir string) (*Manager, error) {
 	cfg, err := config.Load(dir)
 	if err != nil {
 		return nil, err
+	}
+	for i := range cfg.Profiles { // saved by a version that did not check
+		if p := &cfg.Profiles[i]; p.LastSuffix != "" && !mayHold(&cfg, p.ID, p.LastSuffix) {
+			p.LastSuffix = ""
+		}
 	}
 	// Identities of removed networks can be left behind if the program was
 	// killed before it deleted them.
@@ -83,6 +89,10 @@ func New(dir string) (*Manager, error) {
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
 		stats: loadStats(dir), measured: make(chan struct{}),
+	}
+	if err := m.loadComputers(); err != nil {
+		cancel()
+		return nil, err
 	}
 	go m.loop()
 	go m.measure()
@@ -223,8 +233,14 @@ func (m *Manager) reconcile() {
 		c.setPrefs(m.routesLocked(p.ID), p.ExitNode)
 		if st, ok := c.running(); ok {
 			delete(m.authKeys, p.ID) // used; from now on the saved identity counts
-			if s := suffixOf(st); s != "" && s != p.LastSuffix {
-				p.LastSuffix, saved = s, true
+			if s := suffixOf(st); s != "" {
+				if !mayHold(&m.cfg, p.ID, s) {
+					c.refuseNames(s)
+					s = ""
+				}
+				if s != p.LastSuffix {
+					p.LastSuffix, saved = s, true
+				}
 			}
 		}
 	}
@@ -402,6 +418,7 @@ func (m *Manager) reconcileLinksLocked() {
 	for _, v := range m.cfg.Invites {
 		m.ensureInviteLocked(v, ensure)
 	}
+	m.ensureComputersLocked(ensure)
 	for k, l := range m.links {
 		if !want[k] {
 			l.stop()
@@ -758,7 +775,7 @@ func (m *Manager) route(host string) (*conn, string, error) {
 	ip = ip.Unmap()
 	var best *conn
 	bestBits := -1
-	for _, c := range conns {
+	for i, c := range conns {
 		if c == nil {
 			continue
 		}
@@ -768,10 +785,10 @@ func (m *Manager) route(host string) (*conn, string, error) {
 		}
 		if ipErr == nil {
 			// The most specific route wins, then the order of the list.
-			if p, bits := ownerOf(st, ip, c.profile.AcceptRoutes); p != nil && bits > bestBits {
+			if p, bits := ownerOf(st, ip, c.profile.AcceptRoutes); p != nil && bits > bestBits && (ownsIP(ip) || !slices.Contains(p.TailscaleIPs, ip)) {
 				best, bestBits = c, bits
 			}
-		} else if _, ok := lookupPeer(st, host); ok {
+		} else if _, ok := lookupPeer(st, host); ok && (!strings.Contains(host, ".") || speaksFor(cfg.Profiles[i], host)) {
 			return c, host, nil
 		}
 	}
@@ -873,6 +890,7 @@ type State struct {
 	Conflicts []Conflict     `json:"conflicts"`
 	Programs  []ProgramState `json:"programs"`
 	Invites   []InviteState  `json:"invites"`
+	Computers ComputersState `json:"computers"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -883,6 +901,7 @@ type State struct {
 	DataDir  string   `json:"dataDir"`
 	Net      NetState `json:"net"`
 	Exe      string   `json:"exe"`
+	Version  string   `json:"version"`
 }
 
 // State returns a snapshot for the UI.
@@ -893,9 +912,9 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	cfg := m.cfg.Clone()
 	s := State{
-		Exe: exe, System: system,
+		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

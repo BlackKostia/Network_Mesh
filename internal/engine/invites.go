@@ -273,13 +273,17 @@ func (s *inviteServer) invite() (config.Invite, bool) {
 }
 
 // guest names a device: in a Tailscale network the same one can come with an
-// IPv4 and an IPv6 address.
+// IPv4 and an IPv6 address. Elsewhere there is only the address, which belongs
+// to somebody else once this computer has moved to another Wi-Fi.
 func (s *inviteServer) guest(ip netip.Addr) string {
 	if s.at.conn != nil && !s.at.public {
 		st, _ := s.at.conn.snapshot()
 		if p := peerByIP(st, ip); p != nil {
 			return config.AllowNode + string(p.ID)
 		}
+	}
+	if s.at.conn == nil {
+		return ip.String() + " at " + s.at.ip.String()
 	}
 	return ip.String()
 }

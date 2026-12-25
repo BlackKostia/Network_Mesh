@@ -196,12 +196,19 @@ func reserveNamed(cfg *config.Config, host string) (r config.Reserve, first int,
 			_, sys := config.SystemInterface(w.Net)
 			// The same address can be in several of our networks, so there it
 			// needs the network too, see Dial.
-			if (err != nil || sys) && w.Is(host) && (sys || strings.Contains(host, ".")) {
+			if (err != nil || sys) && w.Is(host) && (sys || strings.Contains(host, ".") && meant(cfg, w, host)) {
 				return r, i, true
 			}
 		}
 	}
 	return r, 0, false
+}
+
+// meant reports whether a full name leads to w without its network being named:
+// the user has written it there, or the network may use it.
+func meant(cfg *config.Config, w config.Way, host string) bool {
+	p := cfg.Profile(w.Net)
+	return host == normalizeHost(w.Host) || p != nil && speaksFor(*p, host)
 }
 
 // wayReady reports whether a way could work as far as its network knows.
