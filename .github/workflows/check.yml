@@ -68,6 +68,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test -tags headless ./...
+      - run: go test . # and the window
 
   # The other computer of the ZeroTier network.
   zerotier-peer:
