@@ -66,6 +66,7 @@ type VPNHost struct {
 	Scan     func() error // asks the administrator to look for more
 	Import   func() error // lets the user choose a file
 	Get      func(id string) (vpn.Settings, error)
+	Secrets  func(id string) (vpn.Keys, error)
 	Save     func(vpn.Settings) error
 	Confirm  func(id string, keep bool) error // ends the trial of a change
 	Open     func(id string) error            // shows the settings in another window
@@ -191,6 +192,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
 		post(mux, "host/vpnimport", func(r *http.Request, in struct{}) (any, error) { return nil, v.Import() })
 		post(mux, "host/vpnget", func(r *http.Request, in idInput) (any, error) { return v.Get(in.ID) })
+		post(mux, "host/vpnkeys", func(r *http.Request, in idInput) (any, error) { return v.Secrets(in.ID) })
 		post(mux, "host/vpnsave", func(r *http.Request, in vpn.Settings) (any, error) { return nil, v.Save(in) })
 		post(mux, "host/vpnconfirm", func(r *http.Request, in idInput) (any, error) { return nil, v.Confirm(in.ID, in.Enabled) })
 		post(mux, "host/vpnopen", func(r *http.Request, in idInput) (any, error) { return nil, v.Open(in.ID) })

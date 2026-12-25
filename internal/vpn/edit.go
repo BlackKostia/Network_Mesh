@@ -4,14 +4,15 @@ import (
 	"encoding/base64"
 	"net"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"network-mesh/internal/config"
 )
 
-// Settings are what can be changed in a connection. Secrets only go in: they
-// are never shown, and an empty one means that the old one stays.
+// Settings are what can be changed in a connection. Secrets only go in, and an
+// empty one means that the old one stays. Secrets shows them on request.
 type Settings struct {
 	ID   string   `json:"id"`
 	Kind string   `json:"kind"`
@@ -19,21 +20,33 @@ type Settings struct {
 	Auto bool     `json:"auto"` // starts together with the computer
 	DNS  []string `json:"dns"`
 
-	// These are nil or empty for WireGuard, where the peers say all that.
-	Remote   string   `json:"remote"` // OpenVPN's servers, "host:port:proto, ..."
-	User     string   `json:"user"`
-	Password string   `json:"password,omitempty"`
-	Default  bool     `json:"default"` // all traffic goes through the VPN
-	Routes   []string `json:"routes"`  // "10.1.0.0/16", or "10.1.0.0/16 via 10.0.0.1"
+	Search []string `json:"search"` // domains for DNS; "~" is every name
+	Routes []string `json:"routes"` // "10.1.0.0/16", or "10.1.0.0/16 via 10.0.0.1"
+	Metric int64    `json:"metric"` // of the routes; -1 is automatic
+
+	// WireGuard has none of these: its peers say which traffic is theirs.
+	Default      bool `json:"default"`      // all traffic goes through the VPN
+	IgnoreDNS    bool `json:"ignoreDNS"`    // do not take DNS servers from the VPN
+	IgnoreRoutes bool `json:"ignoreRoutes"` // do not take routes from the VPN
+
+	// These are OpenVPN's.
+	Remote       string            `json:"remote"` // servers, "host:port:proto, ..."
+	User         string            `json:"user"`
+	Password     string            `json:"password,omitempty"`
+	CertPassword string            `json:"certPassword,omitempty"`
+	Options      map[string]string `json:"options"` // all others, by NetworkManager's names
 
 	WireGuard *WireGuard `json:"wireguard"`
 }
 
 // WireGuard is the part that only WireGuard has.
 type WireGuard struct {
+	Interface  string   `json:"interface"`
 	Addresses  []string `json:"addresses"`
-	Port       uint32   `json:"port"` // 0 is any
-	MTU        uint32   `json:"mtu"`  // 0 is automatic
+	Port       uint32   `json:"port"`       // 0 is any
+	MTU        uint32   `json:"mtu"`        // 0 is automatic
+	FwMark     uint32   `json:"fwmark"`     // 0 is off
+	PeerRoutes bool     `json:"peerRoutes"` // the networks of the peers become routes
 	PrivateKey string   `json:"privateKey,omitempty"`
 	Peers      []Peer   `json:"peers"`
 }
@@ -46,6 +59,13 @@ type Peer struct {
 	Endpoint   string   `json:"endpoint"`
 	AllowedIPs []string `json:"allowedIPs"`
 	KeepAlive  uint32   `json:"keepAlive"`
+}
+
+// Keys are the secrets of a WireGuard connection.
+type Keys struct {
+	Private string            `json:"private"`
+	Public  string            `json:"public"` // the one that the other side needs
+	Shared  map[string]string `json:"shared"` // by the peer's public key
 }
 
 // ZTNetwork is a network that ZeroTier has joined.
@@ -83,6 +103,11 @@ func checkEndpoint(s string) error {
 	return nil
 }
 
+var (
+	optionRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	interfaceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`) // the kernel allows 15
+)
+
 // prefix reads an address with or without the size of its network.
 func prefix(s string) (netip.Prefix, error) {
 	if p, err := netip.ParsePrefix(s); err == nil {
@@ -114,9 +139,17 @@ func (s Settings) check() error {
 			return bad("address", via)
 		}
 	}
+	for k, v := range s.Options {
+		if !optionRE.MatchString(k) || strings.ContainsAny(v, "\r\n") {
+			return bad("option", k)
+		}
+	}
 	w := s.WireGuard
 	if w == nil {
 		return nil
+	}
+	if !interfaceRE.MatchString(w.Interface) {
+		return bad("interface", w.Interface)
 	}
 	for _, a := range w.Addresses {
 		if _, err := prefix(a); err != nil {

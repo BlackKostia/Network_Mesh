@@ -92,7 +92,7 @@ main > .page, main > .split { flex: 1; min-height: 0; }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
 .search { width: 100%; max-width: 280px; }
-input[type=text], input[type=number], input[type=password], select {
+input[type=text], input[type=number], input[type=password], select, textarea {
   background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; width: 100%; min-width: 0;
 }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; }
@@ -202,3 +202,23 @@ details.item summary { color: inherit; }
 .peers fieldset > button { justify-self: start; }
 .options { display: grid; gap: 8px; margin-top: 12px; }
 .peers .two { align-items: start; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.field .chips { max-height: 190px; overflow: auto; }
+.chips .tag { display: inline-flex; align-items: center; gap: 2px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+.chips .tag button { border: 0; background: none; padding: 0 3px; margin-right: -5px; color: var(--dim); line-height: 1; font-size: 15px; }
+.chips .tag button:hover { color: var(--bad); }
+.chips .tag.wrong { border-color: var(--bad); color: var(--bad); }
+.listed { gap: 7px; }
+.listed .row > span:first-child { font-weight: 550; }
+.listed .row > span .small { font-weight: 400; }
+.listed .row button { padding: 0 6px; }
+.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+[hidden] { display: none !important; }
+form.long { gap: 22px; padding-bottom: 0; }
+form.long section { display: grid; gap: 14px; }
+form.long .actions { position: sticky; bottom: 0; margin: 0 -22px; padding: 12px 22px; background: var(--bg); border-top: 1px solid var(--line); }
+.two.endpoint { grid-template-columns: 1fr 190px; align-items: start; }
+.facts .copyable { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+form.long .actions { align-items: center; }
+form.long .actions .err { margin: 0 auto 0 0; overflow-wrap: anywhere; min-width: 0; }
+textarea { resize: vertical; line-height: 1.5; }

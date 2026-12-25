@@ -16,16 +16,18 @@ const (
 
 func TestCheck(t *testing.T) {
 	good := Settings{Name: "a", DNS: []string{"10.0.0.1", "fd00::1"}, Routes: []string{"10.1.0.0/16 via 10.0.0.1", "10.2.0.1"},
-		WireGuard: &WireGuard{Addresses: []string{"10.9.0.2/24"}, Peers: []Peer{{PublicKey: key1, Endpoint: "vpn.example.com:51820", AllowedIPs: []string{"0.0.0.0/0"}}}}}
+		WireGuard: &WireGuard{Interface: "wg-0", Addresses: []string{"10.9.0.2/24"}, Peers: []Peer{{PublicKey: key1, Endpoint: "vpn.example.com:51820", AllowedIPs: []string{"0.0.0.0/0"}}}}}
 	if err := good.check(); err != nil {
 		t.Fatal(err)
 	}
 	for want, s := range map[string]Settings{
-		"vpn_name":     {},
-		"vpn_address":  {Name: "a", DNS: []string{"dns"}},
-		"vpn_endpoint": {Name: "a", WireGuard: &WireGuard{Peers: []Peer{{PublicKey: key1, Endpoint: "host"}}}},
-		"vpn_key":      {Name: "a", WireGuard: &WireGuard{Peers: []Peer{{PublicKey: "short"}}}},
-		"vpn_twice":    {Name: "a", WireGuard: &WireGuard{Peers: []Peer{{PublicKey: key1}, {PublicKey: key1}}}},
+		"vpn_name":      {},
+		"vpn_address":   {Name: "a", DNS: []string{"dns"}},
+		"vpn_endpoint":  {Name: "a", WireGuard: &WireGuard{Interface: "wg0", Peers: []Peer{{PublicKey: key1, Endpoint: "host"}}}},
+		"vpn_key":       {Name: "a", WireGuard: &WireGuard{Interface: "wg0", Peers: []Peer{{PublicKey: "short"}}}},
+		"vpn_interface": {Name: "a", WireGuard: &WireGuard{Interface: "much-too-long-name"}},
+		"vpn_option":    {Name: "a", Options: map[string]string{"up script": "x"}},
+		"vpn_twice":     {Name: "a", WireGuard: &WireGuard{Interface: "wg0", Peers: []Peer{{PublicKey: key1}, {PublicKey: key1}}}},
 	} {
 		if err := s.check(); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
@@ -84,17 +86,13 @@ func TestNetworkManager(t *testing.T) {
 	id := "nm:" + wg
 	start := read(id)
 	private := secret(wg, "wireguard.private-key")
-	peers := func() []map[string]any {
-		o, p, err := load(wg)
+	keys := func() Keys {
+		k, err := Secrets(id)
 		must(err)
-		must(addSecrets(o, p, "wireguard"))
-		var out []map[string]any
-		b, _ := json.Marshal(p["wireguard"]["peers"].Value())
-		must(json.Unmarshal(b, &out))
-		return out
+		return k
 	}
-	psk := peers()[0]["preshared-key"]
-	if private == "" || psk == nil {
+	had := keys()
+	if private == "" || had.Private != private || had.Shared[key1] == "" || checkKey(had.Public) != nil {
 		t.Fatal("no secrets to begin with")
 	}
 	s := read(id)
@@ -103,16 +101,20 @@ func TestNetworkManager(t *testing.T) {
 	same(read(id), s)
 	s.WireGuard.Addresses = []string{"10.9.0.3/24", "fd00::3/64"}
 	s.WireGuard.MTU, s.WireGuard.Port = 1380, 4444
+	s.WireGuard.Interface, s.WireGuard.FwMark, s.WireGuard.PeerRoutes = "wg-new", 51820, false
+	s.Search, s.Routes, s.Metric = []string{"corp.example"}, []string{"10.30.0.0/16"}, 70
 	s.WireGuard.Peers[0].Endpoint, s.WireGuard.Peers[0].KeepAlive = "vpn.example.com:1", 25
 	s.WireGuard.Peers = append(s.WireGuard.Peers, Peer{PublicKey: key2, AllowedIPs: []string{"10.20.0.0/16"}})
 	must(Save(s))
 	s.WireGuard.Peers[1].Was = key2
 	same(read(id), s)
-	if got := secret(wg, "wireguard.private-key"); got != private {
-		t.Error("the private key has changed")
+	if !reflect.DeepEqual(keys(), had) {
+		t.Error("the keys have changed")
 	}
-	if !reflect.DeepEqual(peers()[0]["preshared-key"], psk) {
-		t.Error("the shared key has changed")
+	s.WireGuard.Peers[1].SharedKey = key1
+	must(Save(s))
+	if k := keys(); k.Shared[key1] != had.Shared[key1] || k.Shared[key2] != key1 {
+		t.Error("a new shared key is wrong")
 	}
 	must(Save(start))
 	same(read(id), start)
@@ -131,6 +133,8 @@ func TestNetworkManager(t *testing.T) {
 		t.Error("a new name needs no trial")
 	}
 	s.Routes, s.DNS, s.Default = []string{"10.77.0.0/16"}, []string{"10.8.0.1"}, false
+	s.Search, s.Metric, s.IgnoreDNS, s.IgnoreRoutes = []string{"corp.example"}, 77, true, true
+	s.Options["mssfix"] = "1300"
 	must(Save(s))
 	same(read(id), s)
 	if n := Trial(id); n < 50 || active() != "activated" {

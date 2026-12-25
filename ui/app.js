@@ -259,8 +259,8 @@ function vpnDetails(x) {
     h("div", { className: "head" },
       h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name),
         h("span", { className: "pill " + { on: "ok", wait: "warn" }[st] }, t(x.trial ? "v_trial" : "v_" + st))),
-      x.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t(form ? "v_all" : "v_settings")),
-      form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id]); } }, t("edit"))),
+      x.open && !form && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
+      form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x); } }, t("edit"))),
     x.trial > 0 && h("div", { className: "note warn" }, t("v_trial_t", x.trial),
       h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), vpnBusy.has(x.id)), h("button", { disabled: vpnBusy.has(x.id), onclick: () => confirm(false) }, t("v_undo")))),
     s.error && h("div", { className: "note bad" }, s.error),
@@ -270,73 +270,200 @@ function vpnDetails(x) {
     s.id && vpnFacts(s));
 }
 
+const chips = (l) => !!l?.length && h("div", { className: "chips" }, l.map((v) => h("span", { className: "tag mono" }, v)));
+
 function vpnFacts(s) {
   const fact = (k, v) => v && [h("dt", {}, t(k)), h("dd", {}, v)];
-  const many = (l) => !!l?.length && h("span", { className: "mono" }, l.join(", "));
+  const mono = (v) => v && h("span", { className: "mono" }, v);
   const w = s.wireguard, yes = (b) => t(b ? "yes" : "no");
   return [
     h("dl", { className: "facts" },
       fact("v_kind", s.kind),
-      fact("v_remote", many(s.remote && [s.remote])), fact("v_user", s.user),
-      fact("address", many(w?.addresses)), fact("v_dns", many(s.dns)),
-      fact("v_routes", many(s.routes)), !w && fact("v_default", yes(s.default)),
+      fact("v_remote", mono(s.remote)), fact("v_user", s.user),
+      fact("address", chips(w?.addresses)), fact("v_dns", chips(s.dns)),
+      fact("v_routes", chips(s.routes)), !w && fact("v_default", yes(s.default)),
       w && fact("v_auto", yes(s.auto))),
     w && [h("h2", {}, t("v_peers")), (w.peers || []).map((p) => h("dl", { className: "facts" },
-      fact("v_endpoint", many(p.endpoint && [p.endpoint])), fact("v_allowed", many(p.allowedIPs)),
-      fact("v_public", many([p.publicKey]))))],
+      fact("v_endpoint", p.endpoint && copyable(mono(p.endpoint), p.endpoint)),
+      fact("v_public", copyable(mono(p.publicKey), p.publicKey)),
+      p.allowedIPs?.length > 0 && [h("dt", {}, t("v_allowed"), h("div", { className: "small" }, t("n_of", p.allowedIPs.length))), h("dd", {}, chips(p.allowedIPs))]))],
   ];
 }
 
-function vpnForm(s) {
-  const secret = (name) => h("input", { type: "password", name, autocomplete: "off", placeholder: t("v_secret") });
-  const number = (name, value, max, placeholder) => h("input", { type: "number", name, value: value || "", min: 0, max, placeholder });
-  const list = (name, l) => text(name, (l || []).join(", "), { className: "mono" });
-  const w = s.wireguard;
-  const peers = h("div", { className: "peers" });
-  const addPeer = (p) => {
-    const box = h("fieldset", { "data-was": p.was || "" },
-      field(t("v_endpoint"), text("endpoint", p.endpoint, { className: "mono", placeholder: "vpn.example.com:51820" })),
-      field(t("v_allowed"), list("allowed", p.allowedIPs), t("v_allowed_h")),
-      field(t("v_public"), text("public", p.publicKey, { className: "mono", required: true })),
-      h("div", { className: "two" },
-        field(t("v_shared"), secret("shared")),
-        field(t("v_alive"), number("alive", p.keepAlive, 65535, "0"), t("v_alive_h"))),
-      h("button", { type: "button", className: "quiet danger", onclick: () => box.remove() }, t("v_peer_del")));
-    peers.append(box);
+const v4 = (s) => /^\d+(\.\d+){3}$/.test(s) && s.split(".").every((x) => +x < 256) ? s.split(".").reduce((n, x) => n * 256 + +x, 0) : null;
+// inNet reports whether an IPv4 address belongs to a network such as 10.1.0.0/16.
+function inNet(ip, net) {
+  const [base, bits = 32] = net.split(" ")[0].split("/"), a = v4(ip), b = v4(base), size = 2 ** (32 - bits);
+  return a !== null && b !== null && Math.floor(a / size) === Math.floor(b / size);
+}
+function isAddress(s, single) {
+  const [ip, bits, more] = s.split("/");
+  if (more !== undefined || single && bits !== undefined || bits !== undefined && !/^\d+$/.test(bits)) return false;
+  return v4(ip) !== null ? !bits || +bits <= 32 : ip.includes(":") && /^[0-9a-f:.]+$/i.test(ip) && (!bits || +bits <= 128);
+}
+const isRoute = (s) => { const [net, via, more] = s.split(" via "); return !more && isAddress(net) && (via === undefined || isAddress(via, true)); };
+
+// listEditor edits a list of addresses. Its field adds one or a whole pasted
+// list, and finds: also the network that an address belongs to. value() is null
+// if something in the list is wrong.
+function listEditor(label, values, { valid = isAddress, split = words, hint, placeholder = "10.0.0.0/24" } = {}) {
+  let items = [...(values || [])], asText = false;
+  const count = h("span", { className: "dim small" });
+  const box = h("div", { className: "chips" });
+  const area = h("textarea", { className: "mono", rows: 8, spellcheck: false, "aria-label": label });
+  const input = h("input", { type: "text", className: "mono", autocomplete: "off", spellcheck: false, placeholder, "aria-label": label });
+  const take = () => {
+    const more = split(asText ? area.value : input.value);
+    items = [...new Set(asText ? more : [...items, ...more])];
+    input.value = "";
   };
-  (w?.peers || []).forEach(addPeer);
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    const shown = items.filter((v) => !q || v.toLowerCase().includes(q) || inNet(q, v));
+    // While a new address is being typed that matches nothing, all stay visible.
+    box.replaceChildren(...(shown.length ? shown : items).map((v) => h("span", { className: "tag mono" + (valid(v) ? "" : " wrong") }, v,
+      h("button", { type: "button", title: t("remove"), "aria-label": `${t("remove")} ${v}`, onclick: () => { items = items.filter((x) => x !== v); draw(); input.focus(); } }, "×"))));
+    box.hidden = asText || !items.length;
+    area.hidden = !asText;
+    line.hidden = asText;
+    count.textContent = q && shown.length && !asText ? t("l_found", shown.length, items.length) : items.length > 3 ? t("n_of", items.length) : "";
+    mode.textContent = t(asText ? "l_done" : "l_text");
+    mode.hidden = !asText && items.length < 2;
+  };
+  const mode = h("button", { type: "button", className: "quiet small", onclick: () => { take(); asText = !asText; area.value = items.join("\n"); draw(); (asText ? area : input).focus(); } });
+  const line = h("div", { className: "add" }, input, h("button", { type: "button", onclick: () => { take(); draw(); input.focus(); } }, t("add")));
+  input.addEventListener("input", draw);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); take(); draw(); } });
+  input.addEventListener("paste", (e) => {
+    const text = e.clipboardData?.getData("text") || "";
+    if (split(text).length < 2) return;
+    e.preventDefault(); input.value = text; take(); draw();
+  });
+  const el = h("div", { className: "field listed" }, h("div", { className: "row" }, h("span", { className: "grow" }, label, " ", count), mode), box, area, line,
+    hint && h("span", { className: "dim small" }, hint));
+  draw();
+  return {
+    el,
+    has: (v) => items.includes(v),
+    set: (v, on) => { take(); items = items.filter((x) => x !== v); if (on) items.push(v); area.value = items.join("\n"); draw(); },
+    value() {
+      take(); asText = false; draw();
+      const wrong = items.find((v) => !valid(v));
+      if (wrong) { el.scrollIntoView({ block: "center" }); throw new Error(t("e_vpn_address", wrong)); }
+      return items;
+    },
+  };
+}
+
+const ALL = ["0.0.0.0/0", "::/0"];
+
+function vpnForm(s, x) {
+  const w = s.wireguard, ov = s.kind === "OpenVPN";
+  const secret = (name) => h("input", { type: "password", name, autocomplete: "off", className: "mono", placeholder: t("v_secret") });
+  const number = (name, value, max, placeholder) => h("input", { type: "number", name, value: value || "", min: 0, max, placeholder });
+  const section = (title, ...rows) => h("section", {}, h("h2", {}, title), rows);
+  let keys = null; // the secrets, once the user wants to see them
+  const peers = h("div", { className: "peers" });
+  const addPeer = (p, focus) => {
+    const nets = listEditor(t("v_allowed"), p.allowedIPs, { hint: t("v_allowed_h") });
+    const all = h("input", { type: "checkbox", className: "switch", role: "switch", checked: nets.has(ALL[0]), onchange: () => ALL.forEach((a) => nets.set(a, all.checked)) });
+    const box = h("fieldset", {},
+      h("div", { className: "two endpoint" },
+        field(t("v_endpoint"), text("endpoint", p.endpoint, { className: "mono", placeholder: "vpn.example.com:51820" })),
+        field(t("v_alive"), number("alive", p.keepAlive, 65535, t("v_none")), t("v_alive_h"))),
+      nets.el,
+      h("label", { className: "check" }, all, h("span", {}, t("v_all_net"))),
+      field(t("v_public"), text("public", p.publicKey, { className: "mono", required: true })),
+      field(t("v_shared"), secret("shared"), t("v_shared_h")),
+      h("button", { type: "button", className: "quiet danger", onclick: () => box.remove() }, t("v_peer_del")));
+    box.read = () => {
+      const v = (n) => box.querySelector(`[name=${n}]`).value.trim();
+      const shared = v("shared");
+      return { was: p.was || "", publicKey: v("public"), sharedKey: shared === keys?.shared[p.was] ? "" : shared, endpoint: v("endpoint"), allowedIPs: nets.value(), keepAlive: +v("alive") };
+    };
+    box.was = p.was;
+    peers.append(box);
+    if (focus) box.querySelector("input").focus();
+  };
+  (w?.peers || []).forEach((p) => addPeer(p));
+
+  const addresses = w && listEditor(t("v_addresses"), w.addresses, { placeholder: "10.0.0.2/24" });
+  const dns = listEditor(t("v_dns"), s.dns, { valid: (v) => isAddress(v, true), placeholder: "10.0.0.1", hint: !w && t("v_dns_h") });
+  const search = listEditor(t("v_search"), (s.search || []).filter((d) => d !== "~"), { valid: (v) => /^~?[a-z0-9_.-]+$/i.test(v), placeholder: "corp.example.com", hint: t("v_search_h") });
+  const extra = listEditor(t(w ? "v_more_routes" : "v_routes"), s.routes, { valid: isRoute, split: routes, placeholder: "10.1.0.0/16", hint: t("v_routes_h") });
+
+  const mine = h("div", {});
+  const showKeys = async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try { keys = await api("host/vpnkeys", { id: s.id }); }
+    catch (err) { toast(err.message); b.disabled = false; return; }
+    const put = (input, value) => { if (value && !input.value) input.value = value; input.type = "text"; };
+    put(f.querySelector("[name=private]"), keys.private);
+    for (const p of peers.children) put(p.querySelector("[name=shared]"), keys.shared[p.was]);
+    mine.replaceChildren(field(t("v_mine"), h("div", { className: "copy" }, h("code", { className: "mono" }, keys.public), h("button", { type: "button", onclick: () => copy(keys.public) }, t("copy"))), t("v_mine_h")));
+    b.remove();
+  };
+  const system = x.open && h("button", { type: "button", className: "quiet small", style: "justify-self:start", onclick: () => { $("dialog").close(); act("host/vpnopen", { id: s.id }); } }, t("v_system"));
+  const metric = field(t("v_metric"), number("metric", s.metric > 0 ? s.metric : "", 4294967295, t("v_any")), t("v_metric_h"));
+
   const f = dialog(s.name, [
-    field(t("f_name"), text("name", s.name, { required: true })),
-    w && field(t("v_addresses"), list("addresses", w.addresses)),
-    s.kind === "OpenVPN" && [
-      field(t("v_remote"), text("remote", s.remote, { className: "mono", required: true }), t("v_remote_h")),
-      h("div", { className: "two" }, field(t("v_user"), text("user", s.user)), field(t("v_password"), secret("password")))],
-    field(t("v_dns"), list("dns", s.dns), t(w ? "v_dns_hw" : "v_dns_h")),
-    !w && [
+    section(t("v_main"),
+      field(t("f_name"), text("name", s.name, { required: true })),
+      ov && [
+        field(t("v_remote"), text("remote", s.remote, { className: "mono", required: true }), t("v_remote_h")),
+        h("div", { className: "two" }, field(t("v_user"), text("user", s.user)), field(t("v_password"), secret("password")))],
+      w && [addresses.el, check("auto", s.auto, t("v_auto"))]), // NetworkManager ignores it for the others
+    w && section(t("v_peers"), peers, h("button", { type: "button", style: "justify-self:start", onclick: () => addPeer({}, true) }, t("v_peer_add"))),
+    !w && section(t("v_traffic"),
       check("default", s.default, t("v_default"), t("v_default_h")),
-      field(t("v_routes"), list("routes", s.routes), t("v_routes_h"))],
-    w && check("auto", s.auto, t("v_auto")), // NetworkManager ignores it for the others
-    w && [h("h2", {}, t("v_peers")), peers, h("button", { type: "button", style: "justify-self:start", onclick: () => addPeer({}) }, t("v_peer_add")),
-      h("details", {}, h("summary", {}, t("f_more")), h("div", {},
-        field(t("v_private"), secret("private")),
-        h("div", { className: "two" }, field(t("v_port"), number("port", w.port, 65535, t("v_any"))), field("MTU", number("mtu", w.mtu, 9000, t("v_any"))))))],
+      extra.el,
+      check("takeRoutes", !s.ignoreRoutes, t("v_take_routes"))),
+    section("DNS", dns.el, !w && check("takeDNS", !s.ignoreDNS, t("v_take_dns")),
+      check("allDNS", s.search?.includes("~"), t("v_all_dns"), t("v_all_dns_h")), search.el),
+    h("details", {}, h("summary", {}, t("f_more")), h("div", {},
+      w && [
+        field(t("v_private"), secret("private")), mine,
+        h("button", { type: "button", style: "justify-self:start", onclick: showKeys }, t("v_show_keys")),
+        h("div", { className: "two" },
+          field(t("v_port"), number("port", w.port, 65535, t("v_any"))),
+          field("MTU", number("mtu", w.mtu, 65535, t("v_any")))),
+        h("div", { className: "two" },
+          field(t("v_interface"), text("interface", w.interface, { className: "mono", maxLength: 15 })),
+          field("Fwmark", number("fwmark", w.fwmark, 4294967295, t("v_none")))),
+        check("peerRoutes", w.peerRoutes, t("v_peer_routes"), t("v_peer_routes_h")),
+        extra.el],
+      metric,
+      ov && [
+        field(t("v_cert_password"), secret("certPassword")),
+        field(t("v_options"), h("textarea", { name: "options", className: "mono", rows: 8, spellcheck: false },
+          Object.entries(s.options || {}).sort().map(([k, v]) => `${k} = ${v}`).join("\n")), t("v_options_h"))],
+      system)),
     h("p", { className: "dim small" }, t("v_save_h")),
   ], async (d) => {
-    const in_ = { id: s.id, kind: s.kind, name: d.get("name"), auto: w ? d.has("auto") : s.auto, dns: words(d.get("dns")) };
-    if (w) in_.wireguard = {
-      addresses: words(d.get("addresses")), port: +d.get("port"), mtu: +d.get("mtu"), privateKey: d.get("private").trim(),
-      peers: [...peers.children].map((b) => {
-        const v = (n) => b.querySelector(`[name=${n}]`).value.trim();
-        return { was: b.dataset.was, publicKey: v("public"), sharedKey: v("shared"), endpoint: v("endpoint"), allowedIPs: words(v("allowed")), keepAlive: +v("alive") };
-      }),
+    const str = (k) => d.get(k)?.trim() ?? "";
+    const out = {
+      id: s.id, kind: s.kind, name: str("name"), auto: w ? d.has("auto") : s.auto, dns: dns.value(),
+      search: [...(d.has("allDNS") ? ["~"] : []), ...search.value()], routes: extra.value(), metric: +str("metric") || (s.metric === 0 ? 0 : -1),
     };
-    else Object.assign(in_, { remote: d.get("remote")?.trim() ?? "", user: d.get("user")?.trim() ?? "", password: d.get("password") ?? "", default: d.has("default"), routes: routes(d.get("routes")) });
+    if (w) out.wireguard = {
+      interface: str("interface"), addresses: addresses.value(), port: +str("port"), mtu: +str("mtu"), fwmark: +str("fwmark"), peerRoutes: d.has("peerRoutes"),
+      privateKey: str("private") === keys?.private ? "" : str("private"), peers: [...peers.children].map((p) => p.read()),
+    };
+    else Object.assign(out, { default: d.has("default"), ignoreRoutes: !d.has("takeRoutes"), ignoreDNS: !d.has("takeDNS") });
+    if (ov) Object.assign(out, {
+      remote: str("remote"), user: str("user"), password: d.get("password"), certPassword: d.get("certPassword"),
+      options: Object.fromEntries(str("options").split("\n").filter((l) => l.trim()).map((l) => { const [k, ...v] = l.split("="); return [k.trim(), v.join("=").trim()]; })),
+    });
     const b = f.querySelector(".actions .primary");
     b.textContent = t("v_wait");
-    try { await api("host/vpnsave", in_); }
+    try { await api("host/vpnsave", out); }
     finally { b.textContent = t("save"); loadVPN(s); }
   });
-  f.closest("dialog").classList.add("wide");
+  f.classList.add("long");
+  f.querySelector(".actions").prepend(f.querySelector(".err")); // stays in sight
+  $("dialog").classList.add("wide");
+  $("dialog").scrollTop = 0;
 }
 // A route can have spaces in it: "10.1.0.0/16 via 10.0.0.1".
 const routes = (s) => s.split(/[,;\n]+/).map((r) => r.trim().replace(/\s+/g, " ")).filter(Boolean);

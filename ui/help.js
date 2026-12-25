@@ -31,7 +31,7 @@ const MANUAL = {
     ]],
     ["vpn", "WireGuard, OpenVPN і ZeroTier", [
       "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати, вимикати й налаштовувати підключення, які вже є в системі.",
-      "Щоб змінити налаштування, натисніть на назву підключення, а потім **Змінити**. Якщо підключення увімкнено, воно перезапуститься, і програма дасть хвилину на перевірку. Натисніть **Залишити нові**, якщо все працює. Інакше попередні налаштування повернуться самі. У Windows кнопка **Налаштування** відкриває вікно або файл відповідного VPN.",
+      "Щоб змінити налаштування, натисніть на назву підключення, а потім **Змінити**. Список мереж можна вставити цілком, а якщо ввести адресу, програма покаже, до якої мережі вона належить. Якщо підключення увімкнено, воно перезапуститься, і програма дасть хвилину на перевірку. Натисніть **Залишити нові**, якщо все працює. Інакше попередні налаштування повернуться самі. У Windows кнопка **Налаштування** відкриває вікно або файл відповідного VPN.",
       "Нові підключення створюються у своїх програмах або в меню мережі системи. Якщо частину конфігурацій видно лише адміністратору, з'явиться кнопка **Знайти всі**.",
       "Напис «Увімкнено іншою програмою» означає, що VPN запущено, наприклад, у терміналі, і вимкнути його можна лише там. Щоб керувати ним звідси, вимкніть його там і натисніть **Додати з файлу .ovpn або .conf**. Для OpenVPN у Linux потрібен пакет network-manager-openvpn.",
       "ZeroTier вмикається цілком, з усіма своїми мережами. Щоб з'єднати таку мережу з Tailscale, увімкніть її та створіть міст. Щоб приєднатися до мережі або вийти з неї, натисніть на **ZeroTier** у списку. Потрібен пароль адміністратора.",
@@ -108,7 +108,7 @@ const MANUAL = {
     ]],
     ["vpn", "WireGuard, OpenVPN and ZeroTier", [
       "**Other VPNs** at the end of the list on the **Networks** page turns connections of the system on and off and changes their settings.",
-      "To change the settings, press the name of a connection and then **Edit**. If the connection is on, it starts again, and you have a minute to check it. Press **Keep the new ones** if everything works. Otherwise the old settings return by themselves. On Windows **Settings** opens the window or file of that VPN.",
+      "To change the settings, press the name of a connection and then **Edit**. You can paste a whole list of networks, and if you type an address, the program shows which network it belongs to. If the connection is on, it starts again, and you have a minute to check it. Press **Keep the new ones** if everything works. Otherwise the old settings return by themselves. On Windows **Settings** opens the window or file of that VPN.",
       "New connections are made in their own programs or in the system's network menu. If only the administrator can see some configurations, there is a button **Find all**.",
       "“Turned on by another program” means that the VPN was started, for example, in a terminal and can only be turned off there. To control it from here, turn it off there and press **Add a .ovpn or .conf file**. OpenVPN on Linux needs the package network-manager-openvpn.",
       "ZeroTier is turned on as a whole, with all its networks. To link such a network with Tailscale, turn it on and create a bridge. To join or leave a network, press **ZeroTier** in the list. It needs the administrator's password.",
