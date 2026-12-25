@@ -151,9 +151,11 @@ func (m *Manager) pacLocked(port uint16) string {
 		}
 		for _, ps := range st.Peer {
 			for _, ip := range ps.TailscaleIPs {
-				ips[ip.String()] = true
+				if ownsIP(ip) {
+					ips[ip.String()] = true
+				}
 			}
-			if n := normalizeHost(ps.DNSName); n != "" {
+			if n := normalizeHost(ps.DNSName); n != "" && speaksFor(p, n) {
 				names[n] = true
 			}
 			if !p.AcceptRoutes || ps.PrimaryRoutes == nil {

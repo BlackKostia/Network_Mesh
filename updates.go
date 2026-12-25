@@ -69,5 +69,5 @@ func (w *window) installUpdate() error {
 	if err != nil {
 		return err
 	}
-	return declined(update.Install(path, w.target.Exe, "-dir", w.target.Dir))
+	return declined(r.Install(path, w.target.Exe, "-dir", w.target.Dir))
 }

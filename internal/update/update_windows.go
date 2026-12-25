@@ -1,6 +1,7 @@
 package update
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -22,9 +23,12 @@ func installed(exe string) bool {
 	return err == nil && strings.EqualFold(filepath.Clean(dir), filepath.Dir(exe))
 }
 
+// InstallAsRoot is only for Linux.
+func InstallAsRoot(string, string) error { return errors.New("not used on this system") }
+
 // Install asks for confirmation and runs the installer, which closes this
 // process and opens the new version.
-func Install(path, _ string, _ ...string) error {
+func (r *Release) Install(path, _ string, _ ...string) error {
 	_, err := elevate.Run(path, "/S", "/RELAUNCH")
 	return err
 }

@@ -420,3 +420,10 @@ dialog.medium { width: min(620px, 94vw); }
 .share img { border-radius: 12px; background: #fff; }
 .share .copy { width: 100%; box-sizing: border-box; }
 .warntext { color: var(--warn); }
+
+/* Several computers */
+#computer { margin: 0 10px 12px; width: calc(100% - 20px); }
+#computer.far { border-color: var(--accent); font-weight: 600; }
+.farnote { background: var(--ok-bg); border-left: 4px solid var(--accent); }
+.code { font-size: 34px; letter-spacing: 3px; user-select: all; }
+#nav.wait button { opacity: .45; pointer-events: none; }
