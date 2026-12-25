@@ -13,12 +13,18 @@ const sessionIdle = 2 * time.Minute
 // OpenSession opens a temporary local port that leads to a port of a device,
 // for a remote access program. It closes once nobody has used it for a while.
 func (m *Manager) OpenSession(profile, host string, port uint16) (string, error) {
-	c := m.conn(profile)
-	if c == nil {
-		return "", &config.Error{Code: "unknown_network"}
+	cfg := m.Config()
+	c, to := m.conn(profile), side{m: m, net: profile}
+	if c != nil {
+		to.direct = c
 	}
-	if _, ok := c.running(); !ok {
-		return "", &config.Error{Code: "site_offline", Detail: c.profile.Name}
+	if _, _, ok := reserveIn(&cfg, profile, host); !ok {
+		if c == nil {
+			return "", &config.Error{Code: "unknown_network"}
+		}
+		if _, ok := c.running(); !ok {
+			return "", &config.Error{Code: "site_offline", Detail: c.profile.Name}
+		}
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -26,7 +32,7 @@ func (m *Manager) OpenSession(profile, host string, port uint16) (string, error)
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	cnt := &counters{}
-	go serveTCP(ctx, ln, func(ctx context.Context) (net.Conn, error) { return c.dial(ctx, "tcp", host, port) }, cnt)
+	go serveTCP(ctx, ln, func(ctx context.Context) (net.Conn, error) { return to.dial(ctx, "tcp", host, port) }, cnt)
 	go func() {
 		defer cancel()
 		tick := time.NewTicker(sessionIdle / 8)

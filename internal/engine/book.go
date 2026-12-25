@@ -22,6 +22,8 @@ type target struct {
 	Net  string `json:"net,omitempty"`  // profile ID; empty for a site, which knows its network itself
 	Node string `json:"node,omitempty"` // stable ID of a device
 	Host string `json:"host,omitempty"` // any other name in the network, or a site
+	// Reserve is the ID of a reserve, for its own name.
+	Reserve string `json:"reserve,omitempty"`
 }
 
 type entry struct {
@@ -115,7 +117,7 @@ func (b *book) address(t target) netip.Addr {
 		b.drop(oldest)
 	}
 	h := fnv.New32a()
-	h.Write([]byte(t.Net + "\x00" + t.Node + "\x00" + t.Host))
+	h.Write([]byte(t.Net + "\x00" + t.Node + "\x00" + t.Host + t.Reserve))
 	size := uint32(1) << (32 - b.net.Bits())
 	for i := range size {
 		if ip := b.nth((h.Sum32()%size + i) % size); b.usable(ip) && b.byIP[ip] == nil {

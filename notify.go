@@ -3,12 +3,16 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"log"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 )
 
@@ -16,12 +20,12 @@ var notifyText = map[string]map[string]string{
 	"uk": {
 		"lost": "Мережа «%s» від'єдналася", "back": "Мережа «%s» знову працює", "login": "Мережа «%s» просить увійти знову",
 		"key": "Вхід у мережу «%s» закінчується %s", "bridge": "Міст «%s» не працює", "expired": "Час роботи моста «%s» вийшов, його вимкнено",
-		"error": "Не вдалося підключити мережу «%s»", "update": "Доступна нова версія %s. Її можна встановити у вікні програми.",
+		"error": "Не вдалося підключити мережу «%s»", "spare": "До «%s» тепер веде запасний шлях: %s", "main": "До «%s» знову веде основний шлях", "noway": "До «%s» не веде жоден шлях", "update": "Доступна нова версія %s. Її можна встановити у вікні програми.",
 	},
 	"en": {
 		"lost": "Network “%s” disconnected", "back": "Network “%s” works again", "login": "Network “%s” asks you to sign in again",
 		"key": "The sign-in to “%s” expires on %s", "bridge": "Bridge “%s” does not work", "expired": "The time of bridge “%s” is up, it is off now",
-		"error": "Could not connect network “%s”", "update": "Version %s is available. You can install it in the program's window.",
+		"error": "Could not connect network “%s”", "spare": "“%s” is now reached through a spare way: %s", "main": "“%s” is reached the main way again", "noway": "No way leads to “%s”", "update": "Version %s is available. You can install it in the program's window.",
 	},
 }
 
@@ -99,6 +103,29 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 			say("lost", p.Name)
 		case state == "login", state == "error":
 			say(state, p.Name)
+		}
+	}
+	names := map[string]string{}
+	for _, p := range s.Profiles {
+		names[p.ID] = p.Name
+	}
+	for _, r := range s.Reserves {
+		id := "r" + r.ID
+		// A network that the user turned off is no news.
+		if !r.Enabled || r.Active != 0 && r.Ways[0].State == "off" && !slices.ContainsFunc(s.Profiles, func(p engine.ProfileState) bool { return p.ID == r.Ways[0].Net && p.Enabled }) {
+			delete(w.was, id)
+			continue
+		}
+		before, changed := w.settled(id, fmt.Sprint(r.Active), now)
+		switch {
+		case !changed:
+		case r.Active > 0:
+			to := r.Ways[r.Active].Net
+			say("spare", r.Name, cmp.Or(names[to], strings.TrimPrefix(to, config.SystemPrefix)))
+		case r.Active == 0:
+			say("main", r.Name)
+		case before != "-1":
+			say("noway", r.Name)
 		}
 	}
 	for _, b := range s.Bridges {
