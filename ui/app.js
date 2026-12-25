@@ -1398,6 +1398,26 @@ async function setHost(key, on) {
   refresh(true);
 }
 
+const DEVELOPER = "BlackKostia", CODE = "https://github.com/BlackKostia/Network_Mesh";
+
+// aboutProgram tells the version, who makes the program and where its code is.
+function aboutProgram(watch) {
+  const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
+  const u = host.update;
+  return h("section", { id: "about" }, h("h2", {}, t("i_t")),
+    h("div", { className: "row" }, h("img", { src: "icon.png", width: 48, height: 48, alt: "" }),
+      h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
+    h("dl", { className: "facts" },
+      h("dt", {}, t("i_developer")), h("dd", {}, link(DEVELOPER, "https://github.com/" + DEVELOPER)),
+      h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),
+      h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE"))),
+    u?.new && updateNote(u.new),
+    h("div", { className: "row wrap" },
+      u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),
+      h("button", { onclick: () => openURL(CODE + "/issues") }, t("i_report"))),
+    watch);
+}
+
 function settingsPage() {
   const s = state.settings;
   const set = (change) => act("settings", { ...s, ...change }, t("s_saved"));
@@ -1428,9 +1448,6 @@ function settingsPage() {
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
             [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
-        host.update && h("div", { className: "field" }, h("span", {}, t("u_title", host.update.version)),
-          host.update.new ? updateNote(host.update.new) : h("div", {}, h("button", { onclick: checkUpdate }, t("u_check")))),
-        host.window && opt("updates", t("u_auto"), t("u_auto_h")),
         h("div", { className: "field" }, h("span", {}, t("a_title")),
           h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
           h("span", { className: "dim small" }, t("a_h"))),
@@ -1451,7 +1468,8 @@ function settingsPage() {
         s.proxyEnabled && [
           code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
           code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "network-mesh" : state.exe} nc %h %p" user@nas`),
-        ])));
+        ]),
+      aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
 }
 
 render();

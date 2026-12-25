@@ -147,6 +147,8 @@ pre { margin: 0; background: var(--sunk); border-radius: 8px; padding: 12px; ove
 
 .settings { display: grid; gap: 26px; max-width: 640px; }
 .settings section { display: grid; gap: 13px; }
+#about .facts { margin: 0; align-items: baseline; }
+#about .link { color: var(--accent); }
 .copy { display: flex; align-items: center; gap: 8px; }
 .copy code { background: var(--sunk); padding: 4px 9px; border-radius: 6px; overflow-wrap: anywhere; }
 
