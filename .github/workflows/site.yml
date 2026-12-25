@@ -11,6 +11,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -19,7 +20,6 @@ concurrency: site
 
 jobs:
   site:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -36,7 +36,14 @@ jobs:
         id: ready
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          RELEASE_RUN: ${{ github.event.workflow_run.id }}
         run: |
+          # The version is out when the job "release" is done. The one for macOS
+          # comes after it and may fail when GitHub has no free Mac.
+          if [ -n "$RELEASE_RUN" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN/jobs" --jq '.jobs[] | select(.name == "release").conclusion')" != success ]; then
+            echo "::notice::No new version was published, so the site stays as it is."
+            exit
+          fi
           missing=
           [ -n "$SIGNING_KEY" ] || missing="the secret SIGNING_KEY"
           [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ] || missing="${missing:+$missing and }GitHub Pages with the source GitHub Actions"
