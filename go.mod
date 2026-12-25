@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	fyne.io/systray v1.12.2
+	github.com/ProtonMail/go-crypto v1.4.1
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/gofrs/flock v0.13.2
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
@@ -48,6 +49,7 @@ require (
 	github.com/benbjohnson/immutable v0.4.3 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
 	github.com/bradfitz/reco v0.0.0-20260929154613-b883fbd17e3f // indirect
+	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/coreos/go-iptables v0.8.0 // indirect
 	github.com/creachadair/msync v0.10.1 // indirect

@@ -57,7 +57,7 @@ func main() {
 		sum := sha256.Sum256(b)
 		s.Sums[strings.Replace(filepath.Base(f), now, version, 1)] = "sha256:" + hex.EncodeToString(sum[:])
 	}
-	b, err := s.Sign(key)
+	b, err := s.Sign(ed25519.PrivateKey(key))
 	if err != nil {
 		log.Fatal(err)
 	}

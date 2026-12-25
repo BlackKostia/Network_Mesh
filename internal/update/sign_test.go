@@ -2,7 +2,10 @@ package update
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -35,7 +38,11 @@ func sumOf(s string) string {
 
 func TestTrustedKeys(t *testing.T) {
 	for _, k := range trusted {
-		if b, err := base64.StdEncoding.DecodeString(k); err != nil || len(b) != ed25519.PublicKeySize {
+		b, err := base64.StdEncoding.DecodeString(k)
+		if err == nil && len(b) != ed25519.PublicKeySize {
+			_, err = x509.ParsePKIXPublicKey(b)
+		}
+		if err != nil {
 			t.Errorf("bad key %q", k)
 		}
 	}
@@ -69,6 +76,28 @@ func TestNoKey(t *testing.T) {
 	}
 	if _, err := takeOver(t.TempDir(), "x", path, proofArg(r.proof), "9.0.0"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestRSA(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := PublicKey(key.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Signed{"9.1.0", map[string]string{"a": sumOf("x")}}.Sign(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Verify(b, []string{pub}); err != nil || s.Sums["a"] != sumOf("x") {
+		t.Error(s, err)
+	}
+	b[len(b)-2]++
+	if _, err := Verify(b, []string{pub}); err == nil {
+		t.Error("took a changed file")
 	}
 }
 

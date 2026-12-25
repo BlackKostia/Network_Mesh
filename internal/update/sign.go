@@ -2,7 +2,12 @@ package update
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -14,15 +19,17 @@ import (
 	"network-mesh/internal/config"
 )
 
-// The developer signs each release on an own computer, with a key that GitHub
-// never sees. So somebody who takes over the GitHub account can still not
-// update the installed copies. packaging/sign makes the key and the signatures.
+// Each release carries a signature, and installed copies take only what one of
+// their keys has signed. release.yml signs with the key of the apt and dnf
+// repositories, which is a secret of the GitHub repository. That stops files
+// that somebody exchanges on the way or in a release, but not a person who
+// takes over the GitHub account. For that a key has to stay on the developer's
+// own computer: packaging/sign makes such a key and signs with it.
 
-// trusted holds the public keys, in base64. A release needs a signature by one
-// of them. While there is none, the digest that GitHub names has to do, and
-// nobody asks for a signature. To replace a key, publish a version with both
-// that is signed with the old one. The first key stands in the line of the
-// variable, because release.yml looks there.
+// trusted holds the public keys in base64: the 32 bytes of an Ed25519 key, or
+// an RSA key as PKIX. While there is none, the digest that GitHub names has to
+// do. To replace a key, publish a version with both that is signed with the
+// old one, and sign with the new one from then on.
 var trusted = []string{}
 
 // checkKey is one more such key. Only build.sh sets it, for builds that the
@@ -57,7 +64,7 @@ var (
 
 // Sign returns the contents of the signature file: the signature in the first
 // line, and below it what it is about.
-func (s Signed) Sign(key ed25519.PrivateKey) ([]byte, error) {
+func (s Signed) Sign(key crypto.Signer) ([]byte, error) {
 	text := signedHead + "\nversion " + s.Version + "\n"
 	names := make([]string, 0, len(s.Sums))
 	for n := range s.Sums {
@@ -70,7 +77,16 @@ func (s Signed) Sign(key ed25519.PrivateKey) ([]byte, error) {
 	if _, err := parseSigned(text); err != nil {
 		return nil, err
 	}
-	return []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(text))) + "\n" + text), nil
+	msg, opts := []byte(text), crypto.SignerOpts(crypto.Hash(0))
+	if _, ok := key.Public().(*rsa.PublicKey); ok {
+		sum := sha256.Sum256(msg)
+		msg, opts = sum[:], pss
+	}
+	sig, err := key.Sign(rand.Reader, msg, opts)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(base64.StdEncoding.EncodeToString(sig) + "\n" + text), nil
 }
 
 func parseSigned(text string) (s Signed, err error) {
@@ -94,6 +110,43 @@ func parseSigned(text string) (s Signed, err error) {
 	return s, nil
 }
 
+var pss = &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash, Hash: crypto.SHA256}
+
+func signedBy(key string, text, sig []byte) bool {
+	b, err := base64.StdEncoding.DecodeString(key)
+	if err != nil {
+		return false
+	}
+	if len(b) == ed25519.PublicKeySize {
+		return ed25519.Verify(b, text, sig)
+	}
+	pub, err := x509.ParsePKIXPublicKey(b)
+	if err != nil {
+		return false
+	}
+	k, ok := pub.(*rsa.PublicKey)
+	sum := sha256.Sum256(text)
+	return ok && rsa.VerifyPSS(k, crypto.SHA256, sum[:], sig, pss) == nil
+}
+
+// PublicKey writes a key as trusted wants it.
+func PublicKey(key crypto.PublicKey) (string, error) {
+	if k, ok := key.(ed25519.PublicKey); ok {
+		return base64.StdEncoding.EncodeToString(k), nil
+	}
+	b, err := x509.MarshalPKIXPublicKey(key)
+	return base64.StdEncoding.EncodeToString(b), err
+}
+
+// Accepted reports whether installed copies would take this signature file.
+func Accepted(b []byte) error {
+	if len(trusted) == 0 {
+		return nil
+	}
+	_, err := Verify(b, trusted)
+	return err
+}
+
 // Verify reads a signature file if one of the keys has signed it.
 func Verify(b []byte, keys []string) (Signed, error) {
 	line, text, _ := bytes.Cut(b, []byte("\n"))
@@ -102,7 +155,7 @@ func Verify(b []byte, keys []string) (Signed, error) {
 		return Signed{}, &config.Error{Code: "update_forged"}
 	}
 	for _, k := range keys {
-		if pub, err := base64.StdEncoding.DecodeString(k); err == nil && len(pub) == ed25519.PublicKeySize && ed25519.Verify(pub, text, sig) {
+		if signedBy(k, text, sig) {
 			return parseSigned(string(text))
 		}
 	}
