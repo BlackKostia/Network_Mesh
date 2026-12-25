@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -143,4 +144,79 @@ func TestComputers(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// A device that only pretends to be the right computer must not learn anything
+// that opens the right one.
+func TestPairWithWrongDevice(t *testing.T) {
+	l := newLab(t)
+	far := newManager(t, l, t.TempDir())
+	if err := far.Share("w"); err != nil {
+		t.Fatal(err)
+	}
+	near, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(near.Close)
+	update(t, near, func(c *config.Config) {
+		c.Settings.ProxyPort = freePort(t)
+		c.Profiles = []config.Profile{{ID: "x", Name: "Work", Alias: "work", Hostname: "near", ControlURL: l.work.url, Enabled: true}}
+	})
+	waitOn(t, near, 3, "x")
+	waitOn(t, far, 3, "w")
+	liar := l.work.device(t, "liar")
+	ln, err := liar.Listen("tcp", fmt.Sprintf(":%d", ComputersPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 1)
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/pair" {
+			got <- string(b)
+			refuse(w, http.StatusForbidden, "bad_code")
+			return
+		}
+		answer(w, http.StatusOK, hello{"network-mesh", strings.Repeat("x", 1000), "1"})
+	}))
+	var node string
+	eventually(t, "the liar is found", func() error {
+		for _, f := range near.FindComputers(t.Context()) {
+			if len(f.Name) == 1000 {
+				t.Error("a name without a limit")
+			}
+			if strings.HasPrefix(f.Name, "xxx") {
+				node = f.Node
+				return nil
+			}
+		}
+		return errors.New("not found")
+	})
+	secret, _, err := far.ShareCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	near.PairComputer(t.Context(), "x", node, secret)
+	stolen := <-got
+	if strings.Contains(stolen, secret) {
+		t.Error("the code itself was sent")
+	}
+	// What the liar has got does not work on the right computer.
+	st, _ := far.conn("w").running()
+	h := &http.Client{Transport: &http.Transport{DialContext: liar.Dial}}
+	eventually(t, "the liar is refused", func() error {
+		res, err := h.Post(fmt.Sprintf("http://%s:%d/pair", st.TailscaleIPs[0], ComputersPort), "application/json", strings.NewReader(stolen))
+		if err != nil {
+			return err
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("the liar got in: %s", res.Status)
+		}
+		return nil
+	})
+	if n := len(far.State().Computers.Trusted); n != 0 {
+		t.Errorf("%d trusted", n)
+	}
 }

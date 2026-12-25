@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,7 +24,9 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/scrypt"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/types/key"
 
 	"network-mesh/internal/config"
 )
@@ -245,7 +248,7 @@ type hello struct {
 }
 
 type pairing struct {
-	Code  string `json:"code,omitempty"`
+	Proof string `json:"proof,omitempty"` // see proofOf
 	Name  string `json:"name"`
 	Token string `json:"token,omitempty"`
 }
@@ -253,6 +256,31 @@ type pairing struct {
 func computerName() string {
 	name, _ := os.Hostname()
 	return cmp.Or(name, "?")
+}
+
+// proofOf shows that somebody knows the code, but only to the computer with the
+// key. A device that pretends to be that computer can't use the proof there, and
+// finding the code from it takes far longer than the code is good for.
+func proofOf(code string, to key.NodePublic) (string, error) {
+	if to.IsZero() {
+		return "", &config.Error{Code: "computer_off"}
+	}
+	k, err := scrypt.Key([]byte(code), []byte("network-mesh pair "+to.String()), 1<<17, 8, 1, 32)
+	if err != nil {
+		return "", err
+	}
+	h := hmac.New(sha256.New, k)
+	h.Write([]byte("proof"))
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// shortName limits a name that another computer has sent.
+func shortName(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 60 {
+		s = string(r[:60])
+	}
+	return s
 }
 
 func hashOf(token string) string {
@@ -288,22 +316,33 @@ func (m *Manager) computersHandler(c *conn, net string) http.Handler {
 			return
 		}
 		m.comp.mu.Lock()
-		defer m.comp.mu.Unlock()
-		if m.comp.code == "" || time.Now().After(m.comp.until) || m.comp.tries <= 0 {
+		code := m.comp.code
+		if code == "" || time.Now().After(m.comp.until) || m.comp.tries <= 0 {
+			m.comp.mu.Unlock()
 			refuse(w, http.StatusForbidden, "no_code")
 			return
 		}
 		m.comp.tries--
-		if !same(in.Code, m.comp.code) {
+		m.comp.mu.Unlock()
+		// This is slow on purpose, so nothing may wait for it.
+		var want string
+		err := errors.New("no key")
+		if st, _ := c.snapshot(); st != nil && st.Self != nil {
+			want, err = proofOf(code, st.Self.PublicKey)
+		}
+		if err != nil || !same(in.Proof, want) {
 			refuse(w, http.StatusForbidden, "bad_code")
+			return
+		}
+		m.comp.mu.Lock()
+		defer m.comp.mu.Unlock()
+		if m.comp.code != code { // used or replaced in the meantime
+			refuse(w, http.StatusForbidden, "no_code")
 			return
 		}
 		m.comp.code = ""
 		token, node := rand.Text(), string(peer.ID)
-		name := cmp.Or(strings.TrimSpace(in.Name), peer.HostName)
-		if r := []rune(name); len(r) > 60 {
-			name = string(r[:60])
-		}
+		name := cmp.Or(shortName(in.Name), shortName(peer.HostName))
 		s := &m.comp.saved
 		s.Trusted = slices.DeleteFunc(s.Trusted, func(t Trusted) bool { return t.Net == net && t.Node == node })
 		s.Trusted = append(s.Trusted, Trusted{config.NewID(), name, net, node, hashOf(token)})
@@ -345,19 +384,20 @@ func (m *Manager) computersHandler(c *conn, net string) http.Handler {
 }
 
 // toComputer is a client for the device node of a network. It finds the
-// address by the identity of the device, so a name can't lead elsewhere.
-func (m *Manager) toComputer(net, node string) (*http.Client, error) {
+// address by the identity of the device, so a name can't lead elsewhere. The
+// key is what proves that identity.
+func (m *Manager) toComputer(net, node string) (*http.Client, key.NodePublic, error) {
 	c := m.conn(net)
 	if c == nil {
-		return nil, &config.Error{Code: "computer_off"}
+		return nil, key.NodePublic{}, &config.Error{Code: "computer_off"}
 	}
 	st, ok := c.running()
 	if ok {
 		if p := nodeByID(st, node); p != nil && len(p.TailscaleIPs) > 0 {
-			return client(c, p.TailscaleIPs[0]), nil
+			return client(c, p.TailscaleIPs[0]), p.PublicKey, nil
 		}
 	}
-	return nil, &config.Error{Code: "computer_off"}
+	return nil, key.NodePublic{}, &config.Error{Code: "computer_off"}
 }
 
 func client(c *conn, ip netip.Addr) *http.Client {
@@ -453,7 +493,7 @@ func (m *Manager) FindComputers(ctx context.Context) []Found {
 				}
 				mu.Lock()
 				defer mu.Unlock()
-				out = append(out, Found{id, string(p.ID), h.Name, normalizeHost(p.DNSName), h.Version,
+				out = append(out, Found{id, string(p.ID), shortName(h.Name), normalizeHost(p.DNSName), shortName(h.Version),
 					slices.ContainsFunc(known, func(c Computer) bool { return c.Net == id && c.Node == string(p.ID) })})
 			})
 		}
@@ -466,7 +506,7 @@ func (m *Manager) FindComputers(ctx context.Context) []Found {
 // PairComputer gets the right to control a computer with the code that it
 // shows.
 func (m *Manager) PairComputer(ctx context.Context, net, node, code string) (string, error) {
-	h, err := m.toComputer(net, node)
+	h, to, err := m.toComputer(net, node)
 	if err != nil {
 		return "", err
 	}
@@ -476,14 +516,18 @@ func (m *Manager) PairComputer(ctx context.Context, net, node, code string) (str
 		}
 		return r
 	}, code)
+	proof, err := proofOf(digits, to)
+	if err != nil {
+		return "", err
+	}
 	var out pairing
-	if err := askComputer(ctx, h, "POST", "/pair", "", pairing{Code: digits, Name: computerName()}, &out); err != nil {
+	if err := askComputer(ctx, h, "POST", "/pair", "", pairing{Proof: proof, Name: computerName()}, &out); err != nil {
 		return "", err
 	}
 	if out.Token == "" {
 		return "", &config.Error{Code: "computer_off"}
 	}
-	c := Computer{config.NewID(), out.Name, net, node, out.Token}
+	c := Computer{config.NewID(), shortName(out.Name), net, node, out.Token}
 	m.comp.mu.Lock()
 	defer m.comp.mu.Unlock()
 	s := &m.comp.saved
@@ -527,7 +571,7 @@ func (m *Manager) RemoveComputer(ctx context.Context, id string) error {
 	if !ok {
 		return nil
 	}
-	if h, err := m.toComputer(c.Net, c.Node); err == nil {
+	if h, _, err := m.toComputer(c.Net, c.Node); err == nil {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		var out struct{}
@@ -546,7 +590,7 @@ func (m *Manager) OnComputer(w http.ResponseWriter, r *http.Request, id, path st
 		refuse(w, http.StatusNotFound, "not_found")
 		return
 	}
-	h, err := m.toComputer(c.Net, c.Node)
+	h, _, err := m.toComputer(c.Net, c.Node)
 	if err != nil {
 		refuse(w, http.StatusBadGateway, "computer_off")
 		return
@@ -565,6 +609,10 @@ func (m *Manager) OnComputer(w http.ResponseWriter, r *http.Request, id, path st
 	}
 	defer res.Body.Close()
 	// Only what is known goes on: the answer comes from another machine.
+	if res.StatusCode != http.StatusOK && res.StatusCode < 400 {
+		refuse(w, http.StatusBadGateway, "computer_off")
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Network-Mesh", res.Header.Get("X-Network-Mesh"))
