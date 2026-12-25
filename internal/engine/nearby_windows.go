@@ -7,6 +7,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 const neighborsFor = 20 * time.Second // it starts a program
@@ -25,7 +28,32 @@ func neighbors() ([]neighbor, []netip.Addr) {
 	for _, a := range systemAddrs() {
 		ifaces[a.prefix.Addr()] = a.iface
 	}
-	return parseARP(quietly(ctx, "arp", "-a"), ifaces), nil
+	return parseARP(quietly(ctx, "arp", "-a"), ifaces), gateways()
+}
+
+// gateways lists the routers of the adapters that are up.
+func gateways() (out []netip.Addr) {
+	size := uint32(15000)
+	for range 3 {
+		buf := make([]byte, size)
+		first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
+		err := windows.GetAdaptersAddresses(windows.AF_INET, windows.GAA_FLAG_INCLUDE_GATEWAYS, 0, first, &size)
+		if err == windows.ERROR_BUFFER_OVERFLOW {
+			continue
+		}
+		if err != nil {
+			return nil
+		}
+		for a := first; a != nil; a = a.Next {
+			for g := a.FirstGatewayAddress; g != nil && a.OperStatus == windows.IfOperStatusUp; g = g.Next {
+				if ip, ok := netip.AddrFromSlice(g.Address.IP()); ok {
+					out = append(out, ip.Unmap())
+				}
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // parseARP reads the table in any language: a line that is not indented names
