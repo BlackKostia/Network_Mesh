@@ -23,7 +23,7 @@
   const link = (state, total, bytes) => ({ state, total, bytes, active: state === "on" ? 1 : 0 });
   const kinds = { nas: "linux", tv: "android", phone: "iOS" };
 
-  const state = {
+  let state = {
     profiles: [
       profile("home", L("Home", "Дім"), "100.64.1.1", [
         device("home", "nas", kinds.nas, "100.64.1.10", { routes: ["192.168.50.0/24"] }),
@@ -63,6 +63,10 @@
       { id: "p1", name: L("Firefox for work", "Firefox для роботи"), command: "firefox", net: "work", direct: false, state: "on", running: 1, active: 4, bytes: 184e6 },
       { id: "p2", name: L("Office mail", "Пошта офісу"), command: "thunderbird", net: "if:wg0", direct: true, state: "on", running: 0, active: 0, bytes: 0 },
     ],
+    invites: [{ id: "v1", name: L("Family photos", "Сімейні фото"), kind: "web", net: "home", via: "home", host: "nas", port: 5000, path: "/", listenPort: 41231, once: false,
+      expires: inDays(2), url: "http://network-mesh.home-example.ts.net:41231/example", ...link("on", 6, 38e6) }],
+    computers: { share: "", link: { state: "off" }, trusted: [], list: [] },
+    version: "VERSION",
     modes: [
       { id: "m1", name: L("Office day", "Робочий день"), profiles: ["home", "work", "lab"], bridges: ["b1", "b2"], forwards: ["f1"], sites: ["s1"] },
       { id: "m2", name: L("Only home", "Лише дім"), profiles: ["home"], bridges: [], forwards: [], sites: [] },
@@ -71,6 +75,15 @@
     allApps: { supported: true, ready: true, state: "on", names: "ok", other: [], active: 3, bytes: 31e6 },
     settings: { proxyEnabled: true, proxyPort: 11055, allowDirect: false, keepRunning: true, language: lang, notify: true, updates: true, allApps: true },
     net: { supported: true, pending: false, plan: {} },
+  };
+  // Another computer, which the visitor can add with any code.
+  const garage = { id: "c1", name: "garage-pc", net: "home", online: true };
+  const farState = {
+    version: "VERSION", profiles: [state.profiles[0]].map((p) => ({ ...p, self: "garage-pc.home-example.ts.net", ips: ["100.64.1.15"] })),
+    system: [{ id: "if:eth0", name: "eth0", ips: ["192.168.8.2"], subnets: ["192.168.8.0/24"] }],
+    bridges: [{ id: "g1", name: L("Garage camera", "Камера в гаражі"), kind: "port", from: "home", to: "if:eth0", proto: "tcp", listenPort: 8080, targetHost: "192.168.8.30", targetPort: 80, enabled: true, ...link("on", 23, 71e6) }],
+    forwards: [], sites: [], reserves: [], conflicts: [], programs: [], modes: [], users: {},
+    allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
   };
   const vpns = [
     { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
@@ -193,6 +206,20 @@
     "host/apps": () => [["Firefox", "firefox"], ["Thunderbird", "thunderbird"], ["DBeaver", "dbeaver"]].map(([name, command]) => ({ name, command })),
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
+    "invite/save": (v) => {
+      const old = find(state.invites, v.id);
+      if (old) { old.expires = v.expires; return { id: v.id }; }
+      return { id: save(state.invites, { ...v, listenPort: 41232, state: "on", url: v.via.startsWith("public:") ? "https://network-mesh.home-example.ts.net/example" : "http://network-mesh.home-example.ts.net:41232/example" }) };
+    },
+    "invite/remove": ({ id }) => { state.invites = state.invites.filter((v) => v.id !== id); },
+    "invite/qr": sorry, // the window then shows the link alone
+    "computers/find": async () => { await later(600); return [{ net: garage.net, node: "n1", name: garage.name, device: L("any code works in this demo", "у цій демонстрації підійде будь-який код"), version: "VERSION", known: state.computers.list.length > 0 }]; },
+    "computers/pair": () => { state.computers.list = [garage]; return { id: garage.id }; },
+    "computers/rename": ({ name }) => { garage.name = name; },
+    "computers/remove": () => { state.computers.list = []; },
+    "computers/share": ({ id }) => { state.computers.share = id; state.computers.link.state = id ? "on" : "off"; },
+    "computers/code": () => ({ code: "12345678", until: new Date(now() + 6e5).toISOString() }),
+    "computers/distrust": () => {},
     "mode/save": (m) => { save(state.modes, m); },
     "mode/remove": ({ id }) => { state.modes = state.modes.filter((m) => m.id !== id); },
     "mode/apply": ({ id }) => { const m = find(state.modes, id); for (const list of ["profiles", "bridges", "forwards", "sites"]) for (const x of state[list]) x.enabled = m[list].includes(x.id); },
@@ -218,12 +245,28 @@
     "host/permit": () => {},
     open: ({ url }) => { if (/^https:\/\/github\.com\//.test(url)) window.open(url, "_blank", "noopener"); else sorry(); },
   };
+  function follow() {
+    settle();
+    for (const p of state.profiles) [p.in, p.out] = p.state === "on" ? speedOf("n:" + p.id, now()) : [0, 0];
+  }
+  // The other computer can only do what needs no waiting, so nothing else sees its state.
+  function onGarage(path, input) {
+    if (!["state", "stats", "profile/enable", "bridge/save", "bridge/remove", "bridge/log"].includes(path)) sorry();
+    const here = state;
+    state = farState;
+    try {
+      const out = answers[path](input);
+      follow();
+      return structuredClone(out);
+    } finally { state = here; }
+  }
   window.fetch = async (url, options) => {
     const reply = (body, status = 200) => new Response(JSON.stringify(body ?? {}), { status, headers: { "Content-Type": "application/json" } });
     try {
-      const out = await (answers[String(url).replace(/^\/api\//, "")] || sorry)(options?.body ? JSON.parse(options.body) : {});
-      settle();
-      for (const p of state.profiles) [p.in, p.out] = p.state === "on" ? speedOf("n:" + p.id, now()) : [0, 0];
+      const path = String(url).replace(/^\/api\//, ""), input = options?.body ? JSON.parse(options.body) : {};
+      if (path.startsWith("on/")) return reply(onGarage(path.split("/").slice(2).join("/"), input));
+      const out = await (answers[path] || sorry)(input);
+      follow();
       return reply(out);
     } catch (e) { return reply({ error: e.message }, 400); }
   };

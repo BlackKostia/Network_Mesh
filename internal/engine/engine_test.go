@@ -135,6 +135,12 @@ func freePort(t *testing.T) uint16 {
 		t.Fatal(err)
 	}
 	defer ln.Close()
+	// Another program may have the UDP port with the same number.
+	pc, err := net.ListenPacket("udp", ln.Addr().String())
+	if err != nil {
+		return freePort(t)
+	}
+	pc.Close()
 	return uint16(ln.Addr().(*net.TCPAddr).Port)
 }
 

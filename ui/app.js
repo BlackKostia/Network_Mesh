@@ -4,7 +4,7 @@ const pings = {}; // "<network> <ip>" -> text
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => {
-  const s = STRINGS[state?.settings.language || "uk"][key] ?? key;
+  const s = STRINGS[(own || state)?.settings.language || "uk"][key] ?? key;
   return s.replace(/\{(\d)\}/g, (_, i) => args[i]);
 };
 
@@ -24,7 +24,7 @@ function h(tag, props, ...kids) {
 }
 
 async function api(path, body) {
-  const r = await fetch("/api/" + path, body === undefined ? {} : {
+  const r = await fetch(apiPath(path), body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => { throw new Error(t("lost")); });
@@ -109,22 +109,32 @@ async function refresh(force) {
   let text, next, around;
   const mine = ++asked;
   try {
-    const r = await fetch("/api/state");
-    if (!r.ok) throw new Error(r.status);
-    text = await r.text();
-    next = JSON.parse(text);
-    around = await api("host");
+    if (far) next = { sites: [], forwards: [], modes: [], reserves: [], conflicts: [], ...await api("state"), invites: [], programs: [], computers: own.computers };
+    else {
+      const r = await fetch("/api/state");
+      if (!r.ok) throw new Error(r.status);
+      next = await r.json();
+    }
+    text = JSON.stringify(next);
+    around = far ? {} : await api("host");
     text += JSON.stringify(around);
     if (page === "stats") {
       host = around;
       await loadStats();
       text += JSON.stringify(stats);
     }
-  } catch {
-    if (mine === asked && !lost && !moving) { lost = true; render(); }
+  } catch (e) {
+    if (mine !== asked) return;
+    // One lost answer is no reason to take the page away.
+    if (far && (++farMisses > 1 || !state) && farProblem !== e.message) { farProblem = e.message; state = null; lastJSON = ""; render(); }
+    if (!far && !lost && !moving) { lost = true; render(); }
     return;
   }
   if (mine !== asked) return;
+  farProblem = "";
+  farMisses = 0;
+  if (far) next.settings = own.settings;
+  else own = next;
   if (!force && (busy() || text === lastJSON && !lost)) return;
   lost = false;
   lastJSON = text;
@@ -154,7 +164,7 @@ const sysKind = (name) => [
 ].find(([re]) => re.test(name))?.[1];
 function sideOf(id) {
   if (!isSystem(id)) return netOf(id) || { id, name: "?", state: "off", ips: [], subnets: [] };
-  if (id === ANY) return { id, name: t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
+  if (id === ANY) return { id, name: far ? farName() : t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
   const n = state.system.find((x) => x.id === id);
   const name = id.slice(3), kind = sysKind(name);
   return { ips: [], subnets: [], ...n, id, name: kind ? `${kind} (${name})` : name, state: n ? "on" : "off" };
@@ -191,6 +201,7 @@ function icon(name) {
   return svg;
 }
 function go(p, then) {
+  if (far && !FAR_PAGES.includes(p)) showComputer("");
   page = p;
   if (p === "help" && then === undefined) helpTopic = "";
   then?.();
@@ -203,8 +214,9 @@ const title = (key, text, topic, ...buttons) => h("div", { className: "head" },
   h("div", { className: "grow" }, h("div", { className: "row" }, h("h1", {}, t(key)), topic && about(topic)), text && h("p", { className: "dim" }, text)), buttons);
 
 function render() {
+  $("nav").classList.toggle("wait", !state);
   if (!state) {
-    $("main").replaceChildren(h("div", { className: "page" }, empty(t("starting"), t("starting_t"))));
+    $("main").replaceChildren(...(far ? [farNote(), h("div", { className: "page" }, farWait())] : [h("div", { className: "page" }, empty(t("starting"), t("starting_t")))]));
     return;
   }
   // Redrawing must not disturb typing or scrolling.
@@ -217,13 +229,14 @@ function render() {
   const todo = attention().length;
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
-    ...MENU.map((p) => !p ? h("hr") : p === "vpn" && !host.vpn ? "" :
+    computerSelect() || "",
+    ...MENU.map((p) => !p ? h("hr") : p === "vpn" && !host.vpn || far && !FAR_PAGES.includes(p) ? "" :
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
   const body = { home: homePage, networks: networksPage, devices: devicesPage, vpn: vpnPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
-  $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
+  $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
   drawChart();
   for (const [k, top] of scroll) {
@@ -258,14 +271,15 @@ function attention() {
     else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => go("networks"));
   }
   const a = state.allApps;
-  if (a.state === "permit" || a.state === "error" || a.names === "blocked") add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
+  if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
+  for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
   const wanted = (w) => isSystem(w.net) || netOf(w.net)?.enabled;
   for (const x of state.reserves) if (x.enabled && (x.active > 0 ? wanted(x.ways[0]) : x.active < 0 && x.ways.some(wanted))) add(x.active < 0, x.active < 0 ? t("t_reserve_down", x.name) : t("t_reserve", x.name, sideOf(x.ways[x.active].net).name), t("t_show"), () => go("devices", () => { deviceView = "spare"; }));
-  if (state.proxyErr) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
+  if (state.proxyErr && !far) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
   return list;
 }
 
@@ -285,7 +299,7 @@ function homePage() {
         h("div", { className: "dim small" }, t("h_count", working, state.profiles.length + vpns.length), state.profiles.length > 0 && t("h_online", devices))),
       on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(speed(on.reduce((n, p) => n + (p.in || 0), 0)), speed(on.reduce((n, p) => n + (p.out || 0), 0))))),
     todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
-    state.profiles.length > 0 && firstSteps(),
+    state.profiles.length > 0 && !far && firstSteps(),
     h("div", { className: "tiles" },
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: () => networkForm() }, t("add"))),
         state.profiles.map((p) => h("div", { className: "line" }, dot(p.state),
@@ -297,14 +311,14 @@ function homePage() {
         vpns.map((x) => h("div", { className: "line" }, dot(vpnState(x), "sys"),
           h("button", { className: "link cut", title: x.name, onclick: () => go("vpn", () => { selected = x.id; }) }, x.name),
           h("span", { className: "dim small" }, x.name !== x.kind && x.kind), x.fixed ? h("span", { className: "dim small" }, t("v_fixed")) : vpnToggle(x, "home-vpn-")))),
-      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
+      !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
         host.canProxy && h("div", { className: "line" }, dot(host.browser ? "on" : "off"), h("span", { className: "grow" }, t("a_browser")), browserToggle("home-browser")),
         h("div", { className: "line" }, dot(state.forwards.some((f) => f.enabled) ? "on" : "off"), h("span", { className: "grow" }, t("ports")), h("span", { className: "dim small" }, t("h_of", state.forwards.filter((f) => f.enabled).length, state.forwards.length)))),
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("bridges")), h("button", { className: "quiet small", onclick: () => go("bridges") }, t("t_show"))),
         state.bridges.slice(0, 6).map((b) => h("div", { className: "line" }, dot(bridgeLook(b)), h("span", { className: "grow cut", title: bridgeTitle(b) }, bridgeTitle(b)), h("span", { className: "dim small" }, t("l_" + b.state)))),
         !state.bridges.length && h("p", { className: "dim small" }, t("h_no_bridges"))),
-      modesTile()));
+      modesTile(), !far && computersTile()));
 }
 
 // firstSteps leads a new user until the networks can really be used.
@@ -868,8 +882,8 @@ function networkForm(p) {
     });
     if (!p) { await refresh(true); go("networks"); setTimeout(() => $("card-" + r.id)?.scrollIntoView({ block: "nearest" })); }
   }, p && [
-    h("button", { type: "button", className: "danger", onclick: () => confirmBox(t("remove_net_t", p.name), t("remove"), () => api("profile/remove", { id: p.id })) }, t("remove")),
-    h("button", { type: "button", onclick: () => confirmBox(t("logout_t", p.name), t("logout"), () => api("profile/logout", { id: p.id })) }, t("logout")),
+    !far && h("button", { type: "button", className: "danger", onclick: () => confirmBox(t("remove_net_t", p.name), t("remove"), () => api("profile/remove", { id: p.id })) }, t("remove")),
+    !far && h("button", { type: "button", onclick: () => confirmBox(t("logout_t", p.name), t("logout"), () => api("profile/logout", { id: p.id })) }, t("logout")),
   ]);
 }
 
@@ -890,14 +904,14 @@ function leftover() {
 
 function bridgesPage() {
   const add = () => primary(t("add_bridge"), () => bridgeForm());
-  if (!state.bridges.length && bridgeView === "list")
-    return h("div", { className: "page" }, leftover(), empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how")))));
-  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id));
+  const none = () => empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how"))));
+  const invited = state.invites.filter((v) => !over(v)).length;
+  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id), id === "invites" && invited > 0 && ` (${invited})`);
   return h("div", { className: "page", "data-scroll": "bridges" + bridgeView },
-    title("bridges", t(bridgeView === "map" ? "map_t" : "bridges_t"), "bridges", add()),
+    title("bridges", t({ map: "map_t", invites: "n_about" }[bridgeView] || (far ? "m_bridges" : "bridges_t"), farName()), bridgeView === "invites" ? "invites" : "bridges", bridgeView === "invites" ? state.invites.length > 0 && inviteButton() : (state.bridges.length > 0 || bridgeView === "map") && add()),
     leftover(),
-    h("div", { className: "choices" }, tab("list"), tab("map")),
-    bridgeView === "map" ? mapView() : h("div", { className: "list" }, state.bridges.map(bridgeItem)));
+    h("div", { className: "choices" }, tab("list"), !far && tab("invites"), tab("map")),
+    bridgeView === "map" ? mapView() : bridgeView === "invites" ? invitesView() : state.bridges.length ? h("div", { className: "list" }, state.bridges.map(bridgeItem)) : none());
 }
 
 const permitRow = (label) => h("div", { className: "row" }, host.window
@@ -1472,6 +1486,7 @@ function settingsPage() {
           },
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      computersSettings(),
       h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
         state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),
         opt("proxyEnabled", t("s_proxy_on")),
@@ -1488,4 +1503,4 @@ function settingsPage() {
 render();
 refresh();
 // The next question waits for the answer, or a slow one would never count.
-(async () => { for (;;) { await new Promise((done) => setTimeout(done, 1500)); await refresh(); } })();
+(async () => { for (;;) { await new Promise((done) => setTimeout(done, far ? 3000 : 1500)); await refresh(); } })();

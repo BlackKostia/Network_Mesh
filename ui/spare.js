@@ -100,7 +100,8 @@ function deviceMenu(p, d) {
   const item = (name, about, onclick) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, name), h("span", { className: "dim small" }, about));
   dialog(d.name, [h("p", { className: "dim small" }, `${p.name} · ${d.ips[0] || ""}`), h("div", { className: "menu" },
     item(t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: p.id, host: d.dns || d.ips[0] }])),
-    item(t("m_port"), t("m_port_t"), () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] })))]);
+    !far && item(t("n_add"), t("n_menu_t"), () => inviteForm({ net: p.id, via: state.profiles.find((x) => x.id !== p.id && x.state === "on")?.id ?? p.id, address: "http://" + (d.dns || d.ips[0]) })),
+    !far && item(t("m_port"), t("m_port_t"), () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] })))]);
 }
 
 /* Conflicts of addresses */
@@ -115,7 +116,7 @@ const vpnOf = (id) => isSystem(id) && host.vpn?.vpns?.find((x) => x.devs?.includ
 function conflictsSection() {
   if (!state.conflicts.length) return "";
   const list = [...state.conflicts].sort((a, b) => conflictBad(b) - conflictBad(a));
-  return h("section", { className: "conflicts" }, h("div", { className: "row" }, h("h2", {}, t("x_title")), about("conflicts")),
+  return h("section", { className: "conflicts" }, h("div", { className: "row" }, h("h2", {}, t("x_same")), about("conflicts")),
     h("div", { className: "list" }, list.map((c) => h("div", { className: "item" }, h("div", { className: "row wrap" },
       h("div", { className: "path" }, dot(conflictBad(c) ? "wait" : "off"), h("span", { className: "grow" }, conflictText(c))),
       h("div", { className: "acts" }, c.ignored && h("span", { className: "pill" }, t("x_hidden")), h("button", { onclick: () => conflictDialog(c) }, t(conflictBad(c) ? "x_solve" : "x_more"))))))));
@@ -162,7 +163,7 @@ function conflictDialog(c) {
     return option(t("x_only", w.vpn.name), t(w.wins ? "x_only_t" : "x_add_t", w.wins ? b : a),
       h("div", { className: "row" }, input, button(t("x_apply"), run)));
   }
-  const f = dialog(t(c.kind === "default" ? "x_title_all" : "x_title"), [
+  const f = dialog(t(c.kind === "default" ? "x_title_all" : "x_same"), [
     h("p", {}, conflictText(c)), h("p", { className: "dim small" }, t(`x_${c.kind}_t`, a, b)),
     options.length ? options : h("p", { className: "small" }, t("x_router")),
   ], null, (c.ignored || conflictBad(c)) && [h("button", { type: "button", onclick: async () => { $("dialog").close(); await act("conflict/ignore", { id: c.id, enabled: !c.ignored }); } }, t(c.ignored ? "x_watch" : "x_ignore"))]);

@@ -34,12 +34,26 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.click("#nav-devices");
     await shot("devices");
     await page.click("#nav-bridges");
-    await page.click(".choices button:nth-child(2)");
+    await page.click(".choices button:nth-child(2)"); // the invitations
+    if (!await page.locator(".list .item").count()) throw new Error("No invitations");
+    await page.click(".choices button:last-child");
     await shot("map");
     await page.click("#nav-stats");
     await page.clock.runFor(500);
     await page.click(".choices button:nth-child(4)");
     await shot("statistics");
+    // Another computer in the same window.
+    await page.click("#nav-settings");
+    await page.evaluate(() => addComputer());
+    await page.clock.runFor(1000);
+    await page.fill("[name=code]", "12345678");
+    await page.click("#dialog .actions .primary");
+    await page.clock.runFor(1000);
+    for (const button of await page.locator("#nav button").all()) {
+      await button.click();
+      await page.clock.runFor(3500);
+      if (await page.evaluate(() => !far || !!farProblem)) throw new Error("No other computer: " + await button.textContent());
+    }
     await page.close();
   }
   await browser.close();

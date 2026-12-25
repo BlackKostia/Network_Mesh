@@ -48,7 +48,7 @@ const scenes = {
     await s.click("#dialog .actions .primary");
     await s.caption(T("Work now reaches one port of the home NAS, and nothing else", "Робоча мережа бачить лише один порт домашнього NAS"));
     await s.wait(2.6);
-    await s.click(".choices button:nth-child(2)");
+    await s.click(".choices button:last-child");
     await s.caption(T("The map shows what leads where", "Карта показує, що куди веде"));
     await s.wait(3);
   },
