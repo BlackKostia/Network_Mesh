@@ -98,7 +98,7 @@ await ask("saveDevice", { name: "NAS", net: id["Завод"], host: "10.50.0.5" 
 await ask("saveDevice", { name: "Сервер", net: id["Друзі"], host: lab.zerotier });
 
 // The first time Android asks the user, here with a press on the real switch.
-await js("turn(true)");
+await js("void turn(true)");
 await until("Android asks about the VPN", () => {
   sh("uiautomator dump /sdcard/ui.xml");
   const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
