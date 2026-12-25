@@ -57,7 +57,9 @@ type Host struct {
 	CheckUpdate   func() error
 	InstallUpdate func() error
 	VPN           *VPNHost
-	Permit        func() error // asks for the administrator's password and sets up the network
+	// Permit asks for the administrator's password and sets up the network.
+	// With force, it does so again although nothing seems to be missing.
+	Permit func(force bool) error
 }
 
 // VPNHost controls the other VPNs of the computer.
@@ -222,11 +224,11 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		text, err := host.PickFile()
 		return map[string]string{"text": text}, err
 	})
-	post(mux, "host/permit", func(r *http.Request, in struct{}) (any, error) {
+	post(mux, "host/permit", func(r *http.Request, in struct{ Force bool }) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
 		}
-		return nil, host.Permit()
+		return nil, host.Permit(in.Force)
 	})
 	post(mux, "open", func(r *http.Request, in idInput) (any, error) {
 		// Login pages come from the server, so check what is being opened.
@@ -428,9 +430,13 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	post(mux, "allapps", func(r *http.Request, in struct{ Enabled, Remove bool }) (any, error) {
+		return nil, m.SetAllApps(in.Enabled, in.Remove)
+	})
 	post(mux, "settings", func(r *http.Request, in config.Settings) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {
-			in.VirtualNet = c.Settings.VirtualNet // not for the UI to change
+			// These are not for the UI to change here.
+			in.VirtualNet, in.PoolNet, in.AllApps = c.Settings.VirtualNet, c.Settings.PoolNet, c.Settings.AllApps
 			c.Settings = in
 			return nil
 		})

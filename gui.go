@@ -319,13 +319,13 @@ func (w *window) syncBrowser() {
 	}
 }
 
-// permit has the administrator set up the network that bridges need.
-func (w *window) permit() error {
+// permit has the administrator set up what the app needs in the system.
+func (w *window) permit(force bool) error {
 	var s engine.State
 	if err := w.call("GET", "state", nil, &s); err != nil {
 		return err
 	}
-	if !s.Net.Pending {
+	if !s.Net.Pending && !force {
 		return nil
 	}
 	if err := netsetup.Request(w.target.Exe, s.Net.Plan); err != nil {

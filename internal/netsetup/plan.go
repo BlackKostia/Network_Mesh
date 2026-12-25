@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
 
 	"network-mesh/internal/elevate"
@@ -40,6 +41,13 @@ type Plan struct {
 	Routes  []string `json:"routes"`
 	Forward []string `json:"forward"` // interfaces whose devices may use the adapter
 	Ports   []Port   `json:"ports"`
+	// DNS is an address in the adapter's network where the app answers
+	// questions about names in Domains. Empty means that names stay as they are.
+	DNS string `json:"dns,omitempty"`
+	// Domains are sent to DNS. Short is one of them that is also tried for
+	// names without a dot.
+	Domains []string `json:"domains,omitempty"`
+	Short   string   `json:"short,omitempty"`
 }
 
 // Empty reports whether nothing is needed.
@@ -47,8 +55,11 @@ func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 }
 
 // Equal reports whether two plans ask for the same.
 func (p Plan) Equal(o Plan) bool {
-	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports)
+	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports) &&
+		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short
 }
+
+var domainRE = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func validPrefix(s string) error {
 	p, err := netip.ParsePrefix(s)
@@ -68,7 +79,7 @@ func (p Plan) Check() error {
 		if err := validPrefix(p.Addr); err != nil {
 			return err
 		}
-	} else if len(p.Routes)+len(p.Forward) > 0 {
+	} else if len(p.Routes)+len(p.Forward)+len(p.Domains) > 0 || p.DNS != "" {
 		return errors.New("routes without an adapter")
 	}
 	for _, r := range p.Routes {
@@ -89,5 +100,27 @@ func (p Plan) Check() error {
 			return fmt.Errorf("bad redirect %+v", r)
 		}
 	}
+	if p.DNS != "" {
+		ip, err := netip.ParseAddr(p.DNS)
+		if a := netip.MustParsePrefix(p.Addr); err != nil || !a.Contains(ip) || a.Addr() == ip {
+			return fmt.Errorf("bad name server %q", p.DNS)
+		}
+	} else if len(p.Domains) > 0 {
+		return errors.New("domains without a name server")
+	}
+	for _, d := range p.Domains {
+		if len(d) > 253 || !domainRE.MatchString(d) {
+			return fmt.Errorf("bad domain %q", d)
+		}
+	}
+	if p.Short != "" && !slices.Contains(p.Domains, p.Short) {
+		return fmt.Errorf("bad domain %q", p.Short)
+	}
 	return nil
+}
+
+// SysRoute is a network that the system reaches through an interface.
+type SysRoute struct {
+	Iface string
+	Dst   netip.Prefix
 }

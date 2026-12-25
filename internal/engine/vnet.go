@@ -22,7 +22,8 @@ type vroute struct {
 	dst    netip.Prefix
 	from   system
 	dial   func(ctx context.Context, network string, dst netip.AddrPort) (net.Conn, error)
-	ping   func(ctx context.Context) error // nil if ping is not supported
+	ping   func(ctx context.Context, dst netip.Addr) error          // nil if ping is not supported
+	dns    func(ctx context.Context, query []byte, tcp bool) []byte // answers instead of dial
 	cnt    *counters
 	ctx    context.Context
 	bridge string
@@ -39,37 +40,79 @@ func (r *vroute) allows(src, self netip.Addr) bool {
 // virtualNets are candidates for the adapter's network.
 var virtualNets = []string{"10.213.77.0/24", "172.31.213.0/24", "192.168.213.0/24", "10.99.213.0/24"}
 
-// assignVirtual gives every whole-device bridge from the system an address on
-// the adapter. Addresses stay the same for as long as the bridge exists.
-func assignVirtual(c *config.Config) error {
+// dnsAddr is where the app answers questions about names.
+func dnsAddr(vnet netip.Prefix) netip.Addr {
+	b := vnet.Masked().Addr().As4()
+	b[3] = 254
+	return netip.AddrFrom4(b)
+}
+
+// taken reports how much of p the computer already reaches another way: the
+// length of the most specific route that overlaps it, or 0.
+func taken(p netip.Prefix) (bits int) {
+	for _, a := range systemAddrs() {
+		if a.prefix.Overlaps(p) {
+			bits = max(bits, a.prefix.Bits())
+		}
+	}
+	for _, r := range netsetup.Routes() {
+		if r.Iface != netsetup.Device && r.Dst.Overlaps(p) {
+			bits = max(bits, r.Dst.Bits())
+		}
+	}
+	return bits
+}
+
+// broad routes send most of the internet into a VPN. A more specific route
+// beside one takes nothing from anybody.
+const broad = 8
+
+// freeNet returns the first network that nobody uses.
+func freeNet(from []string) (string, error) {
+	for _, s := range from {
+		if taken(netip.MustParsePrefix(s)) < broad {
+			return s, nil
+		}
+	}
+	return "", &config.Error{Code: "no_free_net"}
+}
+
+// assignVirtual chooses the adapter's networks and gives every whole-device
+// bridge from the system an address there. Addresses stay the same for as long
+// as the bridge exists. Only what differs from old is checked, because a VPN
+// that came later must not get in the way of other changes.
+func assignVirtual(c *config.Config, old config.Config) (err error) {
+	if c.Settings.AllApps && !old.Settings.AllApps {
+		if !netsetup.Supported() {
+			return &config.Error{Code: "all_apps_unsupported"}
+		}
+		if c.Settings.PoolNet == "" || taken(netip.MustParsePrefix(c.Settings.PoolNet)) >= broad {
+			if c.Settings.PoolNet, err = freeNet(poolNets); err != nil {
+				return err
+			}
+		}
+	}
 	needed := func(b config.Bridge) bool {
 		_, ok := config.SystemInterface(b.From)
 		return ok && b.Kind != config.BridgePort
 	}
-	if !slices.ContainsFunc(c.Bridges, needed) {
+	bridged := slices.ContainsFunc(c.Bridges, needed)
+	if !bridged && c.Settings.PoolNet == "" {
 		return nil
 	}
 	if !netsetup.Supported() {
 		return &config.Error{Code: "bridge_system_port_only"}
 	}
-	busy := func(p netip.Prefix) bool {
-		return slices.ContainsFunc(systemAddrs(), func(a sysAddr) bool {
-			return a.iface != netsetup.Device && a.prefix.Overlaps(p)
-		})
-	}
 	if c.Settings.VirtualNet == "" {
-		for _, s := range virtualNets {
-			if !busy(netip.MustParsePrefix(s)) {
-				c.Settings.VirtualNet = s
-				break
-			}
+		if c.Settings.VirtualNet, err = freeNet(virtualNets); err != nil {
+			return err
 		}
 	}
 	vnet, err := netip.ParsePrefix(c.Settings.VirtualNet)
 	if err != nil {
 		return err
 	}
-	used := map[string]bool{}
+	used := map[string]bool{dnsAddr(vnet).String(): true}
 	for i := range c.Bridges {
 		b := &c.Bridges[i]
 		if !needed(*b) || b.Kind != config.BridgeDevice {
@@ -85,8 +128,13 @@ func assignVirtual(c *config.Config) error {
 		b := &c.Bridges[i]
 		if needed(*b) && b.Kind == config.BridgeSubnet && b.Enabled {
 			for _, s := range b.Subnets {
+				if slices.ContainsFunc(old.Bridges, func(o config.Bridge) bool {
+					return o.ID == b.ID && o.Enabled && o.From == b.From && slices.Contains(o.Subnets, s)
+				}) {
+					continue
+				}
 				// The computer already reaches this subnet some other way.
-				if p := netip.MustParsePrefix(s); busy(p) || p.Overlaps(vnet) {
+				if p := netip.MustParsePrefix(s); taken(p) >= broad || p.Overlaps(vnet) || overlaps(p, c.Settings.PoolNet) {
 					return &config.Error{Code: "subnet_is_local", Detail: s}
 				}
 			}
@@ -114,6 +162,11 @@ func Plan(c config.Config) netsetup.Plan {
 	p := netsetup.Plan{Routes: []string{}, Forward: []string{}, Ports: []netsetup.Port{}}
 	if !netsetup.Supported() {
 		return p
+	}
+	if vnet, err := netip.ParsePrefix(c.Settings.VirtualNet); err == nil && c.Settings.PoolNet != "" {
+		p.Addr = netip.PrefixFrom(vnet.Addr().Next(), vnet.Bits()).String()
+		p.Routes = append(p.Routes, c.Settings.PoolNet)
+		p.DNS, p.Domains, p.Short = dnsAddr(vnet).String(), domains(c), AliasZone
 	}
 	for _, b := range c.Bridges {
 		iface, ok := config.SystemInterface(b.From)
@@ -149,6 +202,11 @@ func Plan(c config.Config) netsetup.Plan {
 	return p
 }
 
+func overlaps(p netip.Prefix, other string) bool {
+	o, err := netip.ParsePrefix(other)
+	return err == nil && o.Overlaps(p)
+}
+
 func redirect(b config.Bridge) netsetup.Port {
 	iface, _ := config.SystemInterface(b.From)
 	return netsetup.Port{Iface: iface, Proto: b.Proto, Port: b.ListenPort, To: lowPortBase + b.ListenPort}
@@ -157,7 +215,7 @@ func redirect(b config.Bridge) netsetup.Port {
 // permitted reports whether the administrator has already set up what bridge b
 // needs.
 func permitted(b config.Bridge, c config.Config, have netsetup.Plan) bool {
-	c.Bridges = []config.Bridge{b}
+	c.Bridges, c.Settings.PoolNet = []config.Bridge{b}, ""
 	want := Plan(c)
 	covers := func(have, want []string) bool {
 		return !slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(have, s) })
@@ -186,7 +244,7 @@ func (m *Manager) startVirtual(ctx context.Context, l *link, b config.Bridge, fr
 			return to.dial(ctx, network, b.TargetHost, dst.Port())
 		}}
 		if c, ok := to.(*conn); ok {
-			r.ping = func(ctx context.Context) error {
+			r.ping = func(ctx context.Context, _ netip.Addr) error {
 				ip, err := c.resolve(ctx, b.TargetHost)
 				if err != nil {
 					return err

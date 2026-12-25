@@ -325,7 +325,7 @@ func (c *conn) outsideIPs(ctx context.Context, host string) ([]netip.Addr, error
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ips = append(ips, ip)
 	} else if ips, err = c.srv.LookupIP(ctx, "ip", host); err != nil || len(ips) == 0 {
-		if ips, err = net.DefaultResolver.LookupNetIP(ctx, "ip", host); err != nil {
+		if ips, err = publicIPs(ctx, host); err != nil {
 			return nil, err
 		}
 	}

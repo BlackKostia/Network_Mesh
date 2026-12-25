@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -142,6 +143,20 @@ func rules(p Plan) (out []struct{ table, chain, rule string }) {
 	return out
 }
 
+// rulePriority is before the rules of other VPNs. Tailscale's own client, for
+// example, looks into its table at 5270, and with an exit node that table
+// takes everything.
+const rulePriority = 5200
+
+// own are the networks that exist only on the adapter.
+func own(p Plan) (out []string) {
+	if p.DNS == "" {
+		return nil
+	}
+	out = append(out, netip.MustParsePrefix(p.Addr).Masked().String())
+	return append(out, p.Routes...)
+}
+
 func up(p Plan, uid int) (out []command) {
 	if p.Addr != "" {
 		// The adapter belongs to the user, so the app can use it without
@@ -155,6 +170,26 @@ func up(p Plan, uid int) (out []command) {
 	}
 	for _, r := range p.Routes {
 		out = append(out, cmd("ip route add %s dev %s", r, Device))
+	}
+	for _, r := range own(p) {
+		out = append(out, cmd("ip rule add pref %d to %s lookup main suppress_prefixlength 0", rulePriority, r))
+	}
+	if p.DNS != "" {
+		// Only the listed domains go to the app. They stop doing so while the
+		// app is not running, because the adapter then has no carrier.
+		domains := ""
+		for _, d := range p.Domains {
+			if d != p.Short {
+				d = "~" + d
+			}
+			domains += " " + d
+		}
+		out = append(out,
+			cmd("resolvectl dns %s %s", Device, p.DNS).tolerant(),
+			cmd("resolvectl domain %s%s", Device, domains).tolerant(),
+			cmd("resolvectl default-route %s false", Device).tolerant(),
+			cmd("resolvectl llmnr %s no", Device).tolerant(),
+			cmd("resolvectl mdns %s no", Device).tolerant())
 	}
 	if len(p.Forward) > 0 {
 		out = append(out, cmd("sysctl -qw net/ipv4/conf/%s/forwarding=1", Device))
@@ -171,6 +206,9 @@ func up(p Plan, uid int) (out []command) {
 func down(p Plan) (out []command) {
 	for _, r := range rules(p) {
 		out = append(out, cmd("iptables -w -t %s -D %s %s", r.table, r.chain, r.rule).tolerant())
+	}
+	for _, r := range own(p) {
+		out = append(out, cmd("ip rule del pref %d to %s lookup main suppress_prefixlength 0", rulePriority, r).tolerant())
 	}
 	if p.Addr != "" {
 		out = append(out, cmd("ip link del %s", Device).tolerant()) // takes its routes along
@@ -191,11 +229,14 @@ func run(cmds []command) error {
 // tools: a file of the user must never be run as root unasked.
 func unit(p Plan, uid int) (string, error) {
 	var b strings.Builder
-	b.WriteString("[Unit]\nDescription=Network setup for Network_Mesh\nAfter=network-pre.target docker.service\n\n" +
+	b.WriteString("[Unit]\nDescription=Network setup for Network_Mesh\nAfter=network-pre.target docker.service systemd-resolved.service\n\n" +
 		"[Service]\nType=oneshot\nRemainAfterExit=yes\nRuntimeDirectory=tailscale-many\n")
 	lines := func(key string, cmds []command) error {
 		for _, c := range cmds {
 			path, err := exec.LookPath(c.args[0])
+			if err != nil && c.ok {
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -313,6 +354,55 @@ func freeAddr(addr string) error {
 		}
 		if p, err := netip.ParsePrefix(f[3]); err == nil && p.Overlaps(want) {
 			return fmt.Errorf("%s is already used by %s", addr, f[1])
+		}
+	}
+	return nil
+}
+
+// Routes lists the networks in all routing tables, without default routes.
+func Routes() []SysRoute {
+	out, _ := exec.Command("ip", "-o", "-4", "route", "show", "table", "all").Output()
+	return parseRoutes(string(out))
+}
+
+func parseRoutes(text string) (out []SysRoute) {
+	for line := range strings.Lines(text) {
+		f := strings.Fields(line)
+		if len(f) == 0 || f[0] == "default" {
+			continue
+		}
+		switch f[0] {
+		case "local", "broadcast", "multicast", "throw", "unreachable", "blackhole", "prohibit":
+			continue // no way anywhere
+		}
+		p, err := netip.ParsePrefix(f[0])
+		if ip, e := netip.ParseAddr(f[0]); e == nil {
+			p, err = netip.PrefixFrom(ip, 32), nil
+		}
+		dev := slices.Index(f, "dev")
+		if err != nil || dev < 0 || dev+1 >= len(f) || f[dev+1] == Device {
+			continue
+		}
+		out = append(out, SysRoute{f[dev+1], p.Masked()})
+	}
+	return out
+}
+
+// Upstreams are the name servers of the computer for all other names.
+func Upstreams() (out []netip.Addr) {
+	for _, file := range []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"} {
+		b, _ := os.ReadFile(file)
+		for line := range strings.Lines(string(b)) {
+			f := strings.Fields(line)
+			if len(f) < 2 || f[0] != "nameserver" {
+				continue
+			}
+			if ip, err := netip.ParseAddr(f[1]); err == nil && ip.String() != "127.0.0.53" {
+				out = append(out, ip)
+			}
+		}
+		if len(out) > 0 {
+			return out
 		}
 	}
 	return nil

@@ -33,6 +33,7 @@ import (
 	"golang.zx2c4.com/wintun"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 	pinned "tailscale.com/tsconst/wintun"
+	"tailscale.com/util/winutil/gp"
 
 	"network-mesh/internal/elevate"
 )
@@ -340,6 +341,7 @@ func hold(stop <-chan struct{}) error {
 		return err
 	}
 	defer ad.Close()
+	removeRules() // of a service that did not end properly
 	luid := winipcfg.LUID(ad.LUID())
 	addr, err := netip.ParsePrefix(a.Plan.Addr)
 	if err != nil {
@@ -385,7 +387,7 @@ func hold(stop <-chan struct{}) error {
 			if err != nil {
 				return
 			}
-			h.serve(c, luid, routes)
+			h.serve(c, luid, routes, a.Plan)
 		}
 	})
 	<-stop
@@ -494,7 +496,7 @@ func (h *hub) fromSystem(quit <-chan struct{}) {
 
 // serve handles the app until it goes away. The routes exist only meanwhile,
 // so that a closed app does not swallow the traffic.
-func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix) {
+func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix, plan Plan) {
 	f := newFrames(c)
 	h.mu.Lock()
 	h.client = f
@@ -502,6 +504,7 @@ func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix) {
 	for _, r := range routes {
 		luid.AddRoute(r, netip.IPv4Unspecified(), 0)
 	}
+	setNames(luid, plan)
 	buf := make([]byte, 0xffff)
 	for {
 		n, err := f.Read(buf)
@@ -520,6 +523,7 @@ func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix) {
 			h.session.SendPacket(p)
 		}
 	}
+	setNames(luid, Plan{})
 	f.Close()
 	h.mu.Lock()
 	h.client = nil
@@ -527,6 +531,106 @@ func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix) {
 	for _, r := range routes {
 		luid.DeleteRoute(r, netip.IPv4Unspecified())
 	}
+}
+
+// Windows sends questions about some names to a particular server if a rule in
+// its Name Resolution Policy Table says so. Rules that an organization sets
+// make Windows ignore all others, so ours then go beside them.
+const (
+	rulesLocal  = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`
+	rulesPolicy = `SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
+	ruleID      = `{6f1d4a52-90c3-4b7e-a15c-2e770b93d8%02x}`
+	perRule     = 50 // more names in one rule do not work
+)
+
+func removeRules() {
+	for _, base := range []string{rulesLocal, rulesPolicy} {
+		for i := range 256 {
+			if registry.DeleteKey(registry.LOCAL_MACHINE, base+`\`+fmt.Sprintf(ruleID, i)) != nil {
+				break
+			}
+		}
+	}
+}
+
+// setNames sends the domains of the plan to its name server.
+func setNames(luid winipcfg.LUID, p Plan) {
+	removeRules()
+	bases := []string{rulesLocal}
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, rulesPolicy, registry.READ); err == nil {
+		if names, err := k.ReadSubKeyNames(0); err == nil && len(names) > 0 {
+			bases = append(bases, rulesPolicy)
+		}
+		k.Close()
+	}
+	var names []string
+	for _, d := range p.Domains {
+		names = append(names, "."+d)
+		if strings.Contains(d, ".") {
+			names = append(names, d)
+		}
+	}
+	for i := 0; i*perRule < len(names); i++ {
+		for _, base := range bases {
+			k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, base+`\`+fmt.Sprintf(ruleID, i), registry.SET_VALUE)
+			if err != nil {
+				continue
+			}
+			k.SetDWordValue("Version", 1)
+			k.SetStringsValue("Name", names[i*perRule:min(len(names), (i+1)*perRule)])
+			k.SetStringValue("GenericDNSServers", p.DNS)
+			k.SetDWordValue("ConfigOptions", 8) // use GenericDNSServers
+			k.Close()
+		}
+	}
+	var search []string
+	if p.Short != "" {
+		search = []string{p.Short}
+	}
+	// This also makes Windows read the rules again.
+	luid.SetDNS(windows.AF_INET, nil, search)
+	if len(bases) > 1 {
+		gp.NotifyMachinePolicyChange()
+	}
+	windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache").Call()
+}
+
+// Routes lists the networks that the system can reach, without default routes.
+func Routes() (out []SysRoute) {
+	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
+	if err != nil {
+		return nil
+	}
+	for i := range table {
+		p := table[i].DestinationPrefix.Prefix()
+		ifc, err := net.InterfaceByIndex(int(table[i].InterfaceIndex))
+		if err != nil || !p.IsValid() || p.Bits() == 0 || p.Addr().IsMulticast() || p.Addr().IsLoopback() || p.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || ifc.Name == Device {
+			continue
+		}
+		out = append(out, SysRoute{ifc.Name, p.Masked()})
+	}
+	return out
+}
+
+// Upstreams are the name servers of the computer for all other names.
+func Upstreams() (out []netip.Addr) {
+	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeGateways)
+	if err != nil {
+		return nil
+	}
+	for _, a := range list {
+		if a.OperStatus != winipcfg.IfOperStatusUp || a.FriendlyName() == Device {
+			continue
+		}
+		for d := a.FirstDNSServerAddress; d != nil; d = d.Next {
+			ip, ok := netip.AddrFromSlice(d.Address.IP())
+			// Windows lists these placeholders where nothing is set.
+			if ip = ip.Unmap(); ok && !strings.HasPrefix(ip.String(), "fec0:") && !slices.Contains(out, ip) {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out
 }
 
 // Helper is for systems that can pass the plan as input.
