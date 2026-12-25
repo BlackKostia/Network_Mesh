@@ -55,6 +55,9 @@ type Manager struct {
 	adapterGen int
 	book       *book // addresses for AllApps, nil without it
 	names      namesState
+	reserves   reserves
+	programs   programs
+	conflicts  []Conflict
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
 }
@@ -83,6 +86,7 @@ func New(dir string) (*Manager, error) {
 	}
 	go m.loop()
 	go m.measure()
+	go m.servePrograms()
 	return m, nil
 }
 
@@ -108,8 +112,14 @@ func (m *Manager) loop() {
 	defer close(m.done)
 	tick := time.NewTicker(5 * time.Second) // retries, such as a busy port
 	defer tick.Stop()
+	var looked time.Time
 	for {
 		m.reconcile()
+		m.testWays()
+		if time.Since(looked) > 15*time.Second {
+			m.lookForConflicts()
+			looked = time.Now()
+		}
 		select {
 		case <-m.ctx.Done():
 			m.shutdown()
@@ -213,6 +223,7 @@ func (m *Manager) reconcile() {
 			}
 		}
 	}
+	saved = m.learnWaysLocked() || saved
 	if saved {
 		config.Save(m.dir, m.cfg)
 	}
@@ -306,11 +317,20 @@ func (m *Manager) reconcileLinksLocked() {
 		var conns []*conn
 		var ips []netip.Addr // where the bridge listens
 		var target dialer
+		reserve, _, reserved := reserveIn(&m.cfg, b.To, b.TargetHost)
 		if s, ok := systemSide(b.To, m.cfg.Settings.ProxyPort); ok {
-			target = s
+			target = side{m, b.To, b.From, s}
 		} else if to != nil {
-			target, conns = to, append(conns, to)
+			target = side{m, b.To, b.From, to}
+			if !reserved { // else its connections must survive this network
+				conns = append(conns, to)
+			}
+		} else if reserved {
+			target = side{m, b.To, b.From, nil}
 		} else {
+			continue
+		}
+		if reserved && !m.anyWayLocked(reserve, b.From) {
 			continue
 		}
 		sys, fromSystem := systemSide(b.From, 0)
@@ -324,7 +344,7 @@ func (m *Manager) reconcileLinksLocked() {
 		if len(ips) == 0 || !permitted(b, m.cfg, have) {
 			continue
 		}
-		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen)
+		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen, to != nil)
 		virtual = virtual || fromSystem && b.Kind != config.BridgePort
 		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
 			l.cnt.gate = m.gateLocked(b.ID)
@@ -350,15 +370,28 @@ func (m *Manager) reconcileLinksLocked() {
 	}
 	for _, f := range m.cfg.Forwards {
 		c := m.conns[f.Profile]
-		if !f.Enabled || c == nil {
+		if !f.Enabled {
 			continue
 		}
-		if _, ok := c.running(); !ok {
-			continue
+		var conns []*conn
+		target := side{m: m, net: f.Profile}
+		if c != nil {
+			target.direct = c
 		}
-		sig := fmt.Sprint(f.Proto, f.ListenHost, f.ListenPort, f.TargetHost, f.TargetPort)
-		ensure("f:"+f.ID, sig, []*conn{c}, func(ctx context.Context, l *link) error {
-			return startForward(ctx, l, f, c)
+		if r, _, ok := reserveIn(&m.cfg, f.Profile, f.TargetHost); ok {
+			if !m.anyWayLocked(r, "") {
+				continue
+			}
+		} else if c == nil {
+			continue
+		} else if _, ok := c.running(); !ok {
+			continue
+		} else {
+			conns = append(conns, c)
+		}
+		sig := fmt.Sprint(f.Proto, f.ListenHost, f.ListenPort, f.TargetHost, f.TargetPort, c != nil)
+		ensure("f:"+f.ID, sig, conns, func(ctx context.Context, l *link) error {
+			return startForward(ctx, l, f, target)
 		})
 	}
 	for k, l := range m.links {
@@ -442,9 +475,9 @@ func startBridge(ctx context.Context, l *link, b config.Bridge, from *conn, to d
 	return errors.New("unknown bridge kind")
 }
 
-func startForward(ctx context.Context, l *link, f config.Forward, c *conn) error {
+func startForward(ctx context.Context, l *link, f config.Forward, to dialer) error {
 	dial := func(ctx context.Context) (net.Conn, error) {
-		return c.dial(ctx, f.Proto, f.TargetHost, f.TargetPort)
+		return to.dial(ctx, f.Proto, f.TargetHost, f.TargetPort)
 	}
 	addr := net.JoinHostPort(f.ListenHost, fmt.Sprint(f.ListenPort))
 	if f.Proto == "udp" {
@@ -583,7 +616,7 @@ func (m *Manager) RemoveProfile(ctx context.Context, id string) error {
 		c.Profiles = slices.DeleteFunc(c.Profiles, func(p config.Profile) bool { return p.ID == id })
 		c.Bridges = slices.DeleteFunc(c.Bridges, func(b config.Bridge) bool { return b.From == id || b.To == id })
 		c.Forwards = slices.DeleteFunc(c.Forwards, func(f config.Forward) bool { return f.Profile == id })
-		c.Sites = slices.DeleteFunc(c.Sites, func(s config.Site) bool { return s.Profile == id })
+		c.DropNetwork(id)
 		m.wipe[id] = true
 		delete(m.authKeys, id)
 		return nil
@@ -642,15 +675,21 @@ func (m *Manager) Dial(ctx context.Context, network, addr string) (net.Conn, err
 	if err != nil {
 		return nil, err
 	}
-	if c, name, ok := m.site(host); ok {
-		if c == nil {
-			return nil, fmt.Errorf("%s: %w", name, ErrOffline)
-		}
-		return c.dialSite(ctx, network, normalizeHost(host), uint16(port))
+	if s, ok := m.site(host); ok {
+		return m.dialSite(ctx, s, network, host, uint16(port))
+	}
+	cfg := m.Config()
+	if r, first, ok := reserveNamed(&cfg, host); ok {
+		return m.dialReserve(ctx, r, first, "", network, uint16(port))
 	}
 	c, host, err := m.route(host)
 	if err != nil {
 		return nil, err
+	}
+	if c != nil {
+		if r, first, ok := reserveIn(&cfg, c.profile.ID, host); ok {
+			return m.dialReserve(ctx, r, first, "", network, uint16(port))
+		}
 	}
 	if c == nil {
 		var d net.Dialer
@@ -659,9 +698,8 @@ func (m *Manager) Dial(ctx context.Context, network, addr string) (net.Conn, err
 	return c.dial(ctx, network, host, uint16(port))
 }
 
-// site finds the network that the user has chosen for host. The conn is nil if
-// that network is off. A site never opens any other way.
-func (m *Manager) site(host string) (c *conn, network string, ok bool) {
+// site finds what the user has chosen for host.
+func (m *Manager) site(host string) (config.Site, bool) {
 	host = normalizeHost(host)
 	if ip, err := netip.ParseAddr(host); err == nil {
 		host = ip.Unmap().String()
@@ -674,10 +712,7 @@ func (m *Manager) site(host string) (c *conn, network string, ok bool) {
 			best = s
 		}
 	}
-	if best.Host == "" {
-		return nil, "", false
-	}
-	return m.conns[best.Profile], m.cfg.Profile(best.Profile).Name, true
+	return best, best.Host != ""
 }
 
 // AliasZone is the made-up domain of "<device>.<alias>.tsm" names, which pick
@@ -825,6 +860,10 @@ type State struct {
 	Forwards []ForwardState `json:"forwards"`
 	Sites    []config.Site  `json:"sites"`
 	Modes    []config.Mode  `json:"modes"`
+	Reserves []ReserveState `json:"reserves"`
+	// Conflicts are address ranges that several networks claim.
+	Conflicts []Conflict     `json:"conflicts"`
+	Programs  []ProgramState `json:"programs"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -840,14 +879,14 @@ type State struct {
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system := systemNets()
+	system, reserves := systemNets(), m.Reserves()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cfg := m.cfg.Clone()
 	s := State{
 		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: cfg.Sites, Modes: cfg.Modes, Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
@@ -857,7 +896,11 @@ func (m *Manager) State() State {
 		s.Profiles = append(s.Profiles, m.profileStateLocked(p))
 	}
 	for _, b := range m.cfg.Bridges {
-		ls := m.linkStateLocked("b:"+b.ID, b.Enabled, b.From, b.To)
+		needs := []string{b.From, b.To}
+		if r, _, ok := reserveIn(&m.cfg, b.To, b.TargetHost); ok && m.anyWayLocked(r, b.From) {
+			needs = needs[:1]
+		}
+		ls := m.linkStateLocked("b:"+b.ID, b.Enabled, needs...)
 		if _, sys := config.SystemInterface(b.From); sys {
 			if b.Enabled && !permitted(b, m.cfg, have) {
 				ls = LinkState{State: "permit"}
@@ -868,7 +911,11 @@ func (m *Manager) State() State {
 		s.Bridges = append(s.Bridges, BridgeState{b, ls})
 	}
 	for _, f := range m.cfg.Forwards {
-		s.Forwards = append(s.Forwards, ForwardState{f, m.linkStateLocked("f:"+f.ID, f.Enabled, f.Profile)})
+		needs := []string{f.Profile}
+		if r, _, ok := reserveIn(&m.cfg, f.Profile, f.TargetHost); ok && m.anyWayLocked(r, "") {
+			needs = nil
+		}
+		s.Forwards = append(s.Forwards, ForwardState{f, m.linkStateLocked("f:"+f.ID, f.Enabled, needs...)})
 	}
 	return s
 }

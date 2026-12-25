@@ -42,12 +42,15 @@ type adapter struct {
 	tun    io.ReadWriteCloser
 	stack  *stack.Stack
 	link   *channel.Endpoint
+	ctx    context.Context
 	cancel context.CancelFunc
 	closed atomic.Bool
 	pings  chan struct{} // limits pings in flight
 
 	mu     sync.RWMutex
 	routes []*vroute
+	// pick replaces routes on the adapter of a program.
+	pick func(dst netip.AddrPort) *vroute
 }
 
 // adapterLocked opens the adapter on first use.
@@ -95,11 +98,14 @@ func newAdapter(self netip.Addr, tun io.ReadWriteCloser) (*adapter, error) {
 	a.stack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(a.stack, 0, 1024, a.serveTCP).HandlePacket)
 	a.stack.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(a.stack, a.serveUDP).HandlePacket)
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cancel = cancel
+	a.ctx, a.cancel = ctx, cancel
 	go a.read()
 	go a.write(ctx)
 	return a, nil
 }
+
+// onClose runs f once the adapter is gone.
+func (a *adapter) onClose(f func()) { context.AfterFunc(a.ctx, f) }
 
 func (a *adapter) dead() bool { return a.closed.Load() }
 
@@ -125,11 +131,14 @@ func (a *adapter) remove(bridge string) {
 }
 
 // route finds the bridge for a packet, if its sender may use one.
-func (a *adapter) route(src, dst netip.Addr) *vroute {
+func (a *adapter) route(src netip.Addr, dst netip.AddrPort) *vroute {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	if a.pick != nil {
+		return a.pick(dst)
+	}
 	for _, r := range a.routes {
-		if r.dst.Contains(dst) && r.allows(src, a.self) {
+		if r.dst.Contains(dst.Addr()) && r.allows(src, a.self) {
 			return r
 		}
 	}
@@ -181,7 +190,7 @@ func (a *adapter) echo(b []byte) {
 		return
 	}
 	src, dst := ip.SourceAddress(), ip.DestinationAddress()
-	r := a.route(netip.AddrFrom4(src.As4()), netip.AddrFrom4(dst.As4()))
+	r := a.route(netip.AddrFrom4(src.As4()), netip.AddrPortFrom(netip.AddrFrom4(dst.As4()), 0))
 	if r == nil || r.ping == nil {
 		return
 	}
@@ -212,7 +221,7 @@ func addrs(id stack.TransportEndpointID) (src netip.Addr, dst netip.AddrPort) {
 
 func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 	src, dst := addrs(req.ID())
-	r := a.route(src, dst.Addr())
+	r := a.route(src, dst)
 	if r == nil {
 		req.Complete(true)
 		return
@@ -262,7 +271,7 @@ func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 
 func (a *adapter) serveUDP(req *udp.ForwarderRequest) bool {
 	src, dst := addrs(req.ID())
-	r := a.route(src, dst.Addr())
+	r := a.route(src, dst)
 	if r == nil || r.dns != nil && dst.Port() != 53 {
 		return false
 	}

@@ -16,6 +16,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
 )
@@ -32,6 +33,24 @@ type Info struct {
 	Browser  bool      `json:"browser"`  // browsers get the proxy from the system
 	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
 	Update   *Update   `json:"update"`
+	// Programs says how rules for single programs work here.
+	Programs *Programs `json:"programs"`
+}
+
+// Programs says how rules for single programs work on this system.
+type Programs struct {
+	Full bool `json:"full"` // they cover every connection, not only a proxy's
+	Menu bool `json:"menu"` // a rule can be in the application menu
+	// Shortcuts are the rules that are in the menu.
+	Shortcuts []string `json:"shortcuts"`
+}
+
+// ProgramsHost starts programs that have a network of their own.
+type ProgramsHost struct {
+	Start    func(id string, force bool) error
+	List     func(lang string) []programs.App
+	Shortcut func(id, name string, on bool) error
+	Forget   func(id string) error
 }
 
 // Update says which version runs and which one there is.
@@ -58,6 +77,7 @@ type Host struct {
 	CheckUpdate   func() error
 	InstallUpdate func() error
 	VPN           *VPNHost
+	Programs      *ProgramsHost
 	// Permit asks for the administrator's password and sets up the network.
 	// With force, it does so again although nothing seems to be missing.
 	Permit func(force bool) error
@@ -190,6 +210,18 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		return nil, host.Connect(in)
 	})
+	if p := host.Programs; p != nil {
+		type input struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Enabled bool   `json:"enabled"`
+			Force   bool   `json:"force"`
+		}
+		post(mux, "host/program", func(r *http.Request, in input) (any, error) { return nil, p.Start(in.ID, in.Force) })
+		post(mux, "host/apps", func(r *http.Request, in input) (any, error) { return p.List(in.Name), nil })
+		post(mux, "host/shortcut", func(r *http.Request, in input) (any, error) { return nil, p.Shortcut(in.ID, in.Name, in.Enabled) })
+		post(mux, "host/forget", func(r *http.Request, in input) (any, error) { return nil, p.Forget(in.ID) })
+	}
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
@@ -373,6 +405,40 @@ func Engine(m *engine.Manager) http.Handler {
 	post(mux, "site/remove", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {
 			c.Sites = slices.DeleteFunc(c.Sites, func(s config.Site) bool { return s.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "program/save", func(r *http.Request, in config.Program) (any, error) {
+		if in.ID == "" {
+			in.ID = config.NewID()
+			return idInput{ID: in.ID}, m.Update(func(c *config.Config) error {
+				c.Programs = append(c.Programs, in)
+				return nil
+			})
+		}
+		return idInput{ID: in.ID}, m.Update(func(c *config.Config) (err error) {
+			c.Programs, err = upsert(c.Programs, in, func(p *config.Program) *string { return &p.ID })
+			return err
+		})
+	})
+	post(mux, "program/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Programs = slices.DeleteFunc(c.Programs, func(p config.Program) bool { return p.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "conflict/ignore", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.IgnoreConflict(in.ID, in.Enabled)
+	})
+	post(mux, "reserve/save", func(r *http.Request, in config.Reserve) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Reserves, err = upsert(c.Reserves, in, func(v *config.Reserve) *string { return &v.ID })
+			return err
+		})
+	})
+	post(mux, "reserve/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Reserves = slices.DeleteFunc(c.Reserves, func(v config.Reserve) bool { return v.ID == in.ID })
 			return nil
 		})
 	})

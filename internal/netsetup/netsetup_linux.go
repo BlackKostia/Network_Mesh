@@ -388,6 +388,18 @@ func parseRoutes(text string) (out []SysRoute) {
 	return out
 }
 
+// Defaults lists the adapters that a default route leads to.
+func Defaults() (out []string) {
+	text, _ := exec.Command("ip", "-o", "-4", "route", "show", "table", "all", "type", "unicast", "exact", "default").Output()
+	for line := range strings.Lines(string(text)) {
+		f := strings.Fields(line)
+		if dev := slices.Index(f, "dev"); dev >= 0 && dev+1 < len(f) && f[dev+1] != Device {
+			out = append(out, f[dev+1])
+		}
+	}
+	return out
+}
+
 // Upstreams are the name servers of the computer for all other names.
 func Upstreams() (out []netip.Addr) {
 	for _, file := range []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"} {
@@ -406,6 +418,19 @@ func Upstreams() (out []netip.Addr) {
 		}
 	}
 	return nil
+}
+
+// DNSOf lists the name servers that belong to an adapter.
+func DNSOf(iface string) (out []netip.Addr) {
+	text, _ := exec.Command("resolvectl", "dns", iface).Output() // "Link 5 (wg0): 10.9.0.1"
+	_, list, _ := strings.Cut(string(text), "): ")
+	for _, s := range strings.Fields(list) {
+		s, _, _ = strings.Cut(s, "#") // the server's name for DNS over TLS
+		if ip, err := netip.ParseAddr(s); err == nil {
+			out = append(out, ip)
+		}
+	}
+	return out
 }
 
 // HelperArg is for systems that cannot pass the plan as input.

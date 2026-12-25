@@ -30,7 +30,7 @@ function mapNetwork(id) {
   const peers = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const sites = state.sites.filter((s) => s.profile === id && s.enabled);
   return h("div", { className: "place " + look(p.state), "data-node": id, role: "button", tabIndex: 0,
-    onclick: () => p.state === "on" ? go("devices", () => { inNetwork = id; query = ""; }) : go("networks"), onkeydown: pressed },
+    onclick: () => p.state === "on" ? showDevices(id) : go("networks"), onkeydown: pressed },
     h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut", title: p.name }, p.name)),
     p.state !== "on" ? h("div", {}, pill(p.state, "st_")) : [
       h("ul", {}, peers.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") },

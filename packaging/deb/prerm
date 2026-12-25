@@ -4,4 +4,8 @@ if [ "$1" = remove ]; then
     # Take back the virtual adapter, its routes and the port redirects.
     echo '{}' | /usr/bin/network-mesh helper || true
     pkill -x network-mesh || true
+    if [ -e /etc/apparmor.d/network-mesh ]; then
+        apparmor_parser -R /etc/apparmor.d/network-mesh || true
+        rm -f /etc/apparmor.d/network-mesh
+    fi
 fi
