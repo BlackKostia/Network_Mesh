@@ -81,11 +81,16 @@ func main() {
 	case "permit":
 		err = permit(*dir)
 	case "helper": // started as root by the password prompt
-		if flag.Arg(1) == "vpn" {
+		switch flag.Arg(1) {
+		case "vpn":
 			err = vpn.Helper(flag.Args()[2:], os.Stdout)
-		} else {
+		case "net":
+			err = netsetup.HelperArg(flag.Arg(2))
+		default:
 			err = netsetup.Helper(os.Stdin)
 		}
+	case "netservice": // started by Windows, holds the network adapter
+		err = netsetup.RunService()
 	case "url":
 		var r remote
 		if r, err = findRemote(*dir); err == nil {

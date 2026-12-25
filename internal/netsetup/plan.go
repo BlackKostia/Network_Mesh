@@ -10,15 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"regexp"
 	"slices"
+
+	"network-mesh/internal/elevate"
 )
 
 // Device is the name of the virtual adapter.
 const Device = "tsmany0"
 
 // ErrDeclined means that the user did not confirm the password prompt.
-var ErrDeclined = errors.New("administrator rights were not granted")
+var ErrDeclined = elevate.ErrDeclined
+
+// ErrNotInstalled means that only an installed copy of the program can do this.
+var ErrNotInstalled = errors.New("the program has to be installed for this")
 
 // Port redirects a low port, which only the administrator can open, to a port
 // on which the app listens.
@@ -45,8 +49,6 @@ func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 }
 func (p Plan) Equal(o Plan) bool {
 	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports)
 }
-
-var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`)
 
 func validPrefix(s string) error {
 	p, err := netip.ParsePrefix(s)
@@ -78,12 +80,12 @@ func (p Plan) Check() error {
 		}
 	}
 	for _, f := range p.Forward {
-		if !ifaceRE.MatchString(f) {
+		if !validIface(f) {
 			return fmt.Errorf("bad interface %q", f)
 		}
 	}
 	for _, r := range p.Ports {
-		if r.Iface != "" && !ifaceRE.MatchString(r.Iface) || r.Proto != "tcp" && r.Proto != "udp" || r.Port == 0 || r.Port >= 1024 || r.To < 1024 {
+		if r.Iface != "" && !validIface(r.Iface) || r.Proto != "tcp" && r.Proto != "udp" || r.Port == 0 || r.Port >= 1024 || r.To < 1024 {
 			return fmt.Errorf("bad redirect %+v", r)
 		}
 	}

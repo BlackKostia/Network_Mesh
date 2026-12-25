@@ -329,6 +329,9 @@ func (w *window) permit() error {
 		if errors.Is(err, netsetup.ErrDeclined) {
 			return &config.Error{Code: "declined"}
 		}
+		if errors.Is(err, netsetup.ErrNotInstalled) {
+			return &config.Error{Code: "not_installed"}
+		}
 		return err
 	}
 	var out struct{}

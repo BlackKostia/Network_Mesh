@@ -26,7 +26,7 @@ const MANUAL = {
       { list: ["**Один порт**: наприклад, вебсторінка домашнього NAS для колег. Найпростіше і найбезпечніше.", "**Увесь пристрій**: усі порти одного пристрою.", "**Підмережу**: усі адреси за маршрутизатором. Маршрут треба схвалити в консолі першої мережі."] },
       ["Натисніть **Створити міст** і виберіть, що з'єднати.", "**Доступ отримує мережа**: звідки будуть заходити.", "**Відкривається мережа**: куди потраплятимуть.", "Вкажіть пристрій і порт та збережіть.", "Скопіюйте адресу під мостом і передайте тому, хто нею користуватиметься."],
       "В обох списках є не тільки мережі Tailscale, а й мережі самого комп'ютера: Wi-Fi, Ethernet, WireGuard, OpenVPN, ZeroTier, Docker. Пункт «Цей комп'ютер» означає їх усі.",
-      "Деяким мостам потрібен дозвіл адміністратора. Тоді програма покаже кнопку **Надати доступ**, а система запитає пароль.",
+      "Деяким мостам потрібен дозвіл адміністратора. Тоді програма покаже кнопку **Надати доступ**, а система запитає пароль. У Windows програма при цьому один раз завантажить драйвер віртуального адаптера з сайту його розробника wintun.net.",
     ]],
     ["vpn", "WireGuard, OpenVPN і ZeroTier", [
       "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати й вимикати підключення, які вже налаштовані в системі.",
@@ -100,7 +100,7 @@ const MANUAL = {
       { list: ["**One port**: for example, the web page of your home NAS for colleagues. The simplest and safest.", "**Whole device**: all ports of one device.", "**Subnet**: all addresses behind a router. The route has to be approved in the console of the first network."] },
       ["Press **Create bridge** and choose what to connect.", "**Network that gets access**: where people come from.", "**Network being opened**: where they get to.", "Enter the device and port, and save.", "Copy the address under the bridge and give it to whoever will use it."],
       "Both lists hold not only Tailscale networks but also networks of the computer itself: Wi-Fi, Ethernet, WireGuard, OpenVPN, ZeroTier, Docker. “This computer” means all of them.",
-      "Some bridges need an administrator. The program then shows **Allow**, and the system asks for the password.",
+      "Some bridges need an administrator. The program then shows **Allow**, and the system asks for the password. On Windows the program then downloads the driver of the virtual adapter once from its author's site, wintun.net.",
     ]],
     ["vpn", "WireGuard, OpenVPN and ZeroTier", [
       "**Other VPNs** at the end of the list on the **Networks** page turns connections on and off that are already set up in the system.",

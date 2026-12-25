@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -22,6 +23,11 @@ const (
 	unitName = "tailscale-many-net.service"
 	tag      = "tailscale-many"
 )
+
+// Interface names become part of commands.
+var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`)
+
+func validIface(name string) bool { return ifaceRE.MatchString(name) }
 
 type applied struct {
 	UID  int  `json:"uid"`
@@ -311,3 +317,9 @@ func freeAddr(addr string) error {
 	}
 	return nil
 }
+
+// HelperArg is for systems that cannot pass the plan as input.
+func HelperArg(string) error { return errors.New("not used on this system") }
+
+// RunService is only for Windows.
+func RunService() error { return errors.New("not used on this system") }

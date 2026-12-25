@@ -90,6 +90,8 @@ FunctionEnd
 !macro StopProgram
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop TailscaleMany'
   Pop $0
+  nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'
+  Pop $0
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${OLD_EXE}'
@@ -138,6 +140,10 @@ Section "$(Program)"
     ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install'
   ${EndIf}
 
+  ; Holds the network adapter for bridges, if there are such bridges.
+  nsExec::ExecToLog '"$SYSDIR\net.exe" start NetworkMeshNet'
+  Pop $0
+
   ; Moves an existing service to this copy and starts it. Without a service it
   ; does nothing.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
@@ -160,6 +166,8 @@ SectionEnd
 Section "Uninstall"
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service remove'
   Pop $0
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
+  Pop $0
   !insertmacro StopProgram
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TailscaleMany"
   ; Browsers must not look for the proxy of a program that is gone.
@@ -172,7 +180,9 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR" ; only if nothing else is there
   DeleteRegKey HKLM "${UNINST_KEY}"
+  DeleteRegKey HKLM "SOFTWARE\Network_Mesh"
 SectionEnd
