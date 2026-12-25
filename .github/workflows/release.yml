@@ -14,7 +14,9 @@ concurrency: release
 
 jobs:
   macos: # the window of macOS can be built only there
-    runs-on: macos-26
+    # The package is for both kinds of Macs wherever it is built. GitHub often
+    # has no free machines with Apple silicon, and the release then fails.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
