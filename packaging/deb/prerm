@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    # Take back the virtual adapter, its routes and the port redirects.
+    echo '{}' | /usr/bin/tailscale-many helper || true
+    pkill -x tailscale-many || true
+fi

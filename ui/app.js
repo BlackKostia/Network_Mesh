@@ -40,6 +40,26 @@ async function act(path, body, done) {
   await refresh(true);
 }
 
+// permit has the administrator set up the network for bridges that need it. The
+// system shows its own password prompt.
+let asking = false;
+async function permit() {
+  if (asking) return;
+  asking = true;
+  render();
+  try { await api("host/permit", {}); }
+  catch (e) { toast(e.message); }
+  asking = false;
+  await refresh(true);
+}
+
+// saveBridge asks for the password only if this bridge cannot work without it.
+async function saveBridge(b) {
+  const { id } = await api("bridge/save", b);
+  await refresh(true);
+  if (host.window && state.bridges.find((x) => x.id === id)?.state === "permit") permit();
+}
+
 let toastTimer;
 function toast(text) {
   $("toast").textContent = text;
@@ -97,10 +117,26 @@ async function refresh(force) {
 
 const netOf = (id) => state.profiles.find((p) => p.id === id);
 const colorOf = (id) => `var(--n${Math.max(0, state.profiles.findIndex((p) => p.id === id)) % 6})`;
-const PILL = { on: "ok", login: "warn", approval: "warn", noroute: "warn", error: "bad" };
+const PILL = { on: "ok", login: "warn", approval: "warn", permit: "warn", noroute: "warn", error: "bad" };
 const pill = (st, prefix) => h("span", { className: "pill " + (PILL[st] || "") }, t(prefix + st));
 const dot = (p) => h("span", { className: "dot" + (p.state === "on" ? "" : " off"), color: colorOf(p.id) });
-const netName = (id) => h("span", { className: "netname" }, dot(netOf(id)), h("span", { className: "cut" }, netOf(id).name));
+const netName = (id) => h("span", { className: "netname" }, isSystem(id) ? h("span", { className: "dot sys" + (sideOf(id).state === "on" ? "" : " off") }) : dot(netOf(id)), h("span", { className: "cut" }, sideOf(id).name));
+
+// A side of a bridge is one of our networks, or a network of this computer:
+// "if:eth0", or "if:*" for all of them.
+const ANY = "if:*";
+const isSystem = (id) => id.startsWith("if:");
+const sysKind = (name) => [
+  [/^tailscale/i, "Tailscale"], [/^(wg|wireguard)/i, "WireGuard"], [/^zt/i, "ZeroTier"], [/^(tun|tap|ppp|openvpn)/i, "VPN"],
+  [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
+].find(([re]) => re.test(name))?.[1];
+function sideOf(id) {
+  if (!isSystem(id)) return netOf(id);
+  if (id === ANY) return { id, name: t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
+  const n = state.system.find((x) => x.id === id);
+  const name = id.slice(3), kind = sysKind(name);
+  return { ips: [], subnets: [], ...n, id, name: kind ? `${kind} (${name})` : name, state: n ? "on" : "off" };
+}
 const bytes = (n) => {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -117,7 +153,7 @@ function render() {
 
   document.documentElement.lang = state.settings.language;
   $("nav").replaceChildren(
-    h("div", { className: "brand" }, "Tailscale Many"),
+    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Tailscale Many"),
     ...[["networks", state.profiles], ["bridges", state.bridges], ["ports", state.forwards], ["settings"]].map(([p, list]) =>
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => { page = p; render(); } },
         t(p), list?.length ? h("span", { className: "dim" }, String(list.length)) : "")),
@@ -300,24 +336,31 @@ function networkForm(p) {
 const stats = (l) => [
   l.total > 0 && h("span", {}, t("traffic", l.active, l.total, bytes(l.bytes))),
   l.lastErr && h("span", { className: "err" }, t("last_err", l.lastErr)),
-  l.error && h("span", { className: "err" }, l.error),
+  (l.error || l.errCode) && h("span", { className: "err" }, l.errCode ? t("e_" + l.errCode, l.error) : l.error),
 ];
 
 function bridgesPage() {
-  const ready = state.profiles.length >= 2;
-  const add = () => primary(t("add_bridge"), () => bridgeForm(), !ready);
+  const add = () => primary(t("add_bridge"), () => bridgeForm());
+  // Bridges that wait for the administrator say so themselves.
+  const leftover = state.net.pending && !state.bridges.some((b) => b.state === "permit") && h("div", { className: "note" }, t("leftover_t"), permitRow("leftover"));
   if (!state.bridges.length)
-    return h("div", { className: "page" }, empty(t("no_bridges"), t("no_bridges_t") + (ready ? "" : " " + t("need_two")), add()));
+    return h("div", { className: "page" }, leftover, empty(t("no_bridges"), t("no_bridges_t"), add()));
   return h("div", { className: "page", "data-scroll": "bridges" },
     h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("bridges")), h("p", { className: "dim" }, t("bridges_t"))), add()),
+    leftover,
     h("div", { className: "list" }, state.bridges.map(bridgeItem)));
 }
 
+const permitRow = (label) => h("div", { className: "row" }, host.window
+  ? h("button", { onclick: permit, disabled: asking }, t(asking ? "permit_wait" : label))
+  : h("div", { className: "copy" }, h("code", { className: "mono" }, `${state.exe} permit`), h("button", { onclick: () => copy(`${state.exe} permit`) }, t("copy"))));
+
 function bridgeItem(b) {
-  const from = netOf(b.from), to = netOf(b.to);
-  const left = b.kind === "port" ? `:${b.listenPort} ${b.proto.toUpperCase()}` : b.kind === "device" ? t("all_ports") : "";
+  const from = sideOf(b.from), to = sideOf(b.to);
+  const left = b.kind === "port" ? `:${b.listenPort} ${b.proto.toUpperCase()}` : b.kind === "device" ? b.virtualIP || t("all_ports") : "";
   const right = b.kind === "port" ? `${b.targetHost}:${b.targetPort}` : b.kind === "device" ? b.targetHost : b.subnets.join(", ");
-  const self = from.self || from.hostname;
+  const system = isSystem(b.from), virtual = system && b.kind !== "port";
+  const self = from.self || from.hostname || from.ips[0] || "127.0.0.1";
   return h("div", { className: "item" + (b.enabled ? "" : " off") },
     h("div", { className: "row" },
       h("div", { className: "path" },
@@ -326,40 +369,66 @@ function bridgeItem(b) {
         netName(b.to), h("span", { className: "mono" }, right)),
       pill(b.state, "l_"),
       h("button", { className: "quiet", onclick: () => bridgeForm(b) }, t("edit")),
-      toggle("br-" + b.id, b.enabled, (on) => act("bridge/save", { ...b, enabled: on }), b.name || right)),
+      toggle("br-" + b.id, b.enabled, (on) => saveBridge({ ...b, enabled: on }).catch((e) => { toast(e.message); refresh(true); }), b.name || right)),
     h("div", { className: "meta small dim" }, b.name && h("strong", {}, b.name), stats(b),
       b.kind === "port" && b.state === "on" && h("span", {}, h("span", { className: "mono" }, `${self}:${b.listenPort}`), " ",
-        h("button", { className: "quiet small", onclick: () => copy(`${self}:${b.listenPort}`) }, t("copy")))),
+        h("button", { className: "quiet small", onclick: () => copy(`${self}:${b.listenPort}`) }, t("copy"))),
+      virtual && b.state === "on" && h("span", {}, t(b.kind === "device" ? "virtual_device" : "virtual_subnet"), " ",
+        b.virtualIP && h("button", { className: "quiet small", onclick: () => copy(b.virtualIP) }, t("copy"))),
+      virtual && b.state === "on" && b.from !== ANY && !/^(docker|br-|virbr|vmnet|vboxnet)/.test(b.from.slice(3)) && from.ips[0] &&
+        h("span", {}, t("via_t", b.virtualIP || b.subnets.join(", "), from.ips[0]))),
+    b.state === "permit" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(b.kind === "port" ? "permit_port" : "permit_t"), permitRow("permit")),
     b.state === "approval" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t("approve_t", from.name, self.split(".")[0]),
       !from.controlURL && h("div", { className: "row" }, h("button", { onclick: () => openURL("https://login.tailscale.com/admin/machines") }, t("console")))),
-    b.state === "noroute" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t("noroute_t", to.name)));
+    b.state === "noroute" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(isSystem(b.to) ? "noroute_sys" : "noroute_t", to.name)));
 }
 
 function targets(id, net) {
+  if (isSystem(net)) return h("datalist", { id }, net === ANY && h("option", { value: "localhost" }, t("sys_this")));
   return h("datalist", { id }, (netOf(net)?.peers || []).map((d) => h("option", { value: d.dns || d.ips[0] }, d.name)));
 }
 
+function sideSelect(name, value, withSystem, onchange) {
+  const option = (id) => h("option", { value: id, selected: id === value }, sideOf(id).name + (sideOf(id).ips[0] && isSystem(id) ? " · " + sideOf(id).ips[0] : ""));
+  const system = [ANY, ...state.system.map((n) => n.id)];
+  if (isSystem(value) && !system.includes(value)) system.push(value); // currently down
+  return h("select", { name, onchange },
+    h("optgroup", { label: t("b_ours") }, state.profiles.map((p) => option(p.id))),
+    withSystem && h("optgroup", { label: t("b_system") }, system.map(option)));
+}
+
 function bridgeForm(b) {
-  const v = { kind: "port", from: state.profiles[0].id, to: state.profiles[1]?.id, proto: "tcp", enabled: true, ...b };
+  const first = state.profiles[0]?.id;
+  const v = { kind: "port", from: first ?? ANY, to: state.profiles[1]?.id ?? (first ? ANY : state.system[0]?.id), proto: "tcp", enabled: true, ...b };
   const rest = h("div", { style: "display:grid;gap:14px" });
   const draw = () => {
     const f = rest.closest("form");
     if (f) for (const [k, x] of new FormData(f)) v[k] = x;
     const subnets = Array.isArray(v.subnets) ? v.subnets.join(", ") : v.subnets;
+    // Elsewhere only single ports can lead from a network of this computer.
+    const fromSystem = v.kind === "port" || state.net.supported;
+    if (!fromSystem && isSystem(v.from) && first) v.from = first;
+    const sys = isSystem(v.from), virtual = sys && v.kind !== "port";
+    const lan = sideOf(v.to)?.subnets || [];
     rest.replaceChildren(...[
-      h("p", { className: "dim small" }, t(`k_${v.kind}_h`)),
+      h("p", { className: "dim small" }, t(`k_${v.kind}_h${virtual ? "_sys" : ""}`)),
       h("div", { className: "two" },
-        field(t("b_from"), select("from", v.from, nets())),
-        field(t("b_to"), select("to", v.to, nets(), draw))),
+        field(t("b_from"), sideSelect("from", v.from, fromSystem, draw)),
+        field(t("b_to"), sideSelect("to", v.to, true, draw))),
+      state.system.length > 0 && h("p", { className: "small dim" }, t("b_found", state.system.map((n) => sideOf(n.id).name).join(", "))),
+      !fromSystem && h("p", { className: "small dim" }, t("b_from_sys")),
       v.kind === "port" && h("div", { className: "two" },
         field(t("b_listen"), port("listenPort", v.listenPort)),
         field(t("b_proto"), select("proto", v.proto, [["tcp", "TCP"], ["udp", "UDP"]]))),
       v.kind !== "subnet" && h("div", { className: v.kind === "port" ? "two port" : "" },
         field(t("b_target"), h("span", {}, text("targetHost", v.targetHost, { required: true, placeholder: "nas" })), null),
         v.kind === "port" && field(t("b_port"), port("targetPort", v.targetPort))),
-      v.kind === "subnet" && field(t("b_subnets"), text("subnets", subnets, { required: true }), t("b_subnets_h")),
+      v.kind === "subnet" && field(t("b_subnets"), text("subnets", subnets, { required: true }),
+        lan.length ? h("span", { className: "row small" }, lan.filter((n) => !n.includes(":")).map((n) => h("button", { type: "button", className: "quiet mono",
+          onclick: () => { rest.querySelector("[name=subnets]").value = n; } }, n))) : t("b_subnets_h")),
       field(t("b_name"), text("name", v.name)),
-      h("p", { className: "small dim" }, t("b_warn")),
+      h("p", { className: "small dim" }, t(virtual ? "b_warn_virtual" : sys ? "b_warn_sys" : "b_warn")),
+      v.to === ANY && h("p", { className: "small dim" }, t("b_warn_any")),
       targets("bridge-targets", v.to),
     ].filter(Boolean));
     rest.querySelector("[name=targetHost]")?.setAttribute("list", "bridge-targets");
@@ -367,7 +436,7 @@ function bridgeForm(b) {
   draw();
   dialog(t(b ? "b_title" : "b_title_new"), [
     field(t("b_kind"), select("kind", v.kind, ["port", "device", "subnet"].map((k) => [k, t("k_" + k)]), draw)), rest,
-  ], (f) => api("bridge/save", {
+  ], (f) => saveBridge({
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
     proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
     subnets: (f.get("subnets") || "").split(/[,\s]+/).filter(Boolean), enabled: v.enabled,

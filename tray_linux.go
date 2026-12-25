@@ -8,7 +8,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-//go:embed tray.png
+//go:embed icons/tray.png
 var trayIcon []byte
 
 // trayVisible reports whether the desktop shows tray icons. GNOME needs the

@@ -40,21 +40,39 @@ func quoteAll(args []string, r *strings.Replacer) string {
 	return strings.Join(q, " ")
 }
 
-func desktopEntry(t Target) string {
+func entry(args []string, more string) string {
 	// The Exec key is unescaped twice: as a string, then as a command line.
 	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`)
-	return "[Desktop Entry]\nType=Application\nName=Tailscale Many\nTerminal=false\nExec=" +
-		quoteAll(append([]string{t.Exe}, t.loginArgs()...), r) + "\n"
+	return "[Desktop Entry]\nType=Application\nName=Tailscale Many\nIcon=tailscale-many\nTerminal=false\nExec=" +
+		quoteAll(args, r) + "\n" + more
 }
 
+func desktopEntry(t Target) string {
+	// TryExec makes the desktop skip the entry once the program is gone.
+	try := strings.ReplaceAll(t.Exe, `\`, `\\`)
+	return entry(append([]string{t.Exe}, t.loginArgs()...), "TryExec="+try+"\n")
+}
+
+// MenuEntry is the desktop file for the application menu.
+func MenuEntry(t Target) string {
+	return entry([]string{t.Exe, "-dir", t.Dir}, `Comment=Several Tailscale networks at once, with bridges
+Comment[uk]=Кілька мереж Tailscale одночасно та мости між ними
+Categories=Network;
+StartupWMClass=tailscale-many
+`)
+}
+
+var unitQuote = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`)
+
 func unitFile(t Target) string {
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`)
 	return `[Unit]
 Description=Tailscale Many: several Tailscale networks at once
 StartLimitIntervalSec=0
+# Quietly do nothing once the program has been uninstalled.
+ConditionFileIsExecutable=` + strings.ReplaceAll(t.Exe, "%", "%%") + `
 
 [Service]
-ExecStart=` + quoteAll(append([]string{t.Exe}, t.serviceArgs()...), r) + `
+ExecStart=` + quoteAll([]string{t.Exe}, unitQuote) + " " + quoteAll(t.serviceArgs(), unitQuote) + `
 Restart=on-failure
 RestartSec=10
 
@@ -89,6 +107,18 @@ func SetLogin(t Target, on bool) error {
 	return nil
 }
 
+// MoveLogin points an existing entry of another copy of the program to this one.
+func MoveLogin(t Target) error {
+	p, err := configFile("autostart", "tailscale-many.desktop")
+	if err != nil || Login(t) {
+		return err
+	}
+	if _, err := os.Stat(p); err != nil {
+		return nil
+	}
+	return SetLogin(t, true)
+}
+
 func run(name string, args ...string) error {
 	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
@@ -107,6 +137,16 @@ func ServiceInstalled(t Target) bool {
 	p, err := configFile("systemd", "user", unitName)
 	return err == nil && has(p, unitFile(t))
 }
+
+// ServiceExists reports whether a service has this data directory, even if it
+// runs another copy of the program.
+func ServiceExists(t Target) bool {
+	p, err := configFile("systemd", "user", unitName)
+	return err == nil && has(p, quoteAll(t.serviceArgs(), unitQuote)+"\n")
+}
+
+// UpdateService is for the Windows installer.
+func UpdateService(string) error { return ErrUnsupported }
 
 func lingering(name string) bool {
 	_, err := os.Stat("/var/lib/systemd/linger/" + name)

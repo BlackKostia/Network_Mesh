@@ -56,26 +56,65 @@ func SetLogin(t Target, on bool) error {
 // ServiceSupported reports whether services can be used.
 func ServiceSupported() bool { return true }
 
-// ServiceInstalled reports whether the service exists for this target.
-func ServiceInstalled(t Target) bool {
+// MoveLogin points an existing entry of another copy of the program to this one.
+func MoveLogin(t Target) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	if _, _, err := k.GetStringValue(runValue); err != nil {
+		return nil
+	}
+	return SetLogin(t, true)
+}
+
+// serviceTarget returns what the installed service runs.
+func serviceTarget() (Target, bool) {
 	// mgr.Connect asks for rights that an ordinary user does not have.
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		return false
+		return Target{}, false
 	}
 	defer windows.CloseServiceHandle(m)
 	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(serviceName), windows.SERVICE_QUERY_CONFIG)
 	if err != nil {
-		return false
+		return Target{}, false
 	}
 	s := mgr.Service{Name: serviceName, Handle: h}
 	defer s.Close()
 	c, err := s.Config()
 	if err != nil {
-		return false
+		return Target{}, false
 	}
 	args, err := windows.DecomposeCommandLine(c.BinaryPathName)
-	return err == nil && len(args) > 2 && strings.EqualFold(args[0], t.Exe) && strings.EqualFold(args[2], t.Dir)
+	if err != nil || len(args) < 3 {
+		return Target{}, false
+	}
+	return Target{args[0], args[2]}, true
+}
+
+// ServiceInstalled reports whether the service exists for this target.
+func ServiceInstalled(t Target) bool {
+	s, ok := serviceTarget()
+	return ok && strings.EqualFold(s.Exe, t.Exe) && strings.EqualFold(s.Dir, t.Dir)
+}
+
+// ServiceExists reports whether a service has this data directory, even if it
+// runs another copy of the program.
+func ServiceExists(t Target) bool {
+	s, ok := serviceTarget()
+	return ok && strings.EqualFold(s.Dir, t.Dir)
+}
+
+// UpdateService makes an existing service run exe and starts it. The installer
+// calls this after it has replaced the program.
+func UpdateService(exe string) error {
+	s, ok := serviceTarget()
+	if !ok {
+		return nil
+	}
+	return InstallService(Target{exe, s.Dir})
 }
 
 // InstallService creates and starts the service, asking for administrator

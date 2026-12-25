@@ -27,12 +27,13 @@ import (
 	"tailscale-many/internal/autostart"
 	"tailscale-many/internal/config"
 	"tailscale-many/internal/engine"
+	"tailscale-many/internal/netsetup"
 )
 
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 const usage = `Tailscale Many %s
 
@@ -43,6 +44,8 @@ const usage = `Tailscale Many %s
 
   tailscale-many service install      run in the background from system start
   tailscale-many service remove       stop doing that
+  tailscale-many permit               set up the network for bridges that need
+                                      administrator rights (asks for sudo)
   tailscale-many url                  print the address of a running "serve" or service
 
   -hidden   start in the tray
@@ -74,6 +77,10 @@ func main() {
 		err = serve(ctx, stop, *dir, ui, *port)
 	case "service":
 		err = service(*dir, ui, flag.Arg(1))
+	case "permit":
+		err = permit(*dir)
+	case "helper": // started as root by the password prompt
+		err = netsetup.Helper(os.Stdin)
 	case "url":
 		var r remote
 		if r, err = findRemote(*dir); err == nil {
@@ -151,7 +158,7 @@ func serve(ctx context.Context, stop func(), dir string, ui fs.FS, port int) err
 		return err
 	}
 	defer closeAll()
-	r := remote{Addr: ln.Addr().String(), Token: rand.Text()}
+	r := remote{Addr: ln.Addr().String(), Token: rand.Text(), Version: version}
 	shell := api.Shell(api.Engine(m), ui, api.Host{Quit: stop})
 	srv := &http.Server{Handler: api.RequireToken(r.Token, shell)}
 	go srv.Serve(ln)
@@ -179,6 +186,8 @@ func service(dir string, ui fs.FS, action string) error {
 			return err
 		}
 		return autostart.InstallService(t)
+	case "update": // used by the Windows installer
+		return autostart.UpdateService(exe)
 	case "remove":
 		return autostart.RemoveService(t)
 	case "run":
@@ -189,6 +198,19 @@ func service(dir string, ui fs.FS, action string) error {
 		})
 	}
 	return errors.New("use: service install or service remove")
+}
+
+// permit does in a terminal what the window does with a password prompt.
+func permit(dir string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	return netsetup.RequestSudo(exe, engine.Plan(cfg))
 }
 
 // netcat connects through the proxy of the running application.

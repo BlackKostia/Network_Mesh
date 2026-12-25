@@ -20,6 +20,7 @@ import (
 	"tailscale.com/ipn/ipnstate"
 
 	"tailscale-many/internal/config"
+	"tailscale-many/internal/netsetup"
 )
 
 func init() {
@@ -48,6 +49,9 @@ type Manager struct {
 	links    map[string]*link  // by "b:"+bridge ID or "f:"+forward ID
 	proxy    *proxy
 	proxyErr string
+	adapter  *adapter // nil until a bridge needs it
+	// adapterGen changes when the adapter does, which rebuilds its bridges.
+	adapterGen int
 }
 
 // New loads the configuration from dir and starts everything that is enabled.
@@ -81,6 +85,10 @@ func (m *Manager) Close() {
 	<-m.done
 }
 
+// Refresh applies the configuration again, for example after the administrator
+// has set up the network.
+func (m *Manager) Refresh() { m.poke() }
+
 func (m *Manager) poke() {
 	select {
 	case m.kick <- struct{}{}:
@@ -111,6 +119,9 @@ func (m *Manager) shutdown() {
 	}
 	if m.proxy != nil {
 		m.proxy.close()
+	}
+	if m.adapter != nil {
+		m.adapter.close()
 	}
 	var wait []*conn
 	for _, c := range m.conns {
@@ -245,6 +256,13 @@ func (l *link) stop() {
 }
 
 func (m *Manager) reconcileLinksLocked() {
+	have := netsetup.Applied()
+	if m.adapter != nil && (m.adapter.dead() || have.Addr == "") {
+		// The administrator's helper has replaced or removed the adapter.
+		m.adapter.close()
+		m.adapter = nil
+		m.adapterGen++
+	}
 	want := map[string]bool{}
 	ensure := func(key, sig string, conns []*conn, start func(ctx context.Context, l *link) error) {
 		want[key] = true
@@ -267,16 +285,45 @@ func (m *Manager) reconcileLinksLocked() {
 	}
 	for _, b := range m.cfg.Bridges {
 		from, to := m.conns[b.From], m.conns[b.To]
-		if !b.Enabled || from == nil || to == nil {
+		if !b.Enabled {
 			continue
 		}
-		st, ok := from.running()
-		if !ok {
+		var conns []*conn
+		var ips []netip.Addr // where the bridge listens
+		var target dialer
+		if s, ok := systemSide(b.To, m.cfg.Settings.ProxyPort); ok {
+			target = s
+		} else if to != nil {
+			target, conns = to, append(conns, to)
+		} else {
 			continue
 		}
-		sig := fmt.Sprint(b.Kind, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, st.TailscaleIPs)
-		ensure("b:"+b.ID, sig, []*conn{from, to}, func(ctx context.Context, l *link) error {
-			return startBridge(ctx, l, b, from, to, st.TailscaleIPs)
+		sys, fromSystem := systemSide(b.From, 0)
+		if fromSystem {
+			ips = sys.listenIPs()
+		} else if from != nil {
+			if st, ok := from.running(); ok {
+				ips, conns = st.TailscaleIPs, append(conns, from)
+			}
+		}
+		if len(ips) == 0 || !permitted(b, m.cfg, have) {
+			continue
+		}
+		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, m.adapterGen)
+		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
+			if fromSystem && b.Kind != config.BridgePort {
+				return m.startVirtual(ctx, l, b, sys, target)
+			}
+			if fromSystem {
+				port := b.ListenPort
+				if netsetup.NeedsRedirect(port) {
+					port = redirect(b).To
+				}
+				return sys.listen(ctx, l, b.Proto, port, func(ctx context.Context) (net.Conn, error) {
+					return target.dial(ctx, b.Proto, b.TargetHost, b.TargetPort)
+				})
+			}
+			return startBridge(ctx, l, b, from, target, ips)
 		})
 	}
 	for _, f := range m.cfg.Forwards {
@@ -302,7 +349,13 @@ func (m *Manager) reconcileLinksLocked() {
 
 func (l *link) own(c io.Closer) { l.closers = append(l.closers, func() { c.Close() }) }
 
-func startBridge(ctx context.Context, l *link, b config.Bridge, from, to *conn, ips []netip.Addr) error {
+// dialer is the side of a bridge that connections go to.
+type dialer interface {
+	dial(ctx context.Context, network, host string, port uint16) (net.Conn, error)
+}
+
+// startBridge starts a bridge that listens in a Tailscale network.
+func startBridge(ctx context.Context, l *link, b config.Bridge, from *conn, to dialer, ips []netip.Addr) error {
 	switch b.Kind {
 	case config.BridgePort:
 		dial := func(ctx context.Context) (net.Conn, error) {
@@ -415,6 +468,9 @@ func (m *Manager) Update(f func(c *config.Config) error) error {
 		return err
 	}
 	if err := next.Validate(); err != nil {
+		return err
+	}
+	if err := assignVirtual(&next); err != nil {
 		return err
 	}
 	if err := config.Save(m.dir, next); err != nil {
@@ -668,9 +724,10 @@ type ProfileState struct {
 
 // LinkState is the live status of a bridge or a local port.
 type LinkState struct {
-	// State is off, waiting, on, approval, noroute or error.
+	// State is off, waiting, on, permit, approval, noroute or error.
 	State   string `json:"state"`
 	Error   string `json:"error,omitempty"`
+	ErrCode string `json:"errCode,omitempty"` // translated by the UI, with Error as the detail
 	LastErr string `json:"lastErr,omitempty"`
 	Total   int64  `json:"total"`
 	Bytes   int64  `json:"bytes"`
@@ -689,33 +746,49 @@ type ForwardState struct {
 	LinkState
 }
 
+// NetState is what the administrator has to set up for some bridges.
+type NetState struct {
+	Supported bool          `json:"supported"`
+	Pending   bool          `json:"pending"` // Plan is not in effect yet
+	Plan      netsetup.Plan `json:"plan"`
+}
+
 // State is everything the UI needs.
 type State struct {
 	Profiles []ProfileState  `json:"profiles"`
+	System   []SystemNet     `json:"system"`
 	Bridges  []BridgeState   `json:"bridges"`
 	Forwards []ForwardState  `json:"forwards"`
 	Settings config.Settings `json:"settings"`
 	ProxyErr string          `json:"proxyErr,omitempty"`
 	DataDir  string          `json:"dataDir"`
+	Net      NetState        `json:"net"`
 	Exe      string          `json:"exe"`
 }
 
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
+	system := systemNets()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := State{
-		Exe:      exe,
+		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
+	have, want := netsetup.Applied(), Plan(m.cfg)
+	s.Net = NetState{netsetup.Supported(), !(want.Empty() && have.Empty()) && !want.Equal(have), want}
 	for _, p := range m.cfg.Profiles {
 		s.Profiles = append(s.Profiles, m.profileStateLocked(p))
 	}
 	for _, b := range m.cfg.Bridges {
 		ls := m.linkStateLocked("b:"+b.ID, b.Enabled, b.From, b.To)
-		if ls.State == "on" && b.Kind == config.BridgeSubnet {
+		if _, sys := config.SystemInterface(b.From); sys {
+			if b.Enabled && !permitted(b, m.cfg, have) {
+				ls = LinkState{State: "permit"}
+			}
+		} else if ls.State == "on" && b.Kind == config.BridgeSubnet {
 			ls.State = m.subnetStateLocked(b)
 		}
 		s.Bridges = append(s.Bridges, BridgeState{b, ls})
@@ -741,9 +814,19 @@ func (m *Manager) linkStateLocked(key string, enabled bool, profiles ...string) 
 	}
 	if l.err != nil {
 		s.State, s.Error = "error", l.err.Error()
+		var ce *config.Error
+		if errors.As(l.err, &ce) {
+			s.ErrCode, s.Error = ce.Code, ce.Detail
+		}
 		return s
 	}
 	for _, id := range profiles {
+		if sys, ok := systemSide(id, 0); ok {
+			if !sys.ready() {
+				s.State = "waiting"
+			}
+			continue
+		}
 		c := m.conns[id]
 		if c == nil {
 			s.State = "waiting"
@@ -758,7 +841,18 @@ func (m *Manager) linkStateLocked(key string, enabled bool, profiles ...string) 
 // approved in From and reachable in To.
 func (m *Manager) subnetStateLocked(b config.Bridge) string {
 	from, _ := m.conns[b.From].running()
-	to, _ := m.conns[b.To].running()
+	reaches := func(ip netip.Addr) bool {
+		to := m.conns[b.To]
+		st, _ := to.running()
+		if st == nil {
+			return false
+		}
+		owner, _ := ownerOf(st, ip, to.profile.AcceptRoutes)
+		return owner != nil
+	}
+	if sys, ok := systemSide(b.To, 0); ok {
+		reaches = func(ip netip.Addr) bool { return sys.reaches(ip.Next()) }
+	}
 	for _, s := range b.Subnets {
 		p, err := netip.ParsePrefix(s)
 		if err != nil {
@@ -767,10 +861,7 @@ func (m *Manager) subnetStateLocked(b config.Bridge) string {
 		if from == nil || from.Self == nil || from.Self.AllowedIPs == nil || !slices.Contains(from.Self.AllowedIPs.AsSlice(), p) {
 			return "approval"
 		}
-		if to == nil {
-			return "waiting"
-		}
-		if owner, _ := ownerOf(to, p.Addr(), m.conns[b.To].profile.AcceptRoutes); owner == nil {
+		if !reaches(p.Addr()) {
 			return "noroute"
 		}
 	}

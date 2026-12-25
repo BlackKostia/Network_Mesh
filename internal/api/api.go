@@ -35,6 +35,7 @@ type Host struct {
 	Info       func() Info
 	SetLogin   func(bool) error
 	SetService func(bool) error
+	Permit     func() error // asks for the administrator's password and sets up the network
 }
 
 type profileInput struct {
@@ -120,6 +121,12 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	}
 	post(mux, "host/login", set(host.SetLogin))
 	post(mux, "host/service", set(host.SetService))
+	post(mux, "host/permit", func(r *http.Request, in struct{}) (any, error) {
+		if host.Permit == nil {
+			return nil, errNotFound
+		}
+		return nil, host.Permit()
+	})
 	post(mux, "open", func(r *http.Request, in idInput) (any, error) {
 		// Login pages come from the server, so check what is being opened.
 		u, err := url.Parse(in.URL)
@@ -146,6 +153,10 @@ func Engine(m *engine.Manager) http.Handler {
 		reply(w, m.State(), nil)
 	})
 
+	post(mux, "refresh", func(r *http.Request, in struct{}) (any, error) {
+		m.Refresh()
+		return nil, nil
+	})
 	post(mux, "profile/save", func(r *http.Request, in profileInput) (any, error) {
 		id := in.ID
 		if id == "" {
@@ -206,10 +217,20 @@ func Engine(m *engine.Manager) http.Handler {
 	})
 
 	post(mux, "bridge/save", func(r *http.Request, in config.Bridge) (any, error) {
-		return nil, m.Update(func(c *config.Config) (err error) {
+		id := in.ID
+		err := m.Update(func(c *config.Config) (err error) {
+			for _, b := range c.Bridges {
+				if b.ID == in.ID {
+					in.VirtualIP = b.VirtualIP
+				}
+			}
 			c.Bridges, err = upsert(c.Bridges, in, func(b *config.Bridge) *string { return &b.ID })
+			if err == nil && id == "" {
+				id = c.Bridges[len(c.Bridges)-1].ID
+			}
 			return err
 		})
+		return map[string]string{"id": id}, err
 	})
 	post(mux, "bridge/remove", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {
@@ -231,6 +252,7 @@ func Engine(m *engine.Manager) http.Handler {
 	})
 	post(mux, "settings", func(r *http.Request, in config.Settings) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {
+			in.VirtualNet = c.Settings.VirtualNet // not for the UI to change
 			c.Settings = in
 			return nil
 		})

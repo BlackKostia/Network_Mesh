@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds everything into dist/. Runs on Linux and needs Go, the Wails CLI
 # (go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4) and, for the
-# Linux window, libgtk-3-dev and libwebkit2gtk-4.1-dev.
+# Linux window, libgtk-3-dev and libwebkit2gtk-4.1-dev. The installers need
+# dpkg-deb and makensis (package nsis).
 set -eu
 cd "$(dirname "$0")"
 rm -rf dist build/bin
@@ -9,6 +10,12 @@ mkdir -p dist
 wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o tailscale-many
 wails build -s -skipbindings -platform windows/amd64 -o tailscale-many.exe
 cp build/bin/tailscale-many build/bin/tailscale-many.exe dist/
+version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
+packaging/deb/build.sh dist/tailscale-many "$version" "dist/tailscale-many_${version}_amd64.deb"
+wails=$(go list -m -f '{{.Dir}}' github.com/wailsapp/wails/v2)
+makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DPROGRAM="$PWD/dist/tailscale-many.exe" \
+  -DWEBVIEW="$wails/internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe" \
+  -DOUT="$PWD/dist/tailscale-many-setup-$version.exe" packaging/windows/installer.nsi
 # Without a window: static, for servers and for the "serve" and "nc" commands.
 for t in linux/amd64/ linux/arm64/ windows/amd64/.exe; do
   os=${t%%/*}; rest=${t#*/}; arch=${rest%%/*}; ext=${rest#*/}

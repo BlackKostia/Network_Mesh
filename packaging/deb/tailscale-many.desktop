@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tailscale Many
+Comment=Several Tailscale networks at once, with bridges
+Comment[uk]=Кілька мереж Tailscale одночасно та мости між ними
+Exec=tailscale-many
+Icon=tailscale-many
+Terminal=false
+Categories=Network;
+Keywords=vpn;tailscale;headscale;bridge;
+StartupWMClass=tailscale-many

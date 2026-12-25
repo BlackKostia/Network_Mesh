@@ -8,7 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -25,7 +27,9 @@ import (
 
 	"tailscale-many/internal/api"
 	"tailscale-many/internal/autostart"
+	"tailscale-many/internal/config"
 	"tailscale-many/internal/engine"
+	"tailscale-many/internal/netsetup"
 )
 
 const appID = "tailscale-many-5f0c1d"
@@ -42,6 +46,7 @@ type window struct {
 	backend atomic.Pointer[backend]
 	mu      sync.Mutex // held while the backend is being replaced
 	closed  bool
+	updated bool // an older service has been replaced
 }
 
 type backend struct {
@@ -77,6 +82,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		},
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
 		SetService: w.setService,
+		Permit:     w.permit,
 	})
 	err = wails.Run(&options.App{
 		Title:            "Tailscale Many",
@@ -96,6 +102,9 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			w.ctx = ctx
 			go w.supervise()
 			go runTray(w)
+			if err := integrate(w.target); err != nil {
+				log.Printf("desktop integration: %v", err)
+			}
 			go func() {
 				// Without this, hiding instead of closing would also ignore a
 				// system shutdown.
@@ -106,7 +115,11 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			}()
 		},
 		OnBeforeClose: w.beforeClose,
-		Linux:         &linux.Options{ProgramName: "tailscale-many"},
+		Linux: &linux.Options{
+			Icon:             appIcon,
+			ProgramName:      "tailscale-many",            // the name of the menu entry
+			WebviewGpuPolicy: linux.WebviewGpuPolicyNever, // avoids blank windows with some drivers
+		},
 	})
 	w.mu.Lock()
 	w.closed = true
@@ -167,8 +180,15 @@ func (w *window) supervise() {
 // before this process takes the data directory for itself.
 func (w *window) connect(serviceLate bool) error {
 	if r, err := findRemote(w.target.Dir); err == nil {
-		w.backend.Store(remoteBackend(r))
-		return nil
+		if r.Version == version {
+			w.backend.Store(remoteBackend(r))
+			return nil
+		}
+		if w.updated || !autostart.ServiceExists(w.target) {
+			return fmt.Errorf("version %q of the program is still running without a window; stop it first", r.Version)
+		}
+		w.updated = true
+		return autostart.InstallService(w.target) // the program was updated
 	}
 	if !serviceLate && autostart.ServiceInstalled(w.target) {
 		return nil
@@ -201,12 +221,31 @@ func (w *window) setService(on bool) error {
 		return errors.Join(err, w.connect(true))
 	}
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
-		if r, err := findRemote(w.target.Dir); err == nil {
+		if r, err := findRemote(w.target.Dir); err == nil && r.Version == version {
 			w.backend.Store(remoteBackend(r))
 			return nil
 		}
 	}
 	return errors.Join(errors.New("the service did not start"), autostart.RemoveService(w.target), w.connect(true))
+}
+
+// permit has the administrator set up the network that bridges need.
+func (w *window) permit() error {
+	var s engine.State
+	if err := w.call("GET", "state", nil, &s); err != nil {
+		return err
+	}
+	if !s.Net.Pending {
+		return nil
+	}
+	if err := netsetup.Request(w.target.Exe, s.Net.Plan); err != nil {
+		if errors.Is(err, netsetup.ErrDeclined) {
+			return &config.Error{Code: "declined"}
+		}
+		return err
+	}
+	var out struct{}
+	return w.call("POST", "refresh", struct{}{}, &out)
 }
 
 func (w *window) serveEngine(rw http.ResponseWriter, r *http.Request) {

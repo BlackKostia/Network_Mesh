@@ -1,0 +1,54 @@
+//go:build !headless
+
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"tailscale-many/internal/autostart"
+)
+
+//go:embed icons/app.png
+var appIcon []byte
+
+// integrate puts a downloaded copy of the program and its icon in the user's
+// application menu. Wayland desktops also take the icon of the window and of
+// the taskbar from there. A copy from the package has a system-wide entry, and
+// takes over from a downloaded one.
+func integrate(t autostart.Target) error {
+	installed := strings.HasPrefix(t.Exe, "/usr/")
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		data = filepath.Join(home, ".local", "share")
+	}
+	for path, want := range map[string][]byte{
+		filepath.Join(data, "icons", "hicolor", "256x256", "apps", "tailscale-many.png"): appIcon,
+		filepath.Join(data, "applications", "tailscale-many.desktop"):                    []byte(autostart.MenuEntry(t)),
+	} {
+		if installed {
+			os.Remove(path) // it would hide the system-wide entry
+			continue
+		}
+		if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, want) {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			return err
+		}
+	}
+	if installed {
+		return autostart.MoveLogin(t)
+	}
+	return nil
+}

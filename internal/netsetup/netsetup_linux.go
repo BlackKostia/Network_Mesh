@@ -1,0 +1,312 @@
+package netsetup
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const (
+	runFile  = "/run/tailscale-many/net.json" // what is in effect; gone after a reboot
+	bootFile = "/etc/tailscale-many/net.json"
+	unitFile = "/etc/systemd/system/tailscale-many-net.service"
+	unitName = "tailscale-many-net.service"
+	tag      = "tailscale-many"
+)
+
+type applied struct {
+	UID  int  `json:"uid"`
+	Plan Plan `json:"plan"`
+}
+
+func readApplied() (a applied, err error) {
+	b, err := os.ReadFile(runFile)
+	if err == nil {
+		err = json.Unmarshal(b, &a)
+	}
+	return a, err
+}
+
+// Supported reports whether this system can carry out plans.
+func Supported() bool { return true }
+
+// Applied returns the plan that is in effect for this user.
+func Applied() Plan {
+	a, err := readApplied()
+	if err != nil || a.UID != os.Getuid() {
+		return Plan{}
+	}
+	return a.Plan
+}
+
+// NeedsRedirect reports whether this process is not allowed to open port.
+func NeedsRedirect(port uint16) bool {
+	if os.Geteuid() == 0 {
+		return false
+	}
+	first := 1024
+	if b, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+			first = n
+		}
+	}
+	return int(port) < min(first, 1024)
+}
+
+func request(plan Plan, name string, args ...string) error {
+	b, err := json.Marshal(plan)
+	if err != nil {
+		return err
+	}
+	c := exec.Command(name, args...)
+	var out bytes.Buffer
+	c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(b), &out, &out
+	err = c.Run()
+	var ee *exec.ExitError
+	if name == "pkexec" && errors.As(err, &ee) && (ee.ExitCode() == 126 || ee.ExitCode() == 127) {
+		if strings.Contains(out.String(), "agent") {
+			return errors.New("this desktop has no password prompt; run in a terminal: tailscale-many permit")
+		}
+		return ErrDeclined
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(out.String()))
+	}
+	return nil
+}
+
+// Request asks for the password in a window and applies the plan.
+func Request(exe string, plan Plan) error {
+	if _, err := exec.LookPath("pkexec"); err != nil {
+		return errors.New("pkexec is not installed; run in a terminal: tailscale-many permit")
+	}
+	return request(plan, "pkexec", exe, "helper")
+}
+
+// RequestSudo asks for the password in the terminal and applies the plan.
+func RequestSudo(exe string, plan Plan) error {
+	if os.Geteuid() == 0 {
+		return request(plan, exe, "helper")
+	}
+	return request(plan, "sudo", exe, "helper")
+}
+
+// command is one step. Steps with ok may fail, such as removing what is not
+// there.
+type command struct {
+	ok   bool
+	args []string
+}
+
+func cmd(line string, args ...any) command {
+	return command{args: strings.Fields(fmt.Sprintf(line, args...))}
+}
+
+func (c command) tolerant() command { c.ok = true; return c }
+
+// rules returns the firewall rules of a plan without the action, so that the
+// same text adds and deletes them.
+func rules(p Plan) (out []struct{ table, chain, rule string }) {
+	add := func(table, chain, format string, args ...any) {
+		out = append(out, struct{ table, chain, rule string }{table, chain, fmt.Sprintf(format, args...)})
+	}
+	for _, f := range p.Forward {
+		add("filter", "FORWARD", "-i %s -o %s -m comment --comment %s -j ACCEPT", f, Device, tag)
+		add("filter", "FORWARD", "-i %s -o %s -m comment --comment %s -j ACCEPT", Device, f, tag)
+	}
+	for _, r := range p.Ports {
+		// Only packets for this computer, not those that pass through it.
+		tail := fmt.Sprintf("-p %s --dport %d -m addrtype --dst-type LOCAL -m comment --comment %s -j REDIRECT --to-ports %d", r.Proto, r.Port, tag, r.To)
+		if r.Iface != "" {
+			add("nat", "PREROUTING", "-i %s %s", r.Iface, tail)
+		} else {
+			add("nat", "PREROUTING", "%s", tail)
+			add("nat", "OUTPUT", "-o lo %s", tail)
+		}
+	}
+	return out
+}
+
+func up(p Plan, uid int) (out []command) {
+	if p.Addr != "" {
+		// The adapter belongs to the user, so the app can use it without
+		// further rights.
+		out = append(out,
+			cmd("ip tuntap add dev %s mode tun user %d", Device, uid),
+			cmd("ip addr add %s dev %s", p.Addr, Device),
+			// While the app is not running, its routes do not count.
+			cmd("sysctl -qw net/ipv4/conf/%s/ignore_routes_with_linkdown=1", Device).tolerant(),
+			cmd("ip link set %s up", Device))
+	}
+	for _, r := range p.Routes {
+		out = append(out, cmd("ip route add %s dev %s", r, Device))
+	}
+	if len(p.Forward) > 0 {
+		out = append(out, cmd("sysctl -qw net/ipv4/conf/%s/forwarding=1", Device))
+	}
+	for _, f := range p.Forward {
+		out = append(out, cmd("sysctl -qw net/ipv4/conf/%s/forwarding=1", f).tolerant()) // may be down now
+	}
+	for _, r := range rules(p) {
+		out = append(out, cmd("iptables -w -t %s -I %s %s", r.table, r.chain, r.rule))
+	}
+	return out
+}
+
+func down(p Plan) (out []command) {
+	for _, r := range rules(p) {
+		out = append(out, cmd("iptables -w -t %s -D %s %s", r.table, r.chain, r.rule).tolerant())
+	}
+	if p.Addr != "" {
+		out = append(out, cmd("ip link del %s", Device).tolerant()) // takes its routes along
+	}
+	return out
+}
+
+func run(cmds []command) error {
+	for _, c := range cmds {
+		if out, err := exec.Command(c.args[0], c.args[1:]...).CombinedOutput(); err != nil && !c.ok {
+			return fmt.Errorf("%s: %w: %s", strings.Join(c.args, " "), err, bytes.TrimSpace(out))
+		}
+	}
+	return nil
+}
+
+// unit repeats the plan at every start of the system. It runs only system
+// tools: a file of the user must never be run as root unasked.
+func unit(p Plan, uid int) (string, error) {
+	var b strings.Builder
+	b.WriteString("[Unit]\nDescription=Network setup for Tailscale Many\nAfter=network-pre.target docker.service\n\n" +
+		"[Service]\nType=oneshot\nRemainAfterExit=yes\nRuntimeDirectory=tailscale-many\n")
+	lines := func(key string, cmds []command) error {
+		for _, c := range cmds {
+			path, err := exec.LookPath(c.args[0])
+			if err != nil {
+				return err
+			}
+			dash := ""
+			if c.ok {
+				dash = "-"
+			}
+			fmt.Fprintf(&b, "%s=%s%s %s\n", key, dash, path, strings.Join(c.args[1:], " "))
+		}
+		return nil
+	}
+	start := append(up(p, uid), cmd("cp %s %s", bootFile, runFile))
+	if err := errors.Join(lines("ExecStart", start), lines("ExecStop", down(p))); err != nil {
+		return "", err
+	}
+	b.WriteString("\n[Install]\nWantedBy=multi-user.target\n")
+	return b.String(), nil
+}
+
+func write(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
+}
+
+// Helper replaces the plan in effect with the one that it reads. It runs as
+// root.
+func Helper(r io.Reader) error {
+	if os.Geteuid() != 0 {
+		return errors.New("must run as root")
+	}
+	// The caller's environment must not choose the tools.
+	os.Setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+	uid := 0
+	for _, v := range []string{"PKEXEC_UID", "SUDO_UID"} {
+		if s := os.Getenv(v); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil {
+				return err
+			}
+			uid = n
+			break
+		}
+	}
+	var p Plan
+	dec := json.NewDecoder(io.LimitReader(r, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	if err := p.Check(); err != nil {
+		return err
+	}
+	if p.Addr != "" {
+		if err := freeAddr(p.Addr); err != nil {
+			return err
+		}
+	}
+
+	if old, err := readApplied(); err == nil {
+		run(down(old.Plan))
+		os.Remove(runFile)
+	}
+	systemd := false
+	if fi, err := os.Stat("/run/systemd/system"); err == nil && fi.IsDir() {
+		systemd = true
+	}
+	if p.Empty() {
+		if systemd {
+			exec.Command("systemctl", "disable", unitName).Run()
+		}
+		os.Remove(unitFile)
+		os.Remove(bootFile)
+		if systemd {
+			exec.Command("systemctl", "daemon-reload").Run()
+		}
+		return nil
+	}
+	if err := run(up(p, uid)); err != nil {
+		run(down(p))
+		return err
+	}
+	b, err := json.Marshal(applied{uid, p})
+	if err != nil {
+		return err
+	}
+	if err := write(runFile, b); err != nil {
+		return err
+	}
+	if !systemd {
+		return nil
+	}
+	text, err := unit(p, uid)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(write(bootFile, b), write(unitFile, []byte(text))); err != nil {
+		return err
+	}
+	return run([]command{cmd("systemctl daemon-reload"), cmd("systemctl enable %s", unitName)})
+}
+
+// freeAddr refuses an adapter network that another interface already uses.
+func freeAddr(addr string) error {
+	out, err := exec.Command("ip", "-o", "-4", "addr").Output()
+	if err != nil {
+		return err
+	}
+	want := netip.MustParsePrefix(addr)
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) < 4 || f[1] == Device {
+			continue
+		}
+		if p, err := netip.ParsePrefix(f[3]); err == nil && p.Overlaps(want) {
+			return fmt.Errorf("%s is already used by %s", addr, f[1])
+		}
+	}
+	return nil
+}

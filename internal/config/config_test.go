@@ -34,6 +34,29 @@ func TestValidate(t *testing.T) {
 		{"tailscale range", "bad_subnet", func(c *Config) { c.Bridges = []Bridge{subnet("a", "100.100.0.0/16")} }},
 		{"overlap", "subnet_taken", func(c *Config) { c.Bridges = []Bridge{subnet("a", "10.0.0.0/8", "10.1.0.0/16")} }},
 		{"same subnet both ways", "", func(c *Config) { c.Bridges = []Bridge{subnet("a", "10.0.0.0/8"), subnet("b", "10.0.0.0/8")} }},
+		{"system target", "", func(c *Config) { b := subnet("a", "192.168.1.0/24"); b.To = "if:eth0"; c.Bridges = []Bridge{b} }},
+		{"system to system", "", func(c *Config) { b := port; b.From, b.To = "if:Wi-Fi 2", "if:docker0"; c.Bridges = []Bridge{b} }},
+		{"two devices for the system", "", func(c *Config) {
+			b := port
+			b.Kind, b.From = BridgeDevice, SystemAny
+			c.Bridges = []Bridge{b, b}
+		}},
+		{"system reaches a subnet", "", func(c *Config) {
+			b := subnet("a", "10.0.0.0/8")
+			b.From, b.To = "if:eth0", "a"
+			c.Bridges = []Bridge{b}
+		}},
+		{"one subnet twice in the system", "subnet_taken", func(c *Config) {
+			x, y := subnet("a", "10.0.0.0/8"), subnet("b", "10.1.0.0/16")
+			x.From, y.From = "if:eth0", SystemAny
+			c.Bridges = []Bridge{x, y}
+		}},
+		{"subnet between system networks", "bridge_subnet_system", func(c *Config) {
+			b := subnet("a", "10.0.0.0/8")
+			b.From, b.To = "if:eth0", "if:docker0"
+			c.Bridges = []Bridge{b}
+		}},
+		{"system without a name", "unknown_network", func(c *Config) { b := port; b.To = "if:"; c.Bridges = []Bridge{b} }},
 		{"local port is the proxy", "port_taken", func(c *Config) { f := fwd; f.ListenPort = 11055; c.Forwards = []Forward{f} }},
 		{"unknown network", "unknown_network", func(c *Config) { f := fwd; f.Profile = "x"; c.Forwards = []Forward{f} }},
 		{"target", "bad_target", func(c *Config) { f := fwd; f.TargetHost = "a b"; c.Forwards = []Forward{f} }},

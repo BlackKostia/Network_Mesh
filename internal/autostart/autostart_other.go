@@ -9,3 +9,6 @@ func ServiceInstalled(Target) bool                          { return false }
 func InstallService(Target) error                           { return ErrUnsupported }
 func RemoveService(Target) error                            { return ErrUnsupported }
 func RunService(run func(stop <-chan struct{}) error) error { return ErrUnsupported }
+func MoveLogin(Target) error                                { return nil }
+func ServiceExists(Target) bool                             { return false }
+func UpdateService(string) error                            { return ErrUnsupported }

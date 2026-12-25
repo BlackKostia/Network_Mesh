@@ -28,6 +28,23 @@ const (
 	BridgeSubnet = "subnet" // our node in From advertises subnets that are reachable in To
 )
 
+// SystemPrefix marks a side of a bridge that is a network of this computer and
+// not one of our profiles: "if:eth0", or SystemAny for all of them.
+const (
+	SystemPrefix = "if:"
+	SystemAny    = SystemPrefix + "*"
+)
+
+// SystemInterface returns the interface name in a bridge side, or an empty
+// name for SystemAny. It is false for a profile.
+func SystemInterface(side string) (string, bool) {
+	name, ok := strings.CutPrefix(side, SystemPrefix)
+	if name == "*" {
+		name = ""
+	}
+	return name, ok && side != SystemPrefix
+}
+
 // Profile is one Tailscale (or Headscale) network connection.
 type Profile struct {
 	ID   string `json:"id"`
@@ -45,6 +62,7 @@ type Profile struct {
 }
 
 // Bridge carries connections that arrive from network From into network To.
+// Each side is a profile ID or a system network, see SystemPrefix.
 type Bridge struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
@@ -56,7 +74,10 @@ type Bridge struct {
 	TargetHost string   `json:"targetHost,omitempty"`
 	TargetPort uint16   `json:"targetPort,omitempty"`
 	Subnets    []string `json:"subnets,omitempty"`
-	Enabled    bool     `json:"enabled"`
+	// VirtualIP is where this computer finds the device of a BridgeDevice that
+	// starts in a system network. The engine assigns it.
+	VirtualIP string `json:"virtualIP,omitempty"`
+	Enabled   bool   `json:"enabled"`
 }
 
 // Forward opens a port on this computer that leads to an address in a network.
@@ -81,6 +102,8 @@ type Settings struct {
 	// KeepRunning hides the window in the tray when it is closed.
 	KeepRunning bool   `json:"keepRunning"`
 	Language    string `json:"language"`
+	// VirtualNet is the network of the virtual adapter, chosen on first use.
+	VirtualNet string `json:"virtualNet,omitempty"`
 }
 
 // Config is the whole file.
@@ -261,16 +284,22 @@ func (c *Config) Validate() error {
 	used := map[listen]bool{}
 	devices := map[string]bool{}
 	type route struct {
-		from string
-		p    netip.Prefix
+		from   string
+		system bool // all system networks share one routing table
+		p      netip.Prefix
 	}
 	var routes []route
 	for i := range c.Bridges {
 		b := &c.Bridges[i]
 		b.Name = strings.TrimSpace(b.Name)
 		b.TargetHost = strings.TrimSpace(b.TargetHost)
-		if c.Profile(b.From) == nil || c.Profile(b.To) == nil {
+		_, fromSystem := SystemInterface(b.From)
+		_, toSystem := SystemInterface(b.To)
+		if !fromSystem && c.Profile(b.From) == nil || !toSystem && c.Profile(b.To) == nil {
 			return bad("unknown_network")
+		}
+		if fromSystem && toSystem && b.Kind == BridgeSubnet {
+			return bad("bridge_subnet_system") // that is ordinary routing
 		}
 		if b.From == b.To {
 			return bad("bridge_same_network")
@@ -296,7 +325,8 @@ func (c *Config) Validate() error {
 			if !validHost(b.TargetHost) {
 				return bad("bad_target", b.TargetHost)
 			}
-			if devices[b.From] {
+			// From a system network each device gets an address of its own.
+			if devices[b.From] && !fromSystem {
 				return bad("device_bridge_taken")
 			}
 			devices[b.From] = true
@@ -315,13 +345,16 @@ func (c *Config) Validate() error {
 					p.Addr().IsLoopback() || p.Addr().IsMulticast() || p.Addr().IsLinkLocalUnicast() {
 					return bad("bad_subnet", s)
 				}
+				if fromSystem && (!p.Addr().Is4() || p.Bits() < 8) {
+					return bad("bad_subnet", s)
+				}
 				b.Subnets[j] = p.String()
 				for _, r := range routes {
-					if r.from == b.From && r.p.Overlaps(p) {
+					if (r.from == b.From || r.system && fromSystem) && r.p.Overlaps(p) {
 						return bad("subnet_taken", s)
 					}
 				}
-				routes = append(routes, route{b.From, p})
+				routes = append(routes, route{b.From, fromSystem, p})
 			}
 			b.Proto, b.ListenPort, b.TargetPort, b.TargetHost = "tcp", 0, 0, ""
 		default:

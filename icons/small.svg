@@ -1,0 +1,7 @@
+<!-- For 16 to 32 pixels: no fine lines, larger shapes. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#1f6b52"/>
+  <path d="M132 336C132 100 380 100 380 336" fill="none" stroke="#f3f8f5" stroke-width="54"/>
+  <circle cx="132" cy="344" r="92" fill="#7fe0b8"/>
+  <circle cx="380" cy="344" r="92" fill="#ff9a6b"/>
+</svg>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="net.tailscale-many.setup">
+    <description>Set up the network for bridges</description>
+    <description xml:lang="uk">Налаштувати мережу для мостів</description>
+    <message>Tailscale Many needs administrator rights to set up the network for your bridges</message>
+    <message xml:lang="uk">Tailscale Many потребує прав адміністратора, щоб налаштувати мережу для ваших мостів</message>
+    <icon_name>tailscale-many</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tailscale-many</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">helper</annotate>
+  </action>
+</policyconfig>

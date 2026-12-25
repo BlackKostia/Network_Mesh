@@ -4,7 +4,7 @@ package main
 
 import _ "embed"
 
-//go:embed tray.ico
+//go:embed icons/tray.ico
 var trayIcon []byte
 
 func trayVisible() bool { return true }

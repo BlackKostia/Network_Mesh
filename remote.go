@@ -18,6 +18,8 @@ import (
 type remote struct {
 	Addr  string `json:"addr"`
 	Token string `json:"token"`
+	// Version lets a newer window notice an older service.
+	Version string `json:"version"`
 }
 
 func remoteFile(dir string) string { return filepath.Join(dir, "serve.json") }

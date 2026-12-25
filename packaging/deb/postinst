@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# After an upgrade, a copy that still runs is the old one. It quits and saves
+# its state. Services start again by themselves, a window waits for its user.
+if [ "$1" = configure ] && [ -n "$2" ]; then
+    users=$(pgrep -x -f '/usr/bin/tailscale-many .*service run' | xargs -r -n1 ps -o uid= -p | sort -u || true)
+    pkill -x tailscale-many || true
+    for uid in $users; do
+        systemctl --user --machine="$uid@.host" restart tailscale-many.service || true
+    done
+fi
