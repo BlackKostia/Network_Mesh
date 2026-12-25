@@ -105,7 +105,7 @@
 
 ## Розробка
 
-Код і випуски: https://github.com/BlackKostia/Network_Mesh. Випуск має тег `v<версія>` і файли `.deb` та `network-mesh-setup-*.exe` з теки `dist`; за ними програма знаходить оновлення.
+Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json` і `main.go`, описати її в `CHANGELOG.md`, а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
 
     ./build.sh                                      # усе в dist/
     go test ./internal/...                          # дві справжні тестові мережі в одному процесі
