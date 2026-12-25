@@ -28,7 +28,7 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => { throw new Error(t("lost")); });
-  if (!r.ok) throw new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error);
+  if (!r.ok) throw Object.assign(new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error), { code: data.code });
   return data;
 }
 
@@ -153,7 +153,7 @@ const sysKind = (name) => [
   [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
 ].find(([re]) => re.test(name))?.[1];
 function sideOf(id) {
-  if (!isSystem(id)) return netOf(id);
+  if (!isSystem(id)) return netOf(id) || { id, name: "?", state: "off", ips: [], subnets: [] };
   if (id === ANY) return { id, name: t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
   const n = state.system.find((x) => x.id === id);
   const name = id.slice(3), kind = sysKind(name);
@@ -1233,7 +1233,7 @@ function accessPage() {
   return h("div", { className: "page", "data-scroll": "access" },
     title("access", t("a_t"), "access"),
     leftover(),
-    h("div", { className: "ways" }, state.allApps.supported && appsSection(), sitesSection(), portsSection()));
+    h("div", { className: "ways" }, state.allApps.supported && appsSection(), programsSection(), sitesSection(), portsSection()));
 }
 
 const way = (name, look, sw, text, ...rest) => h("section", { className: "way" },

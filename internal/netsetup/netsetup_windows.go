@@ -629,13 +629,20 @@ func Defaults() (out []string) {
 }
 
 // Upstreams are the name servers of the computer for all other names.
-func Upstreams() (out []netip.Addr) {
+func Upstreams() []netip.Addr { return nameServers(func(name string) bool { return name != Device }) }
+
+// DNSOf lists the name servers that belong to an adapter.
+func DNSOf(iface string) []netip.Addr {
+	return nameServers(func(name string) bool { return name == iface })
+}
+
+func nameServers(of func(iface string) bool) (out []netip.Addr) {
 	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeGateways)
 	if err != nil {
 		return nil
 	}
 	for _, a := range list {
-		if a.OperStatus != winipcfg.IfOperStatusUp || a.FriendlyName() == Device {
+		if a.OperStatus != winipcfg.IfOperStatusUp || !of(a.FriendlyName()) {
 			continue
 		}
 		for d := a.FirstDNSServerAddress; d != nil; d = d.Next {

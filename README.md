@@ -14,6 +14,7 @@ The networks in the picture are invented.
 - **Devices by name in every program.** SSH, remote desktop, databases and browsers open `nas.your-net.ts.net` as usual. If two networks have a device with the same name or address, both stay reachable.
 - **Bridges.** Let colleagues in the work network use one port of your home NAS, without letting them into the home network. A bridge opens a port, a whole device or a subnet, and also works with WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. You can limit it to chosen devices or to a few hours, and see who used it.
 - **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
+- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows it works through a proxy and is not tested enough yet.
 - **One place for other VPNs.** Turn WireGuard, OpenVPN and ZeroTier connections on and off. On Linux you can also edit their settings, and a change to a running VPN is undone unless you confirm it.
 
 It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.

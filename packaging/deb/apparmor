@@ -1,0 +1,10 @@
+# Network_Mesh starts chosen programs in a network of their own. That takes a
+# user namespace; nothing else is limited here.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile network-mesh /usr/bin/network-mesh flags=(unconfined) {
+  userns,
+
+  include if exists <local/network-mesh>
+}

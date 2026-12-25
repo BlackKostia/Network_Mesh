@@ -49,7 +49,7 @@ jobs:
           version=$(jq -r .info.productVersion wails.json)
           mkdir -p dist
           packaging/deb/build.sh build/bin/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
-          packaging/rpm/build.sh build/bin/network-mesh "$version" "dist/network-mesh-$version-1.x86_64.rpm"
+          packaging/rpm/build.sh "dist/network-mesh_${version}_amd64.deb" "$version" "dist/network-mesh-$version-1.x86_64.rpm"
       - name: Install in clean systems
         run: packaging/repo/test.sh dist
 

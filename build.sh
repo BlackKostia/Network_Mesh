@@ -12,7 +12,7 @@ wails build -s -skipbindings -platform windows/amd64 -o network-mesh.exe
 cp build/bin/network-mesh build/bin/network-mesh.exe dist/
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 packaging/deb/build.sh dist/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"
-packaging/rpm/build.sh dist/network-mesh "$version" "dist/network-mesh-$version-1.x86_64.rpm"
+packaging/rpm/build.sh "dist/network-mesh_${version}_amd64.deb" "$version" "dist/network-mesh-$version-1.x86_64.rpm"
 wails=$(go list -m -f '{{.Dir}}' github.com/wailsapp/wails/v2)
 makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DPROGRAM="$PWD/dist/network-mesh.exe" \
   -DWEBVIEW="$wails/internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe" \
