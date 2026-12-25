@@ -1,0 +1,59 @@
+# Builds the program and publishes it as a release, from where installed copies
+# get their updates. It runs only when somebody presses "Run workflow" on the
+# Actions page. The version is the one in wails.json, the text comes from
+# CHANGELOG.md.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        run: |
+          version=$(jq -r .info.productVersion wails.json)
+          grep -q "^var version = \"$version\"$" main.go || { echo "::error::main.go and wails.json have different versions"; exit 1; }
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Version $version is already published. Raise the version first."
+            exit 1
+          fi
+          awk -v v="$version" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md says nothing about $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: go test -tags headless ./...
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Network_Mesh $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-setup-$VERSION.exe" \
+            dist/network-mesh-cli-linux-amd64 dist/network-mesh-cli-linux-arm64
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
