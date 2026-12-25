@@ -56,7 +56,7 @@ jobs:
           echo "MANIFEST=winget/manifests/b/BlackKostia/NetworkMesh/${version#v}" >> "$GITHUB_ENV"
       - name: Check, install and remove
         shell: pwsh
-        timeout-minutes: 6
+        timeout-minutes: 4
         run: |
           winget --version
           # Warnings also give an exit code: winget 1.11 has one for the schema header of 1.12.
@@ -64,6 +64,10 @@ jobs:
           $found
           if ($found -notmatch "validation succeeded") { exit 1 }
           winget settings --enable LocalManifestFiles
+          # The installer is not signed, so SmartScreen would wait here for a click,
+          # as it does on the computers of users.
+          Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer SmartScreenEnabled Off
+          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Windows\System -Force | Set-ItemProperty -Name EnableSmartScreen -Value 0
           winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
           $exe = "$env:ProgramFiles\Network_Mesh\network-mesh.exe"
