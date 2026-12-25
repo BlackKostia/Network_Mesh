@@ -169,17 +169,17 @@ func (s system) listen(ctx context.Context, l *link, proto string, port uint16, 
 	opened := 0
 	var firstErr error
 	for _, ip := range ips {
-		lc, addr := bind(ip, port)
+		lc, network, addr := bind(proto, ip, port)
 		var err error
 		if proto == "tcp" {
 			var ln net.Listener
-			if ln, err = lc.Listen(ctx, "tcp", addr); err == nil {
+			if ln, err = lc.Listen(ctx, network, addr); err == nil {
 				l.own(ln)
 				go serveTCP(ctx, ln, dial, l.cnt)
 			}
 		} else {
 			var pc net.PacketConn
-			if pc, err = lc.ListenPacket(ctx, "udp", addr); err == nil {
+			if pc, err = lc.ListenPacket(ctx, network, addr); err == nil {
 				l.own(pc)
 				go serveUDP(ctx, pc, dial, l.cnt)
 			}

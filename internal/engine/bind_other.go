@@ -8,6 +8,6 @@ import (
 )
 
 // bind says how to listen on ip and port.
-func bind(ip netip.Addr, port uint16) (net.ListenConfig, string) {
-	return net.ListenConfig{}, netip.AddrPortFrom(ip, port).String()
+func bind(proto string, ip netip.Addr, port uint16) (lc net.ListenConfig, network, addr string) {
+	return lc, proto, netip.AddrPortFrom(ip, port).String()
 }

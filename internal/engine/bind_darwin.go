@@ -12,13 +12,15 @@ import (
 // bind says how to listen on ip and port. In macOS an ordinary user may open a
 // low port only for all addresses at once. So that socket is tied to the
 // interface that has ip, and gets nothing from others.
-func bind(ip netip.Addr, port uint16) (lc net.ListenConfig, addr string) {
+func bind(proto string, ip netip.Addr, port uint16) (lc net.ListenConfig, network, addr string) {
 	if port >= 1024 || ip.IsUnspecified() {
-		return lc, netip.AddrPortFrom(ip, port).String()
+		return lc, proto, netip.AddrPortFrom(ip, port).String()
 	}
 	index := interfaceOf(ip)
-	any := netip.IPv4Unspecified()
+	// Without the version, Go would open an IPv6 socket for both.
+	any, network := netip.IPv4Unspecified(), proto+"4"
 	if ip.Is6() {
+		network = proto + "6"
 		any = netip.IPv6Unspecified()
 	}
 	lc.Control = func(_, _ string, c syscall.RawConn) (err error) {
@@ -39,7 +41,7 @@ func bind(ip netip.Addr, port uint16) (lc net.ListenConfig, addr string) {
 		})
 		return errors.Join(cerr, err)
 	}
-	return lc, netip.AddrPortFrom(any, port).String()
+	return lc, network, netip.AddrPortFrom(any, port).String()
 }
 
 func interfaceOf(ip netip.Addr) int {
