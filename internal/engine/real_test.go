@@ -540,6 +540,16 @@ func TestRealForwarding(t *testing.T) {
 	if passes() {
 		t.Error("other networks are not closed with a bridge")
 	}
+	// The tunnel gets a new adapter.
+	for _, on := range []bool{false, true} {
+		if err := vpn.Set(exe, "wg:nm-first", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, "the bridge with a new adapter", "home-nas hi", works)
+	if passes() {
+		t.Error("other networks are not closed with a new adapter")
+	}
 	a.must("bridge/remove", map[string]string{"id": id}, nil)
 	a.run("permit")
 	if passes() {
@@ -679,6 +689,13 @@ func TestRealZeroTier(t *testing.T) {
 	far := os.Getenv("NM_REAL_ZT")
 	if far == "" {
 		t.Skip("NM_REAL_ZT is not set")
+	}
+	for range 5 { // two computers take a while to find each other
+		if got, _ := osDial("tcp", far+":80")(); got != "" {
+			break
+		}
+		t.Log("waiting for the other computer")
+		time.Sleep(10 * time.Second)
 	}
 	expect(t, "the network", "zerotier hi", osDial("tcp", far+":80"))
 	defer net.DialTimeout("tcp", fmt.Sprintf("%s:%d", far, donePort), 5*time.Second)

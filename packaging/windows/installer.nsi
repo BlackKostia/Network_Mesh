@@ -142,6 +142,19 @@ Section "$(Program)"
     ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install'
   ${EndIf}
 
+  ; Other devices reach the ports of bridges only if the firewall lets them in.
+  ; The program itself opens nothing to them until the user makes a bridge. A
+  ; service cannot ask, and a refused question leaves a rule that blocks. An
+  ; update keeps what the user has changed since.
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall show rule name="${NAME}"'
+  Pop $0
+  ${If} $0 != 0
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${EXE}"'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${NAME}" dir=in action=allow program="$INSTDIR\${EXE}"'
+    Pop $0
+  ${EndIf}
+
   ; Holds the network adapter for bridges, if there are such bridges.
   nsExec::ExecToLog '"$SYSDIR\net.exe" start NetworkMeshNet'
   Pop $0
@@ -171,6 +184,8 @@ Section "Uninstall"
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
   Pop $0
   !insertmacro StopProgram
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${EXE}"'
+  Pop $0
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TailscaleMany"
   ; Browsers must not look for the proxy of a program that is gone.
   !define INET "Software\Microsoft\Windows\CurrentVersion\Internet Settings"
