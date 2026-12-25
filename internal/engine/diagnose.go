@@ -348,7 +348,11 @@ func (d *diagnosis) allApps(m *Manager, state State) {
 	}
 	switch s.Names {
 	case "ok":
-		d.add("names", "ok", "ok", "")
+		if s.NoShort {
+			d.add("names", "warn", "short", "")
+		} else {
+			d.add("names", "ok", "ok", "")
+		}
 	case "blocked":
 		d.add("names", "fail", "blocked", "")
 	default:

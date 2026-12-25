@@ -31,6 +31,9 @@ type AllAppsState struct {
 	Error string `json:"error,omitempty"`
 	// Names is ok, wait or blocked: whether the system asks the app.
 	Names string `json:"names"`
+	// NoShort means that names without a dot, such as "nas", do not work while
+	// the others do. See checkNames.
+	NoShort bool `json:"noShort,omitempty"`
 	// Other lists networks whose names another program answers for, usually
 	// the official client that is connected to the same network.
 	Other  []string `json:"other"`
@@ -39,11 +42,12 @@ type AllAppsState struct {
 }
 
 type namesState struct {
-	code  string
-	other []string
-	since time.Time // when it was turned on
-	last  time.Time // of the last look
-	busy  bool
+	code    string
+	noShort bool // see AllAppsState
+	other   []string
+	since   time.Time // when it was turned on
+	last    time.Time // of the last look
+	busy    bool
 }
 
 func nodeByID(st *ipnstate.Status, id string) *ipnstate.PeerStatus {
@@ -237,14 +241,14 @@ func (m *Manager) checkNames(b *book) {
 	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
 	defer cancel()
 	ask := func(name string) netip.Addr {
-		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", name+".")
+		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", name)
 		if err != nil || len(ips) == 0 {
 			return netip.Addr{}
 		}
 		return ips[0].Unmap()
 	}
 	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
-	ok := ask(fmt.Sprintf("%s%x.%s", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
+	ok := ask(fmt.Sprintf("%s%x.%s.", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
 	var other []string
 	for _, p := range m.Config().Profiles {
 		c := m.conn(p.ID)
@@ -261,7 +265,7 @@ func (m *Manager) checkNames(b *book) {
 			}
 			want, have := b.find(target{Net: p.ID, Node: string(ps.ID)})
 			// Without an answer nobody else is responsible.
-			if got := ask(normalizeHost(ps.DNSName)); have && got.IsValid() && got != want {
+			if got := ask(normalizeHost(ps.DNSName) + "."); have && got.IsValid() && got != want {
 				if t, mine := b.lookup(got); !mine || t.Node != string(ps.ID) {
 					other = append(other, p.ID)
 				}
@@ -269,6 +273,11 @@ func (m *Manager) checkNames(b *book) {
 			break
 		}
 	}
+	// The system itself completes a name without a dot. On Linux it learns the
+	// ending from /etc/resolv.conf, which systemd-resolved does not keep up to
+	// date everywhere: it can be a file of its own.
+	noShort := ok && ask(fmt.Sprintf("%s%x", probe, rand.Uint64())) != dnsAddr(vnet)
+	late := ctx.Err() != nil // then it is not known
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.book != b {
@@ -277,6 +286,9 @@ func (m *Manager) checkNames(b *book) {
 	}
 	n := &m.names
 	n.busy, n.last, n.other = false, time.Now(), other
+	if !late {
+		n.noShort = noShort
+	}
 	switch {
 	case ok:
 		n.code = "ok"
@@ -303,6 +315,7 @@ func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
 	default:
 		s.State = "on"
 		s.Names, s.Other = m.names.code, append(s.Other, m.names.other...)
+		s.NoShort = s.Names == "ok" && m.names.noShort
 		if s.Names == "" {
 			s.Names = "wait"
 		}

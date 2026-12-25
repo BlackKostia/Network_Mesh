@@ -261,6 +261,12 @@ func TestRealAllApps(t *testing.T) {
 	start := time.Now()
 	a.run("permit")
 	t.Logf("permit took %v", time.Since(start))
+	// GitHub's machines differ: on some, /etc/resolv.conf does not belong to
+	// systemd-resolved, so that names without a dot cannot work.
+	short := ""
+	if !onWindows && shell("resolvectl status | grep -q 'mode: foreign' && ! grep -q '^hosts:.*resolve' /etc/nsswitch.conf && echo yes; true") == "yes" {
+		short = ".tsm"
+	}
 	works := func(when string) {
 		t.Helper()
 		expect(t, "names "+when, "on ok ", func() (string, error) {
@@ -268,15 +274,18 @@ func TestRealAllApps(t *testing.T) {
 			err := a.call("state", nil, &s)
 			return s.AllApps.State + " " + s.AllApps.Names + " " + s.AllApps.Error, err
 		})
+		if a.state().AllApps.NoShort != (short != "") {
+			t.Errorf("short names %s: the app says %v", when, a.state().AllApps)
+		}
 		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.example.net:80"))
 		expect(t, "name with the network "+when, "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
-		expect(t, "short name "+when, "work-server hi", osDial("tcp", "server:80"))
+		expect(t, "short name "+when, "work-server hi", osDial("tcp", "server"+short+":80"))
 		expect(t, "behind a router "+when, "lan-10.77.0.8:22 hi", osDial("tcp", "10.77.0.8.home.tsm:22"))
 		expect(t, "udp "+when, "udp hi", osDial("udp", "nas.home-net.example.net:53"))
 		outside(when)
 	}
 	works("at first")
-	ping := "ping -c1 -W5 nas"
+	ping := "ping -c1 -W5 nas" + short
 	if onWindows {
 		ping = "ping -4 -n 2 nas; if (!$?) { exit 1 }"
 	}

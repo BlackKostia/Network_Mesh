@@ -221,10 +221,6 @@ func TestAllApps(t *testing.T) {
 	t.Logf("%+v", m.State().Net.Plan)
 	apply(m.State().Net.Plan)
 	m.Refresh()
-	expect(t, "names", "on ok ", func() (string, error) {
-		s := m.State().AllApps
-		return s.State + " " + s.Names + " " + s.Error, nil
-	})
 	dial := func(network, addr string) func() (string, error) {
 		return func() (string, error) {
 			var d net.Dialer
@@ -235,14 +231,26 @@ func TestAllApps(t *testing.T) {
 	}
 	works := func() {
 		t.Helper()
+		expect(t, "names", "on ok ", func() (string, error) {
+			s := m.State().AllApps
+			return s.State + " " + s.Names + " " + s.Error, nil
+		})
 		expect(t, "full name", "home-nas hi", dial("tcp", "nas.home-net.ts.net:80"))
 		expect(t, "another port", "home-nas-81 hi", dial("tcp", "nas.home.tsm:81"))
-		expect(t, "short name", "work-server hi", dial("tcp", "server:80"))
+		// It depends on the lab's /etc/resolv.conf, and the app has to notice.
+		server := "server"
+		if m.State().AllApps.NoShort {
+			if s, err := dial("tcp", "server:80")(); err == nil {
+				t.Errorf("the short name works: %s", s)
+			}
+			server = "server.tsm"
+		}
+		expect(t, "short name "+server, "work-server hi", dial("tcp", server+":80"))
 		expect(t, "behind a router", "lan-10.77.0.8:22 hi", dial("tcp", "10.77.0.8.home.tsm:22"))
 		expect(t, "udp", "udp hi", dial("udp", "nas.home-net.ts.net:53"))
 	}
 	works()
-	if out := sh("getent hosts nas; ping -c1 -W5 nas; curl -sm5 http0.9://nas; echo"); !strings.Contains(out, "1 received") {
+	if out := sh("getent hosts nas.tsm; ping -c1 -W5 nas.tsm; curl -sm5 http0.9://nas.tsm; echo"); !strings.Contains(out, "1 received") {
 		t.Error(out)
 	} else {
 		t.Log(out)

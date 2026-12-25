@@ -1102,7 +1102,7 @@ function appsSection() {
       a.names === "ok" && d && h("div", { className: "how" }, h("h3", {}, t("a_how")),
         h("table", { className: "names" }, h("tbody", {},
           d.dns && row(d.dns, t("a_full")),
-          row(d.name, t("a_short")),
+          a.noShort ? row(d.name + ".tsm", t("a_short_tsm")) : row(d.name, t("a_short")),
           row(`${d.name}.${p.alias}.tsm`, t("a_alias", p.name)),
           net && row(`${sample}.${net[0].alias}.tsm`, t("a_routed", net[1].name)),
           d.addr && row(d.addr, t("a_addr")))),

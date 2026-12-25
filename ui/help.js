@@ -357,7 +357,7 @@ const MANUAL = {
       ]],
       ["names", "Імена пристроїв не працюють", "Відкривається за адресою, але не за іменем", [
         "**Tailscale і Headscale**",
-        ["Перевірте, чи ввімкнено **Для всіх програм** на сторінці **Програми й сайти**.", "Якщо там червоне повідомлення, натисніть **Налаштувати знову**.", "Спробуйте повне ім'я замість короткого."],
+        ["Перевірте, чи ввімкнено **Для всіх програм** на сторінці **Програми й сайти**.", "Якщо там червоне повідомлення, натисніть **Налаштувати знову**.", "Спробуйте повне ім'я або коротке із закінченням .tsm, наприклад nas.tsm. У деяких системах Linux просто nas не працює, і програма про це скаже в **Діагностиці**."],
         { list: ["У Linux імена працюють через службу systemd-resolved. Вона є в Ubuntu, Linux Mint і Fedora. Без неї діють лише адреси зі сторінки **Пристрої**.", "Якщо ви підключені до тієї самої мережі офіційним Tailscale, повні імена відкриває він."] },
         "**WireGuard, OpenVPN, ZeroTier**",
         { names: [["WireGuard", "Впишіть DNS-сервер цієї мережі в поле **DNS-сервери**, а її домен у **Домени**."], ["OpenVPN", "Перевірте, чи ввімкнено **Брати DNS-сервери від VPN**. Якщо сервер не дає DNS, впишіть його самі."], ["ZeroTier", "У Linux DNS від мережі не підтримується. Звертайтеся за адресою."]], plain: true },
@@ -723,7 +723,7 @@ const MANUAL = {
       ]],
       ["names", "Device names don't work", "It opens by address but not by name", [
         "**Tailscale and Headscale**",
-        ["Check that **For all programs** is on on the **Apps and sites** page.", "If there is a red message, press **Set up again**.", "Try the full name instead of the short one."],
+        ["Check that **For all programs** is on on the **Apps and sites** page.", "If there is a red message, press **Set up again**.", "Try the full name, or the short one with .tsm at the end, for example nas.tsm. On some Linux systems just nas does not work, and the program says so in **Diagnostics**."],
         { list: ["On Linux, names work through the service systemd-resolved. Ubuntu, Linux Mint and Fedora have it. Without it only the addresses on the **Devices** page work.", "If the official Tailscale is connected to the same network, it opens the full names."] },
         "**WireGuard, OpenVPN, ZeroTier**",
         { names: [["WireGuard", "Enter the DNS server of that network in **DNS servers** and its domain in **Domains**."], ["OpenVPN", "Check that **Take DNS servers from the VPN** is on. If the server gives no DNS, enter the servers yourself."], ["ZeroTier", "DNS from the network is not supported on Linux. Use the address."]], plain: true },
