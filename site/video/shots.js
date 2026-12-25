@@ -1,6 +1,8 @@
 "use strict";
 /* Pictures of the interface for the site and the README:
-   node shots.js <built site> <output folder> */
+   node shots.js <built site> <output folder>
+   It opens every page and fails if one has an error, so it is also the test of
+   the demo: a change of the interface can need a change of try/demo.js. */
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
 const [site, out] = process.argv.slice(2);
@@ -14,6 +16,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   const browser = await chromium.launch();
   for (const lang of ["en", "uk"]) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 690 }, deviceScaleFactor: 2 });
+    page.on("pageerror", (e) => { console.error(lang, e.message); process.exitCode = 1; });
     await page.clock.install({ time: new Date("2026-06-17T14:20:00") });
     await page.goto(`http://127.0.0.1:${server.address().port}/try/?lang=${lang}`);
     await page.addStyleTag({ content: "* { transition: none !important; }" });
@@ -23,6 +26,11 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
       await page.screenshot({ path: path.join(out, `${name}.${lang}.png`) });
     };
     await shot("overview");
+    for (const button of await page.locator("#nav button").all()) {
+      await button.click();
+      await page.clock.runFor(1700);
+      if (!await page.locator("main > .page, main > .split").count()) throw new Error("An empty page: " + await button.textContent());
+    }
     await page.click("#nav-devices");
     await shot("devices");
     await page.click("#nav-bridges");

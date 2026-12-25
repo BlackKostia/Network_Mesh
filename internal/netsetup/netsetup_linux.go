@@ -388,6 +388,18 @@ func parseRoutes(text string) (out []SysRoute) {
 	return out
 }
 
+// Defaults lists the adapters that a default route leads to.
+func Defaults() (out []string) {
+	text, _ := exec.Command("ip", "-o", "-4", "route", "show", "table", "all", "type", "unicast", "exact", "default").Output()
+	for line := range strings.Lines(string(text)) {
+		f := strings.Fields(line)
+		if dev := slices.Index(f, "dev"); dev >= 0 && dev+1 < len(f) && f[dev+1] != Device {
+			out = append(out, f[dev+1])
+		}
+	}
+	return out
+}
+
 // Upstreams are the name servers of the computer for all other names.
 func Upstreams() (out []netip.Addr) {
 	for _, file := range []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"} {

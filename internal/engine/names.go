@@ -95,6 +95,15 @@ func (m *Manager) lookupName(ctx context.Context, name string) (ip netip.Addr, o
 	// in looks for host in one network.
 	in := func(i int, host string) (netip.Addr, bool, error) {
 		p, c := cfg.Profiles[i], conns[i]
+		if r, j, ok := reserveIn(&cfg, p.ID, host); ok {
+			// Another way may work while this network is off.
+			for _, k := range r.Ways[j].Known {
+				if id, ok := strings.CutPrefix(k, config.AllowNode); ok {
+					return give(target{Net: p.ID, Node: id})
+				}
+			}
+			return give(target{Net: p.ID, Host: host})
+		}
 		if c == nil {
 			return netip.Addr{}, true, ErrOffline
 		}
@@ -123,6 +132,9 @@ func (m *Manager) lookupName(ctx context.Context, name string) (ip netip.Addr, o
 			}
 			return netip.Addr{}, true, errNoName
 		}
+		if r, _, ok := reserveNamed(&cfg, name); ok {
+			return give(target{Reserve: r.ID})
+		}
 		// A name without a dot, such as "nas": the first network that has it.
 		for i, c := range conns {
 			if c == nil {
@@ -136,7 +148,7 @@ func (m *Manager) lookupName(ctx context.Context, name string) (ip netip.Addr, o
 		}
 		return netip.Addr{}, true, errNoName
 	}
-	if _, _, ok := m.site(name); ok {
+	if _, ok := m.site(name); ok {
 		return give(target{Host: name})
 	}
 	for i, c := range conns {
@@ -148,6 +160,10 @@ func (m *Manager) lookupName(ctx context.Context, name string) (ip netip.Addr, o
 				return give(target{Net: cfg.Profiles[i].ID, Node: id})
 			}
 		}
+	}
+	if r, i, ok := reserveNamed(&cfg, name); ok && strings.Contains(name, ".") {
+		// Its own network is off here, but another way may work.
+		return give(target{Net: r.Ways[i].Net, Host: r.Ways[i].Host})
 	}
 	for i, p := range cfg.Profiles {
 		// Another program may be connected to a network that is off here.
@@ -164,6 +180,11 @@ func (m *Manager) nameOf(ip netip.Addr) string {
 	b := m.book
 	m.mu.Unlock()
 	t, ok := b.lookup(ip)
+	if t.Reserve != "" {
+		if r, _, ok := m.reserveOf(t); ok {
+			return r.Name + "." + AliasZone
+		}
+	}
 	if !ok || t.Node == "" {
 		return t.Host
 	}

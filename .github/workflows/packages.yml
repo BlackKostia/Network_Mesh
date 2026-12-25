@@ -1,12 +1,12 @@
 # Checks that the program installs with one command: from the apt and dnf
 # repositories in clean Linux systems, and with winget on Windows. It publishes
-# nothing.
+# nothing. It also opens every page of the demo that is on the site.
 name: Packages
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: [packaging/**, site/pages/install.sh, build.sh, .github/workflows/packages.yml]
+    paths: [packaging/**, site/**, ui/**, build.sh, .github/workflows/packages.yml]
 
 permissions:
   contents: read
@@ -16,6 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open every page of the demo
+        run: |
+          mkdir "$RUNNER_TEMP/test"
+          npm install --silent --prefix "$RUNNER_TEMP/test" playwright@1.63.0
+          "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps chromium
+          site/build.sh "$RUNNER_TEMP/site"
+          NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/shots.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

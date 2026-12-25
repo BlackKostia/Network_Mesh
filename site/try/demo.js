@@ -57,6 +57,8 @@
     ],
     forwards: [{ id: "f1", name: L("Work database", "Робоча база даних"), profile: "work", proto: "tcp", listenHost: "127.0.0.1", listenPort: 5432, targetHost: "database", targetPort: 5432, enabled: true, ...link("on", 57, 212e6) }],
     sites: [{ id: "s1", name: L("Team wiki", "Вікі команди"), url: "https://wiki.work-example.ts.net", host: "wiki.work-example.ts.net", profile: "work", enabled: true }],
+    reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "if:wg0", host: "10.20.0.11", state: "ok" }] }],
+    conflicts: [],
     modes: [
       { id: "m1", name: L("Office day", "Робочий день"), profiles: ["home", "work", "lab"], bridges: ["b1", "b2"], forwards: ["f1"], sites: ["s1"] },
       { id: "m2", name: L("Only home", "Лише дім"), profiles: ["home"], bridges: [], forwards: [], sites: [] },
@@ -129,6 +131,10 @@
     const up = (id) => id === "if:*" || (id.startsWith("if:") ? state.system.some((s) => s.id === id) : find(state.profiles, id)?.state === "on");
     for (const b of state.bridges) b.state = !b.enabled ? "off" : up(b.from) && up(b.to) ? "on" : "waiting";
     for (const f of state.forwards) f.state = !f.enabled ? "off" : up(f.profile) ? "on" : "waiting";
+    for (const r of state.reserves) {
+      for (const w of r.ways) w.state = up(w.net) ? "ok" : "off";
+      r.active = r.ways.findIndex((w) => w.state === "ok");
+    }
   }
   function save(list, x) {
     const old = find(list, x.id);
@@ -173,6 +179,9 @@
     "forward/remove": ({ id }) => { state.forwards = state.forwards.filter((f) => f.id !== id); },
     "site/save": (s) => { save(state.sites, { ...s, host: s.url.replace(/^\w+:\/\//, "").split(/[/:?]/)[0] }); },
     "site/remove": ({ id }) => { state.sites = state.sites.filter((s) => s.id !== id); },
+    "reserve/save": (r) => { save(state.reserves, r); },
+    "reserve/remove": ({ id }) => { state.reserves = state.reserves.filter((r) => r.id !== id); },
+    "profile/order": (ids) => { state.profiles.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); },
     "mode/save": (m) => { save(state.modes, m); },
     "mode/remove": ({ id }) => { state.modes = state.modes.filter((m) => m.id !== id); },
     "mode/apply": ({ id }) => { const m = find(state.modes, id); for (const list of ["profiles", "bridges", "forwards", "sites"]) for (const x of state[list]) x.enabled = m[list].includes(x.id); },

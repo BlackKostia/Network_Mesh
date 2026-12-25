@@ -113,6 +113,9 @@ func (m *Manager) startAllApps(ctx context.Context, l *link) error {
 			if !ok {
 				return ErrNotInNetwork
 			}
+			if r, _, ok := m.reserveOf(t); ok {
+				return m.pingReserve(ctx, r)
+			}
 			c, ip, err := m.locate(ctx, t)
 			if err != nil {
 				return err
@@ -131,12 +134,30 @@ func (m *Manager) startAllApps(ctx context.Context, l *link) error {
 	return nil
 }
 
+// reserveOf finds the reserve that a target belongs to.
+func (m *Manager) reserveOf(t target) (config.Reserve, int, bool) {
+	cfg := m.Config()
+	if t.Reserve != "" {
+		for _, r := range cfg.Reserves {
+			if r.ID == t.Reserve && r.Enabled {
+				return r, 0, true
+			}
+		}
+		return config.Reserve{}, 0, false
+	}
+	if t.Node != "" {
+		return reserveOfNode(&cfg, t.Net, t.Node)
+	}
+	return reserveIn(&cfg, t.Net, t.Host)
+}
+
 // locate finds the network and the address there for a target.
 func (m *Manager) locate(ctx context.Context, t target) (*conn, netip.Addr, error) {
 	host := t.Host
 	c := m.conn(t.Net)
 	if t.Net == "" {
-		c, _, _ = m.site(t.Host)
+		s, _ := m.site(t.Host)
+		c = m.conn(s.Profile)
 	}
 	if c == nil {
 		return nil, netip.Addr{}, ErrOffline
@@ -157,16 +178,19 @@ func (m *Manager) locate(ctx context.Context, t target) (*conn, netip.Addr, erro
 }
 
 func (m *Manager) dialTarget(ctx context.Context, network string, t target, port uint16) (net.Conn, error) {
+	if r, first, ok := m.reserveOf(t); ok {
+		return m.dialReserve(ctx, r, first, "", network, port)
+	}
+	if t.Reserve != "" {
+		return nil, ErrNotInNetwork
+	}
 	if t.Net == "" {
 		// The user may have moved the site to another network since.
-		c, name, ok := m.site(t.Host)
+		s, ok := m.site(t.Host)
 		if !ok {
 			return nil, fmt.Errorf("%s: %w", t.Host, ErrNotInNetwork)
 		}
-		if c == nil {
-			return nil, fmt.Errorf("%s: %w", name, ErrOffline)
-		}
-		return c.dialSite(ctx, network, t.Host, port)
+		return m.dialSite(ctx, s, network, t.Host, port)
 	}
 	c, ip, err := m.locate(ctx, t)
 	if err != nil {
