@@ -32,10 +32,10 @@ Conflicts: tailscale-many
 Replaces: tailscale-many
 Provides: tailscale-many
 Recommends: pkexec | policykit-1, iptables, libayatana-appindicator3-1
-Description: several Tailscale networks at once, with bridges between them
+Description: manager of Tailscale, WireGuard, OpenVPN and ZeroTier networks
  Keeps several Tailscale or Headscale networks connected at the same time,
- opens their devices through a local proxy or local ports, and builds bridges
- between them and the other networks of this computer.
+ turns WireGuard, OpenVPN and ZeroTier connections on and off and changes
+ them, and builds bridges between any networks of this computer.
 EOT
 (cd "$root" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)
 dpkg-deb --root-owner-group -Zxz --build "$root" "$3" >/dev/null

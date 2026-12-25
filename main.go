@@ -1,5 +1,5 @@
-// Network_Mesh keeps several Tailscale networks connected at once and builds
-// bridges between them.
+// Network_Mesh keeps several Tailscale networks connected at once, manages the
+// other VPNs of the computer and builds bridges between all of them.
 package main
 
 import (
@@ -34,7 +34,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.9.0"
+var version = "0.9.1"
 
 const usage = `Network_Mesh %s
 
