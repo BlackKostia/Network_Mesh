@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network_Mesh: all your networks in one window</title>
+<meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN and ZeroTier, and build bridges between them. Free and open source, for Linux and Windows.">
+<meta property="og:title" content="Network_Mesh: all your networks in one window">
+<meta property="og:description" content="Several Tailscale networks at once, WireGuard, OpenVPN and ZeroTier, and bridges between them.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/">
+<meta property="og:image" content="https://blackkostia.github.io/Network_Mesh/img/poster.en.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://blackkostia.github.io/Network_Mesh/">
+<link rel="alternate" hreflang="uk" href="https://blackkostia.github.io/Network_Mesh/uk/">
+<link rel="alternate" hreflang="en" href="https://blackkostia.github.io/Network_Mesh/">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <header>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/BlackKostia/Network_Mesh">GitHub</a>
+    <a href="uk/" lang="uk" hreflang="uk">Українською</a>
+  </header>
+  <h1>All your networks in one window</h1>
+  <p class="lead">Keep your home, work and lab Tailscale networks connected at the same time. Switch WireGuard, OpenVPN and ZeroTier next to them. When two networks need to reach each other, build a bridge.</p>
+  <div class="start">
+    <a class="button" href="#install">Install</a>
+    <a class="button plain" href="try/?lang=en">Try it in your browser</a>
+  </div>
+  <video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 51 seconds, no sound"></video>
+</div></div>
+
+<main class="wrap">
+  <section>
+    <div class="show">
+      <div class="side">
+        <h2>Bridges between networks</h2>
+        <p>A bridge lets devices of one network use something in another, through your computer.</p>
+        <ul>
+          <li>Open one port, a whole device or a subnet.</li>
+          <li>Limit it to chosen devices, or to a few hours.</li>
+          <li>See who connected, and who was refused.</li>
+          <li>Join any kinds of networks, including Wi-Fi, Ethernet and Docker.</li>
+        </ul>
+      </div>
+      <img src="img/map.en.webp" width="2200" height="1380" loading="lazy" alt="Map of bridges: networks Home, Work and Lab above, this computer in the middle, WireGuard, Docker, Wi-Fi and ZeroTier below">
+    </div>
+    <div class="show turned">
+      <div class="side">
+        <h2>Every device by its name</h2>
+        <p>Turn on “For all programs” once, and devices of all your Tailscale and Headscale networks open by name in SSH, remote desktop, databases and browsers.</p>
+        <p>Two networks may both have a device called <code>nas</code>, or the same addresses. Each device gets its own lasting address on your computer, so they do not collide.</p>
+      </div>
+      <img src="img/devices.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices from three networks with their addresses and connection state">
+    </div>
+  </section>
+
+  <section>
+    <h2>The rest of what it does</h2>
+    <div class="more">
+      <div><h3>Diagnostics</h3><p>Checks the way to a device, port or site step by step, and says where it breaks.</p></div>
+      <div><h3>Statistics</h3><p>Speed and traffic for the last 5 minutes to 30 days. The history stays on your computer.</p></div>
+      <div><h3>Spare ways</h3><p>If a network stops answering, connections to a device go through another one, and later return.</p></div>
+      <div><h3>Modes</h3><p>One click turns on the networks and bridges you need now, and turns off the others.</p></div>
+      <div><h3>Other VPNs</h3><p>Turns WireGuard, OpenVPN and ZeroTier on and off. On Linux it also edits their settings, and undoes a change that you did not confirm.</p></div>
+      <div><h3>A network for one program</h3><p>Run a browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule.</p></div>
+      <div><h3>Invitations</h3><p>A link or QR code opens one site or service to a guest for a few hours or days. The guest installs nothing.</p></div>
+      <div><h3>Several computers</h3><p>Manage the networks and bridges of your other computers from the same window, if they allow it.</p></div>
+      <div><h3>Without a window</h3><p>A command-line version runs on servers and shows the same interface in a browser.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <div class="install">
+      <div>
+        <h3>Linux</h3>
+        <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Copied">Copy</button></div>
+        <p>For Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora and openSUSE on 64-bit Intel and AMD computers. It adds a signed package repository, so new versions come with the other updates of your system. <a href="install.sh">Read the script</a> first if you like.</p>
+      </div>
+      <div>
+        <h3>Windows 10 and 11</h3>
+        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Download <code>network-mesh-setup</code></a> from the latest release. The installer is not signed yet, so Windows may show a warning.</p>
+        <p>This version is still being tested on real computers. Expect rough edges, and please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report them</a>.</p>
+      </div>
+      <div>
+        <h3>Servers, and Linux on ARM</h3>
+        <p>Take <code>network-mesh-cli-linux</code> from the <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">latest release</a> and run it with <code>serve</code>. It prints an address that opens the interface in your browser.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Good to know before you start</h2>
+    <table class="facts">
+      <tr><th>Price</th><td>Free. The code is open under the GNU GPL v3.</td></tr>
+      <tr><th>Accounts</th><td>None of its own. You sign in to each network as usual, and the keys stay on your computer.</td></tr>
+      <tr><th>What it sends</th><td>It asks GitHub for new versions, which you can turn off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the README says how to stop that.</td></tr>
+      <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once.</td></tr>
+      <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
+      <tr><th>macOS</th><td>Not available yet.</td></tr>
+    </table>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>Made by Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Report a problem</a></p>
+  <p>An independent project, not affiliated with Tailscale, WireGuard, OpenVPN or ZeroTier. The names belong to their owners. Networks in the pictures and the video are invented.</p>
+</div></footer>
+<script src="copy.js"></script>
+</body>
+</html>
