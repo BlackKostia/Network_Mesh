@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -132,12 +133,39 @@ func TestModesAndMerge(t *testing.T) {
 
 	other := Default()
 	other.Profiles = []Profile{{ID: "z", Name: "Z", Alias: "net", Hostname: "h"}, {ID: "b", Name: "Old", Alias: "old", Hostname: "h"}}
-	other.Merge(c)
+	other.Merge(c, false)
 	if err := other.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	if len(other.Profiles) != 3 || other.Profile("a").Alias != "net-2" || other.Profile("b").Name != "B" || len(other.Sites) != 1 || len(other.Modes) != 1 {
 		t.Errorf("merge: %+v", other)
+	}
+}
+
+// A copy from somebody else must not open this computer without a question.
+func TestMergeBridges(t *testing.T) {
+	b := func(id string, port uint16) Bridge {
+		return Bridge{ID: id, Kind: BridgePort, From: "a", To: SystemAny, ListenPort: port, TargetHost: "127.0.0.1", TargetPort: 22, Allow: []string{"10.0.0.1/32"}, Enabled: true}
+	}
+	from := Config{Bridges: []Bridge{b("same", 1), b("changed", 2), b("new", 3)},
+		Forwards: []Forward{{ID: "local", ListenHost: "127.0.0.1", Enabled: true}, {ID: "all", ListenHost: "0.0.0.0", Enabled: true}}}
+	on := func(open bool) (out string) {
+		c := Default()
+		c.Bridges = []Bridge{b("same", 1), b("changed", 1)}
+		c.Merge(from, open)
+		for _, b := range c.Bridges {
+			out += fmt.Sprint(b.ID, b.Enabled, " ")
+		}
+		for _, f := range c.Forwards {
+			out += fmt.Sprint(f.ID, f.Enabled, " ")
+		}
+		return out
+	}
+	if got := on(false); got != "sametrue changedfalse newfalse localtrue allfalse " {
+		t.Error(got)
+	}
+	if got := on(true); strings.Contains(got, "false") || !from.Bridges[2].Enabled {
+		t.Error(got)
 	}
 }
 

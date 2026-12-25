@@ -11,19 +11,20 @@ import (
 func TestRequireToken(t *testing.T) {
 	h := RequireToken("secret", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	for _, tt := range []struct {
-		name, url, cookie, site string
-		want                    int
+		name, url, token, site string
+		want                   int
 	}{
 		{"no token", "http://127.0.0.1:1/api/state", "", "", 401},
-		{"wrong token", "http://127.0.0.1:1/?token=x", "", "", 401},
-		{"token signs in", "http://127.0.0.1:1/?token=secret", "", "", 303},
-		{"cookie", "http://127.0.0.1:1/api/state", "secret", "same-origin", 200},
+		{"wrong token", "http://127.0.0.1:1/api/state", "x", "", 401},
+		{"the page", "http://127.0.0.1:1/", "", "", 200},
+		{"another way to write it", "http://127.0.0.1:1//x/..//api/state", "", "", 401},
+		{"token", "http://127.0.0.1:1/api/state", "secret", "same-origin", 200},
 		{"another local page", "http://127.0.0.1:1/api/state", "secret", "same-site", 403},
 		{"rebound name", "http://evil.example/api/state", "secret", "same-origin", 403},
 	} {
 		r := httptest.NewRequest("GET", tt.url, nil)
-		if tt.cookie != "" {
-			r.AddCookie(&http.Cookie{Name: CookieName, Value: tt.cookie})
+		if tt.token != "" {
+			r.Header.Set(TokenHeader, tt.token)
 		}
 		if tt.site != "" {
 			r.Header.Set("Sec-Fetch-Site", tt.site)

@@ -6,11 +6,21 @@
 2. **GitHub Pages.** [Settings → Pages](https://github.com/BlackKostia/Network_Mesh/settings/pages), “Source”: **GitHub Actions**.
 3. **The site.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → “Run workflow”. A minute later it is at https://blackkostia.github.io/Network_Mesh/
 
+4. **Updates.** The workflow Release signs every version with the same `SIGNING_KEY`. Its public part stands in `trusted` in `internal/update/sign.go`, and installed copies take only what it has signed. `go run ./packaging/sign/release public network-mesh.asc` turns the public key of the repositories into that line. So the secret must not be exchanged for another key: installed copies would refuse the next version, and the release stops before that.
+
 The one-command install for Fedora and openSUSE works from the first release that has an `.rpm`.
 
 ## Every release
 
 [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) → “Run workflow”, as before. The site and the apt and dnf repositories then update themselves.
+
+### A key outside GitHub, if you want one
+
+`SIGNING_KEY` is on GitHub, so it does not help if somebody takes over the account there. A key that stays on your own computer does, at the price of one command after each release:
+
+1. `go build -o network-mesh-sign ./packaging/sign`, then `./network-mesh-sign key`. Keep a copy of the file on a USB stick. Without the file or its password installed copies can never be updated again.
+2. Add the line that it prints to `trusted`, next to the old one, and publish a version.
+3. After that remove the old line and the signing from `release.yml`, publish, and from then on run `./network-mesh-sign 0.15.0` after each release, with its number, and drop the `.sig` file where the tool says. Until then the program tells its users that the version is not signed yet.
 
 ## winget
 

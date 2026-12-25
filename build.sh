@@ -5,10 +5,13 @@
 # dpkg-deb, rpmbuild (package rpm) and makensis (package nsis).
 set -eu
 cd "$(dirname "$0")"
+# CHECK_KEY makes a build for the checks, which also takes updates signed with that
+# key. A release must not have it.
+check=${CHECK_KEY:+-X network-mesh/internal/update.checkKey=$CHECK_KEY}
 rm -rf dist build/bin
 mkdir -p dist
-wails build -s -skipbindings -tags webkit2_41 -platform linux/amd64 -o network-mesh
-wails build -s -skipbindings -platform windows/amd64 -o network-mesh.exe
+wails build -s -skipbindings -tags webkit2_41 -ldflags "$check" -platform linux/amd64 -o network-mesh
+wails build -s -skipbindings -ldflags "$check" -platform windows/amd64 -o network-mesh.exe
 cp build/bin/network-mesh build/bin/network-mesh.exe dist/
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 packaging/deb/build.sh dist/network-mesh "$version" "dist/network-mesh_${version}_amd64.deb"

@@ -14,8 +14,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+
+	"network-mesh/internal/config"
 )
 
 // Tests replace it.
@@ -33,6 +36,9 @@ type Release struct {
 	CanInstall bool `json:"canInstall"`
 
 	asset asset
+	// proof is what the administrator's part checks the installer against, see
+	// digestOf.
+	proof []byte
 }
 
 type asset struct {
@@ -109,12 +115,50 @@ func Check(ctx context.Context, current, exe string) (*Release, error) {
 		return nil, nil
 	}
 	out := &Release{Version: v, Notes: in.Body, Page: in.Page}
+	var sum string
+	if len(trusted) > 0 {
+		s, proof, err := signature(ctx, v, in.Assets)
+		if err != nil {
+			return nil, err
+		}
+		sum, out.proof = s.Sums[installerName(v)], proof
+	}
 	for _, a := range in.Assets {
-		if a.Name == installerName(v) && strings.HasPrefix(a.Digest, "sha256:") {
+		if a.Name != installerName(v) {
+			continue
+		}
+		if len(trusted) == 0 {
+			sum, out.proof = a.Digest, []byte(a.Digest)
+		}
+		if digestRE.MatchString(sum) {
+			a.Digest = sum
 			out.asset, out.CanInstall = a, installed(exe)
 		}
 	}
 	return out, nil
+}
+
+// signature gets the signature of version v and checks it.
+func signature(ctx context.Context, v string, assets []asset) (Signed, []byte, error) {
+	i := slices.IndexFunc(assets, func(a asset) bool { return a.Name == SignatureName(v) })
+	if i < 0 {
+		// The developer signs a little later than GitHub publishes.
+		return Signed{}, nil, &config.Error{Code: "update_unsigned", Detail: v}
+	}
+	r, err := get(ctx, assets[i].URL)
+	if err != nil {
+		return Signed{}, nil, err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(r.Body, maxSignature))
+	if err != nil {
+		return Signed{}, nil, err
+	}
+	s, err := Verify(b, trusted)
+	if err == nil && s.Version != v {
+		err = &config.Error{Code: "update_forged"}
+	}
+	return s, b, err
 }
 
 // Download fetches the installer into dir, checks it and returns its path.
@@ -155,6 +199,23 @@ func saveChecked(path string, from io.Reader, digest string) error {
 		os.Remove(path)
 	}
 	return err
+}
+
+// takeOver copies the installer at path into dir, which only the administrator
+// can change, if arg proves that it is a newer version than current. Before
+// that, it is in a folder of the user, where any program of the user can change
+// it until the last moment.
+func takeOver(dir, name, path, arg, current string) (string, error) {
+	proof, err := proofOf(arg)
+	if err != nil {
+		return "", err
+	}
+	digest, err := digestOf(proof, current)
+	if err != nil {
+		return "", err
+	}
+	file := filepath.Join(dir, name)
+	return file, copyChecked(file, path, digest)
 }
 
 func copyChecked(to, from, digest string) error {

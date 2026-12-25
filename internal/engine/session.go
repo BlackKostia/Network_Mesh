@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/owner"
 )
 
 const sessionIdle = 2 * time.Minute
@@ -41,7 +42,7 @@ func (m *Manager) OpenSession(profile, host string, port uint16) (string, error)
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	cnt := &counters{}
-	go serveTCP(ctx, ln, func(ctx context.Context) (net.Conn, error) { return to.dial(ctx, "tcp", host, port) }, cnt)
+	go serveTCP(ctx, owner.Only(ln), func(ctx context.Context) (net.Conn, error) { return to.dial(ctx, "tcp", host, port) }, cnt)
 	go func() {
 		defer cancel()
 		tick := time.NewTicker(sessionIdle / 8)

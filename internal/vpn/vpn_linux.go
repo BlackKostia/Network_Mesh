@@ -45,6 +45,8 @@ const (
 	ztTool = "zerotier-cli"
 )
 
+var ztFlags []string
+
 // fields splits a line of nmcli -t, where a backslash protects colons.
 func fields(line string) []string {
 	var out []string

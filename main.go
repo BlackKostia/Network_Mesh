@@ -111,7 +111,8 @@ func main() {
 		}
 		elevate.Report(err)
 	case "install-update": // started as root by the password prompt
-		err = update.InstallAsRoot(flag.Arg(1), flag.Arg(2))
+		err = update.InstallAsRoot(flag.Arg(1), flag.Arg(2), version)
+		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
 	case "run":
@@ -144,7 +145,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "service" && a != "netservice" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" {
 		showError(err.Error())
 	}
 	os.Exit(1)

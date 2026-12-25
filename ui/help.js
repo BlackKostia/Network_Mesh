@@ -337,12 +337,12 @@ const MANUAL = {
       ["backup", "Перенести на інший комп'ютер", "Резервна копія налаштувань", [
         ["У **Налаштуваннях** натисніть **Зберегти копію**.", "На іншому комп'ютері натисніть **Відновити з копії**.", "Увійдіть у кожну мережу."],
         "Входів у копії немає навмисно: два комп'ютери не можуть бути одним пристроєм.",
-        { names: [["WireGuard", "У копії його немає. Попросіть для нового комп'ютера окремий файл .conf зі своїм ключем."], ["OpenVPN", "У копії його немає. Додайте файл .ovpn на новому комп'ютері."], ["ZeroTier", "Приєднайтеся до мережі знову за її ID. Власник має схвалити новий пристрій."], ["Мости", "Копія їх містить. Якщо адаптер на новому комп'ютері має іншу назву, виберіть мережу в мості знову."]], plain: true },
+        { names: [["WireGuard", "У копії його немає. Попросіть для нового комп'ютера окремий файл .conf зі своїм ключем."], ["OpenVPN", "У копії його немає. Додайте файл .ovpn на новому комп'ютері."], ["ZeroTier", "Приєднайтеся до мережі знову за її ID. Власник має схвалити новий пристрій."], ["Мости", "Копія їх містить, але спочатку вони вимкнені, доки ви не дозволите інше. Якщо адаптер на новому комп'ютері має іншу назву, виберіть мережу в мості знову."]], plain: true },
         { warn: "У файлі є адреси й назви ваших мереж, тому не викладайте його у відкритий доступ." },
         { go: "settings" },
       ]],
       ["update", "Оновлення", "Нова версія однією кнопкою", [
-        "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
+        "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його цифровий підпис, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
         "Версія, розробник, код програми та кнопка **Повідомити про проблему** є в **Налаштуваннях**, у розділі **Про програму**.",
         { go: "settings" },
       ]],
@@ -711,12 +711,12 @@ const MANUAL = {
       ["backup", "Move to another computer", "A backup of the settings", [
         ["Press **Save a backup** in **Settings**.", "Press **Restore a backup** on the other computer.", "Sign in to every network."],
         "The backup holds no sign-ins on purpose: two computers can't be one device.",
-        { names: [["WireGuard", "Not in the backup. Ask for a separate .conf file with its own key for the new computer."], ["OpenVPN", "Not in the backup. Add the .ovpn file on the new computer."], ["ZeroTier", "Join the network again by its ID. The owner has to approve the new device."], ["Bridges", "In the backup. If an adapter has another name on the new computer, choose the network in the bridge again."]], plain: true },
+        { names: [["WireGuard", "Not in the backup. Ask for a separate .conf file with its own key for the new computer."], ["OpenVPN", "Not in the backup. Add the .ovpn file on the new computer."], ["ZeroTier", "Join the network again by its ID. The owner has to approve the new device."], ["Bridges", "In the backup, but off at first unless you say otherwise. If an adapter has another name on the new computer, choose the network in the bridge again."]], plain: true },
         { warn: "The file contains addresses and names of your networks, so don't make it public." },
         { go: "settings" },
       ]],
       ["update", "Updates", "A new version with one button", [
-        "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks it, asks for the administrator's password and opens again updated. Networks and settings stay.",
+        "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks its digital signature, asks for the administrator's password and opens again updated. Networks and settings stay.",
         "The version, the developer, the source code and **Report a problem** are in **Settings**, under **About**.",
         { go: "settings" },
       ]],

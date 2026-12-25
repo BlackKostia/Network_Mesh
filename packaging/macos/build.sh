@@ -15,7 +15,10 @@ trap 'rm -rf "$root"' EXIT
 export MACOSX_DEPLOYMENT_TARGET=13.0
 export CGO_CFLAGS="-mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0"
 rm -rf build/bin/*.app
-wails build -s -skipbindings -platform darwin/universal
+# CHECK_KEY makes a build for the checks, which also takes updates signed with that
+# key. A release must not have it.
+check=${CHECK_KEY:+-X network-mesh/internal/update.checkKey=$CHECK_KEY}
+wails build -s -skipbindings -ldflags "$check" -platform darwin/universal
 
 app="$root/files/Applications/Network_Mesh.app"
 mkdir -p "$root/files/Applications" "$(dirname "$out")"

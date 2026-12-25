@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,10 +22,9 @@ func installed(exe string) bool {
 	return err == nil && exe == "/usr/bin/network-mesh"
 }
 
-// InstallAsRoot installs the package at path if it has the given digest. The
-// file is in a folder of the user, where any program of the user can change it
-// until the last moment. So this checks a copy that only root can change.
-func InstallAsRoot(path, digest string) error {
+// InstallAsRoot installs the package at path if proof says that it is a newer
+// version than current.
+func InstallAsRoot(path, proof, current string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("must run as root")
 	}
@@ -35,8 +33,8 @@ func InstallAsRoot(path, digest string) error {
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(dir, "network-mesh.deb")
-	if err := copyChecked(file, path, digest); err != nil {
+	file, err := takeOver(dir, "network-mesh.deb", path, proof, current)
+	if err != nil {
 		os.RemoveAll(dir)
 		return err
 	}
@@ -58,7 +56,7 @@ pkexec "$1" install-update "$file" "$sum" >"$log" 2>&1 </dev/null || exit
 n=0
 while kill -0 "$old" 2>/dev/null && [ $n -lt 100 ]; do sleep 0.2; n=$((n+1)); done
 exec "$@" >>"$log" 2>&1`
-	c := exec.Command("sh", append([]string{"-c", script, "sh", path, r.asset.Digest, log, strconv.Itoa(os.Getpid()), exe}, args...)...)
+	c := exec.Command("sh", append([]string{"-c", script, "sh", path, proofArg(r.proof), log, strconv.Itoa(os.Getpid()), exe}, args...)...)
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err := c.Run()
 	var ee *exec.ExitError

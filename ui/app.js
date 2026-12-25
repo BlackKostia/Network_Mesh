@@ -1,5 +1,5 @@
 "use strict";
-let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected = "", bridgeView = "list", lost = false, closed = false;
+let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected = "", bridgeView = "list", lost = false, noToken = false, closed = false;
 
 
 const $ = (id) => document.getElementById(id);
@@ -23,8 +23,21 @@ function h(tag, props, ...kids) {
   return e;
 }
 
+// In a browser the address brings a token after #. It stays with this page: other
+// local ports cannot read it. The window of the program needs none.
+const token = (() => {
+  const m = /^#token=([\w-]+)$/.exec(location.hash);
+  try {
+    if (m) localStorage.setItem("token", m[1]);
+    return m ? m[1] : localStorage.getItem("token");
+  } catch { return m && m[1]; }
+})();
+addEventListener("hashchange", () => location.reload()); // a newer address in the same tab
+if (location.hash) history.replaceState(null, "", location.pathname);
+const ask = (url, options) => fetch(url, { ...options, headers: { ...options?.headers, ...token && { "Network-Mesh-Token": token } } });
+
 async function api(path, body) {
-  const r = await fetch(apiPath(path), body === undefined ? {} : {
+  const r = await ask(apiPath(path), body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => { throw new Error(t("lost")); });
@@ -111,7 +124,8 @@ async function refresh(force) {
   try {
     if (far) next = { sites: [], forwards: [], modes: [], reserves: [], conflicts: [], ...await api("state"), invites: [], programs: [], computers: own.computers };
     else {
-      const r = await fetch("/api/state");
+      const r = await ask("/api/state");
+      noToken = r.status === 401;
       if (!r.ok) throw new Error(r.status);
       next = await r.json();
     }
@@ -214,6 +228,7 @@ const title = (key, text, topic, ...buttons) => h("div", { className: "head" },
 function render() {
   $("nav").classList.toggle("wait", !state);
   if (!state) {
+    if (noToken) return $("main").replaceChildren(h("div", { className: "page" }, empty("Network_Mesh", t("e_no_token"))));
     $("main").replaceChildren(...(far ? [farNote(), h("div", { className: "page" }, farWait())] : [h("div", { className: "page" }, empty(t("starting"), t("starting_t")))]));
     return;
   }
@@ -234,7 +249,7 @@ function render() {
 
   const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
-  $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
+  $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
   drawChart();
   for (const [k, top] of scroll) {
@@ -1057,7 +1072,17 @@ async function saveBackup() {
 }
 
 async function loadBackup() {
-  const restore = (text) => text && confirmBox(t("a_load_t"), t("a_load"), () => api("backup/import", { text }));
+  const restore = (text) => {
+    if (!text) return;
+    let copy = {};
+    try { copy = JSON.parse(text).config || {}; } catch { /* the program says that this is no copy */ }
+    const local = (host) => /^(127\.|::1$)/.test(host);
+    const open = [...copy.bridges || [], ...(copy.forwards || []).filter((f) => !local(f.listenHost))].filter((x) => x.enabled).map((x) => `«${x.name || x.listenPort || x.targetHost || x.kind}»`);
+    const f = dialog(t("a_load"), [h("p", {}, t("a_load_t")),
+      open.length > 0 && check("open", false, t("a_open"), t("a_open_h", open.join(", ")))],
+    (d) => api("backup/import", { text, open: d.has("open") }));
+    f.querySelector(".actions .primary").textContent = t("a_load");
+  };
   try {
     if (host.window) return restore((await api("host/pick", {})).text);
     const input = h("input", { type: "file", accept: ".json", onchange: async () => restore(await input.files[0]?.text()) });
