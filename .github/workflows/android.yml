@@ -43,7 +43,13 @@ jobs:
         with: { go-version-file: go.mod }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21, cache: gradle, cache-dependency-path: "android/**/*.gradle.kts" }
+      - uses: actions/cache@v4
+        id: engine
+        with:
+          path: android/app/src/main/jniLibs
+          key: engine-${{ hashFiles('go.mod', 'go.sum', 'internal/pocket/*.go', 'internal/zt/*', 'android/core/*', 'android/*.sh') }}
       - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
         run: ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} android/build-core.sh
       - name: Build the app
         run: |
@@ -87,6 +93,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
           image="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
           yes | "$tools/sdkmanager" --licenses > /dev/null || true
@@ -101,7 +109,7 @@ jobs:
         if: always()
         run: |
           # The log is easier to reach than the artifact.
-          command -v convert > /dev/null || sudo apt-get install -y -qq imagemagick > /dev/null
+          command -v convert > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; } > /dev/null
           [ ! -d shots ] || { convert shots/*.png -resize 300x +append sheet.jpg; echo "::group::sheet.jpg"; base64 -w 0 sheet.jpg; echo; echo "::endgroup::"; }
       - uses: actions/upload-artifact@v7
         if: always()
