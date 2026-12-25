@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -125,19 +126,27 @@ func openvpnFiles() map[string]string {
 
 func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.exe") }
 
+var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
+
 // openvpnOn reads the end of the connection's log, because OpenVPN tells its
 // state to nobody else. After a crash or a power cut the log still says that the
-// connection is on, so its adapter has to be there too.
-func openvpnOn(name string) bool {
+// connection is on, so its adapter has to be up too.
+func openvpnOn(name string) (dev string, on bool) {
 	home, _ := os.UserHomeDir()
 	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
 	if err != nil {
-		return false
+		return "", false
 	}
 	text := string(b)
 	up := strings.LastIndex(text, "Initialization Sequence Completed")
 	down := max(strings.LastIndex(text, "process exiting"), strings.LastIndex(text, "SIGTERM"), strings.LastIndex(text, "Exiting due to"))
-	return up > down
+	if up <= down {
+		return "", false
+	}
+	if all := openedRE.FindAllStringSubmatch(text, -1); len(all) > 0 {
+		dev = all[len(all)-1][1]
+	}
+	return dev, slices.Contains(adapters(""), dev)
 }
 
 // Find lists the VPNs.
@@ -165,19 +174,12 @@ func Find([]string) List {
 		}
 	}
 	if exists(openvpnGUI()) {
-		on := -1 // the only one that is on, whose adapter is certain
-		devs := slices.Concat(adapters("tap-windows"), adapters("openvpn data channel"), adapters("wintun userspace"))
 		for name := range openvpnFiles() {
-			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: len(devs) > 0 && openvpnOn(name), Open: true, Remove: true}
-			if v.On && on == -1 {
-				on = len(out.VPNs)
-			} else if v.On {
-				on = -2
+			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true}
+			if dev, on := openvpnOn(name); on {
+				v.On, v.Devs = true, []string{dev}
 			}
 			out.VPNs = append(out.VPNs, v)
-		}
-		if on >= 0 && len(devs) == 1 {
-			out.VPNs[on].Devs = devs
 		}
 	}
 	out.VPNs = sorted(out.VPNs)
@@ -492,7 +494,7 @@ func Remove(id string) error {
 	}
 	m, name := split(id)
 	if file := openvpnFiles()[name]; m == "ovpn" && file != "" {
-		if openvpnOn(name) {
+		if _, on := openvpnOn(name); on {
 			if err := Set(exe, id, false); err != nil {
 				return err
 			}
