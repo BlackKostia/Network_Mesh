@@ -23,7 +23,8 @@ cat > "$root/DEBIAN/control" <<EOT
 Package: network-mesh
 Version: $2
 Architecture: $arch
-Maintainer: Network_Mesh <noreply@localhost>
+Maintainer: BlackKostia <noreply@localhost>
+Homepage: https://github.com/BlackKostia/Network_Mesh
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Section: net
 Priority: optional
