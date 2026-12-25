@@ -1,0 +1,205 @@
+# Installs the program on real Windows and Linux machines, which are thrown
+# away afterwards, and drives it there: networks for all programs, bridges, the
+# service, and the systems' own WireGuard and ZeroTier. It publishes nothing.
+name: Check
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["**.md", "LICENSE"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Test
+        run: go test -tags headless ./...
+      - name: Build
+        run: ./build.sh
+      - name: Build the tests for real systems
+        run: |
+          go test -c -tags headless -o dist/real.test ./internal/engine
+          GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: |
+            dist/*.deb
+            dist/network-mesh-setup-*.exe
+            dist/real.test*
+          retention-days: 3
+
+  units-windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -tags headless ./...
+
+  # The other computer of the ZeroTier network.
+  zerotier-peer:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Make a network
+        run: |
+          curl -fsSL https://install.zerotier.com -o /tmp/zt.sh
+          sudo bash /tmp/zt.sh || true
+          for i in $(seq 30); do sudo zerotier-cli info | grep -q ONLINE && break; sleep 2; done
+          sudo zerotier-cli info
+          node=$(sudo zerotier-cli info | cut -d' ' -f3)
+          token=$(sudo cat /var/lib/zerotier-one/authtoken.secret)
+          net=${node}00a001
+          curl -fsS -X POST -H "X-ZT1-Auth: $token" "http://127.0.0.1:9993/controller/network/$net" -d '{
+            "name": "check", "private": false, "v4AssignMode": {"zt": true},
+            "routes": [{"target": "10.67.0.0/24"}],
+            "ipAssignmentPools": [{"ipRangeStart": "10.67.0.10", "ipRangeEnd": "10.67.0.250"}]}'
+          sudo zerotier-cli join "$net"
+          for i in $(seq 60); do ip=$(ip -4 -o addr show | grep -o '10\.67\.0\.[0-9]*' | head -1); [ -n "$ip" ] && break; sleep 1; done
+          sudo zerotier-cli listnetworks
+          [ -n "$ip" ]
+          echo "$net $ip" > zt.txt
+          echo "NM_REAL_PEER=$ip" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zerotier
+          path: zt.txt
+          retention-days: 1
+      - run: chmod +x real.test && ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 25m
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: About the machine
+        run: |
+          Get-ComputerInfo OsName,OsVersion,OsBuildNumber | Format-List
+          whoami /user
+          Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction
+          # As on a computer at home.
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+      - name: Install an old version, then update it
+        run: |
+          gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
+          Start-Process -Wait (Get-Item old\*.exe) /S
+          (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany).DisplayVersion
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          $p = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany
+          $p | Format-List DisplayName,DisplayVersion,InstallLocation
+          Get-ChildItem 'C:\Program Files\Network_Mesh'
+          if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+      - name: All programs, bridges and the service
+        if: always()
+        run: ./real.test.exe '-test.run=^TestRealAllApps$' '-test.v' '-test.timeout=15m'
+      - name: WireGuard
+        if: always()
+        run: |
+          choco install wireguard -y --no-progress | Select-Object -Last 5
+          ./real.test.exe '-test.run=^TestRealWireGuard$' '-test.v' '-test.timeout=8m'
+      - name: ZeroTier
+        if: always() && matrix.os == 'windows-2025'
+        run: |
+          choco install zerotier-one -y --no-progress | Select-Object -Last 5
+          foreach ($i in 1..60) { gh run download $env:GITHUB_RUN_ID -R $env:GITHUB_REPOSITORY -n zerotier 2>$null; if (Test-Path zt.txt) { break }; Start-Sleep 5 }
+          $net, $env:NM_REAL_ZT = (Get-Content zt.txt).Split(' ')
+          $cli = 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe'
+          foreach ($i in 1..30) { $o = & $cli -q info; if ($o -match 'ONLINE') { break }; Start-Sleep 2 }
+          $o
+          & $cli -q join $net
+          Start-Sleep 10
+          & $cli -q listnetworks
+          ./real.test.exe '-test.run=^TestRealZeroTier$' '-test.v' '-test.timeout=8m'
+      - name: Uninstall
+        if: always()
+        run: |
+          Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
+          $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
+          $left
+          if ($left.Count -or (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: /usr/bin/network-mesh
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./network-mesh_*.deb wireguard-tools pkexec polkitd
+          # There is nobody to type a password.
+          echo 'polkit.addRule(function(a, s) { if (s.user == "runner") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-check.rules
+          sudo loginctl enable-linger runner
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+          chmod +x real.test
+          resolvectl status | head -20
+      - name: All programs, bridges and the service
+        run: ./real.test -test.run '^TestRealAllApps$' -test.v -test.timeout 15m
+      - name: WireGuard
+        if: always()
+        run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
+      - name: ZeroTier
+        if: always()
+        run: |
+          curl -fsSL https://install.zerotier.com -o /tmp/zt.sh
+          sudo bash /tmp/zt.sh || true
+          for i in $(seq 60); do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n zerotier 2>/dev/null && break; sleep 5; done
+          read -r net NM_REAL_ZT < zt.txt
+          export NM_REAL_ZT
+          sudo zerotier-cli join "$net"
+          sleep 10
+          sudo zerotier-cli listnetworks
+          ./real.test -test.run '^TestRealZeroTier$' -test.v -test.timeout 8m
+      - name: Uninstall
+        if: always()
+        run: |
+          sudo apt-get remove -y network-mesh
+          ! ip link show tsmany0
