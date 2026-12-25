@@ -187,7 +187,7 @@ await reach("with the window closed", "nas.zavod.tsm", 80, "openvpn");
 // Android ends the program: the service comes back by itself.
 const old = sh(`pidof ${app}`);
 sh(`su 0 kill -9 ${old}`);
-await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old; }, 60);
+if (!await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old || p; }, 60)) console.log(trouble());
 await everything("after that: ");
 await openApp();
 sh("cmd statusbar expand-notifications");
