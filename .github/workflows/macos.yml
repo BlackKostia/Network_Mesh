@@ -39,6 +39,7 @@ jobs:
           go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
           export NM_MAC_TEST="$RUNNER_TEMP/network-mesh"
           go test ./internal/sysproxy ./internal/engine -run TestMac -v -count=1
+          NEARBY_TEST=1 go test ./internal/engine -run TestRealNearby -v -count=1
 
       - name: Try other VPNs
         if: matrix.part == 'vpn'

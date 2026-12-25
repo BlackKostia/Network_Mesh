@@ -141,6 +141,10 @@ jobs:
       - name: A bridge opens nothing else
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealForwarding$' '-test.v' '-test.timeout=8m'
+      - name: Find nearby
+        if: ${{ !cancelled() }}
+        env: { NEARBY_TEST: 1 }
+        run: ./real.test.exe '-test.run=^TestRealNearby$' '-test.v' '-test.timeout=2m'
       - name: ZeroTier
         if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
         run: |
@@ -256,6 +260,10 @@ jobs:
       - name: A bridge opens nothing else
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
+      - name: Find nearby
+        if: ${{ !cancelled() }}
+        env: { NEARBY_TEST: 1 }
+        run: ./real.test -test.run '^TestRealNearby$' -test.v -test.timeout 2m
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |

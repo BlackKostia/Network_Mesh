@@ -12,7 +12,7 @@ func TestNeighborsText(t *testing.T) {
 ? (192.168.1.255) at ff:ff:ff:ff:ff:ff on en0 ifscope [ethernet]
 ? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]
 `)
-	if want := []neighbor{{"en0", netip.MustParseAddr("192.168.1.1")}}; !slices.Equal(got, want) {
+	if want := []neighbor{{"en0", netip.MustParseAddr("192.168.1.1"), [6]byte{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 1}}}; !slices.Equal(got, want) {
 		t.Errorf("neighbours: %v", got)
 	}
 	gates := parseGateway("   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n")

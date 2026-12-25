@@ -174,6 +174,18 @@ const ICONS = {
   stats: "M4 4v16h16M8 16v-5M12.5 16V7M17 16v-8",
   check: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5",
+  k_router: "M4 14h16v5H4zM8 16.5h.1M12 16.5h.1M12 14v-3M8.5 8.5a5 5 0 0 1 7 0M6 6a8.5 8.5 0 0 1 12 0",
+  k_phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
+  k_tablet: "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
+  k_computer: "M5 5h14v10H5zM2.5 19h19",
+  k_printer: "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z",
+  k_camera: "M3 6h12v7H3zM15 9l5-2v5l-5-1M8 13v3M4 20h8l-4-4z",
+  k_tv: "M3 5h18v12H3zM8 20h8",
+  k_audio: "M7 3h10v18H7zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 7h.1",
+  k_storage: "M4 4h16v7H4zM4 13h16v7H4zM7.5 7.5h.1M7.5 16.5h.1",
+  k_console: "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.5 1.5h-7A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M16 11.5h.1",
+  k_home: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z",
+  k_device: "M5 5h14v14H5zM12 15.5v.1M10.2 10a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.2",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1 .9-1 1.7M12 16.5v.1",
 };
 function icon(name) {

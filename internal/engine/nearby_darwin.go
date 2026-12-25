@@ -27,7 +27,7 @@ func parseARP(text string) (out []neighbor) {
 			continue
 		}
 		if ip, err := netip.ParseAddr(strings.Trim(f[1], "()")); err == nil && !ip.IsMulticast() {
-			out = append(out, neighbor{f[5], ip})
+			out = append(out, neighbor{f[5], ip, parseMAC(f[3])})
 		}
 	}
 	return out

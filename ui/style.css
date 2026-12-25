@@ -335,6 +335,10 @@ textarea { resize: vertical; line-height: 1.5; }
 button.primary.danger { background: var(--bad); border-color: var(--bad); color: var(--bg); }
 .devices td:last-child { white-space: nowrap; }
 .devices td:first-child { overflow-wrap: anywhere; }
+.kinded { display: flex; gap: 11px; align-items: flex-start; }
+.kinded > div { min-width: 0; }
+.what { color: var(--accent); padding-top: 1px; }
+.what.maybe { color: var(--dim); }
 
 /* Pages adapt to the room they have, not to the window. */
 .page { container-type: inline-size; }
@@ -344,7 +348,8 @@ button.primary.danger { background: var(--bad); border-color: var(--bad); color:
   .devices td { border: 0; padding: 0; }
   .devices td:nth-child(4) { grid-area: 1 / 2; align-self: start; text-align: right; }
   .devices td:nth-child(2) { grid-area: 2 / 1; }
-  .devices td:nth-child(3) { grid-area: 3 / 1; }
+  .devices tr td:nth-child(3) { grid-area: 3 / 1; max-width: none; }
+  .devices td:nth-child(2), .devices tr td:nth-child(3) { padding-left: 29px; }
   .devices td:nth-child(5) { grid-area: 2 / 2 / 4 / 3; margin-right: -8px; }
 }
 @container (max-width: 540px) { .factbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -5,14 +5,35 @@
 let inNetwork = "", query = "";
 const pings = {}; // by device: { text, look, at }
 
+// nearName calls a device without a name by what is certain about it.
+const nearName = (d) => [d.sure && t("dk_" + d.kind), d.maker].filter(Boolean).join(" ") || d.ip;
+// kindOf says what a device is, if anything tells it: [kind, sure].
+function kindOf(d) {
+  if (d.near?.kind) return [d.near.kind, d.near.sure];
+  const os = [[/^(ios|android)$/i, "phone"], [/^tvos$/i, "tv"], [/^(windows|linux|macos|freebsd|openbsd)$/i, "computer"]].find(([re]) => re.test(d.os));
+  return os ? [os[1], true] : ["device", false];
+}
+const kindWords = (kind, sure) => sure ? t("dk_" + kind) : t("dk_maybe", t("dk_" + kind).toLowerCase());
+// aboutNear is what a device in the same network told, and what follows from it.
+function aboutNear(d) {
+  const x = d.near;
+  if (!x) return [];
+  const by = !x.sure && x.by === "itself" ? "hint" : x.by;
+  return [
+    x.kind && !(d.from === "near" && !x.name && x.sure) && h("span", { title: t("dk_" + by) }, kindWords(x.kind, x.sure)),
+    d.name !== nearName(x) && x.maker, x.model,
+    !x.maker && x.chip && t("dk_chip", x.chip), !x.maker && x.hidden && h("span", { title: t("dk_hidden_h") }, t("dk_hidden")),
+  ].filter(Boolean);
+}
+
 const plain = (host) => host.replace(/\/(32|128)$/, "");
 function devicesOf(n) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), near = (state.nearby || []).filter((d) => isNet(n, d.net));
   const add = (d) => {
     const key = plain(d.host).toLowerCase();
     if (seen.has(key) || d.ips?.some((ip) => seen.has(ip))) return;
     [key, ...(d.ips || [])].forEach((k) => seen.add(k));
-    out.push({ net: n, os: "", ips: [], routes: [], address: d.host, online: n.state === "on", ...d, key: (n.side || n.id) + " " + d.host });
+    out.push({ net: n, os: "", ips: [], routes: [], address: d.host, online: n.state === "on", near: near.find((x) => x.ip === key), ...d, key: (n.side || n.id) + " " + d.host });
   };
   for (const d of state.devices || []) if (isNet(n, d.net)) add({ name: d.name, host: d.host, from: "manual", own: d });
   if (n.p) for (const d of n.p.state === "on" ? n.p.peers : []) add({ name: d.name, host: d.dns || d.ips[0], address: d.addr || d.ips[0] || "", dns: d.dns, ips: d.ips, os: d.os, user: d.user, routes: d.routes, online: d.online, from: "network", peer: d });
@@ -21,7 +42,7 @@ function devicesOf(n) {
   const w = n.vpn && vpnInfo[n.id]?.wireguard;
   if (w) for (const p of w.peers || []) for (const a of p.allowedIPs || [])
     if (/^\d+(\.\d+){3}(\/32)?$/.test(a) && out.length < 200) add({ name: plain(a), host: plain(a), from: "settings" });
-  for (const d of state.nearby || []) if (isNet(n, d.net)) add({ name: d.name || (d.gateway ? t("nw_router") : d.ip), host: d.ip, from: "near" });
+  for (const d of near) add({ name: d.name || nearName(d), host: d.ip, from: "near" });
   return out;
 }
 function allDevices() {
@@ -67,7 +88,7 @@ function devicesPage() {
   if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
   const q = query.trim().toLowerCase(), all = allDevices();
   const found = all.filter((d) => !inNetwork || d.net.id === inNetwork)
-    .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
+    .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, kindOf(d)[0] === "device" ? "" : t("dk_" + kindOf(d)[0]), d.near?.maker || "", d.near?.model || "", ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
     .sort((a, b) => b.online - a.online || !!a.net.computer - !!b.net.computer || a.name.localeCompare(b.name, undefined, { numeric: true }));
   seek(found.slice(0, 24));
   const near = !far && nets.some((n) => n.computer && (!inNetwork || n.id === inNetwork));
@@ -88,16 +109,20 @@ let looking = false;
 async function lookNearby() {
   looking = true;
   render();
-  try { await api("device/look", {}); } catch (e) { toast(e.message); }
+  let failed = false;
+  try { await api("device/look", {}); } catch (e) { failed = true; toast(e.message); }
   looking = false;
   await refresh(true);
+  const n = (state.nearby || []).length;
+  if (!failed) toast(n ? t("dv_found", n) : t("dv_found_none"));
 }
 
 function deviceRow(d) {
-  const [st, words] = deviceStatus(d), ip = d.ips[0] || "";
+  const [st, words] = deviceStatus(d), ip = d.ips[0] || "", [kind, sure] = kindOf(d);
+  const about = [d.os, ...aboutNear(d), ["manual", "settings"].includes(d.from) && t("dv_from_" + d.from), d.routes.length && t("routes", d.routes.join(", ")), reserveOf(d) && t("r_has")].filter(Boolean);
   return h("tr", { className: d.online ? "" : "offline" },
-    h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.host),
-      h("div", { className: "dim small" }, [d.os, d.from !== "network" && t("dv_from_" + d.from), d.routes.length && t("routes", d.routes.join(", ")), reserveOf(d) && t("r_has")].filter(Boolean).join(" · "))),
+    h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
+      h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
     h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), ip && ip !== d.address && h("div", { className: "dim small mono" }, ip)),
     h("td", {}, h("span", { className: "row called" }, h("button", { className: "link cut", title: d.net.name, onclick: () => showNetwork(d.net.id) }, d.net.name), kindTag(d.net))),
     h("td", {}, status(st, words)),

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,19 +21,54 @@ type Nearby struct {
 	IP      string `json:"ip"`
 	Name    string `json:"name,omitempty"`
 	Gateway bool   `json:"gateway,omitempty"`
+	Kind    string `json:"kind,omitempty"`   // such as phone; see the kinds in clues.go
+	Sure    bool   `json:"sure,omitempty"`   // the device itself said what it is
+	By      string `json:"by,omitempty"`     // what the kind was taken from
+	Maker   string `json:"maker,omitempty"`  // of the device
+	Chip    string `json:"chip,omitempty"`   // the maker of only its network adapter
+	Model   string `json:"model,omitempty"`  // as the device tells it
+	Hidden  bool   `json:"hidden,omitempty"` // its hardware address is made up
 }
 
 type neighbor struct {
 	iface string
 	ip    netip.Addr
+	mac   [6]byte // zeros if the system did not tell
 }
 
 type nearby struct {
+	look  sync.Mutex // held while devices are asked
 	mu    sync.Mutex
 	at    time.Time
 	seen  []neighbor
 	gates []netip.Addr
-	names map[string]string // by address; empty while it is not known
+	known map[netip.Addr]*known
+}
+
+// known is what was learned about the device at an address.
+type known struct {
+	mac  [6]byte
+	name string // from the name server of the network
+	told told
+}
+
+// of returns what is known about a device. An address may get a new owner.
+func (n *nearby) of(x neighbor) *known {
+	k := n.known[x.ip]
+	if k != nil && k.mac == x.mac {
+		return k
+	}
+	if n.known == nil {
+		n.known = map[netip.Addr]*known{}
+	}
+	k = &known{mac: x.mac}
+	n.known[x.ip] = k
+	return k
+}
+
+// ours reports whether a neighbour is a device in a cable or Wi-Fi network.
+func (x neighbor) ours() bool {
+	return physical(x.iface, tunnel) && x.ip.Is4() && !x.ip.IsMulticast() && !x.ip.IsLinkLocalUnicast() && x.ip.As4()[3] != 255
 }
 
 // list returns what was seen, and looks up new names for the next time.
@@ -43,22 +79,24 @@ func (n *nearby) list() []Nearby {
 		n.at = time.Now()
 		n.seen, n.gates = neighbors()
 	}
-	if n.names == nil {
-		n.names = map[string]string{}
-	}
 	out := []Nearby{}
-	var ask []string
+	var ask []neighbor
 	for _, x := range n.seen {
-		if !physical(x.iface, tunnel) || !x.ip.Is4() || x.ip.IsMulticast() || x.ip.IsLinkLocalUnicast() || x.ip.As4()[3] == 255 {
+		if !x.ours() {
 			continue
 		}
-		ip := x.ip.String()
-		name, known := n.names[ip]
-		if !known && len(ask) < 32 {
-			n.names[ip] = ""
-			ask = append(ask, ip)
+		k := n.known[x.ip]
+		if k == nil || k.mac != x.mac {
+			if len(ask) == 32 {
+				k = &known{mac: x.mac}
+			} else {
+				k = n.of(x)
+				ask = append(ask, x)
+			}
 		}
-		out = append(out, Nearby{config.SystemPrefix + x.iface, ip, name, slices.Contains(n.gates, x.ip)})
+		d := Nearby{Net: config.SystemPrefix + x.iface, IP: x.ip.String(), Gateway: slices.Contains(n.gates, x.ip)}
+		describe(&d, k)
+		out = append(out, d)
 	}
 	slices.SortFunc(out, func(a, b Nearby) int {
 		return cmp.Or(cmp.Compare(a.Net, b.Net), netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))
@@ -70,44 +108,89 @@ func (n *nearby) list() []Nearby {
 	return out
 }
 
-func (n *nearby) name(ips []string) {
-	for _, ip := range ips {
+func (n *nearby) name(list []neighbor) {
+	for _, x := range list {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		names, _ := net.DefaultResolver.LookupAddr(ctx, ip)
+		names, _ := net.DefaultResolver.LookupAddr(ctx, x.ip.String())
 		cancel()
 		if len(names) == 0 {
 			continue
 		}
 		n.mu.Lock()
-		n.names[ip] = strings.TrimSuffix(names[0], ".")
+		n.of(x).name = clean(strings.TrimSuffix(names[0], "."))
 		n.mu.Unlock()
 	}
 }
 
-// LookNearby sends an empty packet to every address of the computer's own small
-// networks. The system then has to ask who is there, and remembers the answers.
+// LookNearby finds the devices in the computer's own small networks and asks
+// them what they are. It runs only when the user presses the button.
 func (m *Manager) LookNearby(ctx context.Context) {
+	n := &m.nearby
+	n.look.Lock()
+	defer n.look.Unlock()
+	var asks []*asker
 	for _, a := range systemAddrs() {
 		if !a.prefix.Addr().Is4() || !a.prefix.Addr().IsPrivate() || a.prefix.Bits() < 22 || a.prefix.Bits() > 30 || !physical(a.iface, tunnel) {
 			continue
 		}
-		pc, err := net.ListenPacket("udp4", netip.AddrPortFrom(a.prefix.Addr(), 0).String())
+		q, err := newAsker(a)
 		if err != nil {
 			continue
 		}
-		for ip := a.prefix.Masked().Addr().Next(); a.prefix.Contains(ip); ip = ip.Next() {
-			pc.WriteTo(nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, 9)))
-			if ip.As4()[3]%32 == 0 {
-				time.Sleep(20 * time.Millisecond) // the system keeps few questions at once
+		defer q.close()
+		asks = append(asks, q)
+		q.all()
+		q.wake()
+	}
+	wait(ctx, 1500*time.Millisecond)
+	seen, gates := neighbors()
+	var ports sync.WaitGroup
+	for _, x := range seen {
+		for _, q := range asks {
+			if x.ours() && x.iface == q.iface && q.prefix.Contains(x.ip) {
+				q.one(x.ip)
+				ports.Go(func() { q.ports(ctx, x.ip) })
 			}
 		}
-		pc.Close()
 	}
+	wait(ctx, 2500*time.Millisecond)
+	ports.Wait()
+	for _, q := range asks {
+		q.close()
+	}
+
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.at, n.seen, n.gates = time.Now(), seen, gates
+	for _, q := range asks {
+		for _, x := range seen {
+			// A device that sleeps now keeps what it told before.
+			if t := q.told[x.ip]; t != nil && x.iface == q.iface {
+				n.of(x).told = *t
+			}
+		}
+	}
+}
+
+func wait(ctx context.Context, d time.Duration) {
 	select {
 	case <-ctx.Done():
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(d):
 	}
-	m.nearby.mu.Lock()
-	m.nearby.at = time.Time{}
-	m.nearby.mu.Unlock()
+}
+
+// parseMAC also takes the short form of macOS, such as 0:1b:2:3:4:5.
+func parseMAC(s string) (mac [6]byte) {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == '-' })
+	if len(parts) != 6 {
+		return
+	}
+	for i, p := range parts {
+		b, err := strconv.ParseUint(p, 16, 8)
+		if err != nil {
+			return [6]byte{}
+		}
+		mac[i] = byte(b)
+	}
+	return
 }

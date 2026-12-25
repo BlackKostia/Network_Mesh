@@ -48,7 +48,7 @@ func parseARP(text string, ifaces map[netip.Addr]string) (out []neighbor) {
 		}
 		ip, err := netip.ParseAddr(f[0])
 		if err == nil && iface != "" && len(f) > 1 && f[1] != "ff-ff-ff-ff-ff-ff" {
-			out = append(out, neighbor{iface, ip})
+			out = append(out, neighbor{iface, ip, parseMAC(f[1])})
 		}
 	}
 	return out

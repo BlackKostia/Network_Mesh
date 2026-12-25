@@ -69,9 +69,8 @@
       { id: "d4", name: L("Game server", "Ігровий сервер"), net: "if:ztexample1", host: "10.147.20.31" },
     ],
     nearby: [
-      { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true },
-      { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan" },
-      { net: "if:docker0", ip: "172.17.0.2", name: "" },
+      { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link" },
+      { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
     ],
     vpnNames: {},
     reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "nm:office", host: "10.20.0.11", state: "ok" }] }],
@@ -100,7 +99,7 @@
     system: [{ id: "if:eth0", name: "eth0", ips: ["192.168.8.2"], subnets: ["192.168.8.0/24"] }],
     bridges: [{ id: "g1", name: L("Garage camera", "Камера в гаражі"), kind: "port", from: "home", to: "if:eth0", proto: "tcp", listenPort: 8080, targetHost: "192.168.8.30", targetPort: 80, enabled: true, ...link("on", 23, 71e6) }],
     forwards: [], sites: [], reserves: [], conflicts: [], programs: [], modes: [], users: {}, devices: [], vpnNames: {},
-    nearby: [{ net: "if:eth0", ip: "192.168.8.30", name: "camera.lan" }],
+    nearby: [{ net: "if:eth0", ip: "192.168.8.30", name: "camera.lan", kind: "camera", by: "name" }],
     allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
   };
   const vpns = [
@@ -226,7 +225,17 @@
     "profile/order": (ids) => { state.profiles.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); },
     "device/save": (d) => { save(state.devices, { ...d, name: d.name || d.host }); },
     "device/remove": ({ id }) => { state.devices = state.devices.filter((d) => d.id !== id); },
-    "device/look": async () => { await later(900); if (!state.nearby.some((d) => d.ip === "192.168.1.52")) state.nearby.push({ net: "if:wlan0", ip: "192.168.1.52", name: "camera.lan" }); },
+    "device/look": async () => {
+      await later(1800);
+      const seen = [
+        { ip: "192.168.1.34", name: L("Living room TV", "Телевізор у вітальні"), kind: "tv", sure: true, by: "itself", maker: "LG", model: "OLED55C1" },
+        { ip: "192.168.1.41", name: "HP LaserJet M28w", kind: "printer", sure: true, by: "itself", maker: "HP" },
+        { ip: "192.168.1.52", name: L("Front door", "Вхідні двері"), kind: "camera", sure: true, by: "itself", maker: "Hikvision", model: "DS-2CD2043" },
+        { ip: "192.168.1.63", name: "Galaxy-S21.lan", kind: "phone", by: "name", hidden: true },
+        { ip: "192.168.1.77", name: "", hidden: true },
+      ];
+      state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
+    },
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
