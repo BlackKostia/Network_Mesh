@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15-intel]
-        part: [test, system, package]
+        part: [test, system, vpn, package]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -41,6 +41,12 @@ jobs:
           go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
           export NM_MAC_TEST="$RUNNER_TEMP/network-mesh"
           go test ./internal/sysproxy ./internal/engine -run TestMac -v -count=1
+
+      - name: Try other VPNs
+        if: matrix.part == 'vpn'
+        run: |
+          go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
+          packaging/macos/check-vpn.sh "$RUNNER_TEMP/network-mesh"
 
       - name: Build the package
         if: matrix.part == 'package'

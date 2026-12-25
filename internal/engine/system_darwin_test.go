@@ -37,14 +37,16 @@ func TestMac(t *testing.T) {
 	defer apply(netsetup.Plan{})
 	// Neighbors come and go, networks do not.
 	table := func() string {
-		out := sh("scutil --dns | grep -v reach; ls /etc/resolver")
+		out := sh("scutil --dns | grep -v reach; ls /etc/resolver 2>/dev/null")
 		for _, r := range netsetup.Routes() {
 			out += fmt.Sprintln(r)
 		}
 		return out
 	}
+	kernel := func(when string) { t.Logf("%s:\n%s", when, sh("netstat -rnf inet | grep -v '^[0-9.]* *[0-9a-f:]* *UHL'")) }
 	before := table()
 	t.Log(before)
+	kernel("before")
 	if len(netsetup.Routes()) == 0 {
 		t.Error("no routes")
 	}
@@ -134,7 +136,8 @@ func TestMac(t *testing.T) {
 	} else {
 		t.Log(out)
 	}
-	t.Log(sh("ifconfig " + netsetup.Device + "; netstat -rnf inet | grep " + netsetup.Device + "; head /etc/resolver/*; ls -l /var/run/network-mesh-net.sock"))
+	kernel("with the adapter")
+	t.Log(sh("ifconfig " + netsetup.Device + "; head /etc/resolver/*; ls -l /var/run/network-mesh-net.sock"))
 	if out := sh("curl -sS -m10 -o /dev/null -w '%{http_code}' https://github.com"); out != "200" {
 		t.Errorf("the internet: %s", out)
 	}
@@ -162,6 +165,7 @@ func TestMac(t *testing.T) {
 	}
 
 	m.Close()
+	kernel("closed")
 	eventually(t, "nothing is left after the program ends", func() error {
 		if _, err := net.InterfaceByName(netsetup.Device); err == nil {
 			return fmt.Errorf("the adapter is still there")

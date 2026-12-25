@@ -14,7 +14,14 @@ check() { local what=$1; shift; if "$@" >/tmp/check.out 2>&1; then ok "$what"; e
 until_ok() { local n=0; until "$@" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 60 ] && return 1; sleep 0.5; done; }
 not() { ! "$@"; }
 running() { pgrep -x network-mesh; }
-shot() { [ -z "${SHOTS:-}" ] || { mkdir -p "$SHOTS"; screencapture -x "$SHOTS/$1.png" || echo "no picture $1"; }; }
+shot() {
+  [ -n "${SHOTS:-}" ] || return
+  mkdir -p "$SHOTS"
+  screencapture -x "$SHOTS/$1.png" || { echo "no picture $1"; return; }
+  # A small copy in the log, for those who can read nothing but that.
+  sips -Z 1400 -s format jpeg -s formatOptions 45 "$SHOTS/$1.png" --out /tmp/shot.jpg >/dev/null
+  base64 -i /tmp/shot.jpg | fold -w 4000 | sed "s/^/SHOT $1 /"
+}
 
 check "install" sudo installer -pkg "$pkg" -target /
 check "version" test "$("$exe" version)" = "$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)"

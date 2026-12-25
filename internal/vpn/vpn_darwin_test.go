@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"os"
 	"reflect"
 	"testing"
 )
@@ -27,4 +28,16 @@ func TestOthers(t *testing.T) {
 	if len(got) != 1 || got[0].Name != "utun6" || !got[0].Fixed {
 		t.Errorf("got %+v", got)
 	}
+}
+
+// TestList prints what this Mac has, for packaging/macos/check-vpn.sh.
+func TestList(t *testing.T) {
+	if os.Getenv("NM_VPN_LIST") == "" {
+		t.Skip("set NM_VPN_LIST")
+	}
+	l := Find(nil)
+	for _, v := range l.VPNs {
+		t.Logf("VPN: %s %s %v %v", v.ID, v.Kind, v.On, v.Devs)
+	}
+	t.Logf("hidden: %v", l.Hidden)
 }
