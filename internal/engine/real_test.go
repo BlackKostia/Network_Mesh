@@ -35,7 +35,7 @@ import (
 // only on machines that are thrown away afterwards, see
 // .github/workflows/check.yml. NM_REAL_EXE is the path of the program.
 
-const windows = runtime.GOOS == "windows"
+const onWindows = runtime.GOOS == "windows"
 
 func realExe(t *testing.T) string {
 	exe := os.Getenv("NM_REAL_EXE")
@@ -48,7 +48,7 @@ func realExe(t *testing.T) string {
 // shell runs a line in PowerShell or sh and returns what it prints.
 func shell(line string) string {
 	c := exec.Command("sh", "-c", line)
-	if windows {
+	if onWindows {
 		c = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", line)
 	}
 	out, err := c.CombinedOutput()
@@ -213,7 +213,7 @@ func newApp(t *testing.T, l *lab) *app {
 			t.Log(shell(map[bool]string{
 				true:  "ipconfig /all; route print -4; Get-DnsClientNrptRule; Get-Service *Mesh*,Tailscale*,WireGuard*; Get-WinEvent -LogName System -MaxEvents 15 | Format-List TimeCreated,ProviderName,Message",
 				false: "ip addr; ip rule; ip route show table all; resolvectl status; systemctl --no-pager status tailscale-many-net; sudo journalctl --no-pager -n 60",
-			}[windows]))
+			}[onWindows]))
 		}
 	})
 	a.ready()
@@ -234,7 +234,7 @@ func TestRealAllApps(t *testing.T) {
 	routes := map[bool]string{
 		true:  "Get-NetRoute -AddressFamily IPv4 | Where-Object InterfaceAlias -ne 'tsmany0' | Sort-Object DestinationPrefix,ifIndex | ForEach-Object { \"$($_.DestinationPrefix) $($_.NextHop) $($_.InterfaceAlias)\" }",
 		false: "ip route show table main | grep -v tsmany0",
-	}[windows]
+	}[onWindows]
 	before := shell(routes)
 	outside := func(when string) {
 		t.Helper()
@@ -270,7 +270,7 @@ func TestRealAllApps(t *testing.T) {
 	}
 	works("at first")
 	ping := "ping -c1 -W5 nas"
-	if windows {
+	if onWindows {
 		ping = "ping -4 -n 2 nas; if (!$?) { exit 1 }"
 	}
 	if out := shell(ping); strings.Contains(out, "[exit") {
@@ -344,7 +344,7 @@ func TestRealAllApps(t *testing.T) {
 	left := map[bool]string{
 		true:  "Get-NetAdapter -Name tsmany0 -ErrorAction SilentlyContinue; Get-Service NetworkMeshNet -ErrorAction SilentlyContinue; Get-DnsClientNrptRule; exit 0",
 		false: "ip link show tsmany0 2>/dev/null; ip rule | grep 5200; true",
-	}[windows]
+	}[onWindows]
 	if out := shell(left); out != "" {
 		t.Errorf("left behind: %s", out)
 	}
@@ -409,7 +409,7 @@ func wireguard(t *testing.T, name, network string) *netstack.Net {
 		t.Fatal(err)
 	}
 	line := "sudo install -m 600 " + file + " /etc/wireguard/"
-	if windows {
+	if onWindows {
 		dir := `C:\Program Files\WireGuard\Data\Configurations`
 		line = fmt.Sprintf("New-Item -Force -ItemType Directory '%s' | Out-Null; Copy-Item '%s' '%s'", dir, file, dir)
 	}
@@ -518,7 +518,7 @@ func TestRealForwarding(t *testing.T) {
 	forwarding := func(on bool, names ...string) {
 		for _, n := range names {
 			line := fmt.Sprintf("sudo sysctl -qw net/ipv4/conf/%s/forwarding=%d", n, map[bool]int{true: 1}[on])
-			if windows {
+			if onWindows {
 				line = fmt.Sprintf("Set-NetIPInterface -InterfaceAlias '%s' -AddressFamily IPv4 -Forwarding %s", n, map[bool]string{true: "Enabled", false: "Disabled"}[on])
 			}
 			if out := shell(line); out != "" {
