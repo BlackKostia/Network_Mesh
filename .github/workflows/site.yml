@@ -72,6 +72,7 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
           site/build.sh public
           packaging/repo/build.sh packages public
+          ls public/index.html public/uk/index.html public/try/index.html public/install.sh public/apt/dists/stable/InRelease
           gpgconf --kill all
           rm -rf "$GNUPGHOME"
 
