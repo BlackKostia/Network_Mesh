@@ -149,7 +149,7 @@ func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
 func TestRealOpenVPN(t *testing.T) {
 	exe := realExe(t)
 	dir := t.TempDir()
-	port := freePort(t)
+	port := freeUDPPort(t)
 	certificates(t, dir)
 	write := func(file, text string) string {
 		path := filepath.Join(dir, file)
@@ -159,7 +159,7 @@ func TestRealOpenVPN(t *testing.T) {
 		return path
 	}
 	const openvpn = `C:\Program Files\OpenVPN\bin\openvpn.exe`
-	server := write("server.conf", fmt.Sprintf("dev null\nproto tcp-server\nlocal 127.0.0.1\nport %d\ntls-server\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\nverb 3\n", port))
+	server := write("server.conf", fmt.Sprintf("dev null\ntopology subnet\nifconfig 10.68.0.2 255.255.255.0\nproto udp\nlocal 127.0.0.1\nport %d\ntls-server\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\nverb 3\n", port))
 	c := exec.Command(openvpn, "--config", server)
 	c.Dir = dir
 	var said strings.Builder
@@ -178,7 +178,7 @@ func TestRealOpenVPN(t *testing.T) {
 			t.Logf("server:\n%s\nclient:\n%s\n%s", said.String(), b, shell("Get-NetAdapter -IncludeHidden | Format-Table Name,InterfaceDescription,Status; Get-Process openvpn*; Get-Service OpenVPN*"))
 		}
 	}()
-	file := write(name+".ovpn", fmt.Sprintf("dev tun\nproto tcp-client\nremote 127.0.0.1 %d\nnobind\ntls-client\nremote-cert-tls server\ntopology subnet\nifconfig 10.68.0.1 255.255.255.0\nca ca.crt\ncert client.crt\nkey client.key\nverb 3\n", port))
+	file := write(name+".ovpn", fmt.Sprintf("dev tun\nproto udp\nremote 127.0.0.1 %d\nnobind\ntls-client\nremote-cert-tls server\ntopology subnet\nifconfig 10.68.0.1 255.255.255.0\nca ca.crt\ncert client.crt\nkey client.key\nverb 3\n", port))
 
 	os.Rename(filepath.Join(dir, "client.key"), filepath.Join(dir, "away"))
 	var ce *config.Error
