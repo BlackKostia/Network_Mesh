@@ -2,7 +2,7 @@
 
 Програма для Linux і Windows, яка збирає в одному вікні всі мережі комп'ютера. Вона тримає підключеними кілька мереж Tailscale і Headscale одночасно, вмикає та налаштовує WireGuard, OpenVPN і ZeroTier і за потреби будує мости між будь-якими з них.
 
-Розробник: [BlackKostia](https://github.com/BlackKostia). Ліцензія: GNU GPL v3. Повідомити про проблему: [Issues](https://github.com/BlackKostia/Network_Mesh/issues).
+Розробник: Недбайло Костянтин Геннадійович, [BlackKostia](https://github.com/BlackKostia) на GitHub, пошта ChessPlayerSedoy@gmail.com. Ліцензія: GNU GPL v3. Повідомити про проблему: [Issues](https://github.com/BlackKostia/Network_Mesh/issues).
 
 ## Встановлення
 
