@@ -59,7 +59,12 @@ check "service: answers" until_ok "$exe" url
 check "service: runs as the user" test "$(ps -o user= -p "$(pgrep -x network-mesh | head -1)" | tr -d ' ')" = "$(id -un)"
 check "service: page" curl -fsS -o /dev/null "$("$exe" url)"
 old=$(pgrep -x network-mesh)
-check "update over a running service" sudo installer -pkg "$pkg" -target /
+# The way the button "Update" does it, after the password.
+sum="sha256:$(shasum -a 256 "$pkg" | cut -d ' ' -f 1)"
+check "update: refuses a changed file" not sudo "$exe" install-update "$pkg" "sha256:0000"
+check "update: nothing changed" test "$old" = "$(pgrep -x network-mesh)"
+check "update over a running service" sudo "$exe" install-update "$pkg" "$sum"
+check "update: no copy is left" test -z "$(sudo find /private/var/tmp -maxdepth 1 -name 'network-mesh-*')"
 check "service: answers after the update" until_ok "$exe" url
 check "service: is a new process" test "$old" != "$(pgrep -x network-mesh)"
 open -a "$app"

@@ -35,14 +35,17 @@ func InstallAsRoot(path, digest string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
 	file := filepath.Join(dir, "network-mesh.deb")
 	if err := copyChecked(file, path, digest); err != nil {
+		os.RemoveAll(dir)
 		return err
 	}
-	c := exec.Command("apt-get", "install", "-y", file)
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
-	return c.Run()
+	// The package closes every process of this program, so a shell takes the
+	// place of this one.
+	script := `apt-get install -y "$1"; s=$?; rm -rf "$2"; exit $s`
+	err = syscall.Exec("/bin/sh", []string{"sh", "-c", script, "sh", file, dir}, os.Environ())
+	os.RemoveAll(dir)
+	return err
 }
 
 // Install asks for the password and installs the package. The package closes

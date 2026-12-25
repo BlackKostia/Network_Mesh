@@ -107,6 +107,10 @@ func RequestSudo(exe string, plan Plan) error {
 // Helper is for systems that pass the plan as input.
 func Helper(io.Reader) error { return errors.New("not used on this system") }
 
+// Reapply is not needed: the installer starts the job of the adapter again,
+// and that job sets everything up.
+func Reapply() error { return errors.New("not used on this system") }
+
 // HelperArg replaces the plan in effect. It runs as root.
 func HelperArg(arg string) error {
 	if os.Geteuid() != 0 {
