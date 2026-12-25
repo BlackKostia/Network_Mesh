@@ -46,6 +46,11 @@ class MeshService : VpnService() {
 
     private fun begin() {
         running = true
+        try {
+            startService(Intent(this, Keeper::class.java))
+        } catch (e: IllegalStateException) { // not in the foreground yet; the VPN works without it
+            Log.w("NetworkMesh", e)
+        }
         planner = Thread({ follow() }, "planner").apply { start() }
         main.removeCallbacks(watch)
         main.post(watch)
@@ -60,6 +65,7 @@ class MeshService : VpnService() {
         planner = null
         if (wanted) return begin() // turned on again in the meantime
         running = false
+        stopService(Intent(this, Keeper::class.java))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelfResult(last)
         Tile.refresh(this)

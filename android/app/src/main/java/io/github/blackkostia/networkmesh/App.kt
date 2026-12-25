@@ -10,10 +10,12 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.NetworkInterface
@@ -36,6 +38,19 @@ class App : Application() {
         tell()
         watchNetworks()
         watchScreen()
+    }
+
+    /** Turns the VPN on if it should be on and is not, then calls [done]. */
+    fun resume(done: () -> Unit = {}) = worker.post {
+        if (!MeshService.running && Core.state().optBoolean("on")) {
+            if (VpnService.prepare(this) != null) Core.power(false) // the place belongs to another VPN now
+            else try {
+                MeshService.turn(this, true)
+            } catch (e: IllegalStateException) { // not allowed at this moment
+                Log.w("NetworkMesh", e)
+            }
+        }
+        done()
     }
 
     /** Follows the real connections of the phone, never a VPN. */
