@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -105,6 +106,15 @@ func (m *Manager) nameOfNet(id string) string {
 		return n
 	}
 	name, _ := config.SystemInterface(id)
+	if o := m.official.get(); o != nil && name != "" {
+		nets := systemNets()
+		o.tell(nets)
+		for _, n := range nets {
+			if n.Name == name && n.Official != nil {
+				return cmp.Or(o.Tailnet, name)
+			}
+		}
+	}
 	return name
 }
 

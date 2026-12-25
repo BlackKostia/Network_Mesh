@@ -274,9 +274,12 @@ func TestRealAllApps(t *testing.T) {
 			err := a.call("state", nil, &s)
 			return s.AllApps.State + " " + s.AllApps.Names + " " + s.AllApps.Error, err
 		})
-		if a.state().AllApps.NoShort != (short != "") {
-			t.Errorf("short names %s: the app says %v", when, a.state().AllApps)
-		}
+		eventually(t, "the app knows whether short names work "+when, func() error {
+			if s := a.state().AllApps; s.NoShort != (short != "") {
+				return fmt.Errorf("%+v", s)
+			}
+			return nil
+		})
 		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.example.net:80"))
 		expect(t, "name with the network "+when, "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
 		expect(t, "short name "+when, "work-server hi", osDial("tcp", "server"+short+":80"))

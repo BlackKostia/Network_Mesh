@@ -288,11 +288,12 @@ const MANUAL = {
         { go: "home" },
       ]],
       ["networks", "Додати, змінити або вимкнути мережу", "Одна сторінка для всіх мереж", [
-        "Сторінка **Мережі** показує всі мережі разом. Чим зроблено мережу, видно з позначки біля назви. Користуватися всіма можна однаково.",
+        "Сторінка **Мережі** показує всі мережі разом, згруповані за типом. Користуватися всіма можна однаково.",
         ["Натисніть **Додати** й виберіть, що вам дали: обліковий запис, адресу сервера, код мережі, параметри чи файл.", "Перемикач біля назви вмикає і вимикає мережу.", "Натисніть на мережу. Праворуч буде її стан, адреса, швидкість, пристрої та все, що ходить через неї.", "**Змінити** відкриває параметри, **Журнал** показує, що відбувалося під час підключення."],
         "Кнопка **Відкрити доступ** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
         { tip: "Після зміни параметрів увімкненого WireGuard чи OpenVPN натисніть **Залишити нові**. Якщо за хвилину цього не зробити, повернуться попередні, тож помилка не відріже вас від мережі." },
         { names: [
+          ["Tailscale, встановлений окремо", "Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа теж є у списку разом із пристроями. Вмикається вона лише у своїй програмі."],
           ["Tailscale, Headscale", "**Коротке ім'я** стає частиною адрес: nas.robota.tsm. **Вихідний вузол** відкриває сайти поза мережею. **Користуватися підмережами** дає доступ до адрес за маршрутизаторами."],
           ["WireGuard", "Адреси, ключі та мережі через сервер. Може підключатися автоматично разом із системою."],
           ["OpenVPN", "Сервер, користувач, пароль, маршрути й DNS."],
@@ -654,11 +655,12 @@ const MANUAL = {
         { go: "home" },
       ]],
       ["networks", "Add, change or turn off a network", "One page for all networks", [
-        "The **Networks** page shows all networks together. The label next to the name tells what a network is made with. You use all of them the same way.",
+        "The **Networks** page shows all networks together, grouped by type. You use all of them the same way.",
         ["Press **Add** and choose what you got: an account, a server's address, a network ID, settings or a file.", "The switch next to the name turns a network on and off.", "Click a network. On the right are its state, address, speed, devices and everything that goes through it.", "**Edit** opens the settings, **Log** shows what happened while connecting."],
         "**Open access** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
         { tip: "After changing a WireGuard or OpenVPN network that is on, press **Keep the new ones**. If you don't within a minute, the old settings return, so a mistake does not cut you off." },
         { names: [
+          ["Tailscale installed separately", "If Tailscale's own program runs on this computer too, its network is in the list with its devices. It is turned on and off only in that program."],
           ["Tailscale, Headscale", "**Short name** becomes part of addresses: nas.work.tsm. **Exit node** opens sites outside the network. **Use subnets** gives access to addresses behind routers."],
           ["WireGuard", "Addresses, keys and the networks through the server. Can connect automatically together with the system."],
           ["OpenVPN", "Server, user, password, routes and DNS."],

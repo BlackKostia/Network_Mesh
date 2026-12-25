@@ -237,15 +237,15 @@ func TestAllApps(t *testing.T) {
 		})
 		expect(t, "full name", "home-nas hi", dial("tcp", "nas.home-net.ts.net:80"))
 		expect(t, "another port", "home-nas-81 hi", dial("tcp", "nas.home.tsm:81"))
-		// It depends on the lab's /etc/resolv.conf, and the app has to notice.
-		server := "server"
-		if m.State().AllApps.NoShort {
-			if s, err := dial("tcp", "server:80")(); err == nil {
-				t.Errorf("the short name works: %s", s)
+		// Whether "server" alone works depends on the lab's /etc/resolv.conf, and
+		// the app has to notice.
+		expect(t, "short name", "work-server hi", func() (string, error) {
+			got, err := dial("tcp", "server:80")()
+			if err != nil && m.State().AllApps.NoShort {
+				return dial("tcp", "server.tsm:80")()
 			}
-			server = "server.tsm"
-		}
-		expect(t, "short name "+server, "work-server hi", dial("tcp", server+":80"))
+			return got, err
+		})
 		expect(t, "behind a router", "lan-10.77.0.8:22 hi", dial("tcp", "10.77.0.8.home.tsm:22"))
 		expect(t, "udp", "udp hi", dial("udp", "nas.home-net.ts.net:53"))
 	}

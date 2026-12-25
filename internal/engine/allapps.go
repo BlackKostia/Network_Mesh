@@ -42,12 +42,12 @@ type AllAppsState struct {
 }
 
 type namesState struct {
-	code    string
-	noShort bool // see AllAppsState
-	other   []string
-	since   time.Time // when it was turned on
-	last    time.Time // of the last look
-	busy    bool
+	code       string
+	shortFails int // how many looks in a row did not find a short name
+	other      []string
+	since      time.Time // when it was turned on
+	last       time.Time // of the last look
+	busy       bool
 }
 
 func nodeByID(st *ipnstate.Status, id string) *ipnstate.PeerStatus {
@@ -229,6 +229,9 @@ func (m *Manager) reconcileBookLocked() {
 	pause := time.Minute
 	if m.names.code != "ok" {
 		pause = 4 * time.Second
+	} else if m.names.shortFails == 1 {
+		// Programs, this one too, may use an old /etc/resolv.conf for 5 seconds.
+		pause = 6 * time.Second
 	}
 	if !m.names.busy && time.Since(m.names.last) > pause {
 		m.names.busy = true
@@ -286,8 +289,10 @@ func (m *Manager) checkNames(b *book) {
 	}
 	n := &m.names
 	n.busy, n.last, n.other = false, time.Now(), other
-	if !late {
-		n.noShort = noShort
+	if !noShort {
+		n.shortFails = 0
+	} else if !late {
+		n.shortFails++
 	}
 	switch {
 	case ok:
@@ -315,7 +320,7 @@ func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
 	default:
 		s.State = "on"
 		s.Names, s.Other = m.names.code, append(s.Other, m.names.other...)
-		s.NoShort = s.Names == "ok" && m.names.noShort
+		s.NoShort = s.Names == "ok" && m.names.shortFails > 1
 		if s.Names == "" {
 			s.Names = "wait"
 		}
