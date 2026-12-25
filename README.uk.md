@@ -185,6 +185,8 @@
 
 ## Розробка
 
+Головний розробник та інженер ПЗ: Костянтин Недбайло. Код написано за допомогою Claude, ШІ-помічника від Anthropic.
+
 Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json` і `main.go`, описати її в `CHANGELOG.md`, а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
 
 Сценарій [Actions → Check](https://github.com/BlackKostia/Network_Mesh/actions/workflows/check.yml) встановлює програму на справжні Windows і Linux та перевіряє мережі для всіх програм, мости, службу, вікно, WireGuard і ZeroTier.
