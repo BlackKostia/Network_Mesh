@@ -37,6 +37,8 @@ func TestRemote(t *testing.T) {
 		{"profile/enable", `{"id":"w","enabled":true}`, "passed"},
 		{"profile/enable", `{"id":"w"}`, "own_way"},
 		{"profile/save", `{"id":"w","controlURL":"https://other"}`, "own_way"},
+		{"profile/save", `{"id":"w"} {}`, "own_way"}, // the handler reads only the first value
+		{"profile/enable", `{"id":"w"}]`, "own_way"},
 		{"mode/apply", `{"id":"off"}`, "own_way"},
 		{"mode/apply", `{"id":"on"}`, "passed"},
 		{"bridge/save", `{}`, "passed"},

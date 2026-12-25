@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -250,7 +251,7 @@ func (m *Manager) lookupThrough(ctx context.Context, iface, host string) (netip.
 	if err != nil {
 		return netip.Addr{}, errNoName
 	}
-	q, err := (&dnsmessage.Message{Header: dnsmessage.Header{ID: 1, RecursionDesired: true}, Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}).Pack()
+	q, err := (&dnsmessage.Message{Header: dnsmessage.Header{ID: uint16(rand.IntN(1 << 16)), RecursionDesired: true}, Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}).Pack()
 	if err != nil {
 		return netip.Addr{}, err
 	}

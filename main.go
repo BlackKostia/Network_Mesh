@@ -29,6 +29,7 @@ import (
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
+	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
 )
 
@@ -99,9 +100,13 @@ func main() {
 			os.Exit(1) // it has reported the error
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
+		case "reapply":
+			err = netsetup.Reapply()
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
+	case "install-update": // started as root by the password prompt
+		err = update.InstallAsRoot(flag.Arg(1), flag.Arg(2))
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
 	case "run":

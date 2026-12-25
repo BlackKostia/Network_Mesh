@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,30 @@ func TestInvites(t *testing.T) {
 		if _, err := m.Invite(v); err == nil {
 			t.Errorf("accepted: %+v", v)
 		}
+	}
+}
+
+// The address of a guest means somebody else in another Wi-Fi.
+func TestGuestAfterMove(t *testing.T) {
+	m, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	at := func(own string) *inviteServer {
+		return &inviteServer{m: m, id: "i", at: place{ip: netip.MustParseAddr(own)}}
+	}
+	guest := netip.MustParseAddr("192.168.1.23")
+	home := at("192.168.1.5")
+	update(t, m, func(c *config.Config) {
+		c.Settings.ProxyEnabled = false
+		c.Invites = []config.Invite{{ID: "i", Token: strings.Repeat("t", 26), Kind: config.InviteTCP, Net: "if:*", Host: "localhost", Port: 22,
+			Via: "if:wlan0", ListenPort: 20000, Expires: time.Now().Add(time.Hour), Guests: []string{home.guest(guest)}}}
+	})
+	if !home.admitted(guest) {
+		t.Error("the guest is not let in")
+	}
+	if at("192.168.1.80").admitted(guest) {
+		t.Error("a stranger is let in")
 	}
 }

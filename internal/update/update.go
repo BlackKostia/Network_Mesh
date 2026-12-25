@@ -136,19 +136,32 @@ func (r *Release) Download(ctx context.Context, dir string) (string, error) {
 	}
 	defer res.Body.Close()
 	path := filepath.Join(dir, installerName(r.Version))
+	return path, saveChecked(path, res.Body, r.asset.Digest)
+}
+
+// saveChecked writes a new file and keeps it only if it has the digest.
+func saveChecked(path string, from io.Reader, digest string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return "", err
+		return err
 	}
 	sum := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, sum), io.LimitReader(res.Body, maxSize))
+	_, err = io.Copy(io.MultiWriter(f, sum), io.LimitReader(from, maxSize))
 	err = errors.Join(err, f.Close())
-	if got := "sha256:" + hex.EncodeToString(sum.Sum(nil)); err == nil && got != r.asset.Digest {
-		err = fmt.Errorf("the downloaded file is damaged (%s instead of %s)", got, r.asset.Digest)
+	if got := "sha256:" + hex.EncodeToString(sum.Sum(nil)); err == nil && got != digest {
+		err = fmt.Errorf("the downloaded file is damaged (%s instead of %s)", got, digest)
 	}
 	if err != nil {
 		os.Remove(path)
-		return "", err
 	}
-	return path, nil
+	return err
+}
+
+func copyChecked(to, from, digest string) error {
+	f, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return saveChecked(to, f, digest)
 }
