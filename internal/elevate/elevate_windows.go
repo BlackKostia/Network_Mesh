@@ -6,6 +6,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // shellExecuteInfo is SHELLEXECUTEINFOW.
@@ -28,6 +29,27 @@ type shellExecuteInfo struct {
 }
 
 var shellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+
+// Windows passes on nothing but a number from the administrator's part, so its
+// error goes through a value that everybody can read.
+const (
+	reportKey   = `SOFTWARE\Network_Mesh`
+	reportValue = "Error"
+)
+
+// Report leaves the result of the administrator's part for Run.
+func Report(err error) {
+	k, _, kerr := registry.CreateKey(registry.LOCAL_MACHINE, reportKey, registry.SET_VALUE|registry.WOW64_64KEY)
+	if kerr != nil {
+		return
+	}
+	defer k.Close()
+	if err == nil {
+		k.DeleteValue(reportValue)
+		return
+	}
+	k.SetStringValue(reportValue, err.Error())
+}
 
 // Run runs exe as administrator and waits for it. Windows does not pass on what
 // it prints, so the string is always empty.
@@ -57,6 +79,12 @@ func Run(exe string, args ...string) (string, error) {
 		return "", err
 	}
 	if code != 0 {
+		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, reportKey, registry.QUERY_VALUE|registry.WOW64_64KEY); err == nil {
+			defer k.Close()
+			if msg, _, err := k.GetStringValue(reportValue); err == nil && msg != "" {
+				return "", errors.New(msg)
+			}
+		}
 		return "", fmt.Errorf("the administrator's part failed (exit code %d)", code)
 	}
 	return "", nil

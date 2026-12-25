@@ -29,7 +29,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 
 [The script](site/pages/install.sh) adds a signed package repository, so new versions arrive with the other updates of the system. You can also download the package from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest) and install it yourself, for example with `sudo apt install ./network-mesh_*_amd64.deb`. That copy offers new versions in its window.
 
-**Windows 10/11** (64-bit): run `network-mesh-setup-*.exe` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed, so SmartScreen may show a warning.
+**Windows 10/11** (64-bit): run `network-mesh-setup-*.exe` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed yet, so SmartScreen may show a warning ([code signing policy](CODE_SIGNING.md)).
 
 **macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest); versions after 0.13.0 have it. It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
 
@@ -40,7 +40,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 | | |
 |---|---|
 | Linux | In daily use. This is the main platform. |
-| Windows | Complete, but not yet tested enough on real computers. That concerns most of all “For all programs”, statistics, and bridges that need administrator rights. |
+| Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
 | macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
 | Security | No independent audit yet. |
 

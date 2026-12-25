@@ -26,6 +26,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/tailscale/go-winio"
+	"github.com/tailscale/wf"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
@@ -47,7 +48,10 @@ const (
 	pipeName    = `\\.\pipe\NetworkMeshNet`
 	planKey     = `SOFTWARE\Network_Mesh`
 	planValue   = "Net"
-	mtu         = 1500
+	// The adapters that forward packets because of the service, so that a
+	// service that did not end properly leaves nothing behind.
+	forwardValue = "Forwarding"
+	mtu          = 1500
 )
 
 type applied struct {
@@ -169,6 +173,7 @@ func HelperArg(arg string) error {
 	if err := removeService(m); err != nil {
 		return err
 	}
+	resetForwarding() // if the service could not
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, planKey, registry.SET_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return err
@@ -353,7 +358,12 @@ func hold(stop <-chan struct{}) error {
 	if err := retry(func() error { return setInterface(luid, len(a.Plan.Forward) > 0) }); err != nil {
 		return err
 	}
-	defer forward(a.Plan.Forward)()
+	fw, err := newForwarder(a.Plan.Forward, luid)
+	if err != nil {
+		return err
+	}
+	defer fw.close()
+	fw.sync()
 	session, err := ad.StartSession(1 << 22)
 	if err != nil {
 		return err
@@ -390,7 +400,16 @@ func hold(stop <-chan struct{}) error {
 			h.serve(c, luid, routes, a.Plan)
 		}
 	})
-	<-stop
+	for tick := time.NewTicker(3 * time.Second); ; {
+		select {
+		case <-tick.C:
+			fw.sync()
+			continue
+		case <-stop:
+			tick.Stop()
+		}
+		break
+	}
 	close(quit)
 	ln.Close()
 	h.drop()
@@ -421,34 +440,143 @@ func setInterface(luid winipcfg.LUID, forwarding bool) error {
 	return row.Set()
 }
 
-// forward lets devices of other networks reach the adapter, and returns what
-// undoes that.
-func forward(names []string) (undo func()) {
-	var changed []winipcfg.LUID
-	set := func(luid winipcfg.LUID, on bool) bool {
+func setForwarding(luid winipcfg.LUID, on bool) error {
+	row, err := luid.IPInterface(windows.AF_INET)
+	if err != nil {
+		return err
+	}
+	row.ForwardingEnabled = on
+	row.SitePrefixLength = 0
+	return row.Set()
+}
+
+func adapter(name string) (luid winipcfg.LUID, index uint32, ok bool) {
+	i, err := net.InterfaceByName(name)
+	if err != nil {
+		return 0, 0, false // down now
+	}
+	luid, err = winipcfg.LUIDFromIndex(uint32(i.Index))
+	return luid, uint32(i.Index), err == nil
+}
+
+// forwarder lets devices of other networks reach the adapter, and nothing else
+// through this computer. Windows passes packets from an adapter that forwards
+// on to every other one, so a filter refuses the rest.
+type forwarder struct {
+	names   []string
+	own     uint32 // index of the adapter
+	filter  *wf.Session
+	changed map[winipcfg.LUID]forwarding
+}
+
+type forwarding struct {
+	name  string
+	index uint32
+	rule  wf.RuleID
+}
+
+func newForwarder(names []string, own winipcfg.LUID) (*forwarder, error) {
+	resetForwarding()
+	f := &forwarder{names: names, changed: map[winipcfg.LUID]forwarding{}}
+	if len(names) == 0 {
+		return f, nil
+	}
+	i, err := own.Interface()
+	if err != nil {
+		return nil, err
+	}
+	f.own = i.InterfaceIndex
+	// The filters go away together with this process.
+	err = retry(func() (err error) {
+		f.filter, err = wf.New(&wf.Options{Name: "Network_Mesh", Dynamic: true})
+		return err
+	})
+	return f, err
+}
+
+// sync sets up the adapters that are there now. A VPN gets a new adapter each
+// time it connects, often with the same LUID.
+func (f *forwarder) sync() {
+	for luid, c := range f.changed {
+		// The next adapter may get the index of one that is gone.
+		if _, index, ok := adapter(c.name); !ok || index != c.index {
+			f.filter.DeleteRule(c.rule)
+			delete(f.changed, luid)
+		}
+	}
+	for _, n := range f.names {
+		luid, index, ok := adapter(n)
+		if !ok {
+			continue
+		}
 		row, err := luid.IPInterface(windows.AF_INET)
-		if err != nil || row.ForwardingEnabled == on {
-			return false
+		if err != nil || row.ForwardingEnabled {
+			continue // done, or the computer already routes for this network
 		}
-		row.ForwardingEnabled = on
-		row.SitePrefixLength = 0
-		return row.Set() == nil
+		if _, blocked := f.changed[luid]; !blocked {
+			rule, err := f.block(index)
+			if err != nil {
+				continue
+			}
+			f.changed[luid] = forwarding{n, index, rule}
+			f.remember()
+		}
+		setForwarding(luid, true) // if this fails, the next sync tries again
 	}
+}
+
+// block refuses packets from an adapter to all others but ours.
+func (f *forwarder) block(index uint32) (wf.RuleID, error) {
+	id, err := windows.GenerateGUID()
+	if err != nil {
+		return wf.RuleID{}, err
+	}
+	return wf.RuleID(id), f.filter.AddRule(&wf.Rule{
+		ID: wf.RuleID(id), Name: "Network_Mesh: only bridges", Layer: wf.LayerIPForwardV4, Weight: 15,
+		Conditions: []*wf.Match{
+			{Field: wf.FieldSourceInterfaceIndex, Op: wf.MatchTypeEqual, Value: index},
+			{Field: wf.FieldDestinationInterfaceIndex, Op: wf.MatchTypeNotEqual, Value: f.own},
+		},
+		Action: wf.ActionBlock, HardAction: true,
+	})
+}
+
+func (f *forwarder) remember() {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	var names []string
+	for _, c := range f.changed {
+		if !slices.Contains(names, c.name) {
+			names = append(names, c.name)
+		}
+	}
+	k.SetStringsValue(forwardValue, names)
+}
+
+func (f *forwarder) close() {
+	resetForwarding()
+	if f.filter != nil {
+		f.filter.Close()
+	}
+}
+
+// resetForwarding turns off what a forwarder has turned on.
+func resetForwarding() {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.QUERY_VALUE|registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	names, _, _ := k.GetStringsValue(forwardValue)
 	for _, n := range names {
-		i, err := net.InterfaceByName(n)
-		if err != nil {
-			continue // down now
-		}
-		luid, err := winipcfg.LUIDFromIndex(uint32(i.Index))
-		if err == nil && set(luid, true) {
-			changed = append(changed, luid)
+		if luid, _, ok := adapter(n); ok {
+			setForwarding(luid, false)
 		}
 	}
-	return func() {
-		for _, l := range changed {
-			set(l, false)
-		}
-	}
+	k.DeleteValue(forwardValue)
 }
 
 // hub passes packets between the adapter and the app.

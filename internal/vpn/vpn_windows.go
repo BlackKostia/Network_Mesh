@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -171,6 +173,39 @@ func Set(exe, id string, on bool) error {
 	return err
 }
 
+// switchService starts or stops a service and waits until it has done so.
+func switchService(name string, on bool) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(name)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	want := svc.Stopped
+	if on {
+		want = svc.Running
+		err = s.Start()
+	} else {
+		// ZeroTier can end before it has answered, which counts as an error.
+		_, err = s.Control(svc.Stop)
+	}
+	for range 120 {
+		st, qerr := s.Query()
+		if qerr != nil {
+			return qerr
+		}
+		if st.State == want {
+			return nil
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return fmt.Errorf("the service %s does not react: %w", name, cmp.Or(err, error(windows.ERROR_TIMEOUT)))
+}
+
 // Helper does the administrator's part.
 func Helper(args []string, _ io.Writer) error {
 	wireguard := programFiles("WireGuard", "wireguard.exe")
@@ -196,7 +231,7 @@ func Helper(args []string, _ io.Writer) error {
 	m, name := split(args[1])
 	switch {
 	case m == "zt":
-		return run(filepath.Join(os.Getenv("SystemRoot"), "System32", "net.exe"), map[bool]string{true: "start", false: "stop"}[up], ztService)
+		return switchService(ztService, up)
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
 			return run(wireguard, "/uninstalltunnelservice", name)
