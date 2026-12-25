@@ -357,26 +357,27 @@ type farDial func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 func hexKey(b [32]byte) string { return hex.EncodeToString(b[:]) }
 func b64(b [32]byte) string    { return base64.StdEncoding.EncodeToString(b[:]) }
 
-// TestRealWireGuard uses the system's own WireGuard, with a real tunnel.
-func TestRealWireGuard(t *testing.T) {
-	exe := realExe(t)
-	const name = "nm-test"
+// wireguard gives the system's own WireGuard a configuration: this computer is
+// <network>.1 and the peer, which lives in this process, is <network>.2. To the
+// system the peer is a computer far away.
+func wireguard(t *testing.T, name, network string) *netstack.Net {
+	t.Helper()
 	mine, theirs := key.NewNode(), key.NewNode()
-	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.66.0.2")}, nil, 1420)
+	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(network + ".2")}, nil, 1420)
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := freePort(t)
-	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "peer: "))
-	defer dev.Close()
-	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\n",
-		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()))); err != nil {
+	myPort, port := freePort(t), freePort(t)
+	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, name+" peer: "))
+	t.Cleanup(dev.Close)
+	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=127.0.0.1:%d\n",
+		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), myPort)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.Up(); err != nil {
 		t.Fatal(err)
 	}
-	ln, err := stack.ListenTCPAddrPort(netip.MustParseAddrPort("10.66.0.2:80"))
+	ln, err := stack.ListenTCPAddrPort(netip.MustParseAddrPort(network + ".2:80"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,19 +390,28 @@ func TestRealWireGuard(t *testing.T) {
 			go greet(c, "wireguard")
 		}
 	}()
-
-	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.66.0.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 10.66.0.0/24\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n",
-		b64(mine.Raw32()), b64(theirs.Public().Raw32()), port)
+	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = %s.0/24\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n",
+		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), network, port)
 	file := filepath.Join(t.TempDir(), name+".conf")
 	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	line := "sudo install -m 600 " + file + " /etc/wireguard/"
 	if windows {
 		dir := `C:\Program Files\WireGuard\Data\Configurations`
-		t.Log(shell(fmt.Sprintf("New-Item -Force -ItemType Directory '%s' | Out-Null; Copy-Item '%s' '%s'", dir, file, dir)))
-	} else {
-		t.Log(shell("sudo install -m 600 " + file + " /etc/wireguard/"))
+		line = fmt.Sprintf("New-Item -Force -ItemType Directory '%s' | Out-Null; Copy-Item '%s' '%s'", dir, file, dir)
 	}
+	if out := shell(line); out != "" {
+		t.Fatal(out)
+	}
+	return stack
+}
+
+// TestRealWireGuard uses the system's own WireGuard, with a real tunnel.
+func TestRealWireGuard(t *testing.T) {
+	exe := realExe(t)
+	const name = "nm-test"
+	stack := wireguard(t, name, "10.66.0")
 	known, err := vpn.Scan(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -436,7 +446,6 @@ func TestRealWireGuard(t *testing.T) {
 	if v, on := find(); !on || !slices.Equal(v.Devs, []string{name}) {
 		t.Errorf("running: %+v", v)
 	}
-	// The peer lives in this process, so to the system it is a computer far away.
 	peer := func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
 		return stack.DialContextTCPAddrPort(ctx, addr)
 	}
@@ -449,6 +458,96 @@ func TestRealWireGuard(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// TestRealForwarding makes sure that a bridge opens its device to a network of
+// this computer, and nothing else.
+func TestRealForwarding(t *testing.T) {
+	exe := realExe(t)
+	first, second := wireguard(t, "nm-first", "10.68.0"), wireguard(t, "nm-second", "10.69.0")
+	if _, err := vpn.Scan(exe); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"wg:nm-first", "wg:nm-second"} {
+		if err := vpn.Set(exe, id, true); err != nil {
+			t.Fatal(err)
+		}
+		defer vpn.Set(exe, id, false)
+	}
+	expect(t, "first tunnel", "wireguard hi", osDial("tcp", "10.68.0.2:80"))
+	expect(t, "second tunnel", "wireguard hi", osDial("tcp", "10.69.0.2:80"))
+
+	in, err := second.ListenUDPAddrPort(netip.MustParseAddrPort("10.69.0.2:9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	passes := func() bool {
+		out, err := first.DialUDPAddrPort(netip.AddrPort{}, netip.MustParseAddrPort("10.69.0.2:9"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer out.Close()
+		buf := make([]byte, 100)
+		for in.SetReadDeadline(time.Now().Add(time.Millisecond)); ; { // late ones
+			if _, _, err := in.ReadFrom(buf); err != nil {
+				break
+			}
+		}
+		for range 5 {
+			out.Write([]byte("hi"))
+			in.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
+			if _, _, err := in.ReadFrom(buf); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	forwarding := func(on bool, names ...string) {
+		for _, n := range names {
+			line := fmt.Sprintf("sudo sysctl -qw net/ipv4/conf/%s/forwarding=%d", n, map[bool]int{true: 1}[on])
+			if windows {
+				line = fmt.Sprintf("Set-NetIPInterface -InterfaceAlias '%s' -AddressFamily IPv4 -Forwarding %s", n, map[bool]string{true: "Enabled", false: "Disabled"}[on])
+			}
+			if out := shell(line); out != "" {
+				t.Log(out)
+			}
+		}
+	}
+	if passes() {
+		t.Fatal("the system itself passes packets on")
+	}
+	forwarding(true, "nm-first", "nm-second")
+	if !passes() {
+		t.Error("this test would not notice anything")
+	}
+	forwarding(false, "nm-second")
+	t.Logf("one side is enough: %v", passes())
+	forwarding(false, "nm-first")
+
+	l := newLab(t)
+	a := newApp(t, l)
+	defer a.kill()
+	id := a.bridge(config.Bridge{Name: "device", Kind: "device", From: "if:nm-first", To: "h", TargetHost: "nas"})
+	a.run("permit")
+	nas := a.bridgeOn(id).VirtualIP
+	works := func() (string, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		return ask(first.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort(nas+":80")))
+	}
+	expect(t, "the bridge", "home-nas hi", works)
+	if passes() {
+		t.Error("other networks are not closed with a bridge")
+	}
+	a.must("bridge/remove", map[string]string{"id": id}, nil)
+	a.run("permit")
+	if passes() {
+		t.Error("other networks are not closed after a bridge")
+	}
+	if _, err := works(); err == nil {
+		t.Error("the removed bridge still works")
+	}
 }
 
 // acrossBridges connects a network of the system with the two test networks,

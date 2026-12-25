@@ -93,7 +93,7 @@ jobs:
           name: zerotier
           path: zt.txt
           retention-days: 1
-      - run: chmod +x real.test && ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 25m
+      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 25m
 
   windows:
     needs: build
@@ -138,6 +138,9 @@ jobs:
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 5
           ./real.test.exe '-test.run=^TestRealWireGuard$' '-test.v' '-test.timeout=8m'
+      - name: A bridge opens nothing else
+        if: always()
+        run: ./real.test.exe '-test.run=^TestRealForwarding$' '-test.v' '-test.timeout=8m'
       - name: ZeroTier
         if: always() && matrix.os == 'windows-2025'
         run: |
@@ -158,6 +161,39 @@ jobs:
           $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+
+  window:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Install
+        run: |
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          choco install wireguard -y --no-progress | Select-Object -Last 5
+          $wg = 'C:\Program Files\WireGuard'
+          $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
+          $key = & "$wg\wg.exe" genkey
+          "[Interface]`nPrivateKey = $key`nAddress = 10.70.0.1/24" | Set-Content "$dir\nm-window.conf"
+          npm install --no-save --no-audit --no-fund playwright-core
+      - name: Use the window
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          Start-Process 'C:\Program Files\Network_Mesh\network-mesh.exe'
+          node packaging/windows/check-window.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: shots
+          retention-days: 7
 
   linux:
     needs: build
