@@ -185,6 +185,7 @@
       await later(400);
       const net = find(state.profiles, p), d = net.peers.find((x) => [x.name, x.dns, x.ips[0]].includes(name));
       if (!d) return { steps: [step("net", "on", net.name), step("find", "missing", name, "fail")] };
+      if (!d.online) return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("device", "offline", new Date(now() - 95 * 6e4).toISOString(), "fail")] };
       return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("path", d.direct ? "direct" : "relay", String(Math.round(ping(name).latencyMs)), d.direct ? "ok" : "warn"), ...(port ? [step("port", "open", String(port))] : [])] };
     },
     "host/vpn": async ({ id, enabled }) => { await later(500); find(vpns, id).on = enabled; },

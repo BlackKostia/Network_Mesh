@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network_Mesh: усі ваші мережі в одному вікні</title>
+<meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN і ZeroTier поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux і Windows.">
+<meta property="og:title" content="Network_Mesh: усі ваші мережі в одному вікні">
+<meta property="og:description" content="Кілька мереж Tailscale одночасно, WireGuard, OpenVPN і ZeroTier та мости між ними.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/uk/">
+<meta property="og:image" content="https://blackkostia.github.io/Network_Mesh/img/poster.uk.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://blackkostia.github.io/Network_Mesh/uk/">
+<link rel="alternate" hreflang="uk" href="https://blackkostia.github.io/Network_Mesh/uk/">
+<link rel="alternate" hreflang="en" href="https://blackkostia.github.io/Network_Mesh/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <header>
+    <a class="brand" href="./"><img src="../icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a href="#install">Встановити</a>
+    <a href="https://github.com/BlackKostia/Network_Mesh">GitHub</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+  </header>
+  <h1>Усі ваші мережі в одному вікні</h1>
+  <p class="lead">Домашня, робоча й тестова мережі Tailscale підключені одночасно. WireGuard, OpenVPN і ZeroTier вмикаються поруч. А коли двом мережам треба дістатися одна до одної, побудуйте міст.</p>
+  <div class="start">
+    <a class="button" href="#install">Встановити</a>
+    <a class="button plain" href="../try/?lang=uk">Спробувати в браузері</a>
+  </div>
+  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 51 секунда, без звуку"></video>
+</div></div>
+
+<main class="wrap">
+  <section>
+    <div class="show">
+      <div class="side">
+        <h2>Мости між мережами</h2>
+        <p>Міст дає пристроям однієї мережі доступ до ресурсу в іншій через ваш комп'ютер.</p>
+        <ul>
+          <li>Відкрийте один порт, увесь пристрій або підмережу.</li>
+          <li>Обмежте доступ вибраними пристроями або кількома годинами.</li>
+          <li>Дивіться, хто під'єднувався і кому відмовлено.</li>
+          <li>З'єднуйте будь-які мережі, зокрема Wi-Fi, Ethernet і Docker.</li>
+        </ul>
+      </div>
+      <img src="../img/map.uk.webp" width="2200" height="1380" loading="lazy" alt="Карта мостів: угорі мережі Дім, Робота й Лабораторія, посередині цей комп'ютер, унизу WireGuard, Docker, Wi-Fi і ZeroTier">
+    </div>
+    <div class="show turned">
+      <div class="side">
+        <h2>Кожен пристрій за іменем</h2>
+        <p>Увімкніть режим «Для всіх програм» один раз, і пристрої всіх мереж Tailscale та Headscale відкриватимуться за іменем у SSH, віддаленому столі, базах даних і браузерах.</p>
+        <p>У двох мережах може бути пристрій <code>nas</code> або однакові адреси. Кожен пристрій має на вашому комп'ютері власну сталу адресу, тому вони не заважають один одному.</p>
+      </div>
+      <img src="../img/devices.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв із трьох мереж з адресами та станом з'єднання">
+    </div>
+  </section>
+
+  <section>
+    <h2>Що ще вміє програма</h2>
+    <div class="more">
+      <div><h3>Діагностика</h3><p>Крок за кроком перевіряє шлях до пристрою, порту чи сайту й каже, де обрив.</p></div>
+      <div><h3>Статистика</h3><p>Швидкість і трафік від останніх 5 хвилин до 30 днів. Історія лишається на вашому комп'ютері.</p></div>
+      <div><h3>Режими</h3><p>Одним натисканням вмикають потрібні зараз мережі й мости, а решту вимикають.</p></div>
+      <div><h3>Інші VPN</h3><p>Вмикає й вимикає WireGuard, OpenVPN і ZeroTier. У Linux ще й змінює їхні налаштування та скасовує зміну, яку ви не підтвердили.</p></div>
+      <div><h3>Без вікна</h3><p>Версія для командного рядка працює на серверах і показує той самий інтерфейс у браузері.</p></div>
+      <div><h3>Довідка всередині</h3><p>Завдання з кроками для кожного типу мереж, українською та англійською.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Встановлення</h2>
+    <div class="install">
+      <div>
+        <h3>Linux</h3>
+        <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Скопійовано">Копіювати</button></div>
+        <p>Для Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora й openSUSE на 64-розрядних комп'ютерах Intel та AMD. Команда додає підписаний репозиторій, тому нові версії приходять разом з іншими оновленнями системи. За бажання спершу <a href="../install.sh">прочитайте сценарій</a>.</p>
+      </div>
+      <div>
+        <h3>Windows 10 і 11</h3>
+        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-setup</code></a> з останнього випуску. Встановлювач ще не підписаний, тому Windows може показати попередження.</p>
+        <p>Цю версію ще перевіряють на справжніх комп'ютерах. Можливі помилки, <a href="https://github.com/BlackKostia/Network_Mesh/issues">повідомляйте про них</a>.</p>
+      </div>
+      <div>
+        <h3>Сервери та Linux на ARM</h3>
+        <p>Візьміть <code>network-mesh-cli-linux</code> з <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">останнього випуску</a> і запустіть з командою <code>serve</code>. Програма надрукує адресу, за якою інтерфейс відкриється в браузері.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Що варто знати наперед</h2>
+    <table class="facts">
+      <tr><th>Ціна</th><td>Безкоштовно. Код відкритий за ліцензією GNU GPL v3.</td></tr>
+      <tr><th>Облікові записи</th><td>Власного немає. Ви входите в кожну мережу як завжди, а ключі лишаються на вашому комп'ютері.</td></tr>
+      <tr><th>Що надсилається</th><td>Програма питає GitHub про нові версії, це можна вимкнути. Вузли Tailscale надсилають діагностичні журнали компанії Tailscale, як і звичайний клієнт; у README написано, як це вимкнути.</td></tr>
+      <tr><th>Права адміністратора</th><td>Для підключення мереж не потрібні. Режим «Для всіх програм» і деякі мости один раз питають пароль.</td></tr>
+      <tr><th>Безпека</th><td>Незалежної перевірки ще не було. Міст відкриває шлях у мережу, тож переконайтеся, що її власник не проти.</td></tr>
+      <tr><th>macOS</th><td>Поки немає.</td></tr>
+    </table>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>Розробник: Недбайло Костянтин Геннадійович, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомити про проблему</a></p>
+  <p>Незалежний проєкт, не пов'язаний із Tailscale, WireGuard, OpenVPN чи ZeroTier. Назви належать їхнім власникам. Мережі на знімках і у відео вигадані.</p>
+</div></footer>
+<script src="../copy.js"></script>
+</body>
+</html>
