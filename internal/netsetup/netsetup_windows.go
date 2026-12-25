@@ -466,12 +466,18 @@ type forwarder struct {
 	names   []string
 	own     uint32 // index of the adapter
 	filter  *wf.Session
-	changed map[winipcfg.LUID]string
+	changed map[winipcfg.LUID]forwarding
+}
+
+type forwarding struct {
+	name  string
+	index uint32
+	rule  wf.RuleID
 }
 
 func newForwarder(names []string, own winipcfg.LUID) (*forwarder, error) {
 	resetForwarding()
-	f := &forwarder{names: names, changed: map[winipcfg.LUID]string{}}
+	f := &forwarder{names: names, changed: map[winipcfg.LUID]forwarding{}}
 	if len(names) == 0 {
 		return f, nil
 	}
@@ -489,36 +495,50 @@ func newForwarder(names []string, own winipcfg.LUID) (*forwarder, error) {
 }
 
 // sync sets up the adapters that are there now. A VPN gets a new adapter each
-// time it connects.
+// time it connects, often with the same LUID.
 func (f *forwarder) sync() {
-	for _, n := range f.names {
-		luid, index, ok := adapter(n)
-		if !ok || f.changed[luid] != "" {
-			continue
-		}
-		if row, err := luid.IPInterface(windows.AF_INET); err != nil || row.ForwardingEnabled {
-			continue // the computer already routes for this network
-		}
-		id, err := windows.GenerateGUID()
-		if err != nil {
-			continue
-		}
-		if f.filter.AddRule(&wf.Rule{
-			ID: wf.RuleID(id), Name: "Network_Mesh: only bridges", Layer: wf.LayerIPForwardV4, Weight: 15,
-			Conditions: []*wf.Match{
-				{Field: wf.FieldSourceInterfaceIndex, Op: wf.MatchTypeEqual, Value: index},
-				{Field: wf.FieldDestinationInterfaceIndex, Op: wf.MatchTypeNotEqual, Value: f.own},
-			},
-			Action: wf.ActionBlock, HardAction: true,
-		}) != nil {
-			continue
-		}
-		f.changed[luid] = n
-		f.remember()
-		if setForwarding(luid, true) != nil {
-			delete(f.changed, luid) // the next sync tries again
+	for luid, c := range f.changed {
+		// The next adapter may get the index of one that is gone.
+		if _, index, ok := adapter(c.name); !ok || index != c.index {
+			f.filter.DeleteRule(c.rule)
+			delete(f.changed, luid)
 		}
 	}
+	for _, n := range f.names {
+		luid, index, ok := adapter(n)
+		if !ok {
+			continue
+		}
+		row, err := luid.IPInterface(windows.AF_INET)
+		if err != nil || row.ForwardingEnabled {
+			continue // done, or the computer already routes for this network
+		}
+		if _, blocked := f.changed[luid]; !blocked {
+			rule, err := f.block(index)
+			if err != nil {
+				continue
+			}
+			f.changed[luid] = forwarding{n, index, rule}
+			f.remember()
+		}
+		setForwarding(luid, true) // if this fails, the next sync tries again
+	}
+}
+
+// block refuses packets from an adapter to all others but ours.
+func (f *forwarder) block(index uint32) (wf.RuleID, error) {
+	id, err := windows.GenerateGUID()
+	if err != nil {
+		return wf.RuleID{}, err
+	}
+	return wf.RuleID(id), f.filter.AddRule(&wf.Rule{
+		ID: wf.RuleID(id), Name: "Network_Mesh: only bridges", Layer: wf.LayerIPForwardV4, Weight: 15,
+		Conditions: []*wf.Match{
+			{Field: wf.FieldSourceInterfaceIndex, Op: wf.MatchTypeEqual, Value: index},
+			{Field: wf.FieldDestinationInterfaceIndex, Op: wf.MatchTypeNotEqual, Value: f.own},
+		},
+		Action: wf.ActionBlock, HardAction: true,
+	})
 }
 
 func (f *forwarder) remember() {
@@ -528,9 +548,9 @@ func (f *forwarder) remember() {
 	}
 	defer k.Close()
 	var names []string
-	for _, n := range f.changed {
-		if !slices.Contains(names, n) {
-			names = append(names, n)
+	for _, c := range f.changed {
+		if !slices.Contains(names, c.name) {
+			names = append(names, c.name)
 		}
 	}
 	k.SetStringsValue(forwardValue, names)

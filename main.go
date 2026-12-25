@@ -115,7 +115,11 @@ func main() {
 
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
-	showError(err.Error())
+	// The window waits for a helper and shows the error itself. A service has
+	// nobody to show it to.
+	if a := flag.Arg(0); a != "helper" && a != "service" && a != "netservice" {
+		showError(err.Error())
+	}
 	os.Exit(1)
 }
 

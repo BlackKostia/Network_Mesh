@@ -357,6 +357,18 @@ type farDial func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 func hexKey(b [32]byte) string { return hex.EncodeToString(b[:]) }
 func b64(b [32]byte) string    { return base64.StdEncoding.EncodeToString(b[:]) }
 
+// freeUDPPort asks for UDP itself: Windows reserves other ports for it than for
+// TCP.
+func freeUDPPort(t *testing.T) int {
+	t.Helper()
+	c, err := net.ListenPacket("udp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).Port
+}
+
 // wireguard gives the system's own WireGuard a configuration: this computer is
 // <network>.1 and the peer, which lives in this process, is <network>.2. To the
 // system the peer is a computer far away.
@@ -367,7 +379,7 @@ func wireguard(t *testing.T, name, network string) *netstack.Net {
 	if err != nil {
 		t.Fatal(err)
 	}
-	myPort, port := freePort(t), freePort(t)
+	myPort, port := freeUDPPort(t), freeUDPPort(t)
 	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, name+" peer: "))
 	t.Cleanup(dev.Close)
 	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=127.0.0.1:%d\n",
@@ -690,6 +702,11 @@ func TestRealZeroTier(t *testing.T) {
 	if far == "" {
 		t.Skip("NM_REAL_ZT is not set")
 	}
+	defer func() {
+		if c, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", far, donePort), 5*time.Second); err == nil {
+			c.Close()
+		}
+	}()
 	for range 5 { // two computers take a while to find each other
 		if got, _ := osDial("tcp", far+":80")(); got != "" {
 			break
@@ -698,7 +715,6 @@ func TestRealZeroTier(t *testing.T) {
 		time.Sleep(10 * time.Second)
 	}
 	expect(t, "the network", "zerotier hi", osDial("tcp", far+":80"))
-	defer net.DialTimeout("tcp", fmt.Sprintf("%s:%d", far, donePort), 5*time.Second)
 	on := func() bool {
 		return slices.ContainsFunc(vpn.Find(nil).VPNs, func(v vpn.VPN) bool { return v.ID == "zt:" && v.On })
 	}

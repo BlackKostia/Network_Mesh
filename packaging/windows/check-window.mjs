@@ -46,6 +46,13 @@ for (const id of await page.$$eval("nav button", l => l.map(b => b.id))) {
   await page.screenshot({ path: `shots/${id}.png` });
 }
 
+// The log is easier to reach than the artifact.
+for (const id of ["nav-home", "nav-vpn"]) {
+  await page.click("#" + id);
+  await sleep(500);
+  console.log(`::group::${id}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
+}
+
 const run = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).TailscaleMany";
 await call("host/login", { enabled: true });
 check("starts at login", ps(run).includes("network-mesh.exe") && (await call("host")).login, ps(run));

@@ -202,6 +202,11 @@ jobs:
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           New-Item -Force -ItemType Directory shots | Out-Null
           $i.Save("$PWD\shots\desktop.png")
+          $m = New-Object System.IO.MemoryStream
+          $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "::group::desktop.jpg"
+          [Convert]::ToBase64String($m.ToArray())
+          "::endgroup::"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
