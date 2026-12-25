@@ -152,10 +152,13 @@ type lab struct {
 
 const homeLAN = "10.77.0.0/24"
 
+// labZone holds the names of the test networks.
+var labZone = officialZone
+
 func newLab(t *testing.T) *lab {
 	netns.SetEnabled(false)
 	derp := integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1")
-	l := &lab{work: newTailnet(t, derp, "work-net.ts.net"), home: newTailnet(t, derp, "home-net.ts.net")}
+	l := &lab{work: newTailnet(t, derp, "work-net."+labZone), home: newTailnet(t, derp, "home-net."+labZone)}
 	l.workPC = l.work.device(t, "laptop")
 	l.workServer = l.work.device(t, "server")
 	l.homePC = l.home.device(t, "nas")

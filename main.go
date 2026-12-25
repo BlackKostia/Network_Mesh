@@ -26,6 +26,7 @@ import (
 	"network-mesh/internal/api"
 	"network-mesh/internal/autostart"
 	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
@@ -86,6 +87,9 @@ func main() {
 		err = serve(ctx, stop, *dir, ui, *port)
 	case "service":
 		err = service(*dir, ui, flag.Arg(1))
+		if flag.Arg(1) != "run" {
+			elevate.Report(err)
+		}
 	case "permit":
 		err = permit(*dir)
 	case "helper": // started as root by the password prompt
@@ -105,6 +109,7 @@ func main() {
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
+		elevate.Report(err)
 	case "install-update": // started as root by the password prompt
 		err = update.InstallAsRoot(flag.Arg(1), flag.Arg(2))
 	case "netservice": // started by Windows, holds the network adapter
@@ -137,7 +142,11 @@ func main() {
 
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
-	showError(err.Error())
+	// The window waits for a helper and shows the error itself. A service has
+	// nobody to show it to.
+	if a := flag.Arg(0); a != "helper" && a != "service" && a != "netservice" {
+		showError(err.Error())
+	}
 	os.Exit(1)
 }
 
