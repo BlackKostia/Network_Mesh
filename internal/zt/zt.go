@@ -18,6 +18,7 @@ int nmTasks(ZT_Node *node, int64_t now, int64_t *next);
 import "C"
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ const Supported = true
 type Node struct {
 	dir    string
 	listen int
+	last   [2]int // the ports of the last sockets
 	logf   func(string, ...any)
 	node   unsafe.Pointer
 	handle cgo.Handle
@@ -81,13 +83,19 @@ func NewOn(dir string, port uint16, logf func(string, ...any)) (*Node, error) {
 func (n *Node) bind() error {
 	ok := false
 	for i, network := range []string{"udp4", "udp6"} {
-		c, err := net.ListenUDP(network, &net.UDPAddr{Port: n.listen})
+		// The same port again: others keep sending to the last one they know, for
+		// up to 20 seconds.
+		c, err := net.ListenUDP(network, &net.UDPAddr{Port: cmp.Or(n.listen, n.last[i])})
+		if err != nil && n.listen == 0 {
+			c, err = net.ListenUDP(network, nil)
+		}
 		if err != nil {
 			continue
 		}
 		c.SetReadBuffer(1 << 20)
 		c.SetWriteBuffer(1 << 20)
 		ok = true
+		n.last[i] = c.LocalAddr().(*net.UDPAddr).Port
 		n.socks[i].Store(c)
 		n.wg.Go(func() { n.receive(c, i) })
 	}
