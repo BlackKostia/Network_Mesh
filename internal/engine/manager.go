@@ -56,6 +56,7 @@ type Manager struct {
 	book       *book // addresses for AllApps, nil without it
 	names      namesState
 	reserves   reserves
+	programs   programs
 	conflicts  []Conflict
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
@@ -85,6 +86,7 @@ func New(dir string) (*Manager, error) {
 	}
 	go m.loop()
 	go m.measure()
+	go m.servePrograms()
 	return m, nil
 }
 
@@ -860,7 +862,8 @@ type State struct {
 	Modes    []config.Mode  `json:"modes"`
 	Reserves []ReserveState `json:"reserves"`
 	// Conflicts are address ranges that several networks claim.
-	Conflicts []Conflict `json:"conflicts"`
+	Conflicts []Conflict     `json:"conflicts"`
+	Programs  []ProgramState `json:"programs"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -883,7 +886,7 @@ func (m *Manager) State() State {
 	s := State{
 		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

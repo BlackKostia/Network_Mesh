@@ -3,6 +3,12 @@ set -e
 # After an update, a copy that still runs is the old one. It quits and saves
 # its state. Services start again, a window waits for its user.
 if [ "$1" = configure ]; then
+    # Ubuntu 24.04 and later let only programs with a profile give another
+    # program a network of its own. Older systems do not know this rule.
+    if [ -e /etc/apparmor.d/abi/4.0 ]; then
+        cp /usr/share/network-mesh/apparmor /etc/apparmor.d/network-mesh
+        apparmor_parser -r /etc/apparmor.d/network-mesh || true
+    fi
     pkill -x network-mesh || true
     pkill -x tailscale-many || true
     for dir in /run/user/*; do

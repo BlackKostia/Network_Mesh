@@ -163,6 +163,7 @@ func (c *Config) Merge(from Config) {
 	merge(&c.Forwards, from.Forwards, func(f Forward) string { return f.ID })
 	merge(&c.Sites, from.Sites, func(s Site) string { return s.ID })
 	merge(&c.Reserves, from.Reserves, func(r Reserve) string { return r.ID })
+	merge(&c.Programs, from.Programs, func(p Program) string { return p.ID })
 	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
 	for k, v := range from.Users {
 		c.Users[k] = v
@@ -210,6 +211,20 @@ type Site struct {
 	// works together with the setting of the same name.
 	AllApps bool `json:"allApps,omitempty"`
 	Enabled bool `json:"enabled"`
+}
+
+// Program is a program of this computer whose connections go into one network,
+// whatever the others do.
+type Program struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Command is what to start, with arguments in quotes if they need them.
+	Command string `json:"command"`
+	Net     string `json:"net"` // a profile ID or a system network
+	// Direct lets connections that the network does not know leave the usual
+	// way. Otherwise they are refused. It only matters for a profile: a system
+	// network gets everything.
+	Direct bool `json:"direct"`
 }
 
 // Match reports whether host belongs to the site.
@@ -281,6 +296,7 @@ type Config struct {
 	Forwards []Forward `json:"forwards"`
 	Sites    []Site    `json:"sites"`
 	Reserves []Reserve `json:"reserves"`
+	Programs []Program `json:"programs"`
 	// Ignored are the conflicts of addresses that the user has seen.
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
@@ -297,6 +313,7 @@ func Default() Config {
 		Forwards: []Forward{},
 		Sites:    []Site{},
 		Reserves: []Reserve{},
+		Programs: []Program{},
 		Modes:    []Mode{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
@@ -315,6 +332,7 @@ func (c Config) Clone() Config {
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Ignored = slices.Clone(c.Ignored)
+	c.Programs = append([]Program{}, c.Programs...)
 	c.Reserves = append([]Reserve{}, c.Reserves...)
 	for i := range c.Reserves {
 		c.Reserves[i].Ways = slices.Clone(c.Reserves[i].Ways)
@@ -613,6 +631,19 @@ func (c *Config) Validate() error {
 	if err := c.validateReserves(); err != nil {
 		return err
 	}
+	for i := range c.Programs {
+		p := &c.Programs[i]
+		p.Name, p.Command = strings.TrimSpace(p.Name), strings.TrimSpace(p.Command)
+		if p.Name == "" {
+			return bad("name_required")
+		}
+		if p.Command == "" || strings.ContainsAny(p.Command, "\n\r\x00") {
+			return bad("bad_command")
+		}
+		if name, sys := SystemInterface(p.Net); sys && name == "" || !sys && c.Profile(p.Net) == nil {
+			return bad("unknown_network")
+		}
+	}
 
 	have := map[string]bool{}
 	for _, p := range c.Profiles {
@@ -691,6 +722,7 @@ func (c *Config) DropNetwork(id string) {
 		r.Ways = slices.DeleteFunc(r.Ways, func(w Way) bool { return w.Net == id })
 	}
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
+	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
 }
 
 func (c *Config) validateReserves() error {

@@ -5,6 +5,8 @@ package main
 import (
 	"errors"
 	"os/exec"
+
+	"github.com/godbus/dbus/v5"
 )
 
 // terminals and what they need before a command.
@@ -51,4 +53,14 @@ func openDesktop(addr, user, name string) error {
 		return start([]string{"remmina", "-c", "rdp://" + addr})
 	}
 	return errNoDesktop
+}
+
+// notice shows a message without a window.
+func notice(text string) {
+	c, err := dbus.SessionBus()
+	if err != nil {
+		return
+	}
+	c.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").Call("org.freedesktop.Notifications.Notify", 0,
+		"Network_Mesh", uint32(0), "network-mesh", "Network_Mesh", text, []string{}, map[string]dbus.Variant{}, int32(-1))
 }
