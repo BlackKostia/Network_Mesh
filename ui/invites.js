@@ -3,7 +3,7 @@
 
 const PUBLIC = "public:";
 const viaName = (via) => via.startsWith(PUBLIC) ? t("n_public") : sideOf(via).name;
-const inviteTarget = (v) => (v.kind === "web" ? (v.tls ? "https://" : "http://") : "") + (v.host.includes(":") ? `[${v.host}]` : v.host)
+const inviteTarget = (v) => v.kind === "file" ? v.name : (v.kind === "web" ? (v.tls ? "https://" : "http://") : "") + (v.host.includes(":") ? `[${v.host}]` : v.host)
   + (v.kind === "web" && v.port === (v.tls ? 443 : 80) ? "" : ":" + v.port) + (v.path && v.path !== "/" ? v.path : "");
 const inviteName = (v) => v.name || inviteTarget(v);
 const over = (v) => v.state === "expired";
@@ -19,9 +19,9 @@ const inviteButton = () => primary(t("n_add"), () => inviteForm());
 function inviteItem(v) {
   return h("div", { className: "item" + (over(v) ? " off" : "") },
     h("div", { className: "row wrap" },
-      h("div", { className: "path" }, h("strong", {}, inviteName(v)), h("span", { className: "arrow" }, "→"), netName(v.net), v.name && h("span", { className: "mono" }, inviteTarget(v))),
+      h("div", { className: "path" }, h("strong", {}, inviteName(v)), v.kind === "file" ? h("span", { className: "dim small" }, t("fl_file")) : [h("span", { className: "arrow" }, "→"), netName(v.net), v.name && h("span", { className: "mono" }, inviteTarget(v))]),
       h("div", { className: "acts" }, over(v) ? h("span", { className: "pill" }, t("n_over")) : pill(v.state, "l_"),
-        over(v) ? h("button", { onclick: () => inviteForm(v) }, t("n_again")) : h("button", { onclick: () => shareInvite(v.id) }, t("n_share")),
+        over(v) ? v.kind !== "file" && h("button", { onclick: () => inviteForm(v) }, t("n_again")) : h("button", { onclick: () => shareInvite(v.id) }, t("n_share")),
         h("button", { className: "quiet", onclick: () => endInvite(v) }, t(over(v) ? "remove" : "n_end")))),
     h("div", { className: "meta small dim" },
       h("span", {}, t(over(v) ? "n_ended" : "b_until", when(v.expires))),

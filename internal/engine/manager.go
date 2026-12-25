@@ -67,6 +67,7 @@ type Manager struct {
 	official   officialClient
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
+	files      files
 	recovery   *config.Recovery
 }
 
@@ -108,6 +109,8 @@ func New(dir string) (*Manager, error) {
 		cancel()
 		return nil, err
 	}
+	registerFiles()
+	managers.Store(m, true)
 	go m.loop()
 	go m.measure()
 	go m.servePrograms()
@@ -117,6 +120,7 @@ func New(dir string) (*Manager, error) {
 
 // Close stops everything and waits for the nodes to shut down.
 func (m *Manager) Close() {
+	managers.Delete(m)
 	m.cancel()
 	<-m.measured
 	<-m.done
@@ -143,6 +147,7 @@ func (m *Manager) loop() {
 		m.testWays()
 		if time.Since(looked) > 15*time.Second {
 			m.lookForConflicts()
+			m.tidyOutbox()
 			looked = time.Now()
 		}
 		select {
@@ -866,6 +871,7 @@ type Peer struct {
 	Exit   bool     `json:"exit"`           // can be an exit node
 	Addr   string   `json:"addr,omitempty"` // for AllApps
 	User   string   `json:"user"`
+	Files  bool     `json:"files"` // takes files directly
 }
 
 // ProfileState is a network with its live status.
@@ -938,7 +944,10 @@ type State struct {
 	// computer has seen in its own networks.
 	Devices []config.Device `json:"devices"`
 	Pins    []config.Pin    `json:"pins"`
-	Nearby  []Nearby        `json:"nearby"`
+	// Files are those that were sent or have arrived since the start.
+	Files    []Transfer `json:"files"`
+	FilesDir string     `json:"filesDir"`
+	Nearby   []Nearby   `json:"nearby"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
@@ -959,7 +968,7 @@ type State struct {
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system, reserves, nearby := systemNets(), m.Reserves(), m.nearby.list()
+	system, reserves, nearby, filesDir := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir()
 	m.official.get().tell(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
@@ -971,7 +980,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Pins: cfg.Pins, Nearby: nearby, VPNNames: m.vpnNames,
+		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
@@ -1137,6 +1146,7 @@ func peerOf(st *ipnstate.Status, ps *ipnstate.PeerStatus) Peer {
 		Name: cmp.Or(name, ps.HostName, ps.TailscaleIPs[0].String()), DNS: dns, OS: ps.OS, Online: ps.Online,
 		Direct: ps.CurAddr != "", ID: string(ps.ID), Exit: ps.ExitNodeOption,
 		User: st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
+		Files: takesFiles(st, ps),
 	}
 	for _, ip := range ps.TailscaleIPs {
 		p.IPs = append(p.IPs, ip.String())

@@ -14,6 +14,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
@@ -64,6 +65,15 @@ type Update struct {
 
 // Host is what the surrounding application does for the UI. Only Quit is
 // always there; the rest is nil if the UI is in a browser.
+// SendFiles says where files go: to a device, or into a link if Via is set.
+type SendFiles struct {
+	Net     string    `json:"net"`
+	Host    string    `json:"host"`
+	Via     string    `json:"via"`
+	Once    bool      `json:"once"`
+	Expires time.Time `json:"expires"`
+}
+
 type Host struct {
 	Quit    func()
 	OpenURL func(string)
@@ -75,8 +85,14 @@ type Host struct {
 	SetBrowser func(bool) error
 	// SaveFile and PickFile show the system's file dialog. An empty name or
 	// text means that the user closed it.
-	SaveFile      func(name, text string) (string, error)
-	PickFile      func() (string, error)
+	SaveFile func(name, text string) (string, error)
+	PickFile func() (string, error)
+	// SendFiles lets the user choose files and sends them. For a link it
+	// returns the ID of the invitation.
+	SendFiles func(SendFiles) (id string, n int, err error)
+	// PickFolder returns an empty path if the user closed the dialog.
+	PickFolder    func() (string, error)
+	OpenFolder    func(string) error
 	Connect       func(Remote) error
 	CheckUpdate   func() error
 	InstallUpdate func() error
@@ -281,6 +297,23 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		host.Mini(in.Full)
 		return nil, nil
+	})
+	post(mux, "host/send", func(r *http.Request, in SendFiles) (any, error) {
+		if host.SendFiles == nil {
+			return nil, errNotFound
+		}
+		id, n, err := host.SendFiles(in)
+		return map[string]any{"id": id, "count": n}, err
+	})
+	post(mux, "host/folder", func(r *http.Request, in struct{ Open string }) (any, error) {
+		if host.PickFolder == nil {
+			return nil, errNotFound
+		}
+		if in.Open != "" {
+			return nil, host.OpenFolder(in.Open)
+		}
+		path, err := host.PickFolder()
+		return map[string]string{"path": path}, err
 	})
 	post(mux, "host/permit", func(r *http.Request, in struct{ Force bool }) (any, error) {
 		if host.Permit == nil {
@@ -490,6 +523,22 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	// The body is the file itself.
+	mux.HandleFunc("POST /api/file/send", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		reply(w, nil, m.SendFile(r.Context(), q.Get("net"), q.Get("host"), q.Get("name"), r.ContentLength, r.Body))
+	})
+	mux.HandleFunc("POST /api/file/link", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		expires, err := time.Parse(time.RFC3339, q.Get("expires"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		id, err := m.ShareFile(config.Invite{Name: q.Get("name"), Via: q.Get("via"), Once: q.Get("once") == "true", Expires: expires}, r.ContentLength, r.Body)
+		reply(w, idInput{ID: id}, err)
+	})
+	post(mux, "file/forget", func(r *http.Request, in idInput) (any, error) { return nil, m.ForgetFile(in.ID) })
 	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]string{"text": m.Report()}, nil)
 	})

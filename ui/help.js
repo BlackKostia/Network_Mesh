@@ -248,6 +248,14 @@ const MANUAL = {
         { tip: "Вкладка **Карта** показує всі мости разом. Натисніть на міст, щоб перевірити його." },
         { go: "bridges" },
       ]],
+      ["files", "Надіслати файл", "Напряму на пристрій або посиланням", [
+        ["Відкрийте **Пристрої**, меню **⋯** біля потрібного, і натисніть **Надіслати файл**.", "Виберіть один або кілька файлів.", "На вкладці **Файли** видно, як ідуть справи."],
+        { names: [["Tailscale, Headscale", "Файл іде напряму на ваш пристрій: телефон, комп'ютер чи сервер, навіть якщо там лише офіційна програма Tailscale. У мережі має бути дозволено Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "Програма створить посилання й QR-код. Файл завантажують у браузері, нічого не встановлюючи."]] },
+        "Файли для вас з'являються в теці завантажень. Іншу теку можна вибрати на вкладці **Файли**, там само прийом файлів вимикається.",
+        "Файл за посиланням віддає ваш комп'ютер, тому програма має працювати. Копія для посилання зникає, коли закінчиться його час.",
+        { warn: "У Wi-Fi та кабельній мережі посилання не зашифроване. Для важливих файлів беріть мережу VPN." },
+        { go: "devices" },
+      ]],
       ["invites", "Запросити гостя на певний час", "Посилання або QR-код для одного сервісу", [
         "Запрошення зручне, коли доступ потрібен людині ненадовго: показати сайт, поділитися альбомом, пустити майстра на один сервер.",
         { flow: ["Гість", "Посилання", "Один ваш сервіс"] },
@@ -640,6 +648,14 @@ const MANUAL = {
           "On a Mac, a whole device or a subnet can be opened only to **This computer**. Give other devices of the network one port."] },
         { tip: "The **Map** tab shows all bridges together. Click a bridge to test it." },
         { go: "bridges" },
+      ]],
+      ["files", "Send a file", "Straight to a device, or as a link", [
+        ["Open **Devices**, the **⋯** menu next to the right one, and press **Send a file**.", "Choose one file or more.", "The **Files** tab shows how it goes."],
+        { names: [["Tailscale, Headscale", "The file goes straight to your device: a phone, a computer or a server, even if it only has Tailscale's own program. The network must permit Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "The program makes a link and a QR code. The file is downloaded in a browser, with nothing to install."]] },
+        "Files for you appear in your downloads folder. You can choose another one on the **Files** tab, and turn accepting off there.",
+        "Your computer hands out a file with a link, so the program has to work. The copy for the link goes away when its time is up.",
+        { warn: "On Wi-Fi and cable networks the link is not encrypted. For important files, take a VPN." },
+        { go: "devices" },
       ]],
       ["invites", "Invite a guest for a while", "A link or a QR code for one service", [
         "An invitation is handy when somebody needs access for a short time: to show a site, share an album, or let a technician into one server.",
