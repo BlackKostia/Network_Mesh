@@ -1,0 +1,127 @@
+package io.github.blackkostia.networkmesh
+
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PowerManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.NetworkInterface
+import java.util.TimeZone
+
+class App : Application() {
+    /** What must not hold up the screen, one after another. */
+    lateinit var worker: Handler
+        private set
+    private lateinit var connectivity: ConnectivityManager
+    private val networks = HashMap<Network, NetworkCapabilities>()
+    private val links = HashMap<Network, LinkProperties>()
+
+    override fun onCreate() {
+        super.onCreate()
+        worker = Handler(HandlerThread("worker").apply { start() }.looper)
+        val dir = filesDir.resolve("core").apply { mkdirs() }
+        Core.start(dir.path, TimeZone.getDefault().id)
+        connectivity = getSystemService(ConnectivityManager::class.java)
+        tell()
+        watchNetworks()
+        watchScreen()
+    }
+
+    /** Follows the real connections of the phone, never a VPN. */
+    private fun watchNetworks() {
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {
+                val old = networks.put(network, c)
+                if (old == null || rank(old) != rank(c)) soon()
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, l: LinkProperties) {
+                links[network] = l
+                soon()
+            }
+
+            override fun onLost(network: Network) {
+                networks.remove(network)
+                links.remove(network)
+                soon()
+            }
+        }, worker)
+    }
+
+    private val tell = Runnable { tell() }
+
+    /** Several changes come together, for example a new address and new servers. */
+    private fun soon() {
+        worker.removeCallbacks(tell)
+        worker.postDelayed(tell, 300)
+    }
+
+    /** The phone itself prefers a checked and unmetered connection. */
+    private fun rank(c: NetworkCapabilities): Int {
+        var n = 0
+        if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) n += 4
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) n += 3
+        else if (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) n += 2
+        else if (c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) n += 1
+        return n
+    }
+
+    private fun tell() {
+        val best = networks.maxByOrNull { rank(it.value) }?.key
+        val link = best?.let { links[it] ?: connectivity.getLinkProperties(it) }
+        val list = JSONArray()
+        try {
+            for (i in NetworkInterface.getNetworkInterfaces() ?: return) {
+                // The VPN itself is one of them.
+                if (!i.isUp || i.name.startsWith("tun") || i.name.startsWith("dummy")) continue
+                val addresses = JSONArray()
+                for (a in i.interfaceAddresses) {
+                    val text = a.address.hostAddress ?: continue
+                    addresses.put(text.substringBefore('%') + "/" + a.networkPrefixLength)
+                }
+                // The numbers of net.Flags in Go.
+                var flags = 1 or 32
+                if (i.isLoopback) flags = flags or 4 else flags = flags or 2
+                if (i.isPointToPoint) flags = flags or 8
+                if (i.supportsMulticast()) flags = flags or 16
+                list.put(
+                    JSONObject().put("name", i.name).put("index", i.index).put("mtu", i.mtu)
+                        .put("addrs", addresses).put("flags", flags)
+                )
+            }
+        } catch (e: java.net.SocketException) {
+            // An interface has gone in the middle of it; its loss comes as a change.
+        }
+        val dns = JSONArray()
+        link?.dnsServers?.forEach { a -> a.hostAddress?.let { dns.put(it.substringBefore('%')) } }
+        val info = JSONObject().put("interfaces", list).put("dns", dns)
+            .put("default", link?.interfaceName ?: "").put("hostname", Build.MODEL)
+        if (Build.VERSION.SDK_INT >= 28) info.put("privateDNS", link?.privateDnsServerName ?: "")
+        Core.call("system", info.toString())
+    }
+
+    private fun watchScreen() {
+        val say = { on: Boolean -> worker.post { Core.call("screen", JSONObject().put("on", on).toString()) } }
+        say(getSystemService(PowerManager::class.java).isInteractive)
+        registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                say(intent.action == Intent.ACTION_SCREEN_ON)
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+    }
+}

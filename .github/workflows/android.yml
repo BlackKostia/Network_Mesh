@@ -1,0 +1,106 @@
+# Builds the Android app and tries it on emulated phones: real servers of every
+# kind run next to them, see android/check/check.mjs.
+name: Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [android/**, internal/pocket/**, internal/zt/**, go.mod, .github/workflows/android.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - name: Build ZeroTier
+        run: android/zerotier.sh "$RUNNER_TEMP/zt" g++ ar
+      - name: Test
+        run: |
+          export CGO_CFLAGS="-I$PWD/android/build/zerotier/include" CGO_LDFLAGS="-L$RUNNER_TEMP/zt -lztcore -lstdc++ -lm"
+          go vet -tags zerotier ./internal/pocket ./internal/zt
+          go test -race -tags zerotier -v ./internal/pocket 2>&1 | grep -E '^(---|    ---|ok|FAIL|panic|WARNING: DATA RACE|\s+\S+_test.go)' ; exit ${PIPESTATUS[0]}
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build the engine
+        run: ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} android/build-core.sh
+      - name: Build the app
+        run: |
+          cd android
+          ./gradlew --version | grep Gradle
+          ./gradlew --no-daemon -q lintDebug assembleDebug
+          ls -l app/build/outputs/apk/debug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+  phone:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest where everything can be driven, the ones of most phones and the newest.
+        include:
+          - { api: 30, image: google_apis }
+          - { api: 34, image: google_apis }
+          - { api: 35, image: google_apis }
+          - { api: 36, image: google_apis }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v7
+        with: { name: apk, path: apk }
+      - name: Build ZeroTier for the servers
+        run: |
+          android/zerotier.sh "$RUNNER_TEMP/zt" g++ ar
+          echo "CGO_CFLAGS=-I$PWD/android/build/zerotier/include" >> "$GITHUB_ENV"
+          echo "CGO_LDFLAGS=-L$RUNNER_TEMP/zt -lztcore -lstdc++ -lm" >> "$GITHUB_ENV"
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          image="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 emulator.log; exit 1; }
+      - name: Try the app
+        run: android/check/check.sh apk/*x86_64*.apk
+      - name: Show the screens
+        if: always()
+        run: |
+          # The log is easier to reach than the artifact.
+          command -v convert > /dev/null || sudo apt-get install -y -qq imagemagick > /dev/null
+          [ ! -d shots ] || { convert shots/*.png -resize 300x +append sheet.jpg; echo "::group::sheet.jpg"; base64 -w 0 sheet.jpg; echo; echo "::endgroup::"; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.api }}
+          path: shots

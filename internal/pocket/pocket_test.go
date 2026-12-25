@@ -3,6 +3,7 @@ package pocket
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -41,6 +42,10 @@ import (
 	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/logger"
 )
+
+// labIP is where the test servers are. For the check on a phone, see lab_test.go,
+// it is an address that the phone reaches.
+var labIP = cmp.Or(os.Getenv("LAB_IP"), "127.0.0.1")
 
 func init() { official = func(s string) bool { return true } } // the test servers give names in ts.net
 
@@ -294,7 +299,7 @@ func newWireGuard(t *testing.T, addr, allowed, dns string) (*ustack, string, *de
 	u.setup(nil, []route{{dst: netip.MustParsePrefix("0.0.0.0/0")}})
 	dev := device.NewDevice(newWgTun(u, 1420), conn.NewDefaultBind(), &device.Logger{Verbosef: device.DiscardLogf, Errorf: device.DiscardLogf})
 	t.Cleanup(dev.Close)
-	free, err := net.ListenPacket("udp", "127.0.0.1:0")
+	free, err := net.ListenPacket("udp", labIP+":0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +312,7 @@ func newWireGuard(t *testing.T, addr, allowed, dns string) (*ustack, string, *de
 		t.Fatal(err)
 	}
 	b64 := base64.StdEncoding.EncodeToString
-	return u, fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/24\nDNS = %s\n\n[Peer] # office\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = 127.0.0.1:%d\n", b64(csk), addr, dns, b64(pk), allowed, port), dev
+	return u, fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/24\nDNS = %s\n\n[Peer] # office\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = %s:%d\n", b64(csk), addr, dns, b64(pk), allowed, labIP, port), dev
 }
 
 func pemOf(kind string, b []byte) string {
@@ -336,7 +341,7 @@ func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, stri
 		static += hex.EncodeToString(secret[i:i+16]) + "\n"
 	}
 	static += "-----END OpenVPN Static key V1-----\n"
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	pc, err := net.ListenPacket("udp", labIP+":0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +393,7 @@ func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, stri
 client
 dev tun
 proto udp
-remote 127.0.0.1 %d
+remote %s %d
 resolv-retry infinite
 nobind
 persist-key
@@ -404,12 +409,19 @@ verb 3
 %s</key>
 <tls-crypt>
 %s</tls-crypt>
-`, pc.LocalAddr().(*net.UDPAddr).Port, caPEM, ccert, ckey, static)
+`, labIP, pc.LocalAddr().(*net.UDPAddr).Port, caPEM, ccert, ckey, static)
 }
 
 func newTailnet(t *testing.T, derp *tailcfg.DERPMap, domain string) string {
 	c := &testcontrol.Server{DERPMap: derp, MagicDNSDomain: domain, Logf: logger.Discard, AllOnline: true, DNSConfig: &tailcfg.DNSConfig{Proxied: true}}
-	c.HTTPTestServer = httptest.NewServer(c)
+	ln, err := net.Listen("tcp", labIP+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.HTTPTestServer = httptest.NewUnstartedServer(c)
+	c.HTTPTestServer.Listener.Close()
+	c.HTTPTestServer.Listener = ln
+	c.HTTPTestServer.Start()
 	t.Cleanup(c.HTTPTestServer.Close)
 	return c.HTTPTestServer.URL
 }
@@ -435,7 +447,7 @@ func tailDevice(t *testing.T, server, name, who string) string {
 // and OpenVPN.
 func TestAllAtOnce(t *testing.T) {
 	netns.SetEnabled(false)
-	derp := integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1")
+	derp := integration.RunDERPAndSTUN(t, logger.Discard, labIP)
 	work, home := newTailnet(t, derp, "work-net.ts.net"), newTailnet(t, derp, "home-net.ts.net")
 	tailDevice(t, work, "server", "ts work")
 	tailDevice(t, home, "server", "ts home")

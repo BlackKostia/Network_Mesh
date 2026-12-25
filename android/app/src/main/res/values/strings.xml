@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Network_Mesh</string>
+    <string name="channel">VPN state</string>
+    <string name="starting">Connecting…</string>
+    <string name="connected">Connected: %1$s</string>
+    <string name="attention">Needs attention: %1$s</string>
+    <string name="offline">No connection</string>
+    <string name="turn_off">Turn off</string>
+    <string name="scan">Point the camera at the QR code</string>
+</resources>

@@ -1,0 +1,207 @@
+// Drives the app on an Android that adb reaches, against the servers of
+// internal/pocket/lab_test.go: check.mjs LAB APK. The package is the debug one.
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import net from "node:net";
+
+const [folder, apk] = process.argv.slice(2);
+const app = "io.github.blackkostia.networkmesh.test";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 180000 }).trim();
+const sh = line => { const r = spawnSync("adb", ["shell", line], { encoding: "utf8", timeout: 30000 }); return ((r.stdout || "") + (r.stderr || "")).trim(); };
+let failed = 0;
+const check = (what, ok, more = "") => { console.log(ok ? "ok  " : "FAIL", what, ok ? "" : more); if (!ok) failed++; return ok; };
+async function until(what, f, seconds = 40) {
+  let last;
+  const start = Date.now();
+  do {
+    try { last = await f(); if (last === true) return check(`${what} (${((Date.now() - start) / 1000).toFixed(1)} s)`, true); } catch (e) { last = e.message; }
+    await sleep(500);
+  } while (Date.now() - start < seconds * 1000);
+  return check(what, false, JSON.stringify(last));
+}
+mkdirSync("shots", { recursive: true });
+const shot = name => writeFileSync(`shots/${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 28 }));
+
+for (let i = 0; !existsSync(folder + "/lab.json"); i++) { if (i > 180) throw new Error("no lab"); await sleep(1000); }
+const lab = JSON.parse(readFileSync(folder + "/lab.json"));
+const tell = line => new Promise((ok, fail) => {
+  const [host, port] = lab.control.split(":");
+  const c = net.connect(port, host, () => c.write(line + "\n"));
+  c.on("data", () => { c.destroy(); ok(); }).on("error", fail);
+});
+const [outHost, outPort] = lab.outside.split(":");
+
+// A program of the phone: the shell. It says "hi" and returns what comes back.
+const say = (host, port = 80) => sh(`echo hi | timeout 6 nc ${host} ${port}`);
+const reach = (what, host, port, want, seconds) => until(`${what}: ${host}`, () => { const got = say(host, port); return got === want + " hi" || got; }, seconds);
+
+// The page of the app, over the debugging port of its WebView.
+let socket, last = 0;
+const answers = new Map();
+async function openApp() {
+  sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
+  for (let i = 0; ; i++) {
+    try {
+      const pid = sh(`pidof ${app}`).split(" ")[0];
+      if (!pid) throw new Error("the app does not run:\n" + sh("logcat -d -t 300 AndroidRuntime:E DEBUG:F libc:F GoLog:* '*:S'"));
+      adb("forward", "tcp:9333", "localabstract:webview_devtools_remote_" + pid);
+      const page = (await (await fetch("http://127.0.0.1:9333/json")).json()).find(p => p.type === "page");
+      socket?.close();
+      socket = new WebSocket(page.webSocketDebuggerUrl);
+      socket.onmessage = e => { const m = JSON.parse(e.data); answers.get(m.id)?.(m); answers.delete(m.id); };
+      await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("socket")); });
+      if (await js("typeof state === 'object' && !!state") === true) return;
+      throw new Error("the page is empty");
+    } catch (e) { if (i > 40) throw e; }
+    await sleep(500);
+  }
+}
+async function js(expression) {
+  const id = ++last;
+  const m = await new Promise((ok, fail) => {
+    answers.set(id, ok);
+    setTimeout(() => fail(new Error("no answer from the page")), 30000);
+    socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+  });
+  const r = m.result;
+  if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception?.value ?? r.exceptionDetails.exception?.description));
+  return r?.result?.value;
+}
+const ask = (method, args = {}) => js(`ask(${JSON.stringify(method)}, ${JSON.stringify(args)})`);
+const allOn = async ids => {
+  const s = await ask("state"), bad = s.nets.filter(n => ids.includes(n.id) && n.state !== "on");
+  return bad.length === 0 || bad.map(n => [n.name, n.state, n.code, n.error]);
+};
+const memory = () => { const m = sh(`dumpsys meminfo ${app}`).match(/TOTAL(?: PSS)?:?\s+(\d+)/); return m ? Math.round(m[1] / 1024) : "?"; };
+
+console.log("Android", sh("getprop ro.build.version.release"), "SDK", sh("getprop ro.build.version.sdk"));
+const sdk = +sh("getprop ro.build.version.sdk");
+try { adb("uninstall", app); } catch { /* it was not there */ }
+adb("install", apk);
+sh("locale 2>/dev/null; settings put system system_locales uk-UA");
+if (sdk >= 33) sh(`pm grant ${app} android.permission.POST_NOTIFICATIONS`);
+sh(`run-as ${app} mkdir -p files/core/zerotier`);
+adb("push", folder + "/planet", "/data/local/tmp/planet");
+sh("chmod 644 /data/local/tmp/planet");
+sh(`run-as ${app} cp /data/local/tmp/planet files/core/zerotier/planet`);
+sh("svc power stayon true; wm dismiss-keyguard");
+check("the outside server answers without the VPN", say(outHost, outPort) === "outside hi", say(outHost, outPort));
+
+await openApp();
+shot("empty");
+const id = {};
+for (const n of lab.nets.slice(0, 5)) id[n.name] = await ask("saveNet", n);
+await ask("saveDevice", { name: "NAS", net: id["Офіс"], host: "10.50.0.5" });
+await ask("saveDevice", { name: "NAS", net: id["Завод"], host: "10.50.0.5" });
+await ask("saveDevice", { name: "Сервер", net: id["Друзі"], host: lab.zerotier });
+
+// The first time Android asks the user, here with a press on the real switch.
+await js("turn(true)");
+await until("Android asks about the VPN", () => {
+  sh("uiautomator dump /sdcard/ui.xml");
+  const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  if (!m) return "no question";
+  shot("question");
+  sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
+  return true;
+});
+await until("all five networks are on", () => allOn(Object.values(id)), 90);
+await until("the phone has the VPN", async () => (await ask("state")).vpn === true);
+await js("refresh(true)");
+shot("on");
+
+const names = [["Tailscale by its name", "server.work-net.example.net", "ts work"], ["Tailscale, the other account", "server.dim.tsm", "ts home"],
+  ["WireGuard", "nas.ofis.tsm", "wireguard"], ["OpenVPN with the same address", "nas.zavod.tsm", "openvpn"], ["ZeroTier", "server.druzi.tsm", "zerotier"],
+  ["a domain of WireGuard", "files.office.example", "wireguard"], ["by the address", "10.60.0.5", "openvpn 60"]];
+const everything = async when => { for (const [what, host, want] of names) await reach(when + what, host, 80, want, 60); };
+await everything("");
+check("the rest goes as usual", say(outHost, outPort) === "outside hi");
+check("ping", / 0% packet loss/.test(sh("ping -c 2 -W 3 server.dim.tsm")), sh("ping -c 2 -W 3 server.dim.tsm"));
+check("the app's own check", (await ask("ping", { net: id["Офіс"], host: "10.50.0.5" })) >= 0);
+
+// The phone goes from the Wi-Fi to the mobile network and back.
+sh("svc wifi disable");
+await sleep(3000);
+await everything("on the mobile network: ");
+sh("svc wifi enable");
+await sleep(5000);
+await everything("back in the Wi-Fi: ");
+
+// No connection at all.
+sh(sdk >= 30 ? "cmd connectivity airplane-mode enable" : "svc wifi disable; svc data disable");
+await until("the app sees that there is no connection", async () => (await ask("state")).offline === true);
+await js("refresh(true)");
+shot("offline");
+sh(sdk >= 30 ? "cmd connectivity airplane-mode disable" : "svc wifi enable; svc data enable");
+await everything("after no connection: ");
+
+// Everything through one network, and nothing past it.
+id.exit = await ask("saveNet", lab.nets[5]);
+await until("the exit is on", () => allOn([id.exit]));
+await ask("internet", { id: id.exit });
+await reach("the internet through WireGuard", "93.184.216.34", 80, "exit site", 30);
+check("nothing goes past it", say(outHost, outPort) === "", say(outHost, outPort));
+await everything("with the internet through WireGuard: ");
+await tell("exit off");
+await until("the exit does not answer", async () => { const s = (await ask("state")).nets.find(n => n.id === id.exit).state; return s === "noanswer" || s; }, 200);
+let leaks = 0;
+for (let i = 0; i < 5; i++) if (say(outHost, outPort) !== "") leaks++;
+check("the internet stops instead of going past the VPN", leaks === 0, leaks);
+await reach("the other networks still work", "nas.ofis.tsm", 80, "wireguard");
+await js("refresh(true)");
+shot("exit-gone");
+await tell("exit on");
+await reach("the internet returns by itself", "93.184.216.34", 80, "exit site", 60);
+await ask("internet", { id: "" });
+await reach("the internet as usual again", outHost, outPort, "outside");
+
+// The app outside the VPN.
+await ask("skip", { list: ["com.android.shell"] });
+await until("a program outside the VPN does not see the networks", () => { const s = say("10.60.0.5"); return s === "" || s; });
+await ask("skip", { list: [] });
+await reach("and sees them again", "10.60.0.5", 80, "openvpn 60");
+
+for (const x of ["devices", "internet", "more", "networks"]) {
+  await js(`tab = ${JSON.stringify(x)}; draw()`);
+  await sleep(300);
+  shot("page-" + x);
+}
+console.log("memory", memory(), "MB");
+
+// The user closes the app: the VPN stays.
+sh("input keyevent KEYCODE_HOME");
+sh("am kill " + app);
+await reach("with the window closed", "nas.zavod.tsm", 80, "openvpn");
+// Android ends the program: the service comes back by itself.
+const old = sh(`pidof ${app}`);
+sh(`run-as ${app} kill -9 ${old}`);
+await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old; }, 60);
+await everything("after that: ");
+await openApp();
+sh("cmd statusbar expand-notifications");
+await sleep(1500);
+shot("notification");
+sh("cmd statusbar collapse");
+
+// Always on, after a restart of the phone.
+if (process.env.RESTART !== "0") {
+  sh(`settings put secure always_on_vpn_app ${app}; settings put secure always_on_vpn_lockdown 0`);
+  adb("reboot");
+  await sleep(5000);
+  adb("wait-for-device");
+  await until("the phone starts", () => sh("getprop sys.boot_completed") === "1", 240);
+  sh("wm dismiss-keyguard; input keyevent 82");
+  await until("the VPN starts with the phone", () => sh(`pidof ${app}`) !== "", 90);
+  await everything("after a restart: ");
+  sh("settings delete secure always_on_vpn_app");
+  await openApp();
+}
+
+await js("turn(false)");
+await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
+await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s; });
+await reach("the phone works as before", outHost, outPort, "outside");
+console.log("::group::logcat\n" + sh("logcat -d -t 400 AndroidRuntime:E NetworkMesh:* DEBUG:F Vpn:* '*:S'") + "\n::endgroup::");
+console.log(failed ? `${failed} checks failed` : "all checks passed");
+process.exit(failed ? 1 : 0);

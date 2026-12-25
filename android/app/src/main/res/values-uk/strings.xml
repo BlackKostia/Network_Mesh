@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">Стан VPN</string>
+    <string name="starting">Підключення…</string>
+    <string name="connected">Підключено: %1$s</string>
+    <string name="attention">Потребує уваги: %1$s</string>
+    <string name="offline">Немає зв\'язку</string>
+    <string name="turn_off">Вимкнути</string>
+    <string name="scan">Наведіть камеру на QR-код</string>
+</resources>

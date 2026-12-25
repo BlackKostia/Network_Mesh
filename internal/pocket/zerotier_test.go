@@ -41,27 +41,19 @@ func planet(public string, at netip.AddrPort) []byte {
 	return b.Bytes()
 }
 
-// Two nodes find each other through a root server of their own and talk in a
-// network that needs no controller.
-func TestZeroTier(t *testing.T) {
-	var self netip.Addr
-	for _, p := range hostPrefixes(t) {
-		if p.Addr().Is4() {
-			self = p.Addr()
-		}
-	}
-	if !self.IsValid() {
-		t.Skip("no address but loopback, which ZeroTier does not use")
-	}
+// newZeroTier runs a root server at self with a network that needs no
+// controller. It returns the network, the address of a host in it and the file
+// that leads the phone to the root server.
+func newZeroTier(t *testing.T, self netip.Addr) (network, ip string, roots []byte) {
 	logf := func(string, ...any) {}
-	rootDir, dir := t.TempDir(), t.TempDir()
-	root, err := zt.New(rootDir, logf) // makes its identity
+	dir := t.TempDir()
+	root, err := zt.New(dir, logf) // makes its identity
 	if err != nil {
 		t.Fatal(err)
 	}
 	address := root.Address()
 	root.Close()
-	public, err := os.ReadFile(filepath.Join(rootDir, "identity.public"))
+	public, err := os.ReadFile(filepath.Join(dir, "identity.public"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,15 +63,13 @@ func TestZeroTier(t *testing.T) {
 	}
 	port := uint16(free.LocalAddr().(*net.UDPAddr).Port)
 	free.Close()
-	os.MkdirAll(filepath.Join(dir, "zerotier"), 0o700)
-	for _, d := range []string{rootDir, filepath.Join(dir, "zerotier")} {
-		if err := os.WriteFile(filepath.Join(d, "planet"), planet(string(public), netip.AddrPortFrom(self, port)), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	roots = planet(string(public), netip.AddrPortFrom(self, port))
+	if err := os.WriteFile(filepath.Join(dir, "planet"), roots, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	network := "ff0a" + address + "01" // 10.0.0.0/8 with the root as its center
-	hub := &ztHub{dir: rootDir}
-	if hub.node, err = zt.NewOn(rootDir, port, logf); err != nil {
+	network = "ff0a" + address + "01" // 10.0.0.0/8 with the root as its center
+	hub := &ztHub{dir: dir}
+	if hub.node, err = zt.NewOn(dir, port, logf); err != nil {
 		t.Fatal(err)
 	}
 	hub.uses = 1
@@ -94,13 +84,32 @@ func TestZeroTier(t *testing.T) {
 		}
 		return nil
 	})
-	ip := ""
 	for _, a := range far.ips() {
 		if strings.HasPrefix(a, "10.") {
 			ip = a
 		}
 	}
 	host(t, far.u, ip, "zerotier", "")
+	return network, ip, roots
+}
+
+// Two nodes find each other through a root server of their own and talk.
+func TestZeroTier(t *testing.T) {
+	var self netip.Addr
+	for _, p := range hostPrefixes(t) {
+		if p.Addr().Is4() {
+			self = p.Addr()
+		}
+	}
+	if !self.IsValid() {
+		t.Skip("no address but loopback, which ZeroTier does not use")
+	}
+	network, ip, roots := newZeroTier(t, self)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "zerotier"), 0o700)
+	if err := os.WriteFile(filepath.Join(dir, "zerotier", "planet"), roots, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	m := newManager(t, dir)
 	apps := phoneApps(t, m)
