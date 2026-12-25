@@ -16,6 +16,8 @@ function devicesOf(n) {
   };
   for (const d of state.devices || []) if (isNet(n, d.net)) add({ name: d.name, host: d.host, from: "manual", own: d });
   if (n.p) for (const d of n.p.state === "on" ? n.p.peers : []) add({ name: d.name, host: d.dns || d.ips[0], address: d.addr || d.ips[0] || "", dns: d.dns, ips: d.ips, os: d.os, user: d.user, routes: d.routes, online: d.online, from: "network", peer: d });
+  const o = n.official;
+  for (const d of o?.peers || []) add({ name: d.name, host: o.names && d.dns || d.ips[0], address: d.ips[0], dns: o.names ? d.dns : "", ips: d.ips, os: d.os, user: d.user, routes: d.routes, online: d.online, from: "network", peer: d });
   const w = n.vpn && vpnInfo[n.id]?.wireguard;
   if (w) for (const p of w.peers || []) for (const a of p.allowedIPs || [])
     if (/^\d+(\.\d+){3}(\/32)?$/.test(a) && out.length < 200) add({ name: plain(a), host: plain(a), from: "settings" });
@@ -36,8 +38,8 @@ async function pingDevice(d, quietly) {
   if (!quietly) render();
   try {
     const r = await api("profile/ping", { id: d.net.side, ip: d.peer ? d.peer.ips[0] : d.host });
-    pings[d.key] = { look: "on", at: Date.now(), text: !d.peer ? t("dv_answers", delay(r.latencyMs)) : r.direct ? t("ping_direct", delay(r.latencyMs)) : t("ping_relay", delay(r.latencyMs), r.via) };
-  } catch (e) { pings[d.key] = { look: "off", at: Date.now(), text: d.peer ? e.message : t("dv_no_ping") }; }
+    pings[d.key] = { look: "on", at: Date.now(), text: !d.net.p ? t("dv_answers", delay(r.latencyMs)) : r.direct ? t("ping_direct", delay(r.latencyMs)) : t("ping_relay", delay(r.latencyMs), r.via) };
+  } catch (e) { pings[d.key] = { look: "off", at: Date.now(), text: d.net.p ? e.message : t("dv_no_ping") }; }
   if (!busy()) render();
 }
 // seek asks the devices whose networks do not tell whether they are there.

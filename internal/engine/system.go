@@ -26,6 +26,8 @@ type SystemNet struct {
 	Out int64 `json:"out"`
 	// Internet means that the system sends the internet's traffic there.
 	Internet bool `json:"internet"`
+	// Official is there if Tailscale's own program made this network.
+	Official *Official `json:"official,omitempty"`
 }
 
 type sysAddr struct {

@@ -6,12 +6,12 @@
 // an adapter of this computer ("if:eth0").
 const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc):/.test(id);
 const ANY = "if:*"; // all networks of this computer
-const TUNNELS = ["Tailscale", "WireGuard", "ZeroTier", "OpenVPN", "VPN"];
+const KINDS = ["Tailscale", "Headscale", "WireGuard", "OpenVPN", "ZeroTier", "VPN"]; // in this order
 const TOPIC = { Tailscale: "tailscale", Headscale: "headscale", WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" };
 const profileKind = (p) => p.controlURL && !/^https:\/\/([\w-]+\.)*tailscale\.com(\/|$)/i.test(p.controlURL) ? "Headscale" : "Tailscale";
 const vpnOf = (id) => host.vpn?.vpns?.find((x) => x.id === id || x.devs?.some((d) => "if:" + d === id));
 
-// networks lists them in an order that does not depend on their state. The
+// networks lists them by kind and name, whatever their state is. The
 // connections of the computer itself, such as Wi-Fi, are marked with computer.
 function networks() {
   const sum = (l, k) => l.reduce((n, x) => n + (x[k] || 0), 0);
@@ -28,13 +28,21 @@ function networks() {
   }
   for (const n of state.system) {
     if (taken.has(n.id)) continue;
-    const kind = n.kind || sysKind(n.name), tunnel = TUNNELS.includes(kind);
-    list.push({ id: n.id, side: n.id, name: !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
+    // Tailscale's own program tells about its network as ours do.
+    const o = n.official, kind = o ? profileKind(o) : n.kind || sysKind(n.name), tunnel = KINDS.includes(kind);
+    list.push({ id: n.id, side: n.id, official: o, name: o?.tailnet || !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
   }
-  return list.sort((a, b) => !!a.computer - !!b.computer || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const rank = (n) => n.computer ? KINDS.length + 1 : KINDS.includes(n.kind) ? KINDS.indexOf(n.kind) : KINDS.length;
+  return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 const isNet = (n, id) => n.id === id || n.side === id || n.devs.includes(id);
 const netFor = (id) => networks().find((n) => isNet(n, id));
+// byKind splits networks into groups for a list with headings.
+function byKind(list) {
+  const out = new Map();
+  for (const n of list) out.set(n.kind || "VPN", [...out.get(n.kind || "VPN") || [], n]);
+  return [...out];
+}
 const kindTag = (n) => n.kind && n.kind !== n.name && h("span", { className: "kind" }, n.kind);
 const showNetwork = (id) => go("networks", () => { selected = netFor(id)?.id || id; });
 
@@ -43,7 +51,7 @@ function sideOf(id) {
   if (p) return p;
   if (id === ANY) return { id, name: far ? farName() : t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
   const n = netFor(id), kind = state.system.find((x) => x.id === id)?.kind || sysKind(id.slice(3));
-  if (n) return { ...n, id, name: n.vpn ? n.name : kind ? `${kind} (${id.slice(3)})` : n.name };
+  if (n) return { ...n, id, name: n.vpn || n.official ? n.name : kind ? `${kind} (${id.slice(3)})` : n.name };
   return { id, name: state.vpnNames?.[id] || (!id.startsWith("if:") ? "?" : kind ? `${kind} (${id.slice(3)})` : id.slice(3)), state: "off", ips: [], subnets: [] };
 }
 const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
@@ -62,7 +70,7 @@ function sideSelect(name, value, what, onchange, none) {
   const list = networks(), chosen = value && value !== ANY ? list.find((n) => isNet(n, value)) : null;
   const line = (n) => {
     const off = n.state === "off" ? ` (${t("st_off").toLowerCase()})` : "";
-    const label = n.name + (n.kind && n.kind !== n.name ? ` · ${n.kind}` : "") + off;
+    const label = n.name + (n.computer && n.kind && n.kind !== n.name ? ` · ${n.kind}` : "") + off;
     if (n.vpn && (what === "from" || what === "guests" || n.id === "zt:")) {
       if (!n.devs.length) return option("", label, true);
       return n.devs.map((d) => option(d, n.devs.length > 1 ? `${n.name} · ${d.slice(3)}` : label));
@@ -71,12 +79,13 @@ function sideSelect(name, value, what, onchange, none) {
     if (chosen === n && value !== n.side && !found) { found = true; return h("option", { value: n.side, selected: true }, label); }
     return option(n.side, label);
   };
-  const vpns = list.filter((n) => !n.computer).map(line), own = list.filter((n) => n.computer).map(line);
+  // First the groups, so that the value is looked for in the order of the list.
+  const vpns = byKind(list.filter((n) => !n.computer)).map(([kind, l]) => h("optgroup", { label: kind }, l.map(line))), own = list.filter((n) => n.computer).map(line);
   if (what === "to" || what === "from") own.unshift(option(ANY, sideOf(ANY).name));
   if (value && !found && !value.startsWith("public:")) (chosen?.computer ? own : vpns).push(h("option", { value, selected: true }, sideOf(value).name));
   return h("select", { name, onchange },
     none !== undefined && h("option", { value: "", selected: !value }, none),
-    vpns.length > 0 && h("optgroup", { label: t("networks") }, vpns),
+    vpns,
     own.length > 0 && h("optgroup", { label: t("nw_computer") }, own));
 }
 // firstNet is what a new entry starts with.
@@ -102,14 +111,14 @@ function networksPage() {
       if (!x.computer) parts.push("↓ " + speed(x.in || 0));
     }
     return h("div", { className: "net " + look(x.state), ...choose(x.id) }, dot(x.state),
-      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), kindTag(x)), netSwitch(x, "on-") || h("span"),
+      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
       h("div", { className: "sub cut small dim" }, parts.flatMap((p, i) => i ? [" · ", p] : [p])));
   };
   const vpns = list.filter((x) => !x.computer), own = list.filter((x) => x.computer);
   return h("div", { className: "split" },
     h("div", { className: "side", "data-scroll": "side" },
       h("div", { className: "row top" }, h("span", { className: "row" }, h("h1", {}, t("networks")), about("networks")), primary(t("add"), addNetwork)),
-      vpns.length ? vpns.map(line) : h("p", { className: "dim small under" }, t("no_networks_t")),
+      vpns.length ? byKind(vpns).map(([kind, l]) => [h("h3", {}, kind), l.map(line)]) : h("p", { className: "dim small under" }, t("no_networks_t")),
       scan && h("div", { className: "under" }, scan),
       own.length > 0 && [h("h3", {}, t("nw_computer")), own.map(line)]),
     networkDetails(n));
@@ -128,7 +137,7 @@ const fact = (k, v) => v && h("div", { className: "fact" }, h("span", { classNam
 const server = (s) => (s.remote || s.wireguard?.peers?.find((p) => p.endpoint)?.endpoint || "").split(",")[0].trim().replace(/(:\d+)?(:(udp|tcp)\d?)?$/i, "");
 
 function networkDetails(n) {
-  const p = n.p, x = n.vpn, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
+  const p = n.p, x = n.vpn, o = n.official, who = p || o, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
   // The settings may have changed when a trial ends.
   if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
   const s = x && vpnInfo[x.id] || {};
@@ -156,19 +165,19 @@ function networkDetails(n) {
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
     s.error && note("bad", s.error),
-    (x?.fixed || !p && !x && !n.computer && !far) && note("", t("v_fixed_t")),
+    (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o ? "nw_official_t" : "v_fixed_t")),
     x && !x.fixed && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
-      p ? fact(p.user ? "account" : "nw_server", p.user || p.controlURL.replace(/^https?:\/\//, "") || "tailscale.com")
+      who ? fact(who.user ? "account" : "nw_server", who.user || who.controlURL.replace(/^https?:\/\//, "") || "tailscale.com")
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
-      p ? fact("nw_until", p.keyEnds ? new Date(p.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+      who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
     contents(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),
     traffic(n),
-    p && p.state === "on" && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),
-      h("dl", { className: "facts" }, [["tailnet", p.tailnet], ["this_device", p.self], ["address", p.ips.join(", ")], ["f_alias", p.alias]].filter(([, v]) => v).map(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, copyable(h("span", { className: "mono" }, v), v))]))),
+    who && on && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),
+      h("dl", { className: "facts" }, [["tailnet", who.tailnet], ["this_device", who.self], ["address", n.ips.join(", ")], ["f_alias", p?.alias], ["nw_adapter", o && n.devs[0].slice(3)]].filter(([, v]) => v).map(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, copyable(h("span", { className: "mono" }, v), v))]))),
     s.id && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")), vpnFacts(s)));
 }
 let detailsOpen = false;
@@ -181,7 +190,7 @@ async function editVPN(x) {
 const SHOWN = 6;
 // contents shows the devices and subnets, or says why there are none.
 function contents(n) {
-  const list = devicesOf(n), nets = n.p ? n.p.peers.flatMap((d) => d.routes.map((r) => [d.name, r, d.online])) : n.subnets.map((r) => ["", r, n.state === "on"]);
+  const list = devicesOf(n), nets = n.p || n.official ? (n.p || n.official).peers.flatMap((d) => d.routes.map((r) => [d.name, r, d.online])) : n.subnets.map((r) => ["", r, n.state === "on"]);
   seek(list.slice(0, SHOWN));
   const row = (st, name, address, menu) => h("div", { className: "line bordered" }, dot(st), h("strong", { className: "cut", title: name }, name), h("span", { className: "mono dim cut grow" }, address), h("button", { className: "quiet small", onclick: menu }, t("nw_access")));
   return h("section", { className: "tile block" },
@@ -191,7 +200,7 @@ function contents(n) {
     list.slice(0, SHOWN).map((d) => row(deviceStatus(d)[0], d.name, d.name === d.address ? "" : d.address, () => deviceMenu(d))),
     nets.slice(0, SHOWN).map(([name, r, up]) => row(up ? "on" : "off", name ? t("nw_behind", name) : t("nw_subnet"), r, () => subnetMenu(n, r))),
     nets.length > SHOWN && h("p", { className: "dim small" }, t("map_more", nets.length - SHOWN)),
-    !list.length && h("p", { className: "dim small" }, t(n.p ? n.state === "on" ? "no_devices" : "nw_off_devices" : n.computer ? "nw_near" : n.kind === "WireGuard" ? "nw_wg" : "nw_silent")));
+    !list.length && h("p", { className: "dim small" }, t(n.p || n.official ? n.state === "on" ? "no_devices" : "nw_off_devices" : n.computer ? "nw_near" : n.kind === "WireGuard" ? "nw_wg" : "nw_silent")));
 }
 
 // traffic lists everything that goes through a network, whatever page it is on.

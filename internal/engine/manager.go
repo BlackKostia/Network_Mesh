@@ -62,6 +62,7 @@ type Manager struct {
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
 	nearby     nearby
+	official   officialClient
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
 }
@@ -934,6 +935,7 @@ type State struct {
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
 	system, reserves, nearby := systemNets(), m.Reserves(), m.nearby.list()
+	m.official.get().tell(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
 	}
@@ -1093,25 +1095,12 @@ func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
 		s.User = st.User[st.Self.UserID].LoginName
 		s.KeyEnds = st.Self.KeyExpiry
 	}
-	for _, ps := range st.Peer {
-		if ps.ShareeNode || len(ps.TailscaleIPs) == 0 {
-			continue
+	s.Peers = peersOf(st)
+	for i := range s.Peers {
+		if ip, ok := m.book.find(target{Net: p.ID, Node: s.Peers[i].ID}); ok {
+			s.Peers[i].Addr = ip.String()
 		}
-		d := peerOf(st, ps)
-		if ip, ok := m.book.find(target{Net: p.ID, Node: d.ID}); ok {
-			d.Addr = ip.String()
-		}
-		s.Peers = append(s.Peers, d)
 	}
-	slices.SortFunc(s.Peers, func(a, b Peer) int {
-		if a.Online != b.Online {
-			if a.Online {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.IPs[0], b.IPs[0]))
-	})
 	return s
 }
 
