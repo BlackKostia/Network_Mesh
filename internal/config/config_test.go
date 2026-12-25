@@ -1,0 +1,156 @@
+package config
+
+import (
+	"errors"
+	"testing"
+)
+
+func base() Config {
+	c := Default()
+	c.Profiles = []Profile{
+		{ID: "a", Name: "A", Alias: "a", Hostname: "pc"},
+		{ID: "b", Name: "B", Alias: "b", Hostname: "pc"},
+	}
+	return c
+}
+
+func TestValidate(t *testing.T) {
+	port := Bridge{ID: "1", Kind: BridgePort, From: "a", To: "b", Proto: "tcp", ListenPort: 80, TargetHost: "nas", TargetPort: 80}
+	subnet := func(from string, s ...string) Bridge {
+		return Bridge{ID: "s", Kind: BridgeSubnet, From: from, To: map[string]string{"a": "b", "b": "a"}[from], Subnets: s}
+	}
+	fwd := Forward{ID: "f", Profile: "a", Proto: "tcp", ListenPort: 5000, TargetHost: "nas", TargetPort: 22}
+	for _, tt := range []struct {
+		name, code string
+		edit       func(c *Config)
+	}{
+		{"ok", "", func(c *Config) { c.Bridges = []Bridge{port}; c.Forwards = []Forward{fwd} }},
+		{"id cannot leave the data directory", "bad_id", func(c *Config) { c.Profiles[0].ID = "../x" }},
+		{"alias twice", "alias_taken", func(c *Config) { c.Profiles[1].Alias = "A" }},
+		{"control URL", "bad_control_url", func(c *Config) { c.Profiles[0].ControlURL = "file:///etc" }},
+		{"bridge to itself", "bridge_same_network", func(c *Config) { b := port; b.To = "a"; c.Bridges = []Bridge{b} }},
+		{"bridge port twice", "port_taken", func(c *Config) { c.Bridges = []Bridge{port, port} }},
+		{"default route", "bad_subnet", func(c *Config) { c.Bridges = []Bridge{subnet("a", "0.0.0.0/0")} }},
+		{"tailscale range", "bad_subnet", func(c *Config) { c.Bridges = []Bridge{subnet("a", "100.100.0.0/16")} }},
+		{"overlap", "subnet_taken", func(c *Config) { c.Bridges = []Bridge{subnet("a", "10.0.0.0/8", "10.1.0.0/16")} }},
+		{"same subnet both ways", "", func(c *Config) { c.Bridges = []Bridge{subnet("a", "10.0.0.0/8"), subnet("b", "10.0.0.0/8")} }},
+		{"system target", "", func(c *Config) { b := subnet("a", "192.168.1.0/24"); b.To = "if:eth0"; c.Bridges = []Bridge{b} }},
+		{"system to system", "", func(c *Config) { b := port; b.From, b.To = "if:Wi-Fi 2", "if:docker0"; c.Bridges = []Bridge{b} }},
+		{"two devices for the system", "", func(c *Config) {
+			b := port
+			b.Kind, b.From = BridgeDevice, SystemAny
+			c.Bridges = []Bridge{b, b}
+		}},
+		{"system reaches a subnet", "", func(c *Config) {
+			b := subnet("a", "10.0.0.0/8")
+			b.From, b.To = "if:eth0", "a"
+			c.Bridges = []Bridge{b}
+		}},
+		{"one subnet twice in the system", "subnet_taken", func(c *Config) {
+			x, y := subnet("a", "10.0.0.0/8"), subnet("b", "10.1.0.0/16")
+			x.From, y.From = "if:eth0", SystemAny
+			c.Bridges = []Bridge{x, y}
+		}},
+		{"subnet between system networks", "bridge_subnet_system", func(c *Config) {
+			b := subnet("a", "10.0.0.0/8")
+			b.From, b.To = "if:eth0", "if:docker0"
+			c.Bridges = []Bridge{b}
+		}},
+		{"system without a name", "unknown_network", func(c *Config) { b := port; b.To = "if:"; c.Bridges = []Bridge{b} }},
+		{"local port is the proxy", "port_taken", func(c *Config) { f := fwd; f.ListenPort = 11055; c.Forwards = []Forward{f} }},
+		{"unknown network", "unknown_network", func(c *Config) { f := fwd; f.Profile = "x"; c.Forwards = []Forward{f} }},
+		{"target", "bad_target", func(c *Config) { f := fwd; f.TargetHost = "a b"; c.Forwards = []Forward{f} }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := base()
+			tt.edit(&c)
+			err := c.Validate()
+			var ce *Error
+			if errors.As(err, &ce); (ce == nil) != (tt.code == "") || (ce != nil && ce.Code != tt.code) {
+				t.Errorf("got %v, want %q", err, tt.code)
+			}
+		})
+	}
+}
+
+func TestSaveLoad(t *testing.T) {
+	dir := t.TempDir()
+	c := base()
+	c.Settings.ProxyPort = 4000
+	if err := Save(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(dir)
+	if err != nil || len(got.Profiles) != 2 || got.Settings.ProxyPort != 4000 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+func TestSites(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://echo.some-net.ts.net/login?redirect=%2F": "https://echo.some-net.ts.net/login?redirect=%2F echo.some-net.ts.net",
+		"Example.com":           "https://Example.com example.com",
+		"nas:8080":              "http://nas:8080 nas",
+		"10.0.0.5:81":           "http://10.0.0.5:81 10.0.0.5",
+		"http://[fd7a::1]:80/x": "http://[fd7a::1]:80/x fd7a::1",
+		"приклад.укр":           "https://приклад.укр xn--80aikifvh.xn--j1amh",
+		"ftp://x.y":             "", "https://u:p@x.y": "", "http://localhost:80": "", "http://127.0.0.1": "", "": "", "https://a b": "",
+	} {
+		c := Default()
+		c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "a", Hostname: "a"}}
+		c.Sites = []Site{{ID: "1", URL: in, Profile: "a"}}
+		got := ""
+		if c.Validate() == nil {
+			got = c.Sites[0].URL + " " + c.Sites[0].Host
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	s := Site{Host: "example.com"}
+	if !s.Match("www.example.com") || s.Match("badexample.com") || (Site{Host: "10.0.0.5"}).Match("1.10.0.0.5") {
+		t.Error("wrong match")
+	}
+}
+
+func TestModesAndMerge(t *testing.T) {
+	c := Default()
+	c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "net", Hostname: "h", Enabled: true}, {ID: "b", Name: "B", Alias: "b", Hostname: "h"}}
+	c.Sites = []Site{{ID: "s", URL: "x.example", Profile: "a", Enabled: true}}
+	c.Modes = []Mode{{ID: "m", Name: "M", Profiles: []string{"b", "gone"}}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Modes[0].Profiles) != 1 {
+		t.Error("a removed network stays in the mode")
+	}
+	c.Apply(c.Modes[0])
+	if c.Profiles[0].Enabled || !c.Profiles[1].Enabled || c.Sites[0].Enabled {
+		t.Errorf("mode: %+v", c)
+	}
+
+	other := Default()
+	other.Profiles = []Profile{{ID: "z", Name: "Z", Alias: "net", Hostname: "h"}, {ID: "b", Name: "Old", Alias: "old", Hostname: "h"}}
+	other.Merge(c)
+	if err := other.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(other.Profiles) != 3 || other.Profile("a").Alias != "net-2" || other.Profile("b").Name != "B" || len(other.Sites) != 1 || len(other.Modes) != 1 {
+		t.Errorf("merge: %+v", other)
+	}
+}
+
+func TestAllow(t *testing.T) {
+	for in, want := range map[string]string{"10.0.0.7": "10.0.0.7/32", "10.0.0.7/24": "10.0.0.0/24", "node:n1": "node:n1", "node:": "", "nas": "", "::1": "::1/128"} {
+		c := Default()
+		c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "a", Hostname: "a"}}
+		c.Bridges = []Bridge{{ID: "1", Kind: "device", From: "a", To: SystemAny, TargetHost: "x", Allow: []string{in}}}
+		got := ""
+		if c.Validate() == nil {
+			got = c.Bridges[0].Allow[0]
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

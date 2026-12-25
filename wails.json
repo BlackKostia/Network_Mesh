@@ -1,0 +1,11 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "network-mesh",
+  "outputfilename": "network-mesh",
+  "frontend:dir": "ui",
+  "info": {
+    "productName": "Network_Mesh",
+    "productVersion": "0.7.0",
+    "comments": "Several Tailscale networks at once, with bridges between them"
+  }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="net.network-mesh.setup">
+    <description>Change network settings</description>
+    <description xml:lang="uk">Змінити мережеві налаштування</description>
+    <message>Network_Mesh needs administrator rights to change the network settings</message>
+    <message xml:lang="uk">Network_Mesh потребує прав адміністратора, щоб змінити мережеві налаштування</message>
+    <icon_name>network-mesh</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/network-mesh</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">helper</annotate>
+  </action>
+</policyconfig>

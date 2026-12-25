@@ -1,0 +1,188 @@
+; Windows installer. build.sh passes VERSION, PROGRAM, WEBVIEW and OUT.
+Unicode true
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+RequestExecutionLevel admin
+
+!include MUI2.nsh
+!include LogicLib.nsh
+!include x64.nsh
+!include WinVer.nsh
+!include FileFunc.nsh
+
+!define NAME "Network_Mesh"
+!define EXE "network-mesh.exe"
+; The program used to be called Tailscale Many. The key stays, so that this
+; installer updates the old program instead of adding a second one.
+!define OLD_NAME "Tailscale Many"
+!define OLD_EXE "tailscale-many.exe"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany"
+!define EDGE "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+Name "${NAME}"
+OutFile "${OUT}"
+InstallDir "$PROGRAMFILES64\${NAME}"
+BrandingText "${NAME} ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=0 "ProductName" "${NAME}"
+VIAddVersionKey /LANG=0 "FileDescription" "${NAME} Setup"
+VIAddVersionKey /LANG=0 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=0 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=0 "LegalCopyright" ""
+
+!define MUI_ICON "..\..\build\windows\icon.ico"
+!define MUI_UNICON "..\..\build\windows\icon.ico"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION Launch
+!define MUI_LANGDLL_ALLLANGUAGES
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Ukrainian"
+
+LangString Program ${LANG_ENGLISH} "Program"
+LangString Program ${LANG_UKRAINIAN} "Програма"
+LangString Desktop ${LANG_ENGLISH} "Desktop shortcut"
+LangString Desktop ${LANG_UKRAINIAN} "Ярлик на робочому столі"
+LangString OldWindows ${LANG_ENGLISH} "${NAME} needs 64-bit Windows 10 or later."
+LangString OldWindows ${LANG_UKRAINIAN} "${NAME} потребує 64-розрядної Windows 10 або новішої."
+LangString WebView ${LANG_ENGLISH} "Installing Microsoft WebView2, which shows the window..."
+LangString WebView ${LANG_UKRAINIAN} "Встановлення Microsoft WebView2, потрібного для вікна..."
+
+Var OldDir
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_OK|MB_ICONSTOP "$(OldWindows)" /SD IDOK
+    SetErrorLevel 64
+    Quit
+  ${EndIf}
+  SetRegView 64
+  SetShellVarContext all
+  ; An update goes where the program already is, except from the folder with
+  ; the old name.
+  ReadRegStr $OldDir HKLM "${UNINST_KEY}" "InstallLocation"
+  ${If} $OldDir != ""
+  ${AndIf} $OldDir != "$PROGRAMFILES64\${OLD_NAME}"
+  ${AndIf} $INSTDIR == "$PROGRAMFILES64\${NAME}"
+    StrCpy $INSTDIR $OldDir
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
+  SetShellVarContext all
+FunctionEnd
+
+; The installer runs as administrator. Explorer starts the program with the
+; ordinary rights of the user.
+Function Launch
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+FunctionEnd
+
+!macro StopProgram
+  nsExec::ExecToLog '"$SYSDIR\net.exe" stop TailscaleMany'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${OLD_EXE}'
+  Pop $0
+  Sleep 500
+!macroend
+
+Section "$(Program)"
+  SectionIn RO
+  !insertmacro StopProgram
+  SetOutPath $INSTDIR
+  File "/oname=${EXE}" "${PROGRAM}"
+  ${If} $OldDir != ""
+    Delete "$OldDir\${OLD_EXE}"
+    ${If} $OldDir != $INSTDIR
+      Delete "$OldDir\${EXE}"
+      Delete "$OldDir\uninstall.exe"
+      RMDir "$OldDir" ; only if nothing else is there
+    ${EndIf}
+  ${EndIf}
+  Delete "$SMPROGRAMS\${OLD_NAME}.lnk"
+  Delete "$DESKTOP\${OLD_NAME}.lnk"
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
+  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "${NAME}"
+  WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKLM "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKLM "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKLM "${UNINST_KEY}" "EstimatedSize" $0
+
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${EDGE}" "pv"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "Software\${EDGE}" "pv"
+  ${EndIf}
+  ${If} $0 == ""
+    DetailPrint "$(WebView)"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\webview2.exe" "${WEBVIEW}"
+    ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install'
+  ${EndIf}
+
+  ; Holds the network adapter for bridges, if there are such bridges.
+  nsExec::ExecToLog '"$SYSDIR\net.exe" start NetworkMeshNet'
+  Pop $0
+
+  ; Moves an existing service to this copy and starts it. Without a service it
+  ; does nothing.
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
+  Pop $0
+
+  ; The program updates itself with /S /RELAUNCH.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/RELAUNCH" $1
+  ${IfNot} ${Errors}
+    Call Launch
+  ${EndIf}
+SectionEnd
+
+Section "$(Desktop)"
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
+SectionEnd
+
+; Networks and settings of the user stay, as the README says.
+Section "Uninstall"
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" service remove'
+  Pop $0
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
+  Pop $0
+  !insertmacro StopProgram
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TailscaleMany"
+  ; Browsers must not look for the proxy of a program that is gone.
+  !define INET "Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+  ReadRegStr $0 HKCU "${INET}" "AutoConfigURL"
+  StrCpy $0 $0 17
+  ${If} $0 == "http://127.0.0.1:"
+    DeleteRegValue HKCU "${INET}" "AutoConfigURL"
+  ${EndIf}
+  Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\wintun.dll"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR" ; only if nothing else is there
+  DeleteRegKey HKLM "${UNINST_KEY}"
+  DeleteRegKey HKLM "SOFTWARE\Network_Mesh"
+SectionEnd

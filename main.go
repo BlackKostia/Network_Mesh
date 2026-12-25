@@ -1,0 +1,252 @@
+// Network_Mesh keeps several Tailscale networks connected at once and builds
+// bridges between them.
+package main
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/gofrs/flock"
+	xproxy "golang.org/x/net/proxy"
+
+	"network-mesh/internal/api"
+	"network-mesh/internal/autostart"
+	"network-mesh/internal/config"
+	"network-mesh/internal/engine"
+	"network-mesh/internal/netsetup"
+	"network-mesh/internal/vpn"
+)
+
+//go:embed ui
+var uiFiles embed.FS
+
+var version = "0.7.0"
+
+const usage = `Network_Mesh %s
+
+  network-mesh                      open the window
+  network-mesh serve [-port 11080]  run without a window, control from a browser
+  network-mesh nc HOST PORT         connect stdin/stdout to a device, for example
+                                      ssh -o ProxyCommand="network-mesh nc %%h %%p" HOST
+
+  network-mesh service install      run in the background from system start
+  network-mesh service remove       stop doing that
+  network-mesh permit               set up the network for bridges that need
+                                      administrator rights (asks for sudo)
+  network-mesh url                  print the address of a running "serve" or service
+
+  -hidden   start in the tray
+  -dir DIR  data directory (before the command), default %s
+`
+
+func main() {
+	defDir, err := config.DefaultDir()
+	if err != nil {
+		fatal(err)
+	}
+	dir := flag.String("dir", cmp.Or(os.Getenv("NETWORK_MESH_DIR"), os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
+	hidden := flag.Bool("hidden", false, "start in the tray")
+	flag.Usage = func() { fmt.Fprintf(os.Stderr, usage, version, defDir) }
+	flag.Parse()
+	ui, _ := fs.Sub(uiFiles, "ui")
+	if *dir, err = filepath.Abs(*dir); err != nil {
+		fatal(err)
+	}
+
+	switch flag.Arg(0) {
+	case "":
+		err = runGUI(*dir, ui, *hidden)
+	case "serve":
+		fl := flag.NewFlagSet("serve", flag.ExitOnError)
+		port := fl.Int("port", 11080, "port on 127.0.0.1")
+		fl.Parse(flag.Args()[1:])
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err = serve(ctx, stop, *dir, ui, *port)
+	case "service":
+		err = service(*dir, ui, flag.Arg(1))
+	case "permit":
+		err = permit(*dir)
+	case "helper": // started as root by the password prompt
+		switch flag.Arg(1) {
+		case "vpn":
+			err = vpn.Helper(flag.Args()[2:], os.Stdout)
+		case "net":
+			err = netsetup.HelperArg(flag.Arg(2))
+		default:
+			err = netsetup.Helper(os.Stdin)
+		}
+	case "netservice": // started by Windows, holds the network adapter
+		err = netsetup.RunService()
+	case "url":
+		var r remote
+		if r, err = findRemote(*dir); err == nil {
+			fmt.Println(r.openURL())
+		}
+	case "nc":
+		if flag.NArg() != 3 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		err = netcat(*dir, flag.Arg(1), flag.Arg(2))
+	case "version":
+		fmt.Println(version)
+	default:
+		flag.Usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		fatal(err)
+	}
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "network-mesh:", err)
+	showError(err.Error())
+	os.Exit(1)
+}
+
+var errRunning = errors.New("another copy is already running with this data directory")
+
+// open starts the engine. Two processes must not share a data directory,
+// because each saved identity can only be used once at a time.
+func open(dir string) (*engine.Manager, func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, nil, err
+	}
+	lock := flock.New(filepath.Join(dir, "lock"))
+	if ok, err := lock.TryLock(); err != nil {
+		return nil, nil, err
+	} else if !ok {
+		return nil, nil, errRunning
+	}
+	m, err := engine.New(dir)
+	if err != nil {
+		lock.Unlock()
+		return nil, nil, err
+	}
+	return m, func() { m.Close(); lock.Unlock() }, nil
+}
+
+// openWait is open for a program that takes over from a copy that is closing.
+func openWait(ctx context.Context, dir string) (*engine.Manager, func(), error) {
+	for i := 0; ; i++ {
+		m, closeAll, err := open(dir)
+		if !errors.Is(err, errRunning) || i == 24 {
+			return m, closeAll, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func serve(ctx context.Context, stop func(), dir string, ui fs.FS, port int) error {
+	defer stop()
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	m, closeAll, err := openWait(ctx, dir)
+	if err != nil {
+		return err
+	}
+	defer closeAll()
+	r := remote{Addr: ln.Addr().String(), Token: rand.Text(), Version: version}
+	shell := api.Shell(api.Engine(m), ui, api.Host{Quit: stop})
+	srv := &http.Server{Handler: api.RequireToken(r.Token, shell)}
+	go srv.Serve(ln)
+	forget, err := r.save(dir)
+	if err != nil {
+		return err
+	}
+	defer forget()
+	if port != 0 { // a service must not write its token to the system log
+		fmt.Println("Open", r.openURL())
+	}
+	<-ctx.Done()
+	return srv.Close()
+}
+
+func service(dir string, ui fs.FS, action string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	t := autostart.Target{Exe: exe, Dir: dir}
+	switch action {
+	case "install":
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		return autostart.InstallService(t)
+	case "update": // used by the Windows installer
+		return autostart.UpdateService(exe)
+	case "remove":
+		return autostart.RemoveService(t)
+	case "run":
+		return autostart.RunService(func(stop <-chan struct{}) error {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() { <-stop; cancel() }()
+			return serve(ctx, cancel, dir, ui, 0)
+		})
+	}
+	return errors.New("use: service install or service remove")
+}
+
+// permit does in a terminal what the window does with a password prompt.
+func permit(dir string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	return netsetup.RequestSudo(exe, engine.Plan(cfg))
+}
+
+// netcat connects through the proxy of the running application.
+func netcat(dir, host, port string) error {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	if !cfg.Settings.ProxyEnabled {
+		return errors.New("the local proxy is turned off in the settings")
+	}
+	d, err := xproxy.SOCKS5("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.Settings.ProxyPort), nil, nil)
+	if err != nil {
+		return err
+	}
+	c, err := d.Dial("tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	go func() {
+		io.Copy(c, os.Stdin)
+		if cw, ok := c.(interface{ CloseWrite() error }); ok {
+			cw.CloseWrite()
+		}
+	}()
+	_, err = io.Copy(os.Stdout, c)
+	return err
+}

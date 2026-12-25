@@ -1,0 +1,42 @@
+// Package vpn turns other VPNs of the computer on and off: WireGuard, OpenVPN
+// and ZeroTier. It only starts and stops what is set up already.
+package vpn
+
+import (
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// VPN is one connection of another program.
+type VPN struct {
+	ID   string `json:"id"` // "<manager>:<name>"
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	On   bool   `json:"on"`
+}
+
+// List is what was found.
+type List struct {
+	VPNs []VPN `json:"vpns"`
+	// Hidden means that there may be more, which only the administrator can see.
+	Hidden bool `json:"hidden"`
+}
+
+var errUnknown = errors.New("this VPN is not there any more")
+
+// Names become part of a command that the administrator runs.
+var nameRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_=+.-]{0,63}$`)
+
+func split(id string) (manager, name string) {
+	manager, name, _ = strings.Cut(id, ":")
+	return
+}
+
+func sorted(l []VPN) []VPN {
+	slices.SortFunc(l, func(a, b VPN) int {
+		return strings.Compare(strings.ToLower(a.Kind+a.Name), strings.ToLower(b.Kind+b.Name))
+	})
+	return slices.CompactFunc(l, func(a, b VPN) bool { return a.ID == b.ID })
+}

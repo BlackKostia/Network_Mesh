@@ -1,0 +1,997 @@
+// Package engine runs several Tailscale nodes in one process and carries
+// traffic between them and this computer.
+package engine
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnstate"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
+)
+
+func init() {
+	// tsnet falls back to these variables, which would silently give every
+	// network the same key or server.
+	for _, v := range []string{"TS_AUTHKEY", "TS_AUTH_KEY", "TS_CONTROL_URL", "TS_CLIENT_SECRET", "TS_CLIENT_ID", "TS_ID_TOKEN", "TS_AUDIENCE"} {
+		os.Unsetenv(v)
+	}
+}
+
+// Manager owns the configuration and everything that runs because of it. All
+// changes go through the configuration; reconcile then makes reality match.
+type Manager struct {
+	dir    string
+	ctx    context.Context
+	cancel context.CancelFunc
+	kick   chan struct{}
+	done   chan struct{}
+
+	mu       sync.Mutex
+	cfg      config.Config
+	conns    map[string]*conn
+	closing  map[string]*conn  // stopped nodes that have not finished shutting down
+	wipe     map[string]bool   // networks whose saved identity must go before the next start
+	authKeys map[string]string // one-time keys, kept in memory only
+	links    map[string]*link  // by "b:"+bridge ID or "f:"+forward ID
+	gates    map[string]*gate  // by bridge ID
+	proxy    *proxy
+	proxyErr string
+	adapter  *adapter // nil until a bridge needs it
+	// adapterGen changes when the adapter does, which rebuilds its bridges.
+	adapterGen int
+}
+
+// New loads the configuration from dir and starts everything that is enabled.
+func New(dir string) (*Manager, error) {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	// Identities of removed networks can be left behind if the program was
+	// killed before it deleted them.
+	saved, _ := os.ReadDir(profileDir(dir, ""))
+	for _, e := range saved {
+		if cfg.Profile(e.Name()) == nil {
+			os.RemoveAll(profileDir(dir, e.Name()))
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &Manager{
+		dir: dir, ctx: ctx, cancel: cancel, cfg: cfg,
+		kick: make(chan struct{}, 1), done: make(chan struct{}),
+		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
+		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
+	}
+	go m.loop()
+	return m, nil
+}
+
+// Close stops everything and waits for the nodes to shut down.
+func (m *Manager) Close() {
+	m.cancel()
+	<-m.done
+}
+
+// Refresh applies the configuration again, for example after the administrator
+// has set up the network.
+func (m *Manager) Refresh() { m.poke() }
+
+func (m *Manager) poke() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) loop() {
+	defer close(m.done)
+	tick := time.NewTicker(5 * time.Second) // retries, such as a busy port
+	defer tick.Stop()
+	for {
+		m.reconcile()
+		select {
+		case <-m.ctx.Done():
+			m.shutdown()
+			return
+		case <-m.kick:
+		case <-tick.C:
+		}
+	}
+}
+
+func (m *Manager) shutdown() {
+	m.mu.Lock()
+	for _, l := range m.links {
+		l.stop()
+	}
+	if m.proxy != nil {
+		m.proxy.close()
+	}
+	if m.adapter != nil {
+		m.adapter.close()
+	}
+	var wait []*conn
+	for _, c := range m.conns {
+		c.stop()
+		wait = append(wait, c)
+	}
+	for _, c := range m.closing {
+		wait = append(wait, c)
+	}
+	m.mu.Unlock()
+	// Nodes try to upload their last log lines for up to five seconds. Nothing
+	// that matters is lost by not waiting that long.
+	deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	for _, c := range wait {
+		select {
+		case <-c.done:
+		case <-deadline.Done():
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id := range m.wipe {
+		os.RemoveAll(profileDir(m.dir, id))
+	}
+}
+
+// needsRestart reports whether a running node must be replaced to apply p.
+func needsRestart(old, p config.Profile) bool {
+	return old.Hostname != p.Hostname || old.ControlURL != p.ControlURL || old.AcceptRoutes != p.AcceptRoutes
+}
+
+func (m *Manager) reconcile() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ctx.Err() != nil {
+		return
+	}
+	for id, c := range m.closing {
+		select {
+		case <-c.done:
+			delete(m.closing, id)
+		default:
+		}
+	}
+	for id, c := range m.conns {
+		p := m.cfg.Profile(id)
+		if p == nil || !p.Enabled || m.wipe[id] || needsRestart(c.profile, *p) {
+			m.stopConnLocked(id)
+		}
+	}
+	for id := range m.wipe {
+		if m.conns[id] != nil || m.closing[id] != nil {
+			continue
+		}
+		if err := os.RemoveAll(profileDir(m.dir, id)); err == nil {
+			delete(m.wipe, id)
+		}
+	}
+	saved := false
+	for i := range m.cfg.Bridges {
+		if b := &m.cfg.Bridges[i]; b.Expires != nil && !time.Now().Before(*b.Expires) {
+			b.Enabled, b.Expires, saved = false, nil, true
+		}
+	}
+	for i := range m.cfg.Profiles {
+		p := &m.cfg.Profiles[i]
+		c := m.conns[p.ID]
+		if c == nil {
+			if p.Enabled && m.closing[p.ID] == nil && !m.wipe[p.ID] {
+				m.conns[p.ID] = startConn(m.dir, *p, m.authKeys[p.ID], m.routesLocked(p.ID), m.poke)
+			}
+			continue
+		}
+		c.setPrefs(m.routesLocked(p.ID), p.ExitNode)
+		if st, ok := c.running(); ok {
+			delete(m.authKeys, p.ID) // used; from now on the saved identity counts
+			if s := suffixOf(st); s != "" && s != p.LastSuffix {
+				p.LastSuffix, saved = s, true
+			}
+		}
+	}
+	if saved {
+		config.Save(m.dir, m.cfg)
+	}
+	m.reconcileLinksLocked()
+	m.reconcileProxyLocked()
+}
+
+func (m *Manager) stopConnLocked(id string) {
+	c := m.conns[id]
+	if c == nil {
+		return
+	}
+	for k, l := range m.links {
+		if slices.Contains(l.conns, c) {
+			l.stop()
+			delete(m.links, k)
+		}
+	}
+	c.stop()
+	delete(m.conns, id)
+	m.closing[id] = c
+	go func() { <-c.done; m.poke() }()
+}
+
+func (m *Manager) routesLocked(id string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, b := range m.cfg.Bridges {
+		if b.Enabled && b.Kind == config.BridgeSubnet && b.From == id {
+			for _, s := range b.Subnets {
+				if p, err := netip.ParsePrefix(s); err == nil {
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b netip.Prefix) int { return cmp.Compare(a.String(), b.String()) })
+	return out
+}
+
+// link is a running bridge or local port.
+type link struct {
+	sig     string // changes when the link has to be rebuilt
+	conns   []*conn
+	cancel  context.CancelFunc
+	closers []func()
+	cnt     *counters
+	err     error // why it could not start; retried
+}
+
+func (l *link) stop() {
+	l.cancel()
+	for _, f := range l.closers {
+		f() // synchronous, so that the port is free for a replacement
+	}
+}
+
+func (m *Manager) reconcileLinksLocked() {
+	have := netsetup.Applied()
+	if m.adapter != nil && (m.adapter.dead() || have.Addr == "") {
+		// The administrator's helper has replaced or removed the adapter.
+		m.adapter.close()
+		m.adapter = nil
+		m.adapterGen++
+	}
+	want := map[string]bool{}
+	ensure := func(key, sig string, conns []*conn, start func(ctx context.Context, l *link) error) {
+		want[key] = true
+		old := m.links[key]
+		if old != nil && old.err == nil && old.sig == sig && slices.Equal(old.conns, conns) {
+			return
+		}
+		cnt := &counters{}
+		if old != nil {
+			old.stop()
+			cnt = old.cnt
+		}
+		ctx, cancel := context.WithCancel(m.ctx)
+		l := &link{sig: sig, conns: conns, cancel: cancel, cnt: cnt}
+		if l.err = start(ctx, l); l.err != nil {
+			l.stop()
+			l.closers = nil
+		}
+		m.links[key] = l
+	}
+	for _, b := range m.cfg.Bridges {
+		from, to := m.conns[b.From], m.conns[b.To]
+		if !b.Enabled {
+			continue
+		}
+		var conns []*conn
+		var ips []netip.Addr // where the bridge listens
+		var target dialer
+		if s, ok := systemSide(b.To, m.cfg.Settings.ProxyPort); ok {
+			target = s
+		} else if to != nil {
+			target, conns = to, append(conns, to)
+		} else {
+			continue
+		}
+		sys, fromSystem := systemSide(b.From, 0)
+		if fromSystem {
+			ips = sys.listenIPs()
+		} else if from != nil {
+			if st, ok := from.running(); ok {
+				ips, conns = st.TailscaleIPs, append(conns, from)
+			}
+		}
+		if len(ips) == 0 || !permitted(b, m.cfg, have) {
+			continue
+		}
+		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen)
+		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
+			l.cnt.gate = m.gateLocked(b.ID)
+			l.cnt.gate.set(bridgeGate(b, from))
+			if fromSystem && b.Kind != config.BridgePort {
+				return m.startVirtual(ctx, l, b, sys, target)
+			}
+			if fromSystem {
+				port := b.ListenPort
+				if netsetup.NeedsRedirect(port) {
+					port = redirect(b).To
+				}
+				return sys.listen(ctx, l, b.Proto, port, func(ctx context.Context) (net.Conn, error) {
+					return target.dial(ctx, b.Proto, b.TargetHost, b.TargetPort)
+				})
+			}
+			return startBridge(ctx, l, b, from, target, ips)
+		})
+	}
+	for _, f := range m.cfg.Forwards {
+		c := m.conns[f.Profile]
+		if !f.Enabled || c == nil {
+			continue
+		}
+		if _, ok := c.running(); !ok {
+			continue
+		}
+		sig := fmt.Sprint(f.Proto, f.ListenHost, f.ListenPort, f.TargetHost, f.TargetPort)
+		ensure("f:"+f.ID, sig, []*conn{c}, func(ctx context.Context, l *link) error {
+			return startForward(ctx, l, f, c)
+		})
+	}
+	for k, l := range m.links {
+		if !want[k] {
+			l.stop()
+			delete(m.links, k)
+		}
+	}
+}
+
+func (l *link) own(c io.Closer) { l.closers = append(l.closers, func() { c.Close() }) }
+
+// dialer is the side of a bridge that connections go to.
+type dialer interface {
+	dial(ctx context.Context, network, host string, port uint16) (net.Conn, error)
+}
+
+// startBridge starts a bridge that listens in a Tailscale network.
+func startBridge(ctx context.Context, l *link, b config.Bridge, from *conn, to dialer, ips []netip.Addr) error {
+	switch b.Kind {
+	case config.BridgePort:
+		dial := func(ctx context.Context) (net.Conn, error) {
+			return to.dial(ctx, b.Proto, b.TargetHost, b.TargetPort)
+		}
+		if b.Proto == "tcp" {
+			ln, err := from.srv.Listen("tcp", fmt.Sprintf(":%d", b.ListenPort))
+			if err != nil {
+				return err
+			}
+			l.own(ln)
+			go serveTCP(ctx, ln, dial, l.cnt)
+			return nil
+		}
+		for _, ip := range ips {
+			pc, err := from.srv.ListenPacket("udp", netip.AddrPortFrom(ip, b.ListenPort).String())
+			if err != nil {
+				return err
+			}
+			l.own(pc)
+			go serveUDP(ctx, pc, dial, l.cnt)
+		}
+		return nil
+
+	case config.BridgeDevice, config.BridgeSubnet:
+		var nets []netip.Prefix
+		for _, s := range b.Subnets {
+			p, err := netip.ParsePrefix(s)
+			if err != nil {
+				return err
+			}
+			nets = append(nets, p)
+		}
+		l.closers = append(l.closers, from.srv.RegisterFallbackTCPHandler(func(src, dst netip.AddrPort) (func(net.Conn), bool) {
+			host := b.TargetHost
+			if b.Kind == config.BridgeDevice {
+				if !slices.Contains(ips, dst.Addr()) {
+					return nil, false
+				}
+			} else {
+				if !slices.ContainsFunc(nets, func(p netip.Prefix) bool { return p.Contains(dst.Addr()) }) {
+					return nil, false
+				}
+				host = dst.Addr().String()
+			}
+			return func(c net.Conn) {
+				relayTCP(ctx, c, func(ctx context.Context) (net.Conn, error) {
+					return to.dial(ctx, "tcp", host, dst.Port())
+				}, l.cnt)
+			}, true
+		}))
+		return nil
+	}
+	return errors.New("unknown bridge kind")
+}
+
+func startForward(ctx context.Context, l *link, f config.Forward, c *conn) error {
+	dial := func(ctx context.Context) (net.Conn, error) {
+		return c.dial(ctx, f.Proto, f.TargetHost, f.TargetPort)
+	}
+	addr := net.JoinHostPort(f.ListenHost, fmt.Sprint(f.ListenPort))
+	if f.Proto == "udp" {
+		pc, err := net.ListenPacket("udp", addr)
+		if err != nil {
+			return err
+		}
+		l.own(pc)
+		go serveUDP(ctx, pc, dial, l.cnt)
+		return nil
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	l.own(ln)
+	go serveTCP(ctx, ln, dial, l.cnt)
+	return nil
+}
+
+func (m *Manager) reconcileProxyLocked() {
+	s := m.cfg.Settings
+	if m.proxy != nil && (!s.ProxyEnabled || m.proxy.port != s.ProxyPort) {
+		m.proxy.close()
+		m.proxy = nil
+	}
+	m.proxyErr = ""
+	if s.ProxyEnabled && m.proxy == nil {
+		p, err := startProxy(m, s.ProxyPort)
+		if err != nil {
+			m.proxyErr = err.Error()
+			return
+		}
+		m.proxy = p
+	}
+}
+
+// Config returns a copy of the configuration.
+func (m *Manager) Config() config.Config {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cfg.Clone()
+}
+
+// Update changes the configuration, validates and saves it, and applies it.
+func (m *Manager) Update(f func(c *config.Config) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.cfg.Clone()
+	if err := f(&next); err != nil {
+		return err
+	}
+	if err := next.Validate(); err != nil {
+		return err
+	}
+	if err := assignVirtual(&next); err != nil {
+		return err
+	}
+	if err := config.Save(m.dir, next); err != nil {
+		return err
+	}
+	for i := range next.Profiles {
+		p := &next.Profiles[i]
+		// An identity belongs to one server and is useless on another.
+		if old := m.cfg.Profile(p.ID); old != nil && old.ControlURL != p.ControlURL {
+			m.wipe[p.ID] = true
+			p.LastSuffix = ""
+		}
+	}
+	m.cfg = next
+	m.poke()
+	return nil
+}
+
+// SetAuthKey gives a network a key for its next login.
+func (m *Manager) SetAuthKey(id, key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.authKeys[id] = key
+	if c := m.conns[id]; c != nil {
+		if _, ok := c.running(); !ok {
+			m.stopConnLocked(id) // starts again with the key
+		}
+	}
+	m.poke()
+}
+
+func (m *Manager) conn(id string) *conn {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.conns[id]
+}
+
+// logoutNode tells the server to drop this node, if it can be reached.
+func (m *Manager) logoutNode(ctx context.Context, id string) error {
+	c := m.conn(id)
+	if c == nil {
+		return ErrOffline
+	}
+	if st, _ := c.snapshot(); st == nil || !st.HaveNodeKey {
+		return nil
+	}
+	lc, err := c.srv.LocalClient()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return lc.Logout(ctx)
+}
+
+// Logout disconnects a network and forgets its saved identity.
+func (m *Manager) Logout(ctx context.Context, id string) error {
+	if p := m.Config(); p.Profile(id) == nil {
+		return &config.Error{Code: "unknown_network"}
+	}
+	m.logoutNode(ctx, id) // best effort: the identity is deleted here either way
+	return m.Update(func(c *config.Config) error {
+		p := c.Profile(id)
+		if p == nil {
+			return &config.Error{Code: "unknown_network"}
+		}
+		p.Enabled = false
+		m.wipe[id] = true
+		return nil
+	})
+}
+
+// RemoveProfile deletes a network with its identity, bridges and local ports.
+func (m *Manager) RemoveProfile(ctx context.Context, id string) error {
+	if p := m.Config(); p.Profile(id) == nil {
+		return &config.Error{Code: "unknown_network"}
+	}
+	m.logoutNode(ctx, id)
+	return m.Update(func(c *config.Config) error {
+		c.Profiles = slices.DeleteFunc(c.Profiles, func(p config.Profile) bool { return p.ID == id })
+		c.Bridges = slices.DeleteFunc(c.Bridges, func(b config.Bridge) bool { return b.From == id || b.To == id })
+		c.Forwards = slices.DeleteFunc(c.Forwards, func(f config.Forward) bool { return f.Profile == id })
+		c.Sites = slices.DeleteFunc(c.Sites, func(s config.Site) bool { return s.Profile == id })
+		m.wipe[id] = true
+		delete(m.authKeys, id)
+		return nil
+	})
+}
+
+// Logs returns recent log lines of a network.
+func (m *Manager) Logs(id string) []string {
+	if c := m.conn(id); c != nil {
+		return c.logLines()
+	}
+	return nil
+}
+
+// PingResult says how a device is reached.
+type PingResult struct {
+	LatencyMS float64 `json:"latencyMs"`
+	Direct    bool    `json:"direct"`
+	Via       string  `json:"via"`
+}
+
+// Ping measures the path to a device.
+func (m *Manager) Ping(ctx context.Context, id, ip string) (PingResult, error) {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return PingResult{}, err
+	}
+	c := m.conn(id)
+	if c == nil {
+		return PingResult{}, ErrOffline
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	r, err := c.ping(ctx, addr)
+	if err != nil {
+		return PingResult{}, err
+	}
+	if r.Err != "" {
+		return PingResult{}, errors.New(r.Err)
+	}
+	return PingResult{
+		LatencyMS: r.LatencySeconds * 1000,
+		Direct:    r.Endpoint != "",
+		Via:       cmp.Or(r.Endpoint, r.PeerRelay, r.DERPRegionCode),
+	}, nil
+}
+
+// Dial opens an address in whichever network owns it. It is what the local
+// proxy uses.
+func (m *Manager) Dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	port, err := net.LookupPort(network, portStr)
+	if err != nil {
+		return nil, err
+	}
+	if c, name, ok := m.site(host); ok {
+		if c == nil {
+			return nil, fmt.Errorf("%s: %w", name, ErrOffline)
+		}
+		return c.dialSite(ctx, network, normalizeHost(host), uint16(port))
+	}
+	c, host, err := m.route(host)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		var d net.Dialer
+		return d.DialContext(ctx, network, addr)
+	}
+	return c.dial(ctx, network, host, uint16(port))
+}
+
+// site finds the network that the user has chosen for host. The conn is nil if
+// that network is off. A site never opens any other way.
+func (m *Manager) site(host string) (c *conn, network string, ok bool) {
+	host = normalizeHost(host)
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best config.Site
+	for _, s := range m.cfg.Sites {
+		if s.Enabled && s.Match(host) && len(s.Host) > len(best.Host) {
+			best = s
+		}
+	}
+	if best.Host == "" {
+		return nil, "", false
+	}
+	return m.conns[best.Profile], m.cfg.Profile(best.Profile).Name, true
+}
+
+// AliasZone is the made-up domain of "<device>.<alias>.tsm" names, which pick
+// a network explicitly.
+const AliasZone = "tsm"
+
+// route picks the network for host. A nil conn means a direct connection.
+func (m *Manager) route(host string) (*conn, string, error) {
+	host = normalizeHost(host)
+	m.mu.Lock()
+	cfg := m.cfg.Clone()
+	conns := make([]*conn, len(cfg.Profiles))
+	for i, p := range cfg.Profiles {
+		conns[i] = m.conns[p.ID]
+	}
+	m.mu.Unlock()
+
+	if rest, ok := strings.CutSuffix(host, "."+AliasZone); ok {
+		i := strings.LastIndexByte(rest, '.')
+		if i <= 0 {
+			return nil, "", fmt.Errorf("%s: %w", host, ErrNotInNetwork)
+		}
+		for j, p := range cfg.Profiles {
+			if p.Alias == rest[i+1:] {
+				if conns[j] == nil {
+					return nil, "", fmt.Errorf("%s: %w", p.Name, ErrOffline)
+				}
+				return conns[j], rest[:i], nil
+			}
+		}
+		return nil, "", fmt.Errorf("%s: %w", host, ErrNotInNetwork)
+	}
+
+	ip, ipErr := netip.ParseAddr(host)
+	ip = ip.Unmap()
+	var best *conn
+	bestBits := -1
+	for _, c := range conns {
+		if c == nil {
+			continue
+		}
+		st, ok := c.running()
+		if !ok {
+			continue
+		}
+		if ipErr == nil {
+			// The most specific route wins, then the order of the list.
+			if p, bits := ownerOf(st, ip, c.profile.AcceptRoutes); p != nil && bits > bestBits {
+				best, bestBits = c, bits
+			}
+		} else if _, ok := lookupPeer(st, host); ok {
+			return c, host, nil
+		}
+	}
+	if best != nil {
+		return best, host, nil
+	}
+	for i, p := range cfg.Profiles {
+		if p.LastSuffix == "" || !strings.HasSuffix(host, "."+p.LastSuffix) {
+			continue
+		}
+		if conns[i] != nil {
+			if _, ok := conns[i].running(); ok {
+				return nil, "", fmt.Errorf("%s: %w", host, ErrNotInNetwork)
+			}
+		}
+		return nil, "", fmt.Errorf("%s: %w", p.Name, ErrOffline)
+	}
+	if !cfg.Settings.AllowDirect {
+		return nil, "", fmt.Errorf("%s: %w", host, ErrNotInNetwork)
+	}
+	return nil, host, nil
+}
+
+// Peer is a device as the UI shows it.
+type Peer struct {
+	Name   string   `json:"name"`
+	DNS    string   `json:"dns"`
+	IPs    []string `json:"ips"`
+	OS     string   `json:"os"`
+	Online bool     `json:"online"`
+	Direct bool     `json:"direct"`
+	Routes []string `json:"routes"`
+	ID     string   `json:"id"`
+	Exit   bool     `json:"exit"` // can be an exit node
+	User   string   `json:"user"`
+}
+
+// ProfileState is a network with its live status.
+type ProfileState struct {
+	config.Profile
+	// State is off, starting, stopping, login, approval, on or error.
+	State   string     `json:"state"`
+	AuthURL string     `json:"authURL,omitempty"`
+	Error   string     `json:"error,omitempty"`
+	Tailnet string     `json:"tailnet,omitempty"`
+	User    string     `json:"user,omitempty"`
+	Self    string     `json:"self,omitempty"`
+	IPs     []string   `json:"ips"`
+	Health  []string   `json:"health"`
+	KeyEnds *time.Time `json:"keyEnds,omitempty"`
+	Peers   []Peer     `json:"peers"`
+}
+
+// LinkState is the live status of a bridge or a local port.
+type LinkState struct {
+	// State is off, waiting, on, permit, approval, noroute or error.
+	State   string `json:"state"`
+	Error   string `json:"error,omitempty"`
+	ErrCode string `json:"errCode,omitempty"` // translated by the UI, with Error as the detail
+	LastErr string `json:"lastErr,omitempty"`
+	Total   int64  `json:"total"`
+	Bytes   int64  `json:"bytes"`
+	Active  int64  `json:"active"`
+}
+
+// BridgeState is a bridge with its live status.
+type BridgeState struct {
+	config.Bridge
+	LinkState
+}
+
+// ForwardState is a local port with its live status.
+type ForwardState struct {
+	config.Forward
+	LinkState
+}
+
+// NetState is what the administrator has to set up for some bridges.
+type NetState struct {
+	Supported bool          `json:"supported"`
+	Pending   bool          `json:"pending"` // Plan is not in effect yet
+	Plan      netsetup.Plan `json:"plan"`
+}
+
+// State is everything the UI needs.
+type State struct {
+	Profiles []ProfileState `json:"profiles"`
+	System   []SystemNet    `json:"system"`
+	Bridges  []BridgeState  `json:"bridges"`
+	Forwards []ForwardState `json:"forwards"`
+	Sites    []config.Site  `json:"sites"`
+	Modes    []config.Mode  `json:"modes"`
+	// Users are the remembered names for remote access.
+	Users    map[string]string `json:"users"`
+	Settings config.Settings   `json:"settings"`
+	// PAC changes whenever the proxy's auto-configuration file does.
+	PAC      string   `json:"pac"`
+	ProxyErr string   `json:"proxyErr,omitempty"`
+	DataDir  string   `json:"dataDir"`
+	Net      NetState `json:"net"`
+	Exe      string   `json:"exe"`
+}
+
+// State returns a snapshot for the UI.
+func (m *Manager) State() State {
+	exe, _ := os.Executable()
+	system := systemNets()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg := m.cfg.Clone()
+	s := State{
+		Exe: exe, System: system,
+		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
+		Sites: cfg.Sites, Modes: cfg.Modes, Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
+	}
+	have, want := netsetup.Applied(), Plan(m.cfg)
+	s.Net = NetState{netsetup.Supported(), !(want.Empty() && have.Empty()) && !want.Equal(have), want}
+	for _, p := range m.cfg.Profiles {
+		s.Profiles = append(s.Profiles, m.profileStateLocked(p))
+	}
+	for _, b := range m.cfg.Bridges {
+		ls := m.linkStateLocked("b:"+b.ID, b.Enabled, b.From, b.To)
+		if _, sys := config.SystemInterface(b.From); sys {
+			if b.Enabled && !permitted(b, m.cfg, have) {
+				ls = LinkState{State: "permit"}
+			}
+		} else if ls.State == "on" && b.Kind == config.BridgeSubnet {
+			ls.State = m.subnetStateLocked(b)
+		}
+		s.Bridges = append(s.Bridges, BridgeState{b, ls})
+	}
+	for _, f := range m.cfg.Forwards {
+		s.Forwards = append(s.Forwards, ForwardState{f, m.linkStateLocked("f:"+f.ID, f.Enabled, f.Profile)})
+	}
+	return s
+}
+
+func (m *Manager) linkStateLocked(key string, enabled bool, profiles ...string) LinkState {
+	if !enabled {
+		return LinkState{State: "off"}
+	}
+	l := m.links[key]
+	if l == nil {
+		return LinkState{State: "waiting"}
+	}
+	s := LinkState{
+		State: "on", LastErr: l.cnt.err(),
+		Active: l.cnt.active.Load(), Total: l.cnt.total.Load(),
+		Bytes: l.cnt.toPeer.Load() + l.cnt.toTarget.Load(),
+	}
+	if l.err != nil {
+		s.State, s.Error = "error", l.err.Error()
+		var ce *config.Error
+		if errors.As(l.err, &ce) {
+			s.ErrCode, s.Error = ce.Code, ce.Detail
+		}
+		return s
+	}
+	for _, id := range profiles {
+		if sys, ok := systemSide(id, 0); ok {
+			if !sys.ready() {
+				s.State = "waiting"
+			}
+			continue
+		}
+		c := m.conns[id]
+		if c == nil {
+			s.State = "waiting"
+		} else if _, ok := c.running(); !ok {
+			s.State = "waiting"
+		}
+	}
+	return s
+}
+
+// subnetStateLocked checks both ends of a subnet bridge: the route must be
+// approved in From and reachable in To.
+func (m *Manager) subnetStateLocked(b config.Bridge) string {
+	from, _ := m.conns[b.From].running()
+	reaches := func(ip netip.Addr) bool {
+		to := m.conns[b.To]
+		st, _ := to.running()
+		if st == nil {
+			return false
+		}
+		owner, _ := ownerOf(st, ip, to.profile.AcceptRoutes)
+		return owner != nil
+	}
+	if sys, ok := systemSide(b.To, 0); ok {
+		reaches = func(ip netip.Addr) bool { return sys.reaches(ip.Next()) }
+	}
+	for _, s := range b.Subnets {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return "error"
+		}
+		if from == nil || from.Self == nil || from.Self.AllowedIPs == nil || !slices.Contains(from.Self.AllowedIPs.AsSlice(), p) {
+			return "approval"
+		}
+		if !reaches(p.Addr()) {
+			return "noroute"
+		}
+	}
+	return "on"
+}
+
+func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
+	s := ProfileState{Profile: p, State: "off", IPs: []string{}, Health: []string{}, Peers: []Peer{}}
+	c := m.conns[p.ID]
+	if c == nil {
+		if m.closing[p.ID] != nil {
+			s.State = "stopping"
+		} else if p.Enabled {
+			s.State = "starting"
+		}
+		return s
+	}
+	st, err := c.snapshot()
+	if err != nil {
+		s.State, s.Error = "error", err.Error()
+		return s
+	}
+	s.State = "starting"
+	if st == nil {
+		return s
+	}
+	switch st.BackendState {
+	case ipn.NeedsLogin.String():
+		if st.AuthURL != "" {
+			s.State, s.AuthURL = "login", st.AuthURL
+		}
+	case ipn.NeedsMachineAuth.String():
+		s.State = "approval"
+	case ipn.Running.String():
+		s.State = "on"
+	}
+	for _, ip := range st.TailscaleIPs {
+		s.IPs = append(s.IPs, ip.String())
+	}
+	if s.State != "on" {
+		s.Health = append(s.Health, st.Health...)
+		return s
+	}
+	if st.CurrentTailnet != nil {
+		s.Tailnet = st.CurrentTailnet.Name
+	}
+	if st.Self != nil {
+		s.Self = normalizeHost(st.Self.DNSName)
+		s.User = st.User[st.Self.UserID].LoginName
+		s.KeyEnds = st.Self.KeyExpiry
+	}
+	for _, ps := range st.Peer {
+		if ps.ShareeNode || len(ps.TailscaleIPs) == 0 {
+			continue
+		}
+		s.Peers = append(s.Peers, peerOf(st, ps))
+	}
+	slices.SortFunc(s.Peers, func(a, b Peer) int {
+		if a.Online != b.Online {
+			if a.Online {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.IPs[0], b.IPs[0]))
+	})
+	return s
+}
+
+func peerOf(st *ipnstate.Status, ps *ipnstate.PeerStatus) Peer {
+	dns := normalizeHost(ps.DNSName)
+	name, _, _ := strings.Cut(dns, ".")
+	p := Peer{
+		Name: cmp.Or(name, ps.HostName, ps.TailscaleIPs[0].String()), DNS: dns, OS: ps.OS, Online: ps.Online,
+		Direct: ps.CurAddr != "", ID: string(ps.ID), Exit: ps.ExitNodeOption,
+		User: st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
+	}
+	for _, ip := range ps.TailscaleIPs {
+		p.IPs = append(p.IPs, ip.String())
+	}
+	if ps.PrimaryRoutes != nil {
+		for _, r := range ps.PrimaryRoutes.All() {
+			p.Routes = append(p.Routes, r.String())
+		}
+	}
+	return p
+}
