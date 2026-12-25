@@ -115,6 +115,11 @@ async function refresh(force) {
     next = JSON.parse(text);
     around = await api("host");
     text += JSON.stringify(around);
+    if (page === "stats") {
+      host = around;
+      await loadStats();
+      text += JSON.stringify(stats);
+    }
   } catch {
     if (mine === asked && !lost && !moving) { lost = true; render(); }
     return;
@@ -162,7 +167,7 @@ const bytes = (n) => {
 };
 
 // The menu goes from what there is, over how to use it, to the rest.
-const MENU = ["home", null, "networks", "devices", "vpn", null, "access", "bridges", null, "check", "settings", "help"];
+const MENU = ["home", null, "networks", "devices", "vpn", null, "access", "bridges", null, "stats", "check", "settings", "help"];
 const ICONS = {
   home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
   networks: "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10",
@@ -170,6 +175,7 @@ const ICONS = {
   vpn: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
   access: "M4 12h11M11 8l4 4-4 4M14 4h5v16h-5",
   bridges: "M3 18h18M6 18V7M18 18V7M6 8c3 6 9 6 12 0M2 12l4-4M22 12l-4-4",
+  stats: "M4 4v16h16M8 16v-5M12.5 16V7M17 16v-8",
   check: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1 .9-1 1.7M12 16.5v.1",
@@ -189,6 +195,7 @@ function go(p, then) {
   if (p === "help" && then === undefined) helpTopic = "";
   then?.();
   render();
+  if (p === "stats") refresh(true);
 }
 // about opens the help topic that belongs to what is on the screen.
 const about = (topic) => h("button", { className: "about", title: t("help"), "aria-label": t("help"), onclick: () => go("help", () => { helpTopic = topic; helpQuery = ""; }) }, "?");
@@ -214,10 +221,11 @@ function render() {
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
-  const body = { home: homePage, networks: networksPage, devices: devicesPage, vpn: vpnPage, access: accessPage, bridges: bridgesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  const body = { home: homePage, networks: networksPage, devices: devicesPage, vpn: vpnPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
   $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
+  drawChart();
   for (const [k, top] of scroll) {
     const e = document.querySelector(`[data-scroll="${k}"]`);
     if (e) e.scrollTop = top;
@@ -268,8 +276,9 @@ function homePage() {
   return h("div", { className: "page", "data-scroll": "home" },
     title("home", "", "start"),
     h("div", { className: "sum " + (todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off") }, dot(todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off"),
-      h("div", {}, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
-        h("div", { className: "dim small" }, t("h_count", on.length, state.profiles.length, devices)))),
+      h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
+        h("div", { className: "dim small" }, t("h_count", on.length, state.profiles.length, devices))),
+      on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(speed(on.reduce((n, p) => n + (p.in || 0), 0)), speed(on.reduce((n, p) => n + (p.out || 0), 0))))),
     todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
     firstSteps(),
     h("div", { className: "tiles" },
@@ -353,6 +362,7 @@ function networkCard(p) {
       fact("account", p.user), fact("tailnet", p.tailnet !== p.user && p.tailnet),
       fact("this_device", p.self && copyable(h("span", {}, p.self.split(".")[0]), p.self)),
       fact("address", p.ips[0] && copyable(h("span", { className: "mono" }, p.ips[0]), p.ips[0])),
+      fact("x_traffic", h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = "n:" + p.id; }) }, inOut(speed(p.in || 0), speed(p.out || 0)))),
       fact("key_ends", p.keyEnds && new Date(p.keyEnds).toLocaleDateString(state.settings.language))));
 }
 
@@ -847,7 +857,7 @@ function networkForm(p) {
 
 /* Bridges */
 
-const stats = (l) => [
+const usage = (l) => [
   l.total > 0 && h("span", {}, t("traffic", l.active, l.total, bytes(l.bytes))),
   l.lastErr && h("span", { className: "err" }, t("last_err", l.lastErr)),
   (l.error || l.errCode) && h("span", { className: "err" }, l.errCode ? t("e_" + l.errCode, l.error) : l.error),
@@ -896,7 +906,7 @@ function bridgeItem(b) {
     h("div", { className: "meta small dim" }, b.name && h("strong", {}, b.name),
       b.expires && h("span", {}, t("b_until", when(b.expires))),
       b.allow?.length > 0 && h("span", {}, t("b_only", b.allow.map((a) => allowName(b.from, a)).join(", "))),
-      stats(b),
+      usage(b),
       b.kind === "port" && b.state === "on" && h("span", {}, h("span", { className: "mono" }, `${self}:${b.listenPort}`), " ",
         h("button", { className: "quiet small", onclick: () => copy(`${self}:${b.listenPort}`) }, t("copy"))),
       virtual && b.state === "on" && h("span", {}, t(b.kind === "device" ? "virtual_device" : "virtual_subnet"), " ",
@@ -1312,7 +1322,7 @@ function portsSection() {
           h("button", { className: "quiet", onclick: () => copy(local) }, t("copy")),
           h("button", { className: "quiet", onclick: () => portForm(f) }, t("edit")),
           toggle("fw-" + f.id, f.enabled, (on) => act("forward/save", { ...f, enabled: on }), f.name || local))),
-        h("div", { className: "meta small dim" }, f.name && h("strong", {}, f.name), stats(f)));
+        h("div", { className: "meta small dim" }, f.name && h("strong", {}, f.name), usage(f)));
     })));
 }
 

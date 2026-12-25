@@ -256,6 +256,16 @@ func Engine(m *engine.Manager) http.Handler {
 		reply(w, m.State(), nil)
 	})
 
+	post(mux, "stats", func(r *http.Request, in struct {
+		Period, ID string
+		Names      map[string]string
+	}) (any, error) {
+		return m.Stats(in.Period, in.ID, in.Names), nil
+	})
+	post(mux, "stats/clear", func(r *http.Request, in struct{}) (any, error) {
+		m.ClearStats()
+		return nil, nil
+	})
 	post(mux, "refresh", func(r *http.Request, in struct{}) (any, error) {
 		m.Refresh()
 		return nil, nil

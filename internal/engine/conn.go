@@ -46,10 +46,17 @@ type conn struct {
 
 	mu     sync.Mutex
 	status *ipnstate.Status
-	err    error
-	routes []netip.Prefix // what bridges want advertised
-	exit   string         // the exit node to use, or empty
-	logs   []string
+	// statusAt is when status was read.
+	statusAt time.Time
+	err      error
+	routes   []netip.Prefix // what bridges want advertised
+	exit     string         // the exit node to use, or empty
+	logs     []string
+
+	// Traffic of all devices together, and what each counter showed. Only the
+	// statistics use them.
+	in, out int64
+	moved   map[string][2]int64
 }
 
 func startConn(dir string, p config.Profile, authKey string, routes []netip.Prefix, changed func()) *conn {
@@ -127,7 +134,7 @@ func (c *conn) run(ctx context.Context) {
 		}
 		if err == nil {
 			c.mu.Lock()
-			c.status = st
+			c.status, c.statusAt = st, time.Now()
 			c.mu.Unlock()
 			// The server ends an unfinished login after a while, and an expired
 			// key needs a new one. Either way ask for a fresh login page.

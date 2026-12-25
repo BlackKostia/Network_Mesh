@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,11 +84,22 @@ func networkManager() (out []VPN, devices map[string]bool) {
 		switch f[1] {
 		case "wireguard":
 			devices[f[3]] = true
+			if f[3] != "" {
+				v.Devs = []string{f[3]}
+			}
 		case "vpn":
 			service, _ := system("nmcli", "-g", "vpn.service-type", "connection", "show", f[0])
 			service = strings.TrimSpace(service[strings.LastIndex(service, ".")+1:])
 			if v.Kind = "VPN"; service == "openvpn" {
 				v.Kind = "OpenVPN"
+			}
+			// DEVICE is the adapter below, so look for the VPN's own address.
+			if v.On {
+				text, _ := system("nmcli", "-g", "IP4.ADDRESS", "connection", "show", f[0])
+				if dev := adapterWith(text); dev != "" {
+					v.Devs = []string{dev}
+					devices[dev] = true
+				}
 			}
 		default:
 			continue
@@ -172,8 +185,13 @@ func Find(known []string) List {
 	}
 	// wg-quick by hand leaves no trace in systemd, only the adapter.
 	for i, v := range out {
-		if m, name := split(v.ID); m == "wg" && !v.On {
-			out[i].On = wireguardUp(name)
+		m, name := split(v.ID)
+		if m == "wg" {
+			if out[i].On = v.On || wireguardUp(name); out[i].On {
+				out[i].Devs = []string{name}
+			}
+		} else if m == "zt" && v.On {
+			out[i].Devs = zerotierAdapters()
 		}
 	}
 	out = append(out, others(out, devices)...)
@@ -184,15 +202,19 @@ func Find(known []string) List {
 // others lists running tunnels that none of the known managers holds, such as
 // an OpenVPN that was started in a terminal. devices are those already known.
 func others(known []VPN, devices map[string]bool) (out []VPN) {
-	tunnels := 0 // of managers that do not tell the name of their adapter
-	for _, v := range known {
+	tunnels := 0 // of connections whose adapter is not known
+	var owner *VPN
+	for i, v := range known {
 		m, name := split(v.ID)
 		if m == "wg" {
 			devices[name] = true
-		} else if v.On && m != "zt" && v.Kind != "WireGuard" {
+		} else if v.On && m != "zt" && v.Kind != "WireGuard" && len(v.Devs) == 0 {
 			tunnels++
+			owner = &known[i]
 		}
 	}
+	single := tunnels == 1
+	var free []string // tunnels that could be the owner's
 	dir := filepath.Join(root, "sys/class/net")
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -200,13 +222,14 @@ func others(known []VPN, devices map[string]bool) (out []VPN) {
 		if devices[name] || name == netsetup.Device || strings.HasPrefix(name, "tailscale") || strings.HasPrefix(name, "zt") {
 			continue
 		}
-		v := VPN{ID: "if:" + name, Kind: "VPN", Name: name, On: true, Fixed: true}
+		v := VPN{ID: "if:" + name, Kind: "VPN", Name: name, On: true, Fixed: true, Devs: []string{name}}
 		flags, err := os.ReadFile(filepath.Join(dir, name, "tun_flags"))
 		n, _ := strconv.ParseUint(strings.TrimSpace(string(flags)), 0, 32)
 		switch {
 		case wireguardUp(name):
 			v.Kind = "WireGuard"
 		case err == nil && (n&1 != 0 || strings.HasPrefix(name, "tap")): // other taps belong to virtual machines
+			free = append(free, name)
 			if tunnels > 0 {
 				tunnels--
 				continue
@@ -218,6 +241,40 @@ func others(known []VPN, devices map[string]bool) (out []VPN) {
 			continue
 		}
 		out = append(out, v)
+	}
+	if single && len(free) == 1 {
+		owner.Devs = free
+	}
+	return out
+}
+
+// adapterWith finds the adapter that has one of the addresses in the output of
+// nmcli, such as "10.8.0.2/24 | 10.9.0.2/24".
+func adapterWith(text string) string {
+	have := map[string]string{}
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				have[p.Addr().String()] = i.Name
+			}
+		}
+	}
+	for _, f := range strings.FieldsFunc(text, func(r rune) bool { return r == '|' || r == ' ' || r == '\n' }) {
+		if ip, _, _ := strings.Cut(f, "/"); have[ip] != "" {
+			return have[ip]
+		}
+	}
+	return ""
+}
+
+func zerotierAdapters() (out []string) {
+	entries, _ := os.ReadDir(filepath.Join(root, "sys/class/net"))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "zt") {
+			out = append(out, e.Name())
+		}
 	}
 	return out
 }
