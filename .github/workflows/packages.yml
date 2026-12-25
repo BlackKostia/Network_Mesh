@@ -58,8 +58,10 @@ jobs:
         shell: pwsh
         run: |
           winget --version
-          winget validate --manifest $env:MANIFEST
-          if ($LASTEXITCODE) { exit 1 }
+          # Warnings also give an exit code: winget 1.11 has one for the schema header of 1.12.
+          $found = winget validate --manifest $env:MANIFEST | Out-String
+          $found
+          if ($found -notmatch "validation succeeded") { exit 1 }
           winget settings --enable LocalManifestFiles
           winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
