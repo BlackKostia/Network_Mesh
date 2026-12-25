@@ -21,6 +21,8 @@ winget is a catalogue of Microsoft. A new version gets there with a pull request
 3. In your fork: “Add file” → “Upload files”, drag the folder `manifests` there, choose “Create a new branch” and then “Propose changes”.
 4. Open the pull request to `microsoft/winget-pkgs` and accept the license agreement when the bot asks for it.
 
+It is better to sign the installer first. In our test on Windows, `winget install` waited for ever until Windows was told not to ask about unknown publishers of `.exe` files. The test (`packages.yml`) installs from a local manifest, so it is not known if the catalogue behaves the same.
+
 After it is accepted, `winget install BlackKostia.NetworkMesh` works, and the command can go to the site and the README.
 
 ## Flatpak
