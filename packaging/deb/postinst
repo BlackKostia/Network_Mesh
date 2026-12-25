@@ -3,6 +3,8 @@ set -e
 # After an update, a copy that still runs is the old one. It quits and saves
 # its state. Services start again, a window waits for its user.
 if [ "$1" = configure ]; then
+    # What an older version has set up in the system gets the rules of this one.
+    /usr/bin/network-mesh helper reapply || true
     pkill -x network-mesh || true
     pkill -x tailscale-many || true
     for dir in /run/user/*; do

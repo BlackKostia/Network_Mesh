@@ -991,12 +991,20 @@ function bridgeForm(b) {
     field(t("b_kind"), select("kind", v.kind, ["port", "device", "subnet"].map((k) => [k, t("k_" + k)]), draw)), rest,
     field(t("b_limit"), select("limit", v.expires ? "keep" : "", limits), t("b_limit_h")),
   ], (f) => saveBridge({
-    allow: f.get("who") === "some" ? [...f.getAll("device"), ...words(f.get("addresses"))] : [],
+    allow: chosen(f),
     expires: f.get("limit") === "keep" ? v.expires : f.get("limit") ? new Date(Date.now() + f.get("limit") * 3600e3).toISOString() : undefined,
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
     proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
     subnets: words(f.get("subnets")), enabled: v.enabled || !!f.get("limit"),
   }), b && removeButton(bridgeTitle(b), "bridge/remove", b.id));
+}
+
+// chosen lists who may use a bridge. An empty list would mean everybody.
+function chosen(f) {
+  if (f.get("who") !== "some") return [];
+  const list = [...f.getAll("device"), ...words(f.get("addresses"))];
+  if (!list.length) throw new Error(t("e_allow_nobody"));
+  return list;
 }
 
 const words = (s) => (s || "").split(/[,\s]+/).filter(Boolean);

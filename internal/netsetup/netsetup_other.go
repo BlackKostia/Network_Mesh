@@ -19,6 +19,7 @@ func Routes() []SysRoute             { return nil }
 func Upstreams() []netip.Addr        { return nil }
 func validIface(string) bool         { return false }
 func Helper(io.Reader) error         { return errUnsupported }
+func Reapply() error                 { return errUnsupported }
 
 // HelperArg is for systems that cannot pass the plan as input.
 func HelperArg(string) error { return errors.New("not used on this system") }

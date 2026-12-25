@@ -28,7 +28,10 @@ const (
 // Interface names become part of commands.
 var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`)
 
-func validIface(name string) bool { return ifaceRE.MatchString(name) }
+// "all" and "default" are not interfaces, but settings for every one of them.
+func validIface(name string) bool {
+	return ifaceRE.MatchString(name) && name != "all" && name != "default"
+}
 
 type applied struct {
 	UID  int  `json:"uid"`
@@ -143,6 +146,24 @@ func rules(p Plan) (out []struct{ table, chain, rule string }) {
 	return out
 }
 
+// guards are for a computer that does not route between its networks. Letting
+// an interface forward packets to the adapter would also let its devices reach
+// the computer's other networks, so these rules refuse that. They come last,
+// after what other programs such as Docker allow.
+func guards(p Plan) (out []string) {
+	for _, f := range p.Forward {
+		out = append(out, fmt.Sprintf("FORWARD -i %s ! -o %s -m conntrack --ctstate NEW -m comment --comment %s -j DROP", f, Device, tag))
+	}
+	return out
+}
+
+// routes reports whether the computer passes packets on between all its
+// networks. The settings of single interfaces do not change this value.
+func routes() bool {
+	b, err := os.ReadFile("/proc/sys/net/ipv4/ip_forward")
+	return err != nil || strings.TrimSpace(string(b)) != "0"
+}
+
 // rulePriority is before the rules of other VPNs. Tailscale's own client, for
 // example, looks into its table at 5270, and with an exit node that table
 // takes everything.
@@ -157,7 +178,12 @@ func own(p Plan) (out []string) {
 	return append(out, p.Routes...)
 }
 
-func up(p Plan, uid int) (out []command) {
+func up(p Plan, uid int, guard bool) (out []command) {
+	if guard { // before anything can be forwarded
+		for _, r := range guards(p) {
+			out = append(out, cmd("iptables -w -D %s", r).tolerant(), cmd("iptables -w -A %s", r))
+		}
+	}
 	if p.Addr != "" {
 		// The adapter belongs to the user, so the app can use it without
 		// further rights.
@@ -207,6 +233,9 @@ func down(p Plan) (out []command) {
 	for _, r := range rules(p) {
 		out = append(out, cmd("iptables -w -t %s -D %s %s", r.table, r.chain, r.rule).tolerant())
 	}
+	for _, r := range guards(p) {
+		out = append(out, cmd("iptables -w -D %s", r).tolerant())
+	}
 	for _, r := range own(p) {
 		out = append(out, cmd("ip rule del pref %d to %s lookup main suppress_prefixlength 0", rulePriority, r).tolerant())
 	}
@@ -214,6 +243,17 @@ func down(p Plan) (out []command) {
 		out = append(out, cmd("ip link del %s", Device).tolerant()) // takes its routes along
 	}
 	return out
+}
+
+// undo is down for a running system. down alone leaves the interfaces as they
+// are, because the system may be routing for others too.
+func undo(p Plan) {
+	if !routes() {
+		for _, f := range p.Forward {
+			run([]command{cmd("sysctl -qw net/ipv4/conf/%s/forwarding=0", f).tolerant()})
+		}
+	}
+	run(down(p))
 }
 
 func run(cmds []command) error {
@@ -227,7 +267,7 @@ func run(cmds []command) error {
 
 // unit repeats the plan at every start of the system. It runs only system
 // tools: a file of the user must never be run as root unasked.
-func unit(p Plan, uid int) (string, error) {
+func unit(p Plan, uid int, guard bool) (string, error) {
 	var b strings.Builder
 	b.WriteString("[Unit]\nDescription=Network setup for Network_Mesh\nAfter=network-pre.target docker.service systemd-resolved.service\n\n" +
 		"[Service]\nType=oneshot\nRemainAfterExit=yes\nRuntimeDirectory=tailscale-many\n")
@@ -248,8 +288,13 @@ func unit(p Plan, uid int) (string, error) {
 		}
 		return nil
 	}
-	start := append(up(p, uid), cmd("cp %s %s", bootFile, runFile))
-	if err := errors.Join(lines("ExecStart", start), lines("ExecStop", down(p))); err != nil {
+	start := append(up(p, uid, guard), cmd("cp %s %s", bootFile, runFile))
+	stop := down(p)
+	if guard {
+		// The interfaces keep forwarding until the next start of the system.
+		stop = slices.DeleteFunc(stop, func(c command) bool { return slices.Contains(c.args, "DROP") })
+	}
+	if err := errors.Join(lines("ExecStart", start), lines("ExecStop", stop)); err != nil {
 		return "", err
 	}
 	b.WriteString("\n[Install]\nWantedBy=multi-user.target\n")
@@ -288,6 +333,27 @@ func Helper(r io.Reader) error {
 	if err := dec.Decode(&p); err != nil {
 		return err
 	}
+	return apply(p, uid)
+}
+
+// Reapply sets up the plan in effect once more, the way this version does it.
+// The package calls it after an update.
+func Reapply() error {
+	if os.Geteuid() != 0 {
+		return errors.New("must run as root")
+	}
+	os.Setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+	a, err := readApplied()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return apply(a.Plan, a.UID)
+}
+
+func apply(p Plan, uid int) error {
 	if err := p.Check(); err != nil {
 		return err
 	}
@@ -298,7 +364,7 @@ func Helper(r io.Reader) error {
 	}
 
 	if old, err := readApplied(); err == nil {
-		run(down(old.Plan))
+		undo(old.Plan)
 		os.Remove(runFile)
 	}
 	systemd := false
@@ -316,8 +382,9 @@ func Helper(r io.Reader) error {
 		}
 		return nil
 	}
-	if err := run(up(p, uid)); err != nil {
-		run(down(p))
+	guard := !routes()
+	if err := run(up(p, uid, guard)); err != nil {
+		undo(p)
 		return err
 	}
 	b, err := json.Marshal(applied{uid, p})
@@ -330,7 +397,7 @@ func Helper(r io.Reader) error {
 	if !systemd {
 		return nil
 	}
-	text, err := unit(p, uid)
+	text, err := unit(p, uid, guard)
 	if err != nil {
 		return err
 	}
