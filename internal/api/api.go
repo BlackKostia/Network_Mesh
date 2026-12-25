@@ -506,6 +506,9 @@ func Engine(m *engine.Manager) http.Handler {
 	post(mux, "check/device", func(r *http.Request, in Session) (any, error) {
 		return m.CheckDevice(r.Context(), in.Profile, in.Host, in.Port), nil
 	})
+	post(mux, "why", func(r *http.Request, in struct{ Address, Net string }) (any, error) {
+		return m.Why(r.Context(), in.Address, in.Net)
+	})
 	post(mux, "bridge/log", func(r *http.Request, in idInput) (any, error) {
 		return m.BridgeLog(in.ID), nil
 	})

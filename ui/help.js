@@ -362,7 +362,8 @@ const MANUAL = {
       ]],
       ["check", "Пристрій або сайт не відкривається", "Знайти, де саме обрив", [
         "**Будь-яка мережа**",
-        ["Відкрийте **Діагностику** й натисніть **Перевірити все**.", "Подивіться на перший червоний рядок. Він каже, де обрив і що зробити.", "Окрему адресу перевіряє кнопка **Перевірити адресу**."],
+        ["Відкрийте **Діагностику** і впишіть у поле **Чому не працює?** те, що не відкривається, наприклад nas:5000 або адресу сайту.", "Програма сама знайде мережу, пройде весь шлях і назве причину. Поруч є кнопка, яка допоможе.", "**Перевірити все** проходить усі ввімкнені мережі, мости, сайти й порти."],
+        "Програма перевіряє лише вказаний пристрій: його порт, а якщо той закритий, то ще кілька поширених. Щоб дізнатися, чи є інтернет, вона пробує з'єднатися з відомими серверами DNS. Перевірка починається тільки після натискання.",
         { names: [["Порт закритий", "Пристрій працює, але потрібну програму на ньому не запущено."], ["Порт не відповідає", "Заважає брандмауер пристрою або правила доступу мережі."], ["У мережі немає такого пристрою", "Помилка в назві, інша мережа або не схвалено маршрут підмережі."], ["Потрібен вхід", "У Tailscale або Headscale закінчився ключ. Увійдіть знову на сторінці **Мережі**."]], plain: true },
         "**WireGuard**",
         { list: ["У **Статистиці** росте лише **Надіслано**, а **Отримано** ні: сервер не відповідає. Перевірте його адресу, порт і чи знає він ваш публічний ключ.", "Сервер відповідає, а пристрій ні: його адреси немає в **Мережі через нього**, або сервер не пересилає пакети."] },
@@ -748,7 +749,8 @@ const MANUAL = {
       ]],
       ["check", "A device or site does not open", "Find where the way breaks", [
         "**Any network**",
-        ["Open **Diagnostics** and press **Check everything**.", "Look at the first red line. It says where the way breaks and what to do.", "**Check an address** tests a single address."],
+        ["Open **Diagnostics** and type what does not open into **Why doesn't it work?**, for example nas:5000 or the address of a site.", "The program finds the network, goes the whole way and names the cause. A button next to it helps.", "**Check everything** goes through all networks, bridges, sites and ports that are on."],
+        "The program checks only the device that you name: its port, and if that is closed, a few common ones. To learn whether there is internet, it tries to connect to well-known DNS servers. A check begins only when you press the button.",
         { names: [["The port is closed", "The device works, but the program you need is not running on it."], ["The port does not answer", "The device's firewall or the network's access rules block it."], ["No such device in the network", "A typo, a different network, or a subnet route that is not approved."], ["Sign-in needed", "The key of Tailscale or Headscale has expired. Sign in again on the **Networks** page."]], plain: true },
         "**WireGuard**",
         { list: ["In **Statistics** only **Sent** grows and **Received** does not: the server does not answer. Check its address and port, and whether it knows your public key.", "The server answers but a device does not: its address is not in **Networks through it**, or the server does not forward packets."] },

@@ -148,6 +148,7 @@ function deviceMenu(d) {
   const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
   const items = [
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
+    [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
     [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
     !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],
