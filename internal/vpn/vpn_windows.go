@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -187,19 +188,22 @@ func switchService(name string, on bool) error {
 	want := svc.Stopped
 	if on {
 		want = svc.Running
-		if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
-			return err
-		}
-	} else if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
-		return err
+		err = s.Start()
+	} else {
+		// ZeroTier can end before it has answered, which counts as an error.
+		_, err = s.Control(svc.Stop)
 	}
-	for range 160 {
-		if st, err := s.Query(); err != nil || st.State == want {
-			return err
+	for range 120 {
+		st, qerr := s.Query()
+		if qerr != nil {
+			return qerr
+		}
+		if st.State == want {
+			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	return fmt.Errorf("the service %s does not react", name)
+	return fmt.Errorf("the service %s does not react: %w", name, cmp.Or(err, error(windows.ERROR_TIMEOUT)))
 }
 
 // Helper does the administrator's part.

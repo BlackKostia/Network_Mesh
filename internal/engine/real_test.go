@@ -707,14 +707,17 @@ func TestRealZeroTier(t *testing.T) {
 			c.Close()
 		}
 	}()
-	for range 5 { // two computers take a while to find each other
-		if got, _ := osDial("tcp", far+":80")(); got != "" {
-			break
+	patient := func(what string) {
+		for range 6 { // two computers take a while to find each other
+			if got, _ := osDial("tcp", far+":80")(); got != "" {
+				break
+			}
+			t.Log(what, "waits for the other computer")
+			time.Sleep(8 * time.Second)
 		}
-		t.Log("waiting for the other computer")
-		time.Sleep(10 * time.Second)
+		expect(t, what, "zerotier hi", osDial("tcp", far+":80"))
 	}
-	expect(t, "the network", "zerotier hi", osDial("tcp", far+":80"))
+	patient("the network")
 	on := func() bool {
 		return slices.ContainsFunc(vpn.Find(nil).VPNs, func(v vpn.VPN) bool { return v.ID == "zt:" && v.On })
 	}
@@ -733,7 +736,7 @@ func TestRealZeroTier(t *testing.T) {
 	if err := vpn.Set(exe, "zt:", true); err != nil {
 		t.Error(err)
 	}
-	expect(t, "the network after a pause", "zerotier hi", osDial("tcp", far+":80"))
+	patient("the network after a pause")
 	var side, self string
 	for _, a := range systemAddrs() {
 		if a.prefix.Contains(netip.MustParseAddr(far)) {

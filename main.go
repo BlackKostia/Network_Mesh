@@ -26,6 +26,7 @@ import (
 	"network-mesh/internal/api"
 	"network-mesh/internal/autostart"
 	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
@@ -82,6 +83,9 @@ func main() {
 		err = serve(ctx, stop, *dir, ui, *port)
 	case "service":
 		err = service(*dir, ui, flag.Arg(1))
+		if flag.Arg(1) != "run" {
+			elevate.Report(err)
+		}
 	case "permit":
 		err = permit(*dir)
 	case "helper": // started as root by the password prompt
@@ -99,6 +103,7 @@ func main() {
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
+		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
 	case "run":

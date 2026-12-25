@@ -31,3 +31,6 @@ func Run(exe string, args ...string) (string, error) {
 	}
 	return out.String(), nil
 }
+
+// Report is not needed: Run reads what the program prints.
+func Report(error) {}
