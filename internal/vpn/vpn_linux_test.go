@@ -32,6 +32,7 @@ func TestFindAndHelper(t *testing.T) {
 	write("sys/class/net/tsmany0/tun_flags", "0x1001\n")
 	write("proc/77/comm", "openvpn\n")
 	var ran []string
+	address := ""
 	system = func(name string, args ...string) (string, error) {
 		line := name + " " + strings.Join(args, " ")
 		ran = append(ran, line)
@@ -43,6 +44,8 @@ u3:wireguard:yes:hand:/run/NetworkManager/system-connections/hand.nmconnection:h
 u4:802-3-ethernet:yes:eth0:/etc/x:Wired
 u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection:other
 `, nil
+		case strings.HasPrefix(line, "nmcli -g IP4.ADDRESS"):
+			return address + "\n", nil
 		case strings.HasPrefix(line, "nmcli -g"):
 			return "org.freedesktop.NetworkManager.openvpn\n", nil
 		case strings.HasPrefix(line, "systemctl list-units"):
@@ -53,12 +56,23 @@ u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection
 		return "", nil
 	}
 	want := []VPN{
-		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Edit: true},
-		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true},
+		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true, Devs: []string{"tun1"}}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Edit: true},
+		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true, Devs: []string{"hand"}}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true, Devs: []string{"office"}}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true, Devs: []string{"other"}},
 		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true},
 	}
 	if got := Find([]string{"wg:office", "wg:../x", "nm:evil"}); !reflect.DeepEqual(got.VPNs, want) {
 		t.Errorf("got %+v", got.VPNs)
+	}
+	// Two tunnels and one unknown connection: a guess could be wrong. With one
+	// tunnel, or with an address, it is clear.
+	os.RemoveAll(filepath.Join(root, "sys/class/net/tun1"))
+	for dev, a := range map[string]string{"tun0": "", "lo": "127.0.0.1/8"} {
+		address = a
+		for _, v := range Find(nil).VPNs {
+			if v.ID == "nm:u1" && !reflect.DeepEqual(v.Devs, []string{dev}) {
+				t.Errorf("address %q: adapters %q", address, v.Devs)
+			}
+		}
 	}
 
 	for _, tt := range []struct{ args, want string }{

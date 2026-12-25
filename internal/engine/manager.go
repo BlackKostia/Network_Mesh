@@ -55,6 +55,8 @@ type Manager struct {
 	adapterGen int
 	book       *book // addresses for AllApps, nil without it
 	names      namesState
+	stats      *stats
+	measured   chan struct{} // closed once the statistics are saved
 }
 
 // New loads the configuration from dir and starts everything that is enabled.
@@ -77,14 +79,17 @@ func New(dir string) (*Manager, error) {
 		kick: make(chan struct{}, 1), done: make(chan struct{}),
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
+		stats: loadStats(dir), measured: make(chan struct{}),
 	}
 	go m.loop()
+	go m.measure()
 	return m, nil
 }
 
 // Close stops everything and waits for the nodes to shut down.
 func (m *Manager) Close() {
 	m.cancel()
+	<-m.measured
 	<-m.done
 }
 
@@ -776,6 +781,9 @@ type ProfileState struct {
 	Health  []string   `json:"health"`
 	KeyEnds *time.Time `json:"keyEnds,omitempty"`
 	Peers   []Peer     `json:"peers"`
+	// In and Out are the speed now in bytes per second, zero if it is small.
+	In  int64 `json:"in"`
+	Out int64 `json:"out"`
 }
 
 // LinkState is the live status of a bridge or a local port.
@@ -971,6 +979,7 @@ func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
 		s.Health = append(s.Health, st.Health...)
 		return s
 	}
+	s.In, s.Out = m.stats.speedOf(p.ID)
 	if st.CurrentTailnet != nil {
 		s.Tailnet = st.CurrentTailnet.Name
 	}

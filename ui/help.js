@@ -16,7 +16,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["parts", "Що де знаходиться", "Коротко про кожну сторінку", [
-        { names: [["Огляд", "Чи все працює і що потребує уваги. Головні перемикачі та режими."], ["Мережі", "Ваші мережі Tailscale і Headscale: вхід, параметри, журнал."], ["Пристрої", "Усі пристрої з усіх мереж в одному списку: пошук, перевірка, SSH, віддалений стіл."], ["Інші VPN", "WireGuard, OpenVPN і ZeroTier, які є в системі."], ["Програми й сайти", "Як програми цього комп'ютера потрапляють у мережі."], ["Мости", "Як пристрої однієї мережі потрапляють в іншу."], ["Діагностика", "Де саме обрив, якщо щось не відкривається."]], plain: true },
+        { names: [["Огляд", "Чи все працює і що потребує уваги. Головні перемикачі та режими."], ["Мережі", "Ваші мережі Tailscale і Headscale: вхід, параметри, журнал."], ["Пристрої", "Усі пристрої з усіх мереж в одному списку: пошук, перевірка, SSH, віддалений стіл."], ["Інші VPN", "WireGuard, OpenVPN і ZeroTier, які є в системі."], ["Програми й сайти", "Як програми цього комп'ютера потрапляють у мережі."], ["Мости", "Як пристрої однієї мережі потрапляють в іншу."], ["Статистика", "Швидкість і обсяг трафіку мереж, VPN, мостів і пристроїв."], ["Діагностика", "Де саме обрив, якщо щось не відкривається."]], plain: true },
         "Колір крапки всюди означає одне й те саме: зелена працює, жовта чекає, червона має помилку, порожнє кільце вимкнено.",
         "Знак питання біля заголовка відкриває довідку саме про цю сторінку.",
       ]],
@@ -85,6 +85,13 @@ const MANUAL = {
       ]],
     ]],
     ["Щодня", [
+      ["stats", "Скільки трафіку і яка швидкість", "Статистика мереж, VPN, мостів і пристроїв", [
+        ["Відкрийте **Статистику** і виберіть період: 5 хвилин, година, доба або 30 днів.", "Натисніть у списку мережу, VPN або міст.", "Наведіть вказівник на графік, щоб побачити числа за певний час. **Показати числа** відкриває їх таблицею."],
+        { names: [["Мережі", "Швидкість, обсяг, а нижче частка кожного пристрою, його затримка і шлях: напряму чи через ретранслятор."], ["Інші VPN", "Швидкість і обсяг. Затримку та шлях ці програми не повідомляють."], ["Мости й порти", "Скільки передано в кожен бік."], ["Мережі комп'ютера", "Увесь трафік Wi-Fi, Ethernet або Docker. VPN і Tailscale йдуть усередині нього, тому ці числа не додаються."]], plain: true },
+        "Напряму швидше. Через ретранслятор з'єднання йде тоді, коли два пристрої не можуть побачити один одного, наприклад через суворий брандмауер.",
+        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері, **Очистити** видаляє їх."] },
+        { go: "stats" },
+      ]],
       ["modes", "Режими: усе одним натисканням", "Наприклад, «Робота» і «Дім»", [
         "Режим вмикає вибрані мережі, мости, сайти й порти, а решту вимикає.",
         ["Увімкніть усе, що потрібно.", "На сторінці **Огляд** у розділі **Режими** натисніть **Додати**. Усе ввімкнене вже позначене.", "Дайте назву і збережіть."],
@@ -141,7 +148,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["parts", "What is where", "Each page in a sentence", [
-        { names: [["Overview", "Whether everything works and what needs attention. The main switches and the modes."], ["Networks", "Your Tailscale and Headscale networks: sign-in, options, log."], ["Devices", "All devices of all networks in one list: search, test, SSH, remote desktop."], ["Other VPNs", "WireGuard, OpenVPN and ZeroTier connections of the system."], ["Apps and sites", "How programs of this computer reach the networks."], ["Bridges", "How devices of one network reach another."], ["Diagnostics", "Where the way breaks if something does not open."]], plain: true },
+        { names: [["Overview", "Whether everything works and what needs attention. The main switches and the modes."], ["Networks", "Your Tailscale and Headscale networks: sign-in, options, log."], ["Devices", "All devices of all networks in one list: search, test, SSH, remote desktop."], ["Other VPNs", "WireGuard, OpenVPN and ZeroTier connections of the system."], ["Apps and sites", "How programs of this computer reach the networks."], ["Bridges", "How devices of one network reach another."], ["Statistics", "Speed and traffic of networks, VPNs, bridges and devices."], ["Diagnostics", "Where the way breaks if something does not open."]], plain: true },
         "The color of a dot means the same everywhere: green works, yellow waits, red has an error, an empty ring is off.",
         "The question mark next to a heading opens the help about that page.",
       ]],
@@ -210,6 +217,13 @@ const MANUAL = {
       ]],
     ]],
     ["Every day", [
+      ["stats", "How much traffic, how fast", "Statistics of networks, VPNs, bridges and devices", [
+        ["Open **Statistics** and choose a period: 5 minutes, an hour, a day or 30 days.", "Click a network, a VPN or a bridge in the list.", "Point at the chart to see the numbers of a moment. **Show numbers** opens them as a table."],
+        { names: [["Networks", "Speed, amount, and below them each device with its share, its delay and the way to it: direct or through a relay."], ["Other VPNs", "Speed and amount. These programs do not tell the delay or the way."], ["Bridges and ports", "How much went each way."], ["Networks of this computer", "All traffic of Wi-Fi, Ethernet or Docker. VPNs and Tailscale travel inside it, so these numbers do not add up."]], plain: true },
+        "Direct is faster. A connection goes through a relay when two devices can't see each other, for example because of a strict firewall.",
+        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer, and **Clear** deletes it."] },
+        { go: "stats" },
+      ]],
       ["modes", "Modes: everything in one click", "For example, “Work” and “Home”", [
         "A mode turns on the chosen networks, bridges, sites and ports, and turns off the rest.",
         ["Turn on everything you need.", "Press **Add** under **Modes** on the **Overview** page. What is on is already ticked.", "Give it a name and save."],

@@ -1,6 +1,15 @@
 "use strict";
 const STRINGS = {
   uk: {
+    stats: "Статистика", x_wait: "Збираю дані…", x_empty: "Статистики ще немає", x_empty_t: "Додайте мережу, і тут з'являться її швидкість та обсяг трафіку.",
+    x_period: "Період", x_live: "5 хв", x_hour: "Година", x_day: "Доба", x_month: "30 днів",
+    x_links: "Мости й порти", x_in: "Отримано", x_out: "Надіслано", x_to: "До «{0}»", x_now: "зараз {0}", x_speed: "{0}/с", x_traffic: "Швидкість зараз",
+    x_rate: "Швидкість", x_amount: "Обсяг", x_gap: "Програма не працювала", x_table: "Показати числа", x_time: "Час", x_chart: "Графік за період «{0}»: отримано {1}, надіслано {2}. Стрілки вліво та вправо показують окремі значення.",
+    x_none: "Немає даних", x_none_t: "Програма не змогла визначити, який мережевий адаптер належить цьому VPN, тому не знає його трафіку. Можливо, адаптер є в списку «Мережі комп'ютера».",
+    x_vpn_t: "Трафік рахується за мережевим адаптером. Якщо різні VPN по черзі користуються тим самим адаптером, їхній трафік складається. Затримку та шлях до пристроїв інші програми не повідомляють.",
+    x_sys_t: "Це весь трафік адаптера. Tailscale і VPN теж ідуть через Wi-Fi або Ethernet, тож їхній трафік тут враховано ще раз.",
+    x_since: "Дані збираються з {0} і зберігаються лише на цьому комп'ютері.", x_clear: "Очистити", x_clear_t: "Очистити всю статистику? Відновити її не можна.",
+    x_measure: "Виміряти затримку", x_ms: "{0} мс", x_no_answer: "не відповідає", x_relay: "Через ретранслятор {0}", x_idle: "У мережі, зараз без з'єднання", x_gone: "Уже не в мережі", x_no_devices: "За цей період трафіку не було.",
     networks: "Мережі", bridges: "Мости", ports: "Локальні порти", settings: "Налаштування",
     proxy_err: "Проксі не запустився",
     lost: "Немає зв'язку з програмою. Можливо, її закрито.",
@@ -225,6 +234,15 @@ const STRINGS = {
     help_t: "Що ви хочете зробити?", help_find: "Пошук у довідці", hp_back: "Уся довідка", hp_next: "Далі", hp_go: "Відкрити сторінку «{0}»", hp_tip: "Порада", hp_warn: "Зверніть увагу",
   },
   en: {
+    stats: "Statistics", x_wait: "Collecting data…", x_empty: "No statistics yet", x_empty_t: "Add a network, and its speed and traffic will be here.",
+    x_period: "Period", x_live: "5 min", x_hour: "Hour", x_day: "Day", x_month: "30 days",
+    x_links: "Bridges and ports", x_in: "Received", x_out: "Sent", x_to: "To “{0}”", x_now: "now {0}", x_speed: "{0}/s", x_traffic: "Speed now",
+    x_rate: "Speed", x_amount: "Amount", x_gap: "The program was not running", x_table: "Show numbers", x_time: "Time", x_chart: "Chart for “{0}”: received {1}, sent {2}. The left and right arrow keys show single values.",
+    x_none: "No data", x_none_t: "The program could not find out which network adapter belongs to this VPN, so it does not know its traffic. The adapter may be in the list “Networks of the computer”.",
+    x_vpn_t: "Traffic is counted by network adapter. If different VPNs take turns with the same adapter, their traffic adds up. Other programs do not tell the delay or the way to devices.",
+    x_sys_t: "This is all traffic of the adapter. Tailscale and VPNs use Wi-Fi or Ethernet too, so their traffic is counted here once more.",
+    x_since: "Data is collected since {0} and stays on this computer.", x_clear: "Clear", x_clear_t: "Clear all statistics? This cannot be undone.",
+    x_measure: "Measure delay", x_ms: "{0} ms", x_no_answer: "no answer", x_relay: "Through relay {0}", x_idle: "Online, no connection now", x_gone: "No longer in the network", x_no_devices: "There was no traffic in this period.",
     networks: "Networks", bridges: "Bridges", ports: "Local ports", settings: "Settings",
     proxy_err: "Proxy did not start",
     lost: "The program does not answer. It may have been closed.",

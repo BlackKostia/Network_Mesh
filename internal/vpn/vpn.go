@@ -24,6 +24,8 @@ type VPN struct {
 	Open bool `json:"open,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
+	// Devs are the network adapters of a running connection, as far as known.
+	Devs []string `json:"devs,omitempty"`
 }
 
 // List is what was found.

@@ -115,7 +115,11 @@ func Find([]string) List {
 		for _, n := range names {
 			if nameRE.MatchString(n) {
 				_, on := state(wgService + n)
-				out.VPNs = append(out.VPNs, VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true})
+				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true}
+				if on {
+					v.Devs = []string{n}
+				}
+				out.VPNs = append(out.VPNs, v)
 			}
 		}
 	}
