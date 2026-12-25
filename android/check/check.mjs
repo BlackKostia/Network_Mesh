@@ -39,12 +39,13 @@ const reach = (what, host, port, want, seconds) => until(`${what}: ${host}`, () 
 // The page of the app, over the debugging port of its WebView.
 let socket, last = 0;
 const answers = new Map();
+const trouble = () => sh("logcat -d -b crash -t 120") + "\n" + sh(`logcat -d -t 3000 | grep -iE "networkmesh|libmesh|GoLog|ActivityManager: (Killing|Process)" | tail -60`);
 async function openApp() {
-  sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
+  const start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
   for (let i = 0; ; i++) {
     try {
       const pid = sh(`pidof ${app}`).split(" ")[0];
-      if (!pid) throw new Error("the app does not run:\n" + sh("logcat -d -t 300 AndroidRuntime:E DEBUG:F libc:F GoLog:* '*:S'"));
+      if (!pid) throw new Error(`the app does not run: ${start}\n` + trouble());
       adb("forward", "tcp:9333", "localabstract:webview_devtools_remote_" + pid);
       const page = (await (await fetch("http://127.0.0.1:9333/json")).json()).find(p => p.type === "page");
       socket?.close();
@@ -217,6 +218,6 @@ await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
 await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s; });
 if (sdk !== 35) await reach("the phone works as before", outHost, outPort, "outside");
-console.log("::group::logcat\n" + sh("logcat -d -t 400 AndroidRuntime:E NetworkMesh:* DEBUG:F Vpn:* '*:S'") + "\n::endgroup::");
+console.log("::group::logcat\n" + trouble() + "\n::endgroup::");
 console.log(failed ? `${failed} checks failed` : "all checks passed");
 process.exit(failed ? 1 : 0);
