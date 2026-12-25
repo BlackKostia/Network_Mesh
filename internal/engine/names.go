@@ -293,14 +293,20 @@ func (m *Manager) forward(ctx context.Context, query []byte, tcp bool, reply dns
 }
 
 func exchange(ctx context.Context, server netip.Addr, query []byte, tcp bool) []byte {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
 	network := "udp"
 	if tcp {
 		network = "tcp"
 	}
-	var d net.Dialer
-	c, err := d.DialContext(ctx, network, netip.AddrPortFrom(server, 53).String())
+	return exchangeWith(ctx, func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, netip.AddrPortFrom(server, 53).String())
+	}, query, tcp)
+}
+
+func exchangeWith(ctx context.Context, dial func(context.Context) (net.Conn, error), query []byte, tcp bool) []byte {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	c, err := dial(ctx)
 	if err != nil {
 		return nil
 	}

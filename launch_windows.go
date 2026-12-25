@@ -28,3 +28,14 @@ func openDesktop(addr, _, _ string) error {
 	go c.Wait()
 	return nil
 }
+
+func start(args []string) error {
+	c := exec.Command(args[0], args[1:]...)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	go c.Wait()
+	return nil
+}
+
+func notice(text string) { showError(text) }

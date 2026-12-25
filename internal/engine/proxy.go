@@ -91,7 +91,7 @@ func httpProxy(ctx context.Context, m *Manager, port uint16, dial func(context.C
 			relayTCP(ctx, in, func(context.Context) (net.Conn, error) { return out, nil }, &counters{})
 		case r.URL.IsAbs():
 			rp.ServeHTTP(w, r)
-		case r.URL.Path == "/proxy.pac":
+		case m != nil && r.URL.Path == "/proxy.pac":
 			// The file names the user's devices. A web page could load it as a
 			// script, but then the browser labels the request.
 			if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "none" {

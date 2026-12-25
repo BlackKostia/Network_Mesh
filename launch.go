@@ -4,16 +4,20 @@ package main
 
 import (
 	"cmp"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"network-mesh/internal/api"
 	"network-mesh/internal/config"
+	"network-mesh/internal/programs"
 )
 
 var errNoDesktop = &config.Error{Code: "no_rdp"}
@@ -73,4 +77,45 @@ func (w *window) pickFile() (string, error) {
 	}
 	b, err := os.ReadFile(path)
 	return string(b), err
+}
+
+func (w *window) programsInfo() *api.Programs {
+	return &api.Programs{Full: programs.Full, Menu: programs.CanShortcut, Shortcuts: programs.Shortcuts()}
+}
+
+var menuText = map[string][2]string{
+	"program_runs": {"«%s» уже працює без правила. Закрийте програму й запустіть ще раз.", "“%s” already runs without the rule. Close it and start it again."},
+	"snap_program": {"«%s» встановлено як snap, а такі програми не можна обмежити однією мережею.", "“%s” is a snap, and those cannot be kept to one network."},
+	"not_found":    {"Правила для цієї програми вже немає. Видаліть ярлик.", "The rule for this program is gone. Delete the shortcut."},
+	"no_program":   {"Програму «%s» не знайдено.", "The program “%s” was not found."},
+	"no_namespace": {"Система не дозволяє дати програмі власну мережу. Встановіть Network_Mesh із пакета .deb.", "The system does not permit a network of its own for a program. Install Network_Mesh from the .deb package."},
+}
+
+// fromMenu starts Network_Mesh itself if the user chose the program before it,
+// and shows what went wrong, since the menu has no window for that.
+func fromMenu(dir, id string, o programs.Options, code int, err error) (int, error) {
+	if errors.Is(err, programs.ErrNoEngine) {
+		if exe, xerr := os.Executable(); xerr == nil && start([]string{exe, "-dir", dir, "-hidden"}) == nil {
+			for range 40 {
+				time.Sleep(500 * time.Millisecond)
+				if code, err = programs.Run(dir, id, o, func() {}); !errors.Is(err, programs.ErrNoEngine) {
+					break
+				}
+			}
+		}
+	}
+	if err != nil {
+		lang, text := 0, err.Error()
+		if cfg, cerr := config.Load(dir); cerr == nil && cfg.Settings.Language == "en" {
+			lang = 1
+		}
+		var ce *config.Error
+		if errors.As(err, &ce) && menuText[ce.Code][lang] != "" {
+			if text = menuText[ce.Code][lang]; strings.Contains(text, "%s") {
+				text = fmt.Sprintf(text, ce.Detail)
+			}
+		}
+		notice(text)
+	}
+	return code, err
 }

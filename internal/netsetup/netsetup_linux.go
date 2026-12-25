@@ -420,6 +420,19 @@ func Upstreams() (out []netip.Addr) {
 	return nil
 }
 
+// DNSOf lists the name servers that belong to an adapter.
+func DNSOf(iface string) (out []netip.Addr) {
+	text, _ := exec.Command("resolvectl", "dns", iface).Output() // "Link 5 (wg0): 10.9.0.1"
+	_, list, _ := strings.Cut(string(text), "): ")
+	for _, s := range strings.Fields(list) {
+		s, _, _ = strings.Cut(s, "#") // the server's name for DNS over TLS
+		if ip, err := netip.ParseAddr(s); err == nil {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
 // HelperArg is for systems that cannot pass the plan as input.
 func HelperArg(string) error { return errors.New("not used on this system") }
 
