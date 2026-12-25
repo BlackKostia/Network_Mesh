@@ -241,6 +241,9 @@ jobs:
       - name: WireGuard
         if: always()
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
+      - name: A bridge opens nothing else
+        if: always()
+        run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
       - name: ZeroTier
         if: always()
         run: |

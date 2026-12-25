@@ -21,7 +21,8 @@ let browser;
 for (let i = 0; !browser; i++, await sleep(1000)) {
   try { browser = await chromium.connectOverCDP("http://127.0.0.1:9333"); } catch (e) { if (i > 40) throw e; }
 }
-const page = browser.contexts()[0].pages()[0];
+let page;
+for (let i = 0; !(page = browser.contexts()[0].pages()[0]) && i < 40; i++) await sleep(500);
 const errors = [];
 page.on("pageerror", e => errors.push(e.message));
 const call = (path, body) => page.evaluate(async ([path, body]) => {
