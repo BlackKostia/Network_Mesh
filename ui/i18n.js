@@ -98,7 +98,7 @@ const STRINGS = {
 
     e_other_proxy: "У системі вже налаштовано інший проксі. Програма його не змінює. Вимкніть його в налаштуваннях системи й спробуйте ще раз.",
     help: "Довідка", help_t: "Як користуватися програмою, крок за кроком.", help_find: "Пошук у довідці", map: "Карта", map_t: "Мости проходять через цей комп'ютер. Натисніть на міст, щоб перевірити його, або на мережу, щоб відкрити її.", map_more: "і ще {0}", map_any: "Усі його мережі", map_gone: "Зараз немає", map_on: "Працює", map_wait: "Чекає", map_error: "Помилка", map_off: "Вимкнено",
-    v_title: "Інші VPN", v_on: "увімкнено", v_off: "вимкнено", v_wait: "зачекайте…", v_scan: "Знайти всі (потрібен пароль)", e_not_installed: "Для цього моста програму треба встановити. Скористайтеся встановлювачем.", e_no_admin: "Адміністратор не підтвердив дію.",
+    v_title: "Інші VPN", v_on: "увімкнено", v_off: "вимкнено", v_wait: "зачекайте…", v_fixed: "увімкнено іншою програмою", v_import: "Додати з файлу .ovpn або .conf", v_import_h: "Підключення з'явиться тут і в меню мережі системи", v_scan: "Знайти всі (потрібен пароль)", e_not_installed: "Для цього моста програму треба встановити. Скористайтеся встановлювачем.", e_no_admin: "Адміністратор не підтвердив дію.",
     u_new: "Доступна нова версія {0}", u_install: "Встановити", u_busy: "Встановлюю…", u_busy_h: "Програма закриється й відкриється вже оновленою.", u_notes: "Що нового", u_page: "Завантажити", u_none: "У вас найновіша версія.",
     u_title: "Версія {0}", u_check: "Перевірити оновлення", u_auto: "Стежити за оновленнями", u_auto_h: "Програма кілька разів на день питає на GitHub про нову версію. Встановлює її лише за вашою згодою.",
     modes: "Режими", check: "Діагностика", connect: "Під'єднатися",
@@ -230,7 +230,7 @@ const STRINGS = {
 
     e_other_proxy: "The system already uses another proxy, and the program leaves it alone. Turn it off in the system settings and try again.",
     help: "Help", help_t: "How to use the program, step by step.", help_find: "Search the help", map: "Map", map_t: "Bridges go through this computer. Click a bridge to test it, or a network to open it.", map_more: "and {0} more", map_any: "All its networks", map_gone: "Not there now", map_on: "Works", map_wait: "Waits", map_error: "Error", map_off: "Off",
-    v_title: "Other VPNs", v_on: "on", v_off: "off", v_wait: "please wait…", v_scan: "Find all (needs a password)", e_not_installed: "This bridge needs an installed copy of the program. Use the installer.", e_no_admin: "The administrator did not confirm.",
+    v_title: "Other VPNs", v_on: "on", v_off: "off", v_wait: "please wait…", v_fixed: "turned on by another program", v_import: "Add a .ovpn or .conf file", v_import_h: "The connection appears here and in the system's network menu", v_scan: "Find all (needs a password)", e_not_installed: "This bridge needs an installed copy of the program. Use the installer.", e_no_admin: "The administrator did not confirm.",
     u_new: "Version {0} is available", u_install: "Install", u_busy: "Installing…", u_busy_h: "The program closes and opens again updated.", u_notes: "What's new", u_page: "Download", u_none: "You have the latest version.",
     u_title: "Version {0}", u_check: "Look for updates", u_auto: "Watch for updates", u_auto_h: "The program asks GitHub about a new version a few times a day. It installs one only when you agree.",
     modes: "Modes", check: "Diagnostics", connect: "Connect",

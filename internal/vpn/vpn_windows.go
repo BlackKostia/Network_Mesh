@@ -194,3 +194,6 @@ func Helper(args []string, _ io.Writer) error {
 	}
 	return errUnknown
 }
+
+// Import is not needed: the programs' own windows do that.
+func Import(string) error { return errUnknown }

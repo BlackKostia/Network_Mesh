@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/vpn"
@@ -43,6 +45,19 @@ func (w *window) setVPN(id string, on bool) error {
 	err := vpn.Set(w.target.Exe, id, on)
 	w.findVPNs()
 	return declined(err)
+}
+
+// importVPN lets the user choose a configuration file.
+func (w *window) importVPN() error {
+	path, err := runtime.OpenFileDialog(w.ctx, runtime.OpenDialogOptions{
+		Filters: []runtime.FileFilter{{DisplayName: "OpenVPN, WireGuard", Pattern: "*.ovpn;*.conf"}},
+	})
+	if err != nil || path == "" {
+		return err
+	}
+	err = vpn.Import(path)
+	w.findVPNs()
+	return err
 }
 
 func (w *window) scanVPNs() error {
