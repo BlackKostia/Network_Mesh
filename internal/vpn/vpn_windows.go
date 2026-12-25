@@ -259,6 +259,9 @@ func switchService(name string, on bool) error {
 		if st.State == want {
 			return nil
 		}
+		if !on && st.State == svc.Running {
+			_, err = s.Control(svc.Stop) // it could not take the first one while starting
+		}
 		time.Sleep(250 * time.Millisecond)
 	}
 	return fmt.Errorf("the service %s does not react: %w", name, cmp.Or(err, error(windows.ERROR_TIMEOUT)))
@@ -289,7 +292,7 @@ func Helper(args []string, out io.Writer) error {
 		return switchService(ztService, up)
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
-			return run(wireguard, "/uninstalltunnelservice", name)
+			return stopWireGuard(name)
 		}
 		if f := wireguardFile(name); f != "" {
 			return run(wireguard, "/installtunnelservice", f)
@@ -389,6 +392,15 @@ func checkWireGuard(name, text string) error {
 	return nil
 }
 
+// stopWireGuard turns a connection off. WireGuard only marks its service as
+// deleted if that cannot stop at the moment, and then the connection stays on.
+func stopWireGuard(name string) error {
+	if err := switchService(wgService+name, false); err != nil {
+		return err
+	}
+	return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)
+}
+
 func remove(id string) error {
 	m, name := split(id)
 	if !nameRE.MatchString(name) && m == "wg" || filepath.Base(name) != name {
@@ -405,17 +417,8 @@ func remove(id string) error {
 		return errUnknown
 	}
 	if there, _ := state(wgService + name); there {
-		if err := run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name); err != nil {
+		if err := stopWireGuard(name); err != nil {
 			return err
-		}
-		for range 60 { // WireGuard does not wait for the end of its service
-			if there, _ = state(wgService + name); !there {
-				break
-			}
-			time.Sleep(250 * time.Millisecond)
-		}
-		if there {
-			return fmt.Errorf("the service of %s does not stop", name)
 		}
 	}
 	for f := wireguardFile(name); f != ""; f = wireguardFile(name) {
