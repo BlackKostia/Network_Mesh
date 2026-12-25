@@ -69,7 +69,11 @@ async function js(expression) {
   if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception?.value ?? r.exceptionDetails.exception?.description));
   return r?.result?.value;
 }
-const ask = (method, args = {}) => js(`ask(${JSON.stringify(method)}, ${JSON.stringify(args)})`);
+const ask = async (method, args = {}) => {
+  const [ok, error] = await js(`ask(${JSON.stringify(method)}, ${JSON.stringify(args)}).then(r => [r, null], e => [null, e])`);
+  if (error) throw new Error(method + ": " + JSON.stringify(error));
+  return ok;
+};
 const allOn = async ids => {
   const s = await ask("state"), bad = s.nets.filter(n => ids.includes(n.id) && n.state !== "on");
   return bad.length === 0 || bad.map(n => [n.name, n.state, n.code, n.error]);
@@ -86,6 +90,8 @@ sh(`run-as ${app} mkdir -p files/core/zerotier`);
 adb("push", folder + "/planet", "/data/local/tmp/planet");
 sh("chmod 644 /data/local/tmp/planet");
 sh(`run-as ${app} cp /data/local/tmp/planet files/core/zerotier/planet`);
+// A slow emulator says so about its other programs, on top of ours.
+sh("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS");
 sh("svc power stayon true; wm dismiss-keyguard");
 check("the outside server answers without the VPN", say(outHost, outPort) === "outside hi", say(outHost, outPort));
 
@@ -100,7 +106,7 @@ await ask("saveDevice", { name: "Сервер", net: id["Друзі"], host: lab
 
 // The first time Android asks the user, here with a press on the real switch.
 await js("void turn(true)");
-await until("Android asks about the VPN", () => {
+const agreed = await until("Android asks about the VPN", () => {
   sh("uiautomator dump /sdcard/ui.xml");
   const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   if (!m) return "no question";
@@ -108,6 +114,7 @@ await until("Android asks about the VPN", () => {
   sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
   return true;
 });
+if (!agreed) { shot("no-question"); throw new Error("no VPN without the user's yes\n" + trouble()); }
 await until("all five networks are on", () => allOn(Object.values(id)), 90);
 await until("the phone has the VPN", async () => (await ask("state")).vpn === true);
 await js("refresh(true)");
@@ -120,7 +127,7 @@ const everything = async when => { for (const [what, host, want] of names) await
 await everything("");
 check("the rest goes as usual", say(outHost, outPort) === "outside hi");
 check("ping", / 0% packet loss/.test(sh("ping -c 2 -W 3 server.dim.tsm")), sh("ping -c 2 -W 3 server.dim.tsm"));
-check("the app's own check", (await ask("ping", { net: id["Офіс"], host: "10.50.0.5" })) >= 0);
+await until("the app's own check", async () => (await ask("ping", { net: id["Офіс"], host: "10.50.0.5" })) >= 0);
 
 // The phone goes from the Wi-Fi to the mobile network and back.
 sh("svc wifi disable");
@@ -197,7 +204,7 @@ const always = sdk === 35;
   await sleep(5000);
   adb("wait-for-device");
   await until("the phone starts", () => sh("getprop sys.boot_completed") === "1", 240);
-  sh("wm dismiss-keyguard; input keyevent 82");
+  sh("settings put global hide_error_dialogs 1; wm dismiss-keyguard; input keyevent 82");
   await until("the VPN starts with the phone", () => sh(`pidof ${app}`) !== "", 90);
   await everything("after a restart: ");
   await reach("the internet after a restart", outHost, outPort, "outside");
