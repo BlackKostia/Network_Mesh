@@ -56,6 +56,7 @@ jobs:
           echo "MANIFEST=winget/manifests/b/BlackKostia/NetworkMesh/${version#v}" >> "$GITHUB_ENV"
       - name: Check, install and remove
         shell: pwsh
+        timeout-minutes: 6
         run: |
           winget --version
           # Warnings also give an exit code: winget 1.11 has one for the schema header of 1.12.
@@ -72,3 +73,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Start-Sleep 5
           if (Test-Path $exe) { throw "The program is still there" }
+      - name: Show what is still running
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Sort-Object CreationDate | Select-Object -Last 25 | Format-Table -Wrap ProcessId, ParentProcessId, CommandLine
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" -ErrorAction Ignore | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 60
