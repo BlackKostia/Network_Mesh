@@ -1,0 +1,289 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net"
+	"net/netip"
+	"slices"
+	"time"
+
+	"tailscale.com/ipn/ipnstate"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
+)
+
+// With AllApps, every device of every network has an address on the virtual
+// adapter, and the system asks the app about names in the networks. So any
+// program reaches a device by its name, and no program needs to know about the
+// proxy or about ports.
+
+// AllAppsState says how that works right now.
+type AllAppsState struct {
+	Supported bool `json:"supported"`
+	// Ready means that turning it on does not need the administrator.
+	Ready bool `json:"ready"`
+	// State is off, permit, starting, on or error.
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+	// Names is ok, wait or blocked: whether the system asks the app.
+	Names string `json:"names"`
+	// Other lists networks whose names another program answers for, usually
+	// the official client that is connected to the same network.
+	Other  []string `json:"other"`
+	Active int64    `json:"active"`
+	Bytes  int64    `json:"bytes"`
+}
+
+type namesState struct {
+	code  string
+	other []string
+	since time.Time // when it was turned on
+	last  time.Time // of the last look
+	busy  bool
+}
+
+func nodeByID(st *ipnstate.Status, id string) *ipnstate.PeerStatus {
+	for _, p := range st.Peer {
+		if string(p.ID) == id {
+			return p
+		}
+	}
+	return nil
+}
+
+// lookupNode is lookupPeer for the stable ID.
+func lookupNode(st *ipnstate.Status, host string) (string, bool) {
+	ip, ok := lookupPeer(st, host)
+	if !ok {
+		return "", false
+	}
+	for _, p := range st.Peer {
+		if slices.Contains(p.TailscaleIPs, ip) {
+			return string(p.ID), true
+		}
+	}
+	return "", false
+}
+
+func allAppsPermitted(c config.Config, have netsetup.Plan) bool {
+	c.Bridges = nil
+	want := Plan(c)
+	return want.DNS != "" && want.DNS == have.DNS && want.Addr == have.Addr && slices.Contains(have.Routes, c.Settings.PoolNet)
+}
+
+// SetAllApps turns the mode on or off. Turning it off keeps what the
+// administrator has set up, unless remove is true or there is nothing yet.
+func (m *Manager) SetAllApps(on, remove bool) error {
+	return m.Update(func(c *config.Config) error {
+		if !on && (remove || netsetup.Applied().DNS == "") {
+			c.Settings.PoolNet = ""
+		}
+		c.Settings.AllApps = on
+		return nil
+	})
+}
+
+// startAllApps opens the addresses of the book on the adapter.
+func (m *Manager) startAllApps(ctx context.Context, l *link) error {
+	a, err := m.adapterLocked()
+	if err != nil {
+		return err
+	}
+	pool, err := netip.ParsePrefix(m.cfg.Settings.PoolNet)
+	if err != nil {
+		return err
+	}
+	b := openBook(m.dir, pool)
+	m.book, m.names = b, namesState{since: time.Now()}
+	const id = "all apps"
+	a.add(&vroute{dst: pool, cnt: l.cnt, ctx: ctx, bridge: id,
+		dial: func(ctx context.Context, network string, dst netip.AddrPort) (net.Conn, error) {
+			t, ok := b.lookup(dst.Addr())
+			if !ok {
+				return nil, ErrNotInNetwork
+			}
+			return m.dialTarget(ctx, network, t, dst.Port())
+		},
+		ping: func(ctx context.Context, dst netip.Addr) error {
+			t, ok := b.lookup(dst)
+			if !ok {
+				return ErrNotInNetwork
+			}
+			c, ip, err := m.locate(ctx, t)
+			if err != nil {
+				return err
+			}
+			res, err := c.ping(ctx, ip)
+			if err == nil && res.Err != "" {
+				err = errors.New(res.Err)
+			}
+			return err
+		}})
+	l.closers = append(l.closers, func() {
+		a.remove(id)
+		b.save()
+		m.book = nil // links stop only while the manager is locked
+	})
+	return nil
+}
+
+// locate finds the network and the address there for a target.
+func (m *Manager) locate(ctx context.Context, t target) (*conn, netip.Addr, error) {
+	host := t.Host
+	c := m.conn(t.Net)
+	if t.Net == "" {
+		c, _, _ = m.site(t.Host)
+	}
+	if c == nil {
+		return nil, netip.Addr{}, ErrOffline
+	}
+	if t.Node != "" {
+		st, ok := c.running()
+		if !ok {
+			return nil, netip.Addr{}, ErrOffline
+		}
+		p := nodeByID(st, t.Node)
+		if p == nil || len(p.TailscaleIPs) == 0 {
+			return nil, netip.Addr{}, ErrNotInNetwork
+		}
+		return c, p.TailscaleIPs[0], nil
+	}
+	ip, err := c.resolve(ctx, host)
+	return c, ip, err
+}
+
+func (m *Manager) dialTarget(ctx context.Context, network string, t target, port uint16) (net.Conn, error) {
+	if t.Net == "" {
+		// The user may have moved the site to another network since.
+		c, name, ok := m.site(t.Host)
+		if !ok {
+			return nil, fmt.Errorf("%s: %w", t.Host, ErrNotInNetwork)
+		}
+		if c == nil {
+			return nil, fmt.Errorf("%s: %w", name, ErrOffline)
+		}
+		return c.dialSite(ctx, network, t.Host, port)
+	}
+	c, ip, err := m.locate(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	return c.srv.Dial(ctx, network, netip.AddrPortFrom(ip, port).String())
+}
+
+// reconcileBookLocked gives every device its address before anybody asks, so
+// that the window can show it, and looks from time to time whether names work.
+func (m *Manager) reconcileBookLocked() {
+	if m.book == nil {
+		return
+	}
+	var ids []string
+	for _, p := range m.cfg.Profiles {
+		ids = append(ids, p.ID)
+		c := m.conns[p.ID]
+		if c == nil {
+			continue
+		}
+		if st, ok := c.running(); ok {
+			for _, ps := range st.Peer {
+				if !ps.ShareeNode && len(ps.TailscaleIPs) > 0 {
+					m.book.address(target{Net: p.ID, Node: string(ps.ID)})
+				}
+			}
+		}
+	}
+	m.book.tidy(ids)
+	m.book.save()
+	pause := time.Minute
+	if m.names.code != "ok" {
+		pause = 4 * time.Second
+	}
+	if !m.names.busy && time.Since(m.names.last) > pause {
+		m.names.busy = true
+		go m.checkNames(m.book)
+	}
+}
+
+// checkNames asks the system for names of the networks, as a program would.
+func (m *Manager) checkNames(b *book) {
+	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+	defer cancel()
+	ask := func(name string) netip.Addr {
+		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", name+".")
+		if err != nil || len(ips) == 0 {
+			return netip.Addr{}
+		}
+		return ips[0].Unmap()
+	}
+	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
+	ok := ask(fmt.Sprintf("%s%x.%s", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
+	var other []string
+	for _, p := range m.Config().Profiles {
+		c := m.conn(p.ID)
+		if !ok || c == nil {
+			continue
+		}
+		st, running := c.running()
+		if !running {
+			continue
+		}
+		for _, ps := range st.Peer {
+			if ps.DNSName == "" || ps.ShareeNode {
+				continue
+			}
+			want, have := b.find(target{Net: p.ID, Node: string(ps.ID)})
+			// Without an answer nobody else is responsible.
+			if got := ask(normalizeHost(ps.DNSName)); have && got.IsValid() && got != want {
+				if t, mine := b.lookup(got); !mine || t.Node != string(ps.ID) {
+					other = append(other, p.ID)
+				}
+			}
+			break
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.book != b {
+		m.names.busy = false
+		return
+	}
+	n := &m.names
+	n.busy, n.last, n.other = false, time.Now(), other
+	switch {
+	case ok:
+		n.code = "ok"
+	case time.Since(n.since) > 15*time.Second:
+		n.code = "blocked"
+	default:
+		n.code = "wait"
+	}
+}
+
+func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
+	s := AllAppsState{Supported: netsetup.Supported(), Ready: allAppsPermitted(m.cfg, have), State: "off", Other: []string{}}
+	if !m.cfg.Settings.AllApps {
+		return s
+	}
+	l := m.links["all"]
+	switch {
+	case !s.Ready:
+		s.State = "permit"
+	case l == nil:
+		s.State = "starting"
+	case l.err != nil:
+		s.State, s.Error = "error", l.err.Error()
+	default:
+		s.State = "on"
+		s.Names, s.Other = m.names.code, append(s.Other, m.names.other...)
+		if s.Names == "" {
+			s.Names = "wait"
+		}
+		s.Active = l.cnt.active.Load()
+		s.Bytes = l.cnt.toPeer.Load() + l.cnt.toTarget.Load()
+	}
+	return s
+}

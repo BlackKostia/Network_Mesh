@@ -4,15 +4,13 @@
 
 const MAX_DEVICES = 7;
 
-function mapPage() {
+function mapView() {
   // What has bridges comes first, because the first row is next to the hub.
   const used = state.bridges.flatMap((b) => [b.from, b.to]);
   const ours = [...new Set([...used.filter((id) => !isSystem(id)), ...state.profiles.map((p) => p.id)])];
   const system = [...new Set([...used.filter(isSystem), ...state.system.map((n) => n.id)])];
-  if (!ours.length)
-    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())));
-  return h("div", { className: "page", "data-scroll": "map" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("map")), h("p", { className: "dim" }, t("map_t")))),
+  if (!ours.length) return h("p", { className: "dim" }, t("no_networks"));
+  return h("div", {},
     h("div", { className: "map", id: "map" },
       h("div", { className: "tier" }, ours.map(mapNetwork)),
       h("div", { className: "hub", "data-node": "hub" },
@@ -32,7 +30,7 @@ function mapNetwork(id) {
   const peers = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const sites = state.sites.filter((s) => s.profile === id && s.enabled);
   return h("div", { className: "place " + look(p.state), "data-node": id, role: "button", tabIndex: 0,
-    onclick: () => { page = "networks"; selected = id; query = ""; render(); }, onkeydown: pressed },
+    onclick: () => p.state === "on" ? go("devices", () => { inNetwork = id; query = ""; }) : go("networks"), onkeydown: pressed },
     h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut", title: p.name }, p.name)),
     p.state !== "on" ? h("div", {}, pill(p.state, "st_")) : [
       h("ul", {}, peers.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") },

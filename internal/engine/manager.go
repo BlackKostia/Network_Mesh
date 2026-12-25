@@ -53,6 +53,8 @@ type Manager struct {
 	adapter  *adapter // nil until a bridge needs it
 	// adapterGen changes when the adapter does, which rebuilds its bridges.
 	adapterGen int
+	book       *book // addresses for AllApps, nil without it
+	names      namesState
 }
 
 // New loads the configuration from dir and starts everything that is enabled.
@@ -124,6 +126,7 @@ func (m *Manager) shutdown() {
 	if m.adapter != nil {
 		m.adapter.close()
 	}
+	m.book.save()
 	var wait []*conn
 	for _, c := range m.conns {
 		c.stop()
@@ -270,6 +273,7 @@ func (m *Manager) reconcileLinksLocked() {
 		m.adapterGen++
 	}
 	want := map[string]bool{}
+	virtual := false // whether anything needs the adapter
 	ensure := func(key, sig string, conns []*conn, start func(ctx context.Context, l *link) error) {
 		want[key] = true
 		old := m.links[key]
@@ -316,6 +320,7 @@ func (m *Manager) reconcileLinksLocked() {
 			continue
 		}
 		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen)
+		virtual = virtual || fromSystem && b.Kind != config.BridgePort
 		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
 			l.cnt.gate = m.gateLocked(b.ID)
 			l.cnt.gate.set(bridgeGate(b, from))
@@ -333,6 +338,10 @@ func (m *Manager) reconcileLinksLocked() {
 			}
 			return startBridge(ctx, l, b, from, target, ips)
 		})
+	}
+	if m.cfg.Settings.AllApps && allAppsPermitted(m.cfg, have) {
+		virtual = true
+		ensure("all", fmt.Sprint(m.cfg.Settings.PoolNet, m.adapterGen), nil, m.startAllApps)
 	}
 	for _, f := range m.cfg.Forwards {
 		c := m.conns[f.Profile]
@@ -353,6 +362,14 @@ func (m *Manager) reconcileLinksLocked() {
 			delete(m.links, k)
 		}
 	}
+	if m.adapter != nil && !virtual {
+		// Without the app the adapter has no carrier, and the system stops
+		// using its routes and names.
+		m.adapter.close()
+		m.adapter = nil
+		m.adapterGen++
+	}
+	m.reconcileBookLocked()
 }
 
 func (l *link) own(c io.Closer) { l.closers = append(l.closers, func() { c.Close() }) }
@@ -478,7 +495,7 @@ func (m *Manager) Update(f func(c *config.Config) error) error {
 	if err := next.Validate(); err != nil {
 		return err
 	}
-	if err := assignVirtual(&next); err != nil {
+	if err := assignVirtual(&next, m.cfg); err != nil {
 		return err
 	}
 	if err := config.Save(m.dir, next); err != nil {
@@ -740,7 +757,8 @@ type Peer struct {
 	Direct bool     `json:"direct"`
 	Routes []string `json:"routes"`
 	ID     string   `json:"id"`
-	Exit   bool     `json:"exit"` // can be an exit node
+	Exit   bool     `json:"exit"`           // can be an exit node
+	Addr   string   `json:"addr,omitempty"` // for AllApps
 	User   string   `json:"user"`
 }
 
@@ -801,6 +819,7 @@ type State struct {
 	Modes    []config.Mode  `json:"modes"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
+	AllApps  AllAppsState      `json:"allApps"`
 	Settings config.Settings   `json:"settings"`
 	// PAC changes whenever the proxy's auto-configuration file does.
 	PAC      string   `json:"pac"`
@@ -824,6 +843,7 @@ func (m *Manager) State() State {
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
+	s.AllApps = m.allAppsStateLocked(have)
 	s.Net = NetState{netsetup.Supported(), !(want.Empty() && have.Empty()) && !want.Equal(have), want}
 	for _, p := range m.cfg.Profiles {
 		s.Profiles = append(s.Profiles, m.profileStateLocked(p))
@@ -963,7 +983,11 @@ func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
 		if ps.ShareeNode || len(ps.TailscaleIPs) == 0 {
 			continue
 		}
-		s.Peers = append(s.Peers, peerOf(st, ps))
+		d := peerOf(st, ps)
+		if ip, ok := m.book.find(target{Net: p.ID, Node: d.ID}); ok {
+			d.Addr = ip.String()
+		}
+		s.Peers = append(s.Peers, d)
 	}
 	slices.SortFunc(s.Peers, func(a, b Peer) int {
 		if a.Online != b.Online {

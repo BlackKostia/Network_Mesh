@@ -24,7 +24,7 @@ import (
 // Step is one check on the way to a device, a port or a site. The UI turns Key
 // and Code into words.
 type Step struct {
-	Key    string `json:"key"`   // net, find, device, path, port, web, permit, route or listen
+	Key    string `json:"key"`   // net, find, device, path, port, web, permit, route, listen, adapter or names
 	State  string `json:"state"` // ok, warn or fail
 	Code   string `json:"code"`
 	Detail string `json:"detail,omitempty"`
@@ -32,7 +32,7 @@ type Step struct {
 
 // Report is the result of checking one thing.
 type Report struct {
-	Kind  string `json:"kind"` // profile, bridge, forward or site
+	Kind  string `json:"kind"` // profile, bridge, forward, site or apps
 	ID    string `json:"id"`
 	Steps []Step `json:"steps"`
 }
@@ -248,6 +248,8 @@ func (m *Manager) Check(ctx context.Context, kind, id string) (Report, error) {
 			}
 			d.target(ctx, c, f.TargetHost, f.TargetPort, f.Proto, false)
 		}
+	case "apps":
+		d.allApps(m, state)
 	case "bridge":
 		i := slices.IndexFunc(state.Bridges, func(b BridgeState) bool { return b.ID == id })
 		if i < 0 {
@@ -315,11 +317,50 @@ func (d *diagnosis) sysRoute(s system, host string) bool {
 	return d.add("route", "ok", "found", s.iface)
 }
 
+// allApps checks what every program needs to reach the devices.
+func (d *diagnosis) allApps(m *Manager, state State) {
+	s := state.AllApps
+	switch s.State {
+	case "permit":
+		d.add("adapter", "fail", "permit", "")
+		return
+	case "error":
+		d.add("adapter", "fail", "error", s.Error)
+		return
+	case "on":
+		d.add("adapter", "ok", "on", state.Settings.PoolNet)
+	default:
+		d.add("adapter", "warn", "starting", "")
+		return
+	}
+	if p, err := netip.ParsePrefix(state.Settings.PoolNet); err == nil && taken(p) >= broad {
+		d.add("adapter", "warn", "taken", state.Settings.PoolNet)
+	}
+	switch s.Names {
+	case "ok":
+		d.add("names", "ok", "ok", "")
+	case "blocked":
+		d.add("names", "fail", "blocked", "")
+	default:
+		d.add("names", "warn", "wait", "")
+	}
+	for _, id := range s.Other {
+		for _, p := range state.Profiles {
+			if p.ID == id {
+				d.add("names", "warn", "other", p.Name)
+			}
+		}
+	}
+}
+
 // CheckAll examines everything that is turned on.
 func (m *Manager) CheckAll(ctx context.Context) []Report {
 	cfg := m.Config()
 	type item struct{ kind, id string }
 	var items []item
+	if cfg.Settings.AllApps {
+		items = append(items, item{"apps", ""})
+	}
 	for _, p := range cfg.Profiles {
 		if p.Enabled {
 			items = append(items, item{"profile", p.ID})

@@ -1,5 +1,5 @@
 "use strict";
-let moving = "", state = null, host = {}, lastJSON = "", page = "networks", selected = "", query = "", lost = false, closed = false;
+let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected = "", query = "", inNetwork = "", bridgeView = "list", lost = false, closed = false;
 const pings = {}; // "<network> <ip>" -> text
 
 const $ = (id) => document.getElementById(id);
@@ -40,14 +40,14 @@ async function act(path, body, done) {
   await refresh(true);
 }
 
-// permit has the administrator set up the network for bridges that need it. The
+// permit has the administrator set up what bridges and other programs need. The
 // system shows its own password prompt.
 let asking = false;
-async function permit() {
+async function permit(force) {
   if (asking) return;
   asking = true;
   render();
-  try { await api("host/permit", {}); }
+  try { await api("host/permit", { force: force === true }); }
   catch (e) { toast(e.message); }
   asking = false;
   await refresh(true);
@@ -161,6 +161,40 @@ const bytes = (n) => {
   return (i ? n.toFixed(1) : n) + " " + u[i];
 };
 
+// The menu goes from what there is, over how to use it, to the rest.
+const MENU = ["home", null, "networks", "devices", "vpn", null, "access", "bridges", null, "check", "settings", "help"];
+const ICONS = {
+  home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
+  networks: "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10",
+  devices: "M4 5h16v10H4zM9 19h6M12 15v4",
+  vpn: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
+  access: "M4 12h11M11 8l4 4-4 4M14 4h5v16h-5",
+  bridges: "M3 18h18M6 18V7M18 18V7M6 8c3 6 9 6 12 0M2 12l4-4M22 12l-4-4",
+  check: "M3 12h4l3-7 4 14 3-7h4",
+  settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5",
+  help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1 .9-1 1.7M12 16.5v.1",
+};
+function icon(name) {
+  const make = (tag, props) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+    return e;
+  };
+  const svg = make("svg", { viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true" });
+  svg.append(make("path", { d: ICONS[name] }));
+  return svg;
+}
+function go(p, then) {
+  page = p;
+  if (p === "help" && then === undefined) helpTopic = "";
+  then?.();
+  render();
+}
+// about opens the help topic that belongs to what is on the screen.
+const about = (topic) => h("button", { className: "about", title: t("help"), "aria-label": t("help"), onclick: () => go("help", () => { helpTopic = topic; helpQuery = ""; }) }, "?");
+const title = (key, text, topic, ...buttons) => h("div", { className: "head" },
+  h("div", { className: "grow" }, h("div", { className: "row" }, h("h1", {}, t(key)), topic && about(topic)), text && h("p", { className: "dim" }, text)), buttons);
+
 function render() {
   if (!state) {
     $("main").replaceChildren(h("div", { className: "page" }, empty(t("starting"), t("starting_t"))));
@@ -173,15 +207,14 @@ function render() {
   const scroll = [...document.querySelectorAll("[data-scroll]")].map((e) => [e.dataset.scroll, e.scrollTop]);
 
   document.documentElement.lang = state.settings.language;
+  const todo = attention().length;
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
-    ...[["networks", state.profiles], ["map"], ["bridges", state.bridges], ["sites", state.sites], ["ports", state.forwards], ["modes", state.modes], ["check"], ["settings"], ["help"]].map(([p, list]) =>
-      h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => { page = p; render(); } },
-        t(p), list?.length ? h("span", { className: "dim" }, String(list.length)) : "")),
-    h("div", { className: "foot small " + (state.proxyErr ? "err" : "dim") },
-      state.proxyErr ? t("proxy_err") : state.settings.proxyEnabled ? t("proxy_on", state.settings.proxyPort) : t("proxy_off")));
+    ...MENU.map((p) => !p ? h("hr") : p === "vpn" && !host.vpn ? "" :
+      h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
+        icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
-  const body = { networks: networksPage, map: mapPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, modes: modesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  const body = { home: homePage, networks: networksPage, devices: devicesPage, vpn: vpnPage, access: accessPage, bridges: bridgesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
   $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
@@ -204,13 +237,79 @@ const primary = (label, onclick, disabled) => h("button", { className: "primary"
 const toggle = (id, checked, onchange, label) =>
   h("input", { type: "checkbox", className: "switch", role: "switch", id, checked, "aria-label": label, onchange: (e) => onchange(e.target.checked), onclick: (e) => e.stopPropagation() });
 
+/* Overview */
+
+// attention lists what the user has to do something about.
+function attention() {
+  const list = [], add = (bad, text, label, onclick) => list.push({ bad, text, label, onclick });
+  for (const p of state.profiles) {
+    const days = p.keyEnds && (new Date(p.keyEnds) - Date.now()) / 864e5;
+    if (p.state === "login") add(false, t("t_login", p.name), t("login"), () => openURL(p.authURL));
+    else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => go("networks"));
+    else if (p.state === "error") add(true, t("t_net", p.name), t("t_show"), () => go("networks"));
+    else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => go("networks"));
+  }
+  const a = state.allApps;
+  if (a.state === "permit" || a.state === "error" || a.names === "blocked") add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
+  for (const b of state.bridges)
+    if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
+  if (state.proxyErr) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
+  return list;
+}
+
+function homePage() {
+  if (!state.profiles.length)
+    return h("div", { className: "page", "data-scroll": "home" }, h("div", { className: "hero" },
+      h("img", { src: "icon.png", width: 72, height: 72, alt: "" }), h("h1", {}, t("h_hello")), h("p", { className: "dim" }, t("h_hello_t")),
+      h("div", { className: "row" }, primary(t("add_network"), () => networkForm()), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
+  const on = state.profiles.filter((p) => p.state === "on"), todo = attention();
+  const devices = on.reduce((n, p) => n + p.peers.filter((d) => d.online).length, 0);
+  const starting = state.profiles.some((p) => p.state === "starting");
+  return h("div", { className: "page", "data-scroll": "home" },
+    title("home", "", "start"),
+    h("div", { className: "sum " + (todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off") }, dot(todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off"),
+      h("div", {}, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
+        h("div", { className: "dim small" }, t("h_count", on.length, state.profiles.length, devices)))),
+    todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
+    firstSteps(),
+    h("div", { className: "tiles" },
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: () => networkForm() }, t("add"))),
+        state.profiles.map((p) => h("div", { className: "line" }, dot(p.state),
+          h("button", { className: "link cut", title: p.name, onclick: () => p.state === "on" ? go("devices", () => { inNetwork = p.id; query = ""; }) : go("networks") }, p.name),
+          h("span", { className: "dim small" }, p.state === "on" ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state)),
+          toggle("home-" + p.id, p.enabled, (x) => act("profile/enable", { id: p.id, enabled: x }), p.name)))),
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
+        state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
+        host.canProxy && h("div", { className: "line" }, dot(host.browser ? "on" : "off"), h("span", { className: "grow" }, t("a_browser")), browserToggle("home-browser")),
+        h("div", { className: "line" }, dot(state.forwards.some((f) => f.enabled) ? "on" : "off"), h("span", { className: "grow" }, t("ports")), h("span", { className: "dim small" }, t("h_of", state.forwards.filter((f) => f.enabled).length, state.forwards.length)))),
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("bridges")), h("button", { className: "quiet small", onclick: () => go("bridges") }, t("t_show"))),
+        state.bridges.slice(0, 6).map((b) => h("div", { className: "line" }, dot(bridgeLook(b)), h("span", { className: "grow cut", title: bridgeTitle(b) }, bridgeTitle(b)), h("span", { className: "dim small" }, t("l_" + b.state)))),
+        !state.bridges.length && h("p", { className: "dim small" }, t("h_no_bridges"))),
+      modesTile()));
+}
+
+// firstSteps leads a new user until the networks can really be used.
+function firstSteps() {
+  const usable = state.allApps.state === "on" || host.browser || state.forwards.length > 0;
+  const steps = [
+    [state.profiles.length > 0, "1", () => networkForm()],
+    [state.profiles.some((p) => p.state === "on"), "2", () => go("networks")],
+    [usable, "3", () => go("access")],
+  ];
+  if (steps.every(([done]) => done)) return "";
+  const now = steps.findIndex(([done]) => !done);
+  return h("ol", { className: "first" }, steps.map(([done, n, onclick], i) => h("li", { className: done ? "done" : i === now ? "now" : "" },
+    h("span", { className: "num", "aria-hidden": "true" }, done ? "✓" : n),
+    h("div", { className: "grow" }, h("strong", {}, t("h_step" + n)), h("div", { className: "dim small" }, t("h_step" + n + "_t"))),
+    i === now && state.profiles.length > 0 && h("button", { onclick }, t("t_show")))));
+}
+
 /* Networks */
 
 // choose makes a line of the list open its details.
 const choose = (id) => ({
   tabIndex: 0, id: "net-" + id, role: "button", "aria-pressed": String(id === selected),
   onclick: () => {
-    if (selected !== id) query = "";
     selected = id;
     render();
     if (vpnInfo[id]?.id) loadVPN({ id }); // it may have changed elsewhere
@@ -225,24 +324,62 @@ const pressed = (e) => {
 };
 
 function networksPage() {
-  const other = host.vpn?.vpns?.find((x) => x.id === selected);
-  if (!state.profiles.length && !other)
-    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())), otherVPNs());
-  if (!netOf(selected) && !other) selected = state.profiles[0].id;
-  return h("div", { className: "split" },
-    h("div", { className: "side", "data-scroll": "side" },
-      h("div", { className: "row top" }, h("h1", {}, t("networks")), h("button", { onclick: () => networkForm() }, t("add"))),
-      state.profiles.map((p) => h("div", {
-        className: `net ${look(p.state)}`, ...choose(p.id) },
-        dot(p.state), h("strong", { className: "cut" }, p.name),
-        toggle("on-" + p.id, p.enabled, (on) => act("profile/enable", { id: p.id, enabled: on }), p.name),
-        h("div", { className: "sub cut" }, status(p.state, t("st_" + p.state)),
-          p.state === "on" && h("span", { className: "dim small" }, " · " + t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length))))),
-      otherVPNs()),
-    other ? vpnDetails(other) : networkDetails(netOf(selected)));
+  const add = () => primary(t("add_network"), () => networkForm());
+  if (!state.profiles.length)
+    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), add()));
+  return h("div", { className: "page", "data-scroll": "networks" },
+    title("networks", t("n_t"), "networks", add()),
+    h("div", { className: "list" }, state.profiles.map(networkCard)));
 }
 
-// otherVPNs are connections of other programs.
+function networkCard(p) {
+  const fact = (k, v) => v && h("div", {}, h("dt", {}, t(k)), h("dd", {}, v));
+  const more = (cls, ...kids) => h("div", { className: "note " + cls }, kids);
+  return h("div", { className: "item card " + look(p.state), id: "card-" + p.id },
+    h("div", { className: "row wrap" },
+      h("div", { className: "row grow" }, dot(p.state), h("h2", { className: "cut", title: p.name }, p.name), status(p.state, t("st_" + p.state))),
+      h("div", { className: "acts" },
+        p.state === "on" && h("button", { onclick: () => go("devices", () => { inNetwork = p.id; query = ""; }) }, t("n_devices", p.peers.length)),
+        h("button", { className: "quiet", onclick: () => showLogs(p) }, t("logs")),
+        h("button", { className: "quiet", onclick: () => networkForm(p) }, t("edit")),
+        toggle("on-" + p.id, p.enabled, (on) => act("profile/enable", { id: p.id, enabled: on }), p.name))),
+    p.state === "login" && more("warn", t("login_t"),
+      h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
+    p.state === "approval" && more("warn", t("approval_t")),
+    p.state === "error" && more("bad", p.error),
+    p.state === "starting" && p.health.length > 0 && more("warn", p.health.map((s) => h("p", {}, s))),
+    p.state === "off" && h("p", { className: "dim small" }, t("off_t")),
+    p.state === "on" && h("dl", { className: "brief" },
+      fact("account", p.user), fact("tailnet", p.tailnet !== p.user && p.tailnet),
+      fact("this_device", p.self && copyable(h("span", {}, p.self.split(".")[0]), p.self)),
+      fact("address", p.ips[0] && copyable(h("span", { className: "mono" }, p.ips[0]), p.ips[0])),
+      fact("key_ends", p.keyEnds && new Date(p.keyEnds).toLocaleDateString(state.settings.language))));
+}
+
+/* Devices */
+
+function devicesPage() {
+  const nets = state.profiles.filter((p) => p.state === "on");
+  if (!nets.length)
+    return h("div", { className: "page" }, empty(t("dv_none"), t("dv_none_t"), primary(t("networks"), () => go("networks"))));
+  if (!nets.some((p) => p.id === inNetwork)) inNetwork = "";
+  const q = query.trim().toLowerCase();
+  const found = nets.filter((p) => !inNetwork || p.id === inNetwork).flatMap((p) => p.peers.map((d) => [p, d]))
+    .filter(([p, d]) => !q || [d.name, d.dns, d.os, d.user, d.addr || "", p.name, ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
+    .sort(([, a], [, b]) => b.online - a.online || a.name.localeCompare(b.name));
+  const chip = (id, name) => h("button", { className: "choice", "aria-pressed": String(inNetwork === id), onclick: () => { inNetwork = id; render(); } }, name);
+  return h("div", { className: "page", "data-scroll": "devices" },
+    title("devices", t(state.allApps.state === "on" ? "dv_t_apps" : "dv_t"), "devices",
+      h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
+    nets.length > 1 && h("div", { className: "choices" }, chip("", t("dv_all")), nets.map((p) => chip(p.id, p.name))),
+    found.length ? h("table", { className: "devices" },
+      h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("connection")), h("th", {}))),
+      h("tbody", {}, found.map(([p, d]) => deviceRow(p, d, !inNetwork && nets.length > 1))))
+      : h("p", { className: "dim", style: "padding:26px 0" }, t(q || nets.some((p) => p.peers.length) && !inNetwork ? "nothing" : "no_devices")));
+}
+
+/* Other VPNs */
+
 const vpnBusy = new Set();
 const vpnError = {}; // why the last action failed, until the next one
 async function vpnAct(id, path, body) {
@@ -253,7 +390,7 @@ async function vpnAct(id, path, body) {
   catch (e) {
     vpnError[id] = e.message;
     if (!host.vpn?.vpns?.some((x) => x.id === id)) toast(e.message);
-    else { page = "networks"; selected = id; } // the details show it
+    else { page = "vpn"; selected = id; } // the details show it
   }
   vpnBusy.delete(id);
   await refresh(true);
@@ -268,27 +405,34 @@ const trialBox = (x) => {
 // trialNote reminds on the other pages, or the change would be undone unnoticed.
 function trialNote() {
   const x = host.vpn?.vpns?.find((v) => v.trial > 0);
-  if (!x || page === "networks" && selected === x.id) return "";
+  if (!x || page === "vpn" && selected === x.id) return "";
   const box = trialBox(x);
   box.prepend(h("strong", {}, x.name + ". "));
   return box;
 }
 const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
-function otherVPNs() {
-  const v = host.vpn;
-  if (!v || !v.vpns?.length && !v.hidden && !v.canImport) return "";
-  return h("div", { className: "others" },
-    h("h2", {}, t("v_title")),
-    (v.vpns || []).map((x) => {
-      const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
-      sw.disabled = vpnBusy.has(x.id);
-      const st = vpnState(x);
-      return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
-        h("div", { className: "sub cut" }, status(st, t(x.trial ? "v_trial" : st === "wait" ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")),
-          x.name !== x.kind && h("span", { className: "dim small" }, " · " + x.kind)));
-    }),
-    v.hidden && h("button", { className: "quiet small", disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")),
-    v.canImport && h("button", { className: "quiet small", disabled: vpnBusy.has("import"), title: t("v_import_h"), onclick: () => vpnAct("import", "host/vpnimport", {}) }, t("v_import")));
+function vpnPage() {
+  const v = host.vpn || {}, list = v.vpns || [];
+  const buttons = [
+    v.hidden && h("button", { disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")),
+    v.canImport && h("button", { disabled: vpnBusy.has("import"), title: t("v_import_h"), onclick: () => vpnAct("import", "host/vpnimport", {}) }, t("v_import"))];
+  if (!list.length)
+    return h("div", { className: "page" }, empty(t("v_empty"), t("v_empty_t"), h("div", { className: "row middle" }, buttons)));
+  const x = list.find((y) => y.id === selected) || list[0];
+  selected = x.id;
+  return h("div", { className: "split" },
+    h("div", { className: "side", "data-scroll": "side" },
+      h("div", { className: "row top" }, h("h1", {}, t("vpn")), about("vpn")),
+      list.map((x) => {
+        const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
+        sw.disabled = vpnBusy.has(x.id);
+        const st = vpnState(x);
+        return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : sw,
+          h("div", { className: "sub cut" }, status(st, t(x.trial ? "v_trial" : st === "wait" ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")),
+            x.name !== x.kind && h("span", { className: "dim small" }, " · " + x.kind)));
+      }),
+      h("div", { className: "under" }, buttons)),
+    vpnDetails(x));
 }
 
 // vpnInfo holds the settings that were read, by the connection's id. ZeroTier
@@ -552,38 +696,9 @@ function zeroTier(x) {
   ];
 }
 
-function networkDetails(p) {
-  const fact = (k, v) => v && [h("dt", {}, t(k)), h("dd", {}, v)];
-  const q = query.toLowerCase();
-  const found = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)).filter((d) => !q || [d.name, d.dns, d.os, ...d.ips].some((s) => s.toLowerCase().includes(q)));
-  return h("div", { className: "page", "data-scroll": "net" + p.id },
-    h("div", { className: "head" },
-      h("div", { className: "grow row" }, h("h1", { className: "cut" }, p.name), pill(p.state, "st_")),
-      h("button", { onclick: () => showLogs(p) }, t("logs")),
-      h("button", { onclick: () => networkForm(p) }, t("edit"))),
-    p.state === "login" && h("div", { className: "note warn" }, t("login_t"),
-      h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
-    p.state === "approval" && h("div", { className: "note warn" }, t("approval_t")),
-    p.state === "error" && h("div", { className: "note bad" }, p.error),
-    p.state === "off" && h("div", { className: "note" }, t("off_t")),
-    p.state === "starting" && p.health.length > 0 && h("div", { className: "note warn" }, p.health.map((s) => h("p", {}, s))),
-    p.state === "on" && [
-      h("dl", { className: "facts" },
-        fact("tailnet", p.tailnet), fact("account", p.user), fact("this_device", p.self),
-        fact("address", h("span", { className: "mono" }, p.ips.join("  "))),
-        fact("key_ends", p.keyEnds && new Date(p.keyEnds).toLocaleDateString(state.settings.language))),
-      h("div", { className: "row wrap" }, h("h2", { className: "grow" }, t("devices")),
-        h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
-      found.length ? h("table", { className: "devices" },
-        h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("connection")), h("th", {}))),
-        h("tbody", {}, found.map((d) => deviceRow(p, d))))
-        : h("p", { className: "dim", style: "padding:26px 0" }, t(p.peers.length ? "nothing" : "no_devices")),
-    ]);
-}
-
 const copyable = (label, value) => h("button", { className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
 
-function deviceRow(p, d) {
+function deviceRow(p, d, showNetwork) {
   const ip = d.ips[0] || "", key = p.id + " " + ip;
   const ping = async () => {
     pings[key] = t("pinging"); render();
@@ -596,8 +711,8 @@ function deviceRow(p, d) {
   };
   return h("tr", { className: d.online ? "" : "offline" },
     h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.name),
-      h("div", { className: "dim small" }, [d.os, d.routes.length && t("routes", d.routes.join(", "))].filter(Boolean).join(" · "))),
-    h("td", {}, copyable(h("span", { className: "mono" }, ip), ip)),
+      h("div", { className: "dim small" }, [showNetwork && p.name, d.os, d.routes.length && t("routes", d.routes.join(", "))].filter(Boolean).join(" · "))),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.addr || ip), d.addr || ip), d.addr && h("div", { className: "dim small mono" }, ip)),
     h("td", {}, status(d.online ? "on" : "off", pings[key] || (!d.online ? t("offline") : d.direct ? t("direct") : t("online")))),
     h("td", {},
       h("button", { className: "quiet", onclick: ping }, t("ping")),
@@ -723,7 +838,7 @@ function networkForm(p) {
       id: p?.id ?? "", name: f.get("name"), alias: f.get("alias"), hostname: f.get("hostname"),
       controlURL: f.get("controlURL"), exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: p?.enabled ?? true,
     });
-    if (!p) { selected = r.id; page = "networks"; }
+    if (!p) { await refresh(true); go("networks"); setTimeout(() => $("card-" + r.id)?.scrollIntoView({ block: "nearest" })); }
   }, p && [
     h("button", { type: "button", className: "danger", onclick: () => confirmBox(t("remove_net_t", p.name), t("remove"), () => api("profile/remove", { id: p.id })) }, t("remove")),
     h("button", { type: "button", onclick: () => confirmBox(t("logout_t", p.name), t("logout"), () => api("profile/logout", { id: p.id })) }, t("logout")),
@@ -738,16 +853,23 @@ const stats = (l) => [
   (l.error || l.errCode) && h("span", { className: "err" }, l.errCode ? t("e_" + l.errCode, l.error) : l.error),
 ];
 
+// leftover is about changes in the system that nothing else on the page asks for.
+function leftover() {
+  if (!state.net.pending || state.allApps.state === "permit" || state.bridges.some((b) => b.state === "permit")) return "";
+  const names = state.allApps.state === "on";
+  return h("div", { className: "note" }, t(names ? "a_names_new" : "leftover_t"), permitRow(names ? "permit" : "leftover"));
+}
+
 function bridgesPage() {
   const add = () => primary(t("add_bridge"), () => bridgeForm());
-  // Bridges that wait for the administrator say so themselves.
-  const leftover = state.net.pending && !state.bridges.some((b) => b.state === "permit") && h("div", { className: "note" }, t("leftover_t"), permitRow("leftover"));
-  if (!state.bridges.length)
-    return h("div", { className: "page" }, leftover, empty(t("no_bridges"), t("no_bridges_t"), add()));
-  return h("div", { className: "page", "data-scroll": "bridges" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("bridges")), h("p", { className: "dim" }, t("bridges_t"))), add()),
-    leftover,
-    h("div", { className: "list" }, state.bridges.map(bridgeItem)));
+  if (!state.bridges.length && bridgeView === "list")
+    return h("div", { className: "page" }, leftover(), empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how")))));
+  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id));
+  return h("div", { className: "page", "data-scroll": "bridges" + bridgeView },
+    title("bridges", t(bridgeView === "map" ? "map_t" : "bridges_t"), "bridges", add()),
+    leftover(),
+    h("div", { className: "choices" }, tab("list"), tab("map")),
+    bridgeView === "map" ? mapView() : h("div", { className: "list" }, state.bridges.map(bridgeItem)));
 }
 
 const permitRow = (label) => h("div", { className: "row" }, host.window
@@ -906,6 +1028,7 @@ const bridgeTitle = (b) => b.name || `${sideOf(b.from).name} → ${sideOf(b.to).
 const TITLES = {
   profile: (p) => p.name, bridge: bridgeTitle, site: (s) => s.name || s.host,
   forward: (f) => f.name || `${f.listenPort} → ${f.targetHost}:${f.targetPort}`,
+  apps: () => "",
 };
 const LISTS = { profile: "profiles", bridge: "bridges", site: "sites", forward: "forwards" };
 
@@ -943,11 +1066,11 @@ async function checkAll() {
 
 function checkPage() {
   // What was removed since the check is no longer interesting.
-  const found = (reports || []).map((r) => [r, state[LISTS[r.kind]].find((x) => x.id === r.id)]).filter(([, x]) => x);
+  const found = (reports || []).map((r) => [r, r.kind === "apps" ? state.allApps : state[LISTS[r.kind]].find((x) => x.id === r.id)]).filter(([, x]) => x);
   const bad = found.filter(([r]) => verdict(r) === "fail").length;
   const order = { fail: 0, warn: 1, ok: 2 };
   return h("div", { className: "page", "data-scroll": "check" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("check")), h("p", { className: "dim" }, t("c_t"))),
+    title("check", t("c_t"), "check",
       h("button", { onclick: addressForm, disabled: !state.profiles.length }, t("c_address")),
       primary(t(checking ? "pinging" : "c_all"), checkAll, checking)),
     reports && h("div", { className: "note " + (bad ? "bad" : "") }, !found.length ? t("c_none") : bad ? t("c_bad", bad, found.length) : t("c_good"), " ", h("span", { className: "dim small" }, when(checkedAt))),
@@ -1012,20 +1135,11 @@ async function applyMode(m) {
   if (host.window && state.bridges.some((b) => b.state === "permit")) permit();
 }
 
-function modesPage() {
-  const add = () => primary(t("add_mode"), () => modeForm());
-  if (!state.modes.length)
-    return h("div", { className: "page" }, empty(t("no_modes"), t("no_modes_t"), add()));
-  return h("div", { className: "page", "data-scroll": "modes" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("modes")), h("p", { className: "dim" }, t("modes_t"))), add()),
-    h("div", { className: "list" }, state.modes.map((m) => h("div", { className: "item" },
-      h("div", { className: "row" }, h("strong", { className: "grow cut" }, m.name),
-        modeActive(m) ? h("span", { className: "pill ok" }, t("m_active")) : h("button", { onclick: () => applyMode(m) }, t("m_apply")),
-        h("button", { className: "quiet", onclick: () => modeForm(m) }, t("edit"))),
-      h("div", { className: "meta small dim" }, PARTS.map(([kind, list]) => {
-        const names = state[list].filter((x) => m[list]?.includes(x.id)).map(TITLES[kind]);
-        return names.length > 0 && h("span", {}, t(LABEL[kind]) + ": " + names.join(", "));
-      }))))));
+function modesTile() {
+  return h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", {}, t("modes")), about("modes"), h("span", { className: "grow" }), h("button", { className: "quiet small", onclick: () => modeForm() }, t("add"))),
+    !state.modes.length && h("p", { className: "dim small" }, t("no_modes_t")),
+    state.modes.map((m) => h("div", { className: "line" }, dot(modeActive(m) ? "on" : "off"), h("button", { className: "link cut", title: t("edit"), onclick: () => modeForm(m) }, m.name),
+      h("span", { className: "grow" }), modeActive(m) ? h("span", { className: "dim small" }, t("m_active")) : h("button", { className: "small", onclick: () => applyMode(m) }, t("m_apply")))));
 }
 
 function modeForm(m) {
@@ -1065,25 +1179,83 @@ async function loadBackup() {
   } catch (e) { toast(e.message); }
 }
 
-/* Sites */
+/* Access: how programs of this computer reach the networks */
+
+const appsLook = () => ({ on: state.allApps.names === "blocked" ? "error" : state.allApps.names === "ok" ? "on" : "wait", off: "off", error: "error" })[state.allApps.state] || "wait";
+async function setApps(enabled, remove) {
+  try {
+    await api("allapps", { enabled, remove: !!remove });
+    await refresh(true);
+    if (host.window && (enabled ? state.allApps.state === "permit" : remove && state.net.pending)) await permit();
+  } catch (e) { toast(e.message); refresh(true); }
+}
+const appsToggle = (id) => {
+  const e = toggle(id, state.settings.allApps, (on) => setApps(on), t("a_all"));
+  e.disabled = asking;
+  return e;
+};
+const browserToggle = (id) => {
+  const e = toggle(id, host.browser, (on) => setHost("browser", on), t("a_browser"));
+  e.disabled = moving !== "";
+  return e;
+};
+
+function accessPage() {
+  return h("div", { className: "page", "data-scroll": "access" },
+    title("access", t("a_t"), "access"),
+    leftover(),
+    h("div", { className: "ways" }, state.allApps.supported && appsSection(), sitesSection(), portsSection()));
+}
+
+const way = (name, look, sw, text, ...rest) => h("section", { className: "way" },
+  h("div", { className: "row" }, dot(look), h("h2", { className: "grow" }, name), sw), h("p", { className: "dim" }, text), rest);
+
+function appsSection() {
+  const a = state.allApps;
+  const nets = state.profiles.filter((p) => p.state === "on" && !a.other.includes(p.id));
+  const p = nets.find((n) => n.peers.some((d) => d.online)) || nets[0], d = p?.peers.find((x) => x.online) || p?.peers[0];
+  const row = (value, text) => h("tr", {}, h("td", {}, copyable(h("span", { className: "mono" }, value), value)), h("td", { className: "dim small" }, text));
+  const routed = state.profiles.filter((n) => n.state === "on" && n.acceptRoutes).flatMap((n) => n.peers.flatMap((x) => x.routes.filter((r) => !r.includes(":")).map((r) => [n, x, r])));
+  const net = routed[0], sample = net && net[2].split("/")[0].replace(/\.0$/, ".10");
+  const opened = (r) => state.bridges.some((b) => b.kind === "subnet" && isSystem(b.from) && b.subnets.includes(r));
+  return way(t("a_all"), appsLook(), appsToggle("apps"), t("a_all_t"),
+    a.state === "off" && !a.ready && h("p", { className: "small" }, t("a_password")),
+    a.state === "permit" && h("div", { className: "note warn" }, t("a_permit_t"), permitRow("permit")),
+    a.state === "error" && h("div", { className: "note bad" }, t("a_error", a.error), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
+    a.state === "on" && [
+      a.names === "wait" && h("div", { className: "note" }, t("a_names_wait")),
+      a.names === "blocked" && h("div", { className: "note bad" }, t("a_names_blocked"), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
+      a.names === "ok" && d && h("div", { className: "how" }, h("h3", {}, t("a_how")),
+        h("table", { className: "names" }, h("tbody", {},
+          d.dns && row(d.dns, t("a_full")),
+          row(d.name, t("a_short")),
+          row(`${d.name}.${p.alias}.tsm`, t("a_alias", p.name)),
+          net && row(`${sample}.${net[0].alias}.tsm`, t("a_routed", net[1].name)),
+          d.addr && row(d.addr, t("a_addr")))),
+        h("p", { className: "small dim" }, t("a_example"), " ", h("code", { className: "mono" }, `ssh user@${d.dns || d.name}`))),
+      a.other.length > 0 && h("div", { className: "note" }, t("a_other", a.other.map((id) => netOf(id)?.name).filter(Boolean).join(", "))),
+      net && state.net.supported && h("details", {}, h("summary", {}, t("a_nets", new Set(routed.map(([n, , r]) => n.id + r)).size)), h("div", {}, h("p", { className: "small dim" }, t("a_nets_t")),
+        h("div", { className: "nets" }, routed.map(([n, x, r]) => h("div", { className: "line" }, h("span", { className: "mono" }, r), h("span", { className: "dim small grow cut" }, `${x.name}, ${n.name}`),
+          opened(r) ? h("span", { className: "small dim" }, t("a_net_open")) : h("button", { className: "small", onclick: () => saveBridge({ id: "", name: "", kind: "subnet", from: ANY, to: n.id, subnets: [r], proto: "tcp", enabled: true }).catch((e) => toast(e.message)) }, t("open"))))))),
+    ],
+    a.state === "off" && a.ready && h("div", { className: "row wrap" }, h("span", { className: "small dim" }, t("a_ready")), h("button", { className: "small", disabled: asking, onclick: () => setApps(false, true) }, t("a_remove"))));
+}
 
 function browserNote() {
   if (host.browser) return h("div", { className: "note" }, t("w_ready"));
-  if (host.canProxy) return h("div", { className: "note warn" }, t("w_off"),
-    h("div", { className: "row" }, h("button", { onclick: () => act("host/browser", { enabled: true }, t("s_saved")) }, t("w_turn_on"))));
+  if (host.canProxy) return h("div", { className: "note warn" }, t("w_off"));
   const pac = `http://127.0.0.1:${state.settings.proxyPort}/proxy.pac`;
   return h("div", { className: "note warn" }, t("w_manual"),
     h("div", { className: "copy", style: "margin-top:9px" }, h("code", { className: "mono" }, pac), h("button", { onclick: () => copy(pac) }, t("copy"))));
 }
 
-function sitesPage() {
+function sitesSection() {
   const ready = state.profiles.length > 0;
-  const add = () => primary(t("add_site"), () => siteForm(), !ready);
-  if (!state.sites.length)
-    return h("div", { className: "page" }, empty(t("no_sites"), t("no_sites_t") + (ready ? "" : " " + t("need_one")), add()));
-  return h("div", { className: "page", "data-scroll": "sites" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("sites")), h("p", { className: "dim" }, t("sites_t"))), add()),
-    browserNote(),
+  return way(t("a_browser"), host.canProxy ? (host.browser ? "on" : "off") : state.settings.proxyEnabled ? "on" : "off", host.canProxy ? browserToggle("browser") : "", t("a_browser_t"),
+    !host.canProxy && browserNote(),
+    host.canProxy && !host.browser && state.sites.length > 0 && state.allApps.state !== "on" && browserNote(),
+    h("div", { className: "row" }, h("h3", { className: "grow" }, t("sites")), about("sites"), h("button", { disabled: !ready, onclick: () => siteForm() }, t("add_site"))),
+    !state.sites.length ? h("p", { className: "dim small" }, t("no_sites_t")) :
     h("div", { className: "list" }, state.sites.map((s) => {
       const st = !s.enabled ? "off" : netOf(s.profile)?.state === "on" ? "on" : "waiting";
       return h("div", { className: "item" + (s.enabled ? "" : " off") },
@@ -1094,7 +1266,7 @@ function sitesPage() {
           h("button", { className: "quiet", onclick: () => openURL(s.url) }, t("open")),
           h("button", { className: "quiet", onclick: () => siteForm(s) }, t("edit")),
           toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host))),
-        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name)));
+        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name), s.allApps && state.settings.allApps && h("span", {}, t("w_all_on"))));
     })));
 }
 
@@ -1114,23 +1286,21 @@ function siteForm(s) {
     field(t("w_net"), net),
     field(t("b_name"), text("name", v.name)),
     host.canProxy && !host.browser && check("browser", true, t("w_browser"), t("w_browser_h")),
+    state.settings.allApps && check("allApps", !!v.allApps, t("w_all"), t("w_all_h")),
   ], async (d) => {
-    await api("site/save", { id: s?.id ?? "", name: d.get("name"), url: d.get("url"), profile: d.get("profile"), enabled: v.enabled });
-    page = "sites";
+    await api("site/save", { id: s?.id ?? "", name: d.get("name"), url: d.get("url"), profile: d.get("profile"), allApps: state.settings.allApps ? d.has("allApps") : !!v.allApps, enabled: v.enabled });
+    page = "access";
     if (d.has("browser")) await api("host/browser", { enabled: true }).catch((e) => toast(e.message));
+    if (d.has("allApps") && !v.allApps && host.window) { await refresh(true); if (state.net.pending) permit(); }
   }, s && removeButton(TITLES.site(s), "site/remove", s.id));
 }
 
 /* Local ports */
 
-function portsPage() {
+function portsSection() {
   const ready = state.profiles.length > 0;
-  const add = () => primary(t("add_port"), () => portForm(), !ready);
-  if (!state.forwards.length)
-    return h("div", { className: "page" }, empty(t("no_ports"), t("no_ports_t") + (ready ? "" : " " + t("need_one")), add()));
-  return h("div", { className: "page", "data-scroll": "ports" },
-    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("ports")), h("p", { className: "dim" }, t("ports_t"))), add()),
-    h("div", { className: "list" }, state.forwards.map((f) => {
+  return way(t("ports"), state.forwards.some((f) => f.enabled) ? "on" : "off", [about("ports"), h("button", { disabled: !ready, onclick: () => portForm() }, t("add_port"))], t("ports_t"),
+    state.forwards.length > 0 && h("div", { className: "list" }, state.forwards.map((f) => {
       const local = `${f.listenHost.includes(":") ? `[${f.listenHost}]` : f.listenHost}:${f.listenPort}`;
       return h("div", { className: "item" + (f.enabled ? "" : " off") },
         h("div", { className: "row wrap" },
@@ -1167,7 +1337,7 @@ function portForm(f, preset) {
       id: f?.id ?? "", name: d.get("name"), profile: d.get("profile"), proto: d.get("proto"), listenHost: d.get("listenHost"),
       listenPort: +d.get("listenPort"), targetHost: d.get("targetHost"), targetPort: +d.get("targetPort"), enabled: v.enabled,
     });
-    page = "ports";
+    page = "access";
   }, f && removeButton(TITLES.forward(f), "forward/remove", f.id));
 }
 
@@ -1227,19 +1397,8 @@ function settingsPage() {
     hint && h("span", { className: "dim small" }, hint));
   const addr = `127.0.0.1:${s.proxyPort}`;
   return h("div", { className: "page", "data-scroll": "settings" },
-    h("div", { className: "head" }, h("h1", {}, t("settings"))),
+    title("settings", "", "auto"),
     h("div", { className: "settings" },
-      h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
-        state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),
-        opt("proxyEnabled", t("s_proxy_on")),
-        opt("allowDirect", t("s_direct"), t("s_direct_h")),
-        h("label", { className: "field", style: "width:130px" }, h("span", {}, t("s_port")),
-          h("input", { type: "number", id: "set-port", min: 1, max: 65535, value: s.proxyPort, "data-was": s.proxyPort, onchange: (e) => set({ proxyPort: Math.max(0, Math.min(65535, Math.trunc(+e.target.value))) }) })),
-        host.canProxy && hostOpt("browser", t("w_browser"), t("w_browser_h")),
-        s.proxyEnabled && [
-          code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
-          code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "network-mesh" : state.exe} nc %h %p" user@nas`),
-        ]),
       h("section", {}, h("h2", {}, t("s_app")),
         host.window && [
           opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
@@ -1263,7 +1422,17 @@ function settingsPage() {
             document.body.replaceChildren(h("p", { className: "empty", style: "grid-column:1/-1" }, t("s_closed")));
           },
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
-        h("p", { className: "dim small" }, t("s_data", state.dataDir)))));
+        h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
+        state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),
+        opt("proxyEnabled", t("s_proxy_on")),
+        opt("allowDirect", t("s_direct"), t("s_direct_h")),
+        h("label", { className: "field", style: "width:130px" }, h("span", {}, t("s_port")),
+          h("input", { type: "number", id: "set-port", min: 1, max: 65535, value: s.proxyPort, "data-was": s.proxyPort, onchange: (e) => set({ proxyPort: Math.max(0, Math.min(65535, Math.trunc(+e.target.value))) }) })),
+        s.proxyEnabled && [
+          code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
+          code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "network-mesh" : state.exe} nc %h %p" user@nas`),
+        ])));
 }
 
 render();

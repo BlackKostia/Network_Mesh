@@ -55,7 +55,8 @@ func (m *Manager) adapterLocked() (*adapter, error) {
 	if m.adapter != nil && !m.adapter.dead() {
 		return m.adapter, nil
 	}
-	p, err := netip.ParsePrefix(netsetup.Applied().Addr)
+	have := netsetup.Applied()
+	p, err := netip.ParsePrefix(have.Addr)
 	if err != nil {
 		return nil, errors.New("the network adapter is not set up")
 	}
@@ -66,6 +67,10 @@ func (m *Manager) adapterLocked() (*adapter, error) {
 	a, err := newAdapter(p.Addr(), tun)
 	if err != nil {
 		return nil, err
+	}
+	if ip, err := netip.ParseAddr(have.DNS); err == nil {
+		// Also without AllApps, when it passes all questions on.
+		a.add(&vroute{dst: netip.PrefixFrom(ip, 32), dns: m.answer, cnt: &counters{}, ctx: m.ctx, ping: func(context.Context, netip.Addr) error { return nil }})
 	}
 	m.adapter = a
 	return a, nil
@@ -189,7 +194,7 @@ func (a *adapter) echo(b []byte) {
 		defer func() { <-a.pings }()
 		ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
 		defer cancel()
-		if r.ping(ctx) != nil {
+		if r.ping(ctx, netip.AddrFrom4(dst.As4())) != nil {
 			return
 		}
 		ip.SetSourceAddress(dst) // swapping keeps the header checksum valid
@@ -212,6 +217,10 @@ func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 		req.Complete(true)
 		return
 	}
+	if r.dns != nil && dst.Port() != 53 {
+		req.Complete(true)
+		return
+	}
 	from := netip.AddrPortFrom(src, req.ID().RemotePort)
 	if !r.cnt.gate.permits(from, dst) {
 		req.Complete(true)
@@ -219,7 +228,11 @@ func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 	}
 	// Dial first, so that a closed port looks closed to the client.
 	ctx, cancel := context.WithTimeout(r.ctx, dialTimeout)
-	out, err := r.dial(ctx, "tcp", dst)
+	var out net.Conn
+	var err error
+	if r.dns == nil {
+		out, err = r.dial(ctx, "tcp", dst)
+	}
 	cancel()
 	if err != nil {
 		r.cnt.setErr(err)
@@ -232,19 +245,25 @@ func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 	var wq waiter.Queue
 	ep, terr := req.CreateEndpoint(&wq)
 	if terr != nil {
-		out.Close()
+		if out != nil {
+			out.Close()
+		}
 		req.Complete(true)
 		return
 	}
 	req.Complete(false)
 	ep.SocketOptions().SetKeepAlive(true)
+	if r.dns != nil {
+		go serveDNS(r.ctx, gonet.NewTCPConn(&wq, ep), r.dns, true)
+		return
+	}
 	go relayTCP(r.ctx, gonet.NewTCPConn(&wq, ep), func(context.Context) (net.Conn, error) { return out, nil }, r.cnt)
 }
 
 func (a *adapter) serveUDP(req *udp.ForwarderRequest) bool {
 	src, dst := addrs(req.ID())
 	r := a.route(src, dst.Addr())
-	if r == nil {
+	if r == nil || r.dns != nil && dst.Port() != 53 {
 		return false
 	}
 	var wq waiter.Queue
@@ -253,6 +272,10 @@ func (a *adapter) serveUDP(req *udp.ForwarderRequest) bool {
 		return true
 	}
 	in := gonet.NewUDPConn(&wq, ep)
+	if r.dns != nil {
+		go serveDNS(r.ctx, in, r.dns, false)
+		return true
+	}
 	// The connection has one client, so the relay sees a single session.
 	ctx, cancel := context.WithCancel(r.ctx)
 	pc := &idlePacketConn{PacketConn: in, peer: in.RemoteAddr(), cancel: cancel}

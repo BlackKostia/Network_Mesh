@@ -1,6 +1,7 @@
 package netsetup
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 var full = Plan{
 	Addr: "10.213.77.1/24", Routes: []string{"192.168.50.0/24"}, Forward: []string{"docker0"},
 	Ports: []Port{{Proto: "tcp", Port: 80, To: 42080}, {Iface: "eth0", Proto: "udp", Port: 53, To: 42053}},
+	DNS:   "10.213.77.254", Domains: []string{"ts.net", "18.198.in-addr.arpa", "tsm"}, Short: "tsm",
 }
 
 func TestCheck(t *testing.T) {
@@ -28,6 +30,10 @@ func TestCheck(t *testing.T) {
 		"option":          func(p *Plan) { p.Forward = []string{"-i"} },
 		"high port":       func(p *Plan) { p.Ports = []Port{{Proto: "tcp", Port: 8080, To: 42000}} },
 		"no adapter":      func(p *Plan) { p.Addr = "" },
+		"foreign DNS":     func(p *Plan) { p.DNS = "8.8.8.8" },
+		"all names":       func(p *Plan) { p.Domains = []string{"."} },
+		"injected domain": func(p *Plan) { p.Domains = []string{"a.b c"} },
+		"option domain":   func(p *Plan) { p.Domains = []string{"-x"} },
 	} {
 		p := full
 		edit(&p)
@@ -55,5 +61,19 @@ func TestUnit(t *testing.T) {
 	out, _ := exec.Command("systemd-analyze", "verify", p).CombinedOutput()
 	if strings.Contains(string(out), unitName) {
 		t.Errorf("%s\n%s", out, text)
+	}
+}
+
+func TestParseRoutes(t *testing.T) {
+	got := parseRoutes(`default via 192.168.1.1 dev wlan0 proto dhcp metric 600
+10.8.0.0/24 dev tun0 proto kernel scope link src 10.8.0.2
+100.64.0.7 dev tailscale0 table 52
+198.18.0.0/16 dev tsmany0 scope link
+broadcast 192.168.1.255 dev wlan0 table local
+unreachable 10.0.0.0/8
+192.168.1.0/24 via 10.8.0.1 dev tun0
+`)
+	if s := fmt.Sprint(got); s != "[{tun0 10.8.0.0/24} {tailscale0 100.64.0.7/32} {tun0 192.168.1.0/24}]" {
+		t.Error(s)
 	}
 }

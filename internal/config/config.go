@@ -141,7 +141,9 @@ func (c *Config) Merge(from Config) {
 	for k, v := range from.Users {
 		c.Users[k] = v
 	}
-	from.Settings.VirtualNet = c.Settings.VirtualNet // depends on the computer
+	// These depend on the computer.
+	from.Settings.VirtualNet = c.Settings.VirtualNet
+	from.Settings.AllApps, from.Settings.PoolNet = c.Settings.AllApps, c.Settings.PoolNet
 	c.Settings = from.Settings
 }
 
@@ -176,7 +178,10 @@ type Site struct {
 	URL     string `json:"url"` // what to open
 	Host    string `json:"host"`
 	Profile string `json:"profile"`
-	Enabled bool   `json:"enabled"`
+	// AllApps opens it that way in all programs and not only in browsers. It
+	// works together with the setting of the same name.
+	AllApps bool `json:"allApps,omitempty"`
+	Enabled bool `json:"enabled"`
 }
 
 // Match reports whether host belongs to the site.
@@ -233,6 +238,12 @@ type Settings struct {
 	Updates bool `json:"updates"`
 	// VirtualNet is the network of the virtual adapter, chosen on first use.
 	VirtualNet string `json:"virtualNet,omitempty"`
+	// AllApps gives every device an address on the virtual adapter, so that all
+	// programs of this computer reach it.
+	AllApps bool `json:"allApps"`
+	// PoolNet holds those addresses. It stays when AllApps is turned off, so
+	// that turning it on again does not ask for the password.
+	PoolNet string `json:"poolNet,omitempty"`
 }
 
 // Config is the whole file.
@@ -609,6 +620,9 @@ func (c *Config) Validate() error {
 
 	if c.Settings.ProxyPort == 0 {
 		return bad("bad_port")
+	}
+	if p, err := netip.ParsePrefix(c.Settings.PoolNet); err != nil || !p.Addr().Is4() || p.Bits() != 16 {
+		c.Settings.PoolNet = "" // chosen again when it is needed
 	}
 	if c.Settings.Language != "en" {
 		c.Settings.Language = "uk"
