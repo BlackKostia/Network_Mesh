@@ -70,6 +70,23 @@ func openvpnFolders() []string {
 	return []string{filepath.Join(home, "OpenVPN", "config"), programFiles("OpenVPN", "config"), programFiles("OpenVPN", "config-auto")}
 }
 
+// openvpnFiles returns the path of each configuration by its name.
+func openvpnFiles() map[string]string {
+	out := map[string]string{}
+	for _, dir := range openvpnFolders() {
+		// A configuration may have a folder of its own.
+		files, _ := filepath.Glob(filepath.Join(dir, "*.ovpn"))
+		inner, _ := filepath.Glob(filepath.Join(dir, "*", "*.ovpn"))
+		for _, f := range append(files, inner...) {
+			name := strings.TrimSuffix(filepath.Base(f), ".ovpn")
+			if out[name] == "" {
+				out[name] = f
+			}
+		}
+	}
+	return out
+}
+
 func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.exe") }
 
 // openvpnOn reads the end of the connection's log, because OpenVPN tells its
@@ -98,19 +115,13 @@ func Find([]string) List {
 		for _, n := range names {
 			if nameRE.MatchString(n) {
 				_, on := state(wgService + n)
-				out.VPNs = append(out.VPNs, VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on})
+				out.VPNs = append(out.VPNs, VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true})
 			}
 		}
 	}
 	if exists(openvpnGUI()) {
-		for _, dir := range openvpnFolders() {
-			// A configuration may have a folder of its own.
-			files, _ := filepath.Glob(filepath.Join(dir, "*.ovpn"))
-			inner, _ := filepath.Glob(filepath.Join(dir, "*", "*.ovpn"))
-			for _, f := range append(files, inner...) {
-				name := strings.TrimSuffix(filepath.Base(f), ".ovpn")
-				out.VPNs = append(out.VPNs, VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name)})
-			}
+		for name := range openvpnFiles() {
+			out.VPNs = append(out.VPNs, VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name), Open: true})
 		}
 	}
 	out.VPNs = sorted(out.VPNs)

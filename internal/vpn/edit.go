@@ -1,0 +1,153 @@
+package vpn
+
+import (
+	"encoding/base64"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"network-mesh/internal/config"
+)
+
+// Settings are what can be changed in a connection. Secrets only go in: they
+// are never shown, and an empty one means that the old one stays.
+type Settings struct {
+	ID   string   `json:"id"`
+	Kind string   `json:"kind"`
+	Name string   `json:"name"`
+	Auto bool     `json:"auto"` // starts together with the computer
+	DNS  []string `json:"dns"`
+
+	// These are nil or empty for WireGuard, where the peers say all that.
+	Remote   string   `json:"remote"` // OpenVPN's servers, "host:port:proto, ..."
+	User     string   `json:"user"`
+	Password string   `json:"password,omitempty"`
+	Default  bool     `json:"default"` // all traffic goes through the VPN
+	Routes   []string `json:"routes"`  // "10.1.0.0/16", or "10.1.0.0/16 via 10.0.0.1"
+
+	WireGuard *WireGuard `json:"wireguard"`
+}
+
+// WireGuard is the part that only WireGuard has.
+type WireGuard struct {
+	Addresses  []string `json:"addresses"`
+	Port       uint32   `json:"port"` // 0 is any
+	MTU        uint32   `json:"mtu"`  // 0 is automatic
+	PrivateKey string   `json:"privateKey,omitempty"`
+	Peers      []Peer   `json:"peers"`
+}
+
+// Peer is one other side of a WireGuard connection.
+type Peer struct {
+	Was        string   `json:"was"` // the public key before the change
+	PublicKey  string   `json:"publicKey"`
+	SharedKey  string   `json:"sharedKey,omitempty"`
+	Endpoint   string   `json:"endpoint"`
+	AllowedIPs []string `json:"allowedIPs"`
+	KeepAlive  uint32   `json:"keepAlive"`
+}
+
+// ZTNetwork is a network that ZeroTier has joined.
+type ZTNetwork struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Status    string   `json:"status"`
+	Addresses []string `json:"assignedAddresses"`
+	Managed   bool     `json:"allowManaged"`
+	Global    bool     `json:"allowGlobal"`
+	Default   bool     `json:"allowDefault"`
+	DNS       bool     `json:"allowDNS"`
+}
+
+// TrialSeconds is how long new settings of a running connection wait for the
+// user's word before the old ones come back.
+const TrialSeconds = 60
+
+func bad(what, value string) error {
+	return &config.Error{Code: "vpn_" + what, Detail: value}
+}
+
+func checkKey(k string) error {
+	if b, err := base64.StdEncoding.DecodeString(k); err != nil || len(b) != 32 {
+		return bad("key", "")
+	}
+	return nil
+}
+
+func checkEndpoint(s string) error {
+	host, port, err := net.SplitHostPort(s)
+	if n, perr := strconv.ParseUint(port, 10, 16); err != nil || perr != nil || n == 0 || host == "" || strings.ContainsAny(host, " /") {
+		return bad("endpoint", s)
+	}
+	return nil
+}
+
+// prefix reads an address with or without the size of its network.
+func prefix(s string) (netip.Prefix, error) {
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return p, nil
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil || a.Zone() != "" {
+		return netip.Prefix{}, bad("address", s)
+	}
+	return netip.PrefixFrom(a, a.BitLen()), nil
+}
+
+// check finds what NetworkManager would refuse with words nobody understands.
+func (s Settings) check() error {
+	if strings.TrimSpace(s.Name) == "" {
+		return bad("name", "")
+	}
+	for _, d := range s.DNS {
+		if _, err := netip.ParseAddr(d); err != nil {
+			return bad("address", d)
+		}
+	}
+	for _, r := range s.Routes {
+		dest, via, ok := strings.Cut(r, " via ")
+		if _, err := prefix(dest); err != nil {
+			return err
+		}
+		if _, err := netip.ParseAddr(via); ok && err != nil {
+			return bad("address", via)
+		}
+	}
+	w := s.WireGuard
+	if w == nil {
+		return nil
+	}
+	for _, a := range w.Addresses {
+		if _, err := prefix(a); err != nil {
+			return err
+		}
+	}
+	if w.PrivateKey != "" && checkKey(w.PrivateKey) != nil {
+		return checkKey(w.PrivateKey)
+	}
+	seen := map[string]bool{}
+	for _, p := range w.Peers {
+		if err := checkKey(p.PublicKey); err != nil {
+			return err
+		}
+		if seen[p.PublicKey] {
+			return bad("twice", "")
+		}
+		seen[p.PublicKey] = true
+		if p.SharedKey != "" && checkKey(p.SharedKey) != nil {
+			return checkKey(p.SharedKey)
+		}
+		if p.Endpoint != "" {
+			if err := checkEndpoint(p.Endpoint); err != nil {
+				return err
+			}
+		}
+		for _, a := range p.AllowedIPs {
+			if _, err := prefix(a); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

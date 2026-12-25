@@ -1,5 +1,5 @@
 // Package vpn turns other VPNs of the computer on and off: WireGuard, OpenVPN
-// and ZeroTier. It only starts and stops what is set up already.
+// and ZeroTier. It also changes the settings of those that exist.
 package vpn
 
 import (
@@ -18,6 +18,12 @@ type VPN struct {
 	// Fixed means that another program holds the connection, so that it can only
 	// be shown.
 	Fixed bool `json:"fixed,omitempty"`
+	// Edit means that the settings can be changed here, and Open that another
+	// window for them can be opened.
+	Edit bool `json:"edit,omitempty"`
+	Open bool `json:"open,omitempty"`
+	// Trial counts the seconds until a change that nobody confirms is undone.
+	Trial int `json:"trial,omitempty"`
 }
 
 // List is what was found.
