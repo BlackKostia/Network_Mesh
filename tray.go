@@ -4,7 +4,6 @@ package main
 
 import (
 	"fmt"
-	goruntime "runtime"
 	"time"
 
 	"fyne.io/systray"
@@ -24,14 +23,10 @@ var trayText = map[string]map[string]string{
 
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
-	goruntime.LockOSThread() // Windows delivers messages to the creating thread
-	systray.Run(func() {
-		systray.SetIcon(trayIcon)
-		systray.SetTitle("Network_Mesh")
+	startTray(w, func() {
 		systray.SetTooltip("Network_Mesh")
-		systray.SetOnTapped(w.show)
 		go trayMenu(w)
-	}, nil)
+	})
 }
 
 type netItem struct {

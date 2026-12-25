@@ -134,6 +134,10 @@ func (w *window) notifications() {
 		log.Printf("notifications: %v", err)
 		return
 	}
+	// Only macOS asks the user. It takes no notifications before that.
+	if _, err := runtime.RequestNotificationAuthorization(w.ctx); err != nil {
+		log.Printf("notifications: %v", err)
+	}
 	watch := newWatcher()
 	for ; ; time.Sleep(2 * time.Second) {
 		var s engine.State

@@ -1,0 +1,9 @@
+#!/bin/sh
+export HOME=/var/root
+exe=/Applications/Network_Mesh.app/Contents/MacOS/network-mesh
+mkdir -p /usr/local/bin
+ln -sf "$exe" /usr/local/bin/network-mesh
+# Both do nothing if the user has not turned these parts on.
+"$exe" helper net update || true
+"$exe" service update || true
+exit 0

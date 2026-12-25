@@ -38,7 +38,10 @@ var units = map[string]struct{ kind, unit, dir string }{
 	"ovp":  {"OpenVPN", "openvpn@", "etc/openvpn"},
 }
 
-const ztUnit = "zerotier-one.service"
+const (
+	ztUnit = "zerotier-one.service"
+	ztTool = "zerotier-cli"
+)
 
 // fields splits a line of nmcli -t, where a backslash protects colons.
 func fields(line string) []string {

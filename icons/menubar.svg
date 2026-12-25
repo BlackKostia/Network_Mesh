@@ -1,0 +1,6 @@
+<!-- For the menu bar of macOS, which uses only the transparency. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path d="M116 330C116 60 396 60 396 330" fill="none" stroke="#000" stroke-width="52"/>
+  <circle cx="116" cy="346" r="92"/>
+  <circle cx="396" cy="346" r="66" fill="none" stroke="#000" stroke-width="52"/>
+</svg>
