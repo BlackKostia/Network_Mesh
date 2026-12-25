@@ -341,18 +341,40 @@ func addWireGuard(path string) error {
 	if wireguardFile(name) != "" {
 		return fmt.Errorf("there is a network named %q already", name)
 	}
-	root, err := conf.RootDirectory(true) // with the rights that WireGuard gives it
+	// WireGuard makes these folders when its window opens for the first time.
+	dir := wireguardDir()
+	for _, d := range []string{filepath.Dir(dir), dir} {
+		if exists(d) {
+			continue
+		}
+		if err := errors.Join(os.Mkdir(d, 0o700), onlyAdmins(d)); err != nil {
+			return err
+		}
+	}
+	file := filepath.Join(dir, name+".conf")
+	err = errors.Join(os.WriteFile(file, nil, 0o600), onlyAdmins(file))
+	if err == nil {
+		err = os.WriteFile(file, b, 0o600) // the key only after nobody else can read it
+	}
 	if err != nil {
-		return err
-	}
-	dir := filepath.Join(root, "Configurations")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dir, name+".conf"), b, 0o600); err != nil {
+		os.Remove(file)
 		return err
 	}
 	return scan()
+}
+
+// onlyAdmins lets nobody but administrators and the system open a file or a
+// folder with what comes into it.
+func onlyAdmins(path string) error {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 }
 
 func checkWireGuard(name, text string) error {
