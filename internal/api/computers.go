@@ -22,7 +22,7 @@ var remotePaths = map[string]bool{
 	"reserve/save": true, "reserve/remove": true, "conflict/ignore": true,
 	"device/save": true, "device/remove": true,
 	"mode/save": true, "mode/remove": true, "mode/apply": true,
-	"check": true, "check/all": true, "check/device": true,
+	"check": true, "check/all": true, "check/device": true, "why": true,
 }
 
 // remote limits mux, the API of this computer, to what another one may do.

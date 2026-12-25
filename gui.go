@@ -44,6 +44,10 @@ const appID = "tailscale-many-5f0c1d"
 // window ties the desktop window and the tray icon to the engine. The engine
 // runs in this process, or in the service if that is installed.
 type window struct {
+	// mini is set while the window is the small one by the clock. miniLeft is
+	// when it was hidden, in milliseconds.
+	mini     atomic.Bool
+	miniLeft atomic.Int64
 	target   autostart.Target
 	ctx      context.Context
 	shell    http.Handler
@@ -93,10 +97,17 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
 		Info: func() api.Info {
 			return api.Info{
-				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), CanServ: w.canServe,
+				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
 				VPN: w.vpnList(), Update: w.updateInfo(), Programs: w.programsInfo(),
+			}
+		},
+		Mini: func(full bool) {
+			if full {
+				w.show()
+			} else {
+				w.hideMini()
 			}
 		},
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
@@ -105,6 +116,9 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Connect:    w.connectTo,
 		SaveFile:   w.saveFile,
 		PickFile:   w.pickFile,
+		SendFiles:  w.sendFiles,
+		PickFolder: func() (string, error) { return runtime.OpenDirectoryDialog(w.ctx, runtime.OpenDialogOptions{}) },
+		OpenFolder: openFolder,
 		VPN: &api.VPNHost{
 			Set: w.setVPN, Scan: w.scanVPNs, Import: w.importVPN, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier,
@@ -125,8 +139,8 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Title:             "Network_Mesh",
 		Width:             size.Width,
 		Height:            size.Height,
-		MinWidth:          760,
-		MinHeight:         520,
+		MinWidth:          minWidth,
+		MinHeight:         minHeight,
 		StartHidden:       hidden,
 		WindowStartState:  size.state(),
 		HideWindowOnClose: closeHides,
@@ -402,6 +416,7 @@ func (w *window) quit() {
 
 func (w *window) show() {
 	if w.ctx != nil {
+		w.leaveMini()
 		runtime.WindowUnminimise(w.ctx)
 		runtime.Show(w.ctx)
 		runtime.WindowShow(w.ctx)
@@ -410,6 +425,10 @@ func (w *window) show() {
 
 // beforeClose hides the window in the tray instead of closing it.
 func (w *window) beforeClose(ctx context.Context) bool {
+	if w.mini.Load() && !w.quitting.Load() && !closeHides {
+		w.hideMini()
+		return true
+	}
 	w.saveSize()
 	var s engine.State
 	if closeHides || w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
@@ -432,7 +451,7 @@ func loadSize(dir string) windowSize {
 	s := windowSize{Width: 1120, Height: 740}
 	if b, err := os.ReadFile(sizeFile(dir)); err == nil {
 		var old windowSize
-		if json.Unmarshal(b, &old) == nil && old.Width >= 760 && old.Height >= 520 && old.Width < 10000 && old.Height < 10000 {
+		if json.Unmarshal(b, &old) == nil && old.Width >= minWidth && old.Height >= minHeight && old.Width < 10000 && old.Height < 10000 {
 			s = old
 		}
 	}
@@ -447,6 +466,9 @@ func (s windowSize) state() options.WindowStartState {
 }
 
 func (w *window) saveSize() {
+	if w.mini.Load() {
+		return
+	}
 	s := loadSize(w.target.Dir)
 	switch {
 	case runtime.WindowIsMinimised(w.ctx), runtime.WindowIsFullscreen(w.ctx):

@@ -453,3 +453,27 @@ dialog.medium { width: min(620px, 94vw); }
 .farnote { background: var(--ok-bg); border-left: 4px solid var(--accent); }
 .code { font-size: 34px; letter-spacing: 3px; user-select: all; }
 #nav.wait button { opacity: .45; pointer-events: none; }
+
+.why { display: grid; gap: 12px; margin-bottom: 26px; }
+.why form { gap: 8px; }
+.note.good { background: var(--ok-bg); }
+.why .note, .why .choices { margin: 0; }
+.why .choices { align-items: center; }
+.row.wrap { flex-wrap: wrap; }
+
+/* The small window by the clock */
+body.mini { display: flex; flex-direction: column; }
+body.mini #nav { display: none; }
+body.mini #main { flex: 1; min-height: 0; }
+.quick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.quick > .scroll { flex: 1; min-height: 0; max-height: none; border: 0; overflow: auto; padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; }
+.quick .line { min-height: 42px; padding: 0; border: 0; }
+.quick .line .link { flex: 1; min-width: 0; }
+.quick .link { max-width: 100%; }
+.quick .all { padding: 6px 0; text-align: left; width: 100%; }
+.quick h2 { font-size: 12px; color: var(--dim); font-weight: 500; margin: 12px 0 2px; }
+.quick .foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.quick .foot .primary { flex: 1; }
+.quick .modes { display: flex; flex-wrap: wrap; gap: 6px; }
+progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.page > h2 { margin: 18px 0 8px; }

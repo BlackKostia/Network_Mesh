@@ -81,7 +81,9 @@ function deviceStatus(d) {
 const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
 function devicesPage() {
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
-  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
+  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
+  if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
+    title("devices", t("fl_t"), "files", primary(t("fl_link"), () => linkFile())), tabs(), filesView());
   if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
   loadPeers();
   const nets = networks();
@@ -148,11 +150,14 @@ function deviceMenu(d) {
   const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
   const items = [
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
+    !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
+    [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
     [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
     !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],
     !far && [t("n_add"), t("n_menu_t"), () => inviteForm({ net: side, via: otherNet(d.net), address: "http://" + d.host })],
     [t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: side, host: d.host }])],
+    !far && [t(pinOf(d) ? "pn_off" : "pn_on"), t("pn_t"), () => act("pin", { net: side, host: d.host, name: d.name, on: !pinOf(d) })],
     d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })],
   ];
   menu(d.name, `${d.net.name} · ${d.address}`, items);

@@ -16,11 +16,14 @@ import (
 	"io"
 	"log"
 	mrand "math/rand/v2"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -307,7 +310,7 @@ const maxGuests = 64
 // admit lets a guest in, unless somebody else has used an invitation for one.
 func (s *inviteServer) admit(ip netip.Addr, v config.Invite) bool {
 	g := s.guest(ip)
-	if !v.Once && v.Kind == config.InviteWeb || slices.Contains(v.Guests, g) && v.Kind == config.InviteTCP {
+	if !v.Once && v.Kind == config.InviteWeb || slices.Contains(v.Guests, g) && v.Kind != config.InviteWeb {
 		return true
 	}
 	return s.m.Update(func(c *config.Config) error {
@@ -343,8 +346,15 @@ func (s *inviteServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := r.Cookie(s.cookie())
-	known := v.Kind == config.InviteWeb && c != nil && same(c.Value, pass(v))
+	known := v.Kind != config.InviteTCP && c != nil && same(c.Value, pass(v))
 	token, link := strings.CutPrefix(r.URL.Path, "/i/")
+	if v.Kind == config.InviteFile {
+		if t, get := strings.CutSuffix(token, "/get"); get && known && same(t, v.Token) {
+			s.sendFile(w, r, v)
+			return
+		}
+		known = false // every page of it needs the link
+	}
 	switch {
 	case link && same(token, v.Token):
 	case known:
@@ -380,12 +390,20 @@ func (s *inviteServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.cnt.gate.leave(rec, nil)
 		}
 		http.SetCookie(w, &http.Cookie{Name: s.cookie(), Value: pass(v), Path: "/", Expires: v.Expires, HttpOnly: true, Secure: s.at.public, SameSite: http.SameSiteLaxMode})
+		if v.Kind == config.InviteFile {
+			http.Redirect(w, r, r.URL.Path+"/get", http.StatusSeeOther)
+			return
+		}
 	case v.Kind == config.InviteTCP && s.admitted(from.Addr()):
 		s.page(w, r, v, "open", http.StatusOK)
 		return
 	default:
 		// Programs that preview links must not use the invitation up.
-		s.page(w, r, v, "ask", http.StatusOK)
+		what := "ask"
+		if v.Kind == config.InviteFile {
+			what = "file"
+		}
+		s.page(w, r, v, what, http.StatusOK)
 		return
 	}
 	to := v.Path
@@ -399,6 +417,33 @@ type addr string
 
 func (addr) Network() string  { return "tcp" }
 func (a addr) String() string { return string(a) }
+
+// sendFile gives the guest the file. A download that broke off can go on.
+func (s *inviteServer) sendFile(w http.ResponseWriter, r *http.Request, v config.Invite) {
+	f, err := os.Open(filepath.Join(s.m.outbox(), v.File))
+	if err != nil {
+		s.page(w, r, v, "over", http.StatusGone)
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": v.Name}))
+	h.Set("Cache-Control", "no-store")
+	http.ServeContent(&countedReply{w, s.cnt}, r, "", time.Time{}, f)
+}
+
+type countedReply struct {
+	http.ResponseWriter
+	cnt *counters
+}
+
+func (c *countedReply) Write(b []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(b)
+	c.cnt.toPeer.Add(int64(n))
+	return n, err
+}
 
 // proxy passes a request of a guest on to the site.
 func (s *inviteServer) proxy(w http.ResponseWriter, r *http.Request, v config.Invite) {
@@ -491,7 +536,9 @@ var inviteText = map[string]map[string][2]string{
 		"down":  {"Сервіс зараз не відповідає", "Можливо, пристрій вимкнено. Спробуйте за кілька хвилин."},
 		"ask":   {"Вас запрошують", "Доступ відкриється лише для цього пристрою."},
 		"open":  {"Доступ відкрито", "Під'єднайтеся своєю програмою за цією адресою:"},
+		"file":  {"Вам надсилають файл", "Відкривайте файли лише від людей, яких знаєте."},
 		"until": {"Діє до", "Відкрити"},
+		"get":   {"", "Завантажити"},
 	},
 	"en": {
 		"over":  {"The invitation has ended", "Ask the person who invited you for a new link."},
@@ -501,7 +548,9 @@ var inviteText = map[string]map[string][2]string{
 		"down":  {"The service does not answer now", "The device may be off. Try again in a few minutes."},
 		"ask":   {"You are invited", "Access opens only for this device."},
 		"open":  {"Access is open", "Connect to this address with your program:"},
+		"file":  {"A file for you", "Open files only from people you know."},
 		"until": {"Valid until", "Open"},
+		"get":   {"", "Download"},
 	},
 }
 
@@ -515,8 +564,11 @@ func (s *inviteServer) page(w http.ResponseWriter, r *http.Request, v config.Inv
 		Lang, Title, Text, Name, Service, Command, Until, Button string
 		Expires                                                  int64
 		Ask                                                      bool
-	}{Lang: lang, Title: text[what][0], Text: text[what][1], Button: text["until"][1], Ask: what == "ask"}
-	if what == "ask" || what == "open" {
+	}{Lang: lang, Title: text[what][0], Text: text[what][1], Button: text["until"][1], Ask: what == "ask" || what == "file"}
+	if what == "file" {
+		d.Button = text["get"][1]
+	}
+	if d.Ask || what == "open" {
 		d.Name, d.Until, d.Expires = v.Name, text["until"][0], v.Expires.UnixMilli()
 	}
 	if what == "open" {

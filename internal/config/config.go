@@ -170,6 +170,13 @@ type Device struct {
 	Host string `json:"host"`
 }
 
+// Pin is a device that the user wants at hand.
+type Pin struct {
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
+	Name string `json:"name"`
+}
+
 // Apply turns on what the mode lists and turns off everything else.
 func (c *Config) Apply(m Mode) {
 	for i := range c.Profiles {
@@ -274,13 +281,15 @@ type Invite struct {
 	// Token is the secret in the link.
 	Token string `json:"token"`
 	// Kind is web for a site, which this computer passes on, or tcp for any
-	// other service, which opens to the guest's address.
+	// other service, which opens to the guest's address. A file is kept here for
+	// the guest to download.
 	Kind string `json:"kind"`
 	Net  string `json:"net"` // where the service is: a profile ID or a system network
 	Host string `json:"host"`
 	Port uint16 `json:"port"`
 	TLS  bool   `json:"tls,omitempty"`  // the site itself uses HTTPS
 	Path string `json:"path,omitempty"` // the page to open first
+	File string `json:"file,omitempty"` // of a file: the name of the copy
 	// Via is where the guest comes from: a profile ID, a system network, or
 	// PublicPrefix and a profile ID for anybody on the internet.
 	Via        string `json:"via"`
@@ -297,6 +306,7 @@ type Invite struct {
 const (
 	InviteWeb    = "web"
 	InviteTCP    = "tcp"
+	InviteFile   = "file"
 	PublicPrefix = "public:"
 )
 
@@ -315,7 +325,7 @@ func (c *Config) validateInvites() error {
 	for i := range c.Invites {
 		v := &c.Invites[i]
 		v.Name, v.Host = strings.TrimSpace(v.Name), strings.ToLower(strings.TrimSuffix(strings.TrimSpace(v.Host), "."))
-		if v.Kind != InviteWeb && v.Kind != InviteTCP {
+		if v.Kind != InviteWeb && v.Kind != InviteTCP && (v.Kind != InviteFile || !ValidLabel(v.File)) {
 			return bad("bad_kind")
 		}
 		if !validHost(v.Host) {
@@ -337,7 +347,7 @@ func (c *Config) validateInvites() error {
 		if name, sys := SystemInterface(via); sys && (public || name == "") || !sys && c.Profile(via) == nil {
 			return bad("unknown_network")
 		}
-		if public && v.Kind != InviteWeb {
+		if public && v.Kind == InviteTCP {
 			return bad("public_web_only")
 		}
 		if public != (v.ListenPort < 1024 || slices.Contains(PublicPorts, v.ListenPort)) || v.ListenPort == 65535 {
@@ -420,6 +430,10 @@ type Settings struct {
 	Language    string `json:"language"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
+	// NoFiles refuses files from other devices.
+	NoFiles bool `json:"noFiles"`
+	// FilesDir is where they are saved, or empty for the usual folder.
+	FilesDir string `json:"filesDir,omitempty"`
 	// Updates lets the window look for new versions of the program.
 	Updates bool `json:"updates"`
 	// VirtualNet is the network of the virtual adapter, chosen on first use.
@@ -445,6 +459,7 @@ type Config struct {
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
 	Devices []Device `json:"devices"`
+	Pins    []Pin    `json:"pins"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -462,6 +477,7 @@ func Default() Config {
 		Invites:  []Invite{},
 		Modes:    []Mode{},
 		Devices:  []Device{},
+		Pins:     []Pin{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
 	}
@@ -479,6 +495,7 @@ func (c Config) Clone() Config {
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Devices = append([]Device{}, c.Devices...)
+	c.Pins = append([]Pin{}, c.Pins...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
 	c.Invites = append([]Invite{}, c.Invites...)
@@ -962,6 +979,7 @@ func (c *Config) DropNetwork(id string) {
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
 	c.Devices = slices.DeleteFunc(c.Devices, func(d Device) bool { return d.Net == id })
+	c.Pins = slices.DeleteFunc(c.Pins, func(p Pin) bool { return p.Net == id })
 	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 

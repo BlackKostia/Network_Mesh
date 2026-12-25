@@ -94,6 +94,54 @@ console.log(`::group::ssh.jpg\n${ps(shot)}\n::endgroup::`);
 await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
 await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
 
+ps("Stop-Process -Force -Name mstsc; Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -match HostKeyAlias | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }");
+await sleep(1500);
+
+// The quick window by the clock. What a click on the icon sends is sent here.
+const win = `Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } }'; `;
+const tap = () => ps(win + "[W]::PostMessage([W]::FindWindowEx(0, 0, 'SystrayClass', [NullString]::Value), 0x401, 0, 0x202)");
+const place = () => { // of the program's window: left, top, right, bottom, or nothing if it is hidden
+  const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
+  return out && out.split(" ").map(Number);
+};
+const screen = ps("Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; \"$($a.Width) $($a.Height)\"").split(" ").map(Number);
+const before = place();
+tap();
+await sleep(2000);
+const small = place();
+console.log("work area", screen, "window before", before, "quick window", small);
+check("the quick window is by the clock", small && small[2] - small[0] < 420 && small[2] <= screen[0] + 8 && small[2] > screen[0] - 60 && small[3] <= screen[1] + 8 && small[3] > screen[1] - 80, JSON.stringify(small));
+check("it lists the networks", /nm-window/.test(await page.innerText("#main")));
+console.log(`::group::quick.jpg\n${ps(shot)}\n::endgroup::`);
+if (small) {
+  ps(win + `[W]::Click(${(small[0] + small[2]) >> 1}, ${small[3] - 90})`);
+  await sleep(1000);
+  check("it stays while it is used", !!place());
+  ps(win + "[W]::Click(20, 300)");
+  await until("it hides after a click elsewhere", () => !place());
+}
+tap();
+await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
+await call("host/mini", { full: true });
+await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
+
+// Windows' own dialog for a file, and the link that the file gets.
+ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");
+const sent = call("host/send", { via: "if:nm-window", once: false, expires: new Date(Date.now() + 36e5).toISOString() }).catch(e => ({ error: e.message }));
+await sleep(4000);
+ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
+const chosen = await Promise.race([sent, sleep(20000).then(() => ({ error: "the dialog is still open" }))]);
+check("a file is chosen in the dialog", !!chosen.id, JSON.stringify(chosen));
+if (chosen.error) console.log(`::group::dialog.jpg\n${ps(shot)}\n::endgroup::`);
+else check("the file has a link", (await call("state")).invites.some(v => v.id === chosen.id), JSON.stringify((await call("state")).invites));
+
 const run = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).TailscaleMany";
 await call("host/login", { enabled: true });
 check("starts at login", ps(run).includes("network-mesh.exe") && (await call("host")).login, ps(run));

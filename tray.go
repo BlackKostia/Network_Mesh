@@ -19,14 +19,17 @@ const (
 )
 
 var trayText = map[string]map[string]string{
-	"uk": {"open": "Відкрити", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d"},
-	"en": {"open": "Open", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d"},
+	"uk": {"open": "Відкрити", "mini": "Швидке вікно", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d"},
+	"en": {"open": "Open", "mini": "Quick window", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d"},
 }
 
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
 	startTray(w, func() {
 		systray.SetTooltip("Network_Mesh")
+		if trayTap {
+			systray.SetOnTapped(func() { go w.toggleMini() })
+		}
 		go trayMenu(w)
 	})
 }
@@ -45,6 +48,7 @@ type trayNet struct {
 
 func trayMenu(w *window) {
 	open := systray.AddMenuItem(trayText["uk"]["open"], "")
+	mini := systray.AddMenuItem(trayText["uk"]["mini"], "")
 	systray.AddSeparator()
 	clicks := make(chan int)
 	var nets [trayNetworks]netItem
@@ -113,6 +117,7 @@ func trayMenu(w *window) {
 		}
 		last = key
 		open.SetTitle(text["open"])
+		mini.SetTitle(text["mini"])
 		quit.SetTitle(text["quit"])
 		systray.SetTooltip("Network_Mesh. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
 		for i := range nets {
@@ -150,6 +155,8 @@ func trayMenu(w *window) {
 		case <-tick.C:
 		case <-open.ClickedCh:
 			w.show()
+		case <-mini.ClickedCh:
+			go w.toggleMini()
 		case <-quit.ClickedCh:
 			w.quit()
 			return
