@@ -42,6 +42,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 | Linux | In daily use. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
 | macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
+| Android | Not released yet. The app and its build are in [android](android). |
 | Security | No independent audit yet. |
 
 Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).
