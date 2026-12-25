@@ -142,7 +142,7 @@ const server = (s) => (s.remote || s.wireguard?.peers?.find((p) => p.endpoint)?.
 // trouble explains why a network does not get to its server, in words that say
 // what to do. The library only gives the error of the system.
 function trouble(p) {
-  const raw = p.health.join(" "), to = p.controlURL.replace(/^https?:\/\//, "").replace(/\/$/, "") || "Tailscale";
+  const raw = p.health.join(" "), to = (p.controlURL || "").replace(/^https?:\/\//, "").replace(/\/$/, "") || "Tailscale";
   const found = [
     [/no such host|name resolution|server misbehaving|getaddrinfo/i, "n_no_name"], [/connection refused|actively refused/i, "n_refused"],
     [/x509|certificate|tls:/i, "n_cert"], [/timeout|timed out|deadline|unreachable|no route/i, "n_silent"], [/control key: (4\d\d|5\d\d)|invalid character|unexpected/i, "n_other_server"],
@@ -192,7 +192,7 @@ function networkDetails(n) {
     x && !x.fixed && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
-      who ? fact(who.user ? "account" : "nw_server", who.user || who.controlURL.replace(/^https?:\/\//, "") || "tailscale.com")
+      who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
       who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
