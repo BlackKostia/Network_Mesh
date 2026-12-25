@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -28,4 +29,5 @@ func TestJournal(t *testing.T) {
 		t.Errorf("%d lines", len(l))
 	}
 	current.f.Close()
+	debug.SetCrashOutput(nil, debug.CrashOptions{}) // Windows keeps open files
 }
