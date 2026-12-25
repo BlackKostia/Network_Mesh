@@ -26,16 +26,28 @@
     <a href="../" lang="en" hreflang="en">English</a>
   </header>
   <h1>Усі ваші мережі в одному вікні</h1>
-  <p class="lead">Домашня, робоча й тестова мережі Tailscale підключені одночасно. WireGuard, OpenVPN і ZeroTier вмикаються поруч. А коли двом мережам треба дістатися одна до одної, побудуйте міст.</p>
+  <p class="lead">Домашня, робоча й тестова мережі підключені одночасно, байдуже, чи це Tailscale, Headscale, WireGuard, OpenVPN або ZeroTier. А коли двом мережам треба дістатися одна до одної, побудуйте міст.</p>
   <div class="start">
     <a class="button" href="#install">Встановити</a>
     <a class="button plain" href="../try/?lang=uk">Спробувати в браузері</a>
   </div>
-  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 51 секунда, без звуку"></video>
+  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 58 секунд, без звуку"></video>
 </div></div>
 
 <main class="wrap">
   <section>
+    <div class="show turned">
+      <div class="side">
+        <h2>Один список для всіх мереж</h2>
+        <p>Tailscale, Headscale, WireGuard, OpenVPN і ZeroTier працюють поруч, і керувати ними можна однаково.</p>
+        <ul>
+          <li>Кожна мережа вмикається одним перемикачем.</li>
+          <li>Видно її адресу, швидкість і пристрої.</li>
+          <li>Видно, які мости, сайти, порти й програми нею користуються.</li>
+        </ul>
+      </div>
+      <img src="../img/networks.uk.webp" width="2200" height="1380" loading="lazy" alt="Список мереж п'яти видів і подробиці мережі WireGuard «Офіс»">
+    </div>
     <div class="show">
       <div class="side">
         <h2>Мости між мережами</h2>
@@ -47,13 +59,14 @@
           <li>З'єднуйте будь-які мережі, зокрема Wi-Fi, Ethernet і Docker.</li>
         </ul>
       </div>
-      <img src="../img/map.uk.webp" width="2200" height="1380" loading="lazy" alt="Карта мостів: угорі мережі Дім, Робота й Лабораторія, посередині цей комп'ютер, унизу WireGuard, Docker, Wi-Fi і ZeroTier">
+      <img src="../img/map.uk.webp" width="2200" height="1760" loading="lazy" alt="Карта мостів: угорі шість мереж різних видів, посередині цей комп'ютер із двома мостами, внизу Docker і Wi-Fi">
     </div>
     <div class="show turned">
       <div class="side">
         <h2>Кожен пристрій за іменем</h2>
         <p>Увімкніть режим «Для всіх програм» один раз, і пристрої всіх мереж Tailscale та Headscale відкриватимуться за іменем у SSH, віддаленому столі, базах даних і браузерах.</p>
-        <p>У двох мережах може бути пристрій <code>nas</code> або однакові адреси. Кожен пристрій має на вашому комп'ютері власну сталу адресу, тому вони не заважають один одному.</p>
+        <p>Пристрої WireGuard, OpenVPN і ZeroTier стоять у тому самому списку. Якщо мережа не каже, хто в ній є, додайте пристрій за адресою.</p>
+        <p>У двох мережах може бути пристрій <code>nas</code> або однакові адреси. Кожен пристрій Tailscale чи Headscale має на вашому комп'ютері власну сталу адресу, тому вони не заважають один одному.</p>
       </div>
       <img src="../img/devices.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв із трьох мереж з адресами та станом з'єднання">
     </div>
@@ -66,7 +79,7 @@
       <div><h3>Статистика</h3><p>Швидкість і трафік від останніх 5 хвилин до 30 днів. Історія лишається на вашому комп'ютері.</p></div>
       <div><h3>Запасні шляхи</h3><p>Якщо мережа не відповідає, з'єднання з пристроєм ідуть через іншу, а потім повертаються.</p></div>
       <div><h3>Режими</h3><p>Одним натисканням вмикають потрібні зараз мережі й мости, а решту вимикають.</p></div>
-      <div><h3>Усі мережі рівні</h3><p>Tailscale, Headscale, WireGuard, OpenVPN і ZeroTier в одному списку. Сайти, порти, пристрої й мости працюють з кожною.</p></div>
+      <div><h3>Параметри VPN</h3><p>У Linux WireGuard, OpenVPN і ZeroTier змінюються в тому самому вікні. Зміна працюючого VPN скасується, якщо її не підтвердити.</p></div>
       <div><h3>Мережа для однієї програми</h3><p>Браузер іде через робочий VPN, а все інше як завжди. У Linux жодне з'єднання такої програми не оминає правило.</p></div>
       <div><h3>Запрошення</h3><p>Посилання або QR-код відкриває гостеві один сайт чи сервіс на кілька годин або днів. Гість нічого не встановлює.</p></div>
       <div><h3>Кілька комп'ютерів</h3><p>Мережами й мостами на інших ваших комп'ютерах можна керувати з того самого вікна, якщо вони це дозволили.</p></div>
@@ -85,11 +98,11 @@
       <div>
         <h3>Windows 10 і 11</h3>
         <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-setup</code></a> з останнього випуску. Встановлювач ще не підписаний, тому Windows може показати попередження.</p>
-        <p>Цю версію ще перевіряють на справжніх комп'ютерах. Можливі помилки, <a href="https://github.com/BlackKostia/Network_Mesh/issues">повідомляйте про них</a>.</p>
+        <p>Кожну зміну перевіряють на справжніх Windows Server 2022 і 2025, але вдома програмою поки користувалося мало людей. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
       </div>
       <div>
         <h3>macOS 13 і новіші</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-…-macos.pkg</code></a> для Apple silicon та Intel. Він є у версіях після 0.13.0. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
+        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-…-macos.pkg</code></a> для Apple silicon та Intel. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
         <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
       </div>
       <div>

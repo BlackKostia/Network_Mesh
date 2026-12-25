@@ -2,22 +2,22 @@
 
 **All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, one list of devices, and bridges, sites and ports through any of them. For Linux, Windows and macOS, in English and Ukrainian.
 
-[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (51 s)](site/pages/img/demo.en.mp4)
+[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (57 s)](site/pages/img/demo.en.mp4)
 
-![Map of bridges between the networks Home, Work, Lab, WireGuard and Docker](site/pages/img/map.en.webp)
+![Map of bridges between networks of different kinds and Docker](site/pages/img/map.en.webp)
 
 The networks in the picture are invented.
 
 ## What it is for
 
-- **Home and work at once.** Stay in several Tailscale networks (tailnets), under different accounts, without switching between them.
+- **Home and work at once.** Stay in several networks without switching between them: Tailscale networks (tailnets) under different accounts, WireGuard, OpenVPN and ZeroTier. Each has one switch and shows its address, speed, devices and what goes through it.
 - **Devices by name in every program.** SSH, remote desktop, databases and browsers open `nas.your-net.ts.net` as usual. If two networks have a device with the same name or address, both stay reachable.
 - **Bridges.** Let colleagues in the work network use one port of your home NAS, without letting them into the home network. A bridge opens a port, a whole device or a subnet, and also works with WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. You can limit it to chosen devices or to a few hours, and see who used it.
 - **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
 - **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
-- **One place for other VPNs.** Turn WireGuard, OpenVPN and ZeroTier connections on and off. On Linux you can also edit their settings, and a change to a running VPN is undone unless you confirm it.
+- **VPN settings in the same window.** On Linux you can add, edit and remove WireGuard and OpenVPN connections and manage ZeroTier. A change to a running VPN is undone unless you confirm it.
 
 It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
 
@@ -31,7 +31,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 
 **Windows 10/11** (64-bit): run `network-mesh-setup-*.exe` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed yet, so SmartScreen may show a warning ([code signing policy](CODE_SIGNING.md)).
 
-**macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest); versions after 0.13.0 have it. It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
+**macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
 
 **Without a window** (servers, also ARM64): `network-mesh-cli-linux-* serve` prints an address that opens the same interface in a browser. `… service install` keeps it running.
 

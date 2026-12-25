@@ -1,6 +1,6 @@
 # Network_Mesh
 
-[English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (52 с)](site/pages/img/demo.uk.mp4)
+[English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (58 с)](site/pages/img/demo.uk.mp4)
 
 Програма для Linux, Windows і macOS, яка збирає в одному вікні всі мережі комп'ютера. Вона тримає підключеними кілька мереж Tailscale і Headscale одночасно, вмикає та налаштовує WireGuard, OpenVPN і ZeroTier і за потреби будує мости між будь-якими з них.
 

@@ -21,13 +21,20 @@ const scenes = {
   async overview(s) {
     await s.caption(T("Tailscale, WireGuard, OpenVPN and ZeroTier side by side", "Tailscale, WireGuard, OpenVPN і ZeroTier поруч"));
     await s.wait(2);
-    await s.zoom(".tile:nth-child(2)", 1.233);
-    await s.click(`[id="home-vpn-nm:client"]`);
+    await s.zoom(".tile:nth-child(1)", 1.233);
+    await s.click(`[id="home-nm:client"]`);
     await s.wait(2.2);
+  },
+  async networks(s) {
+    await s.page("networks");
+    await s.caption(T("Every network shows its devices and what goes through it", "Для кожної мережі видно пристрої й усе, що йде через неї"));
+    await s.wait(.6);
+    await s.click(`[id="net-nm:office"]`);
+    await s.wait(3);
   },
   async devices(s) {
     await s.page("devices");
-    await s.caption(T("Every device of every network, by name, in any program", "Кожен пристрій кожної мережі за іменем у будь-якій програмі"));
+    await s.caption(T("The devices of all networks in one list", "Пристрої всіх мереж в одному списку"));
     await s.wait(1.6);
     await s.type("#search", "nas");
     await s.click("table.devices tbody tr:nth-child(1) td:last-child button:first-child");
@@ -50,7 +57,9 @@ const scenes = {
     await s.wait(2.6);
     await s.click(".choices button:last-child");
     await s.caption(T("The map shows what leads where", "Карта показує, що куди веде"));
-    await s.wait(3);
+    await s.wait(.8);
+    await s.scroll("bridgesmap", 1.2);
+    await s.wait(2);
   },
   async check(s) {
     await s.page("check");
@@ -72,7 +81,7 @@ const scenes = {
     await s.wait(2.4);
   },
   async end(s) {
-    await s.card(`<img src="/icon.svg"><p>${T("Free and open source", "Безкоштовна, з відкритим кодом")}</p><p class="small">${T("For Linux. The Windows version is being tested", "Для Linux. Версія для Windows ще перевіряється")}</p><p>github.com/BlackKostia/Network_Mesh</p>`, 4);
+    await s.card(`<img src="/icon.svg"><p>${T("Free and open source", "Безкоштовна, з відкритим кодом")}</p><p class="small">${T("For Linux, Windows and macOS", "Для Linux, Windows і macOS")}</p><p>github.com/BlackKostia/Network_Mesh</p>`, 4);
   },
 };
 
@@ -109,7 +118,7 @@ async function film(browser, port, name) {
     if (preview) fs.writeFileSync(path.join(out, `${name}-${String(n).padStart(4, "0")}.jpg`), shot);
     else if (!video.stdin.write(shot)) await new Promise((r) => video.stdin.once("drain", r));
   }
-  const over = async (sec, step) => { const all = Math.round(sec * FPS); for (let i = 1; i <= all; i++) { step?.(i / all); await frame(); } };
+  const over = async (sec, step) => { const all = Math.round(sec * FPS); for (let i = 1; i <= all; i++) { await step?.(i / all); await frame(); } };
   // where finds the middle of something in the program, as it is on the stage.
   async function where(sel) {
     const b = await ui.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; });
@@ -139,6 +148,10 @@ async function film(browser, port, name) {
         to = { k, x: clamp(b.x, W), y: clamp(b.y, H) };
       }
       await over(sec, (x) => { for (const i of ["k", "x", "y"]) v.cam[i] = mix(from[i], to[i], ease(x)); });
+    },
+    async scroll(name, sec) {
+      const box = ui.locator(`[data-scroll="${name}"]`), end = await box.evaluate((e) => e.scrollHeight - e.clientHeight);
+      await over(sec, (x) => box.evaluate((e, y) => { e.scrollTop = y; }, end * ease(x)));
     },
     async move(sel) {
       const b = await where(sel), { x, y } = v;

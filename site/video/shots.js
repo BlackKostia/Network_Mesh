@@ -31,13 +31,18 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
       await page.clock.runFor(1700);
       if (!await page.locator("main > .page, main > .split").count()) throw new Error("An empty page: " + await button.textContent());
     }
+    await page.click("#nav-networks");
+    await page.click(`[id="net-nm:office"]`);
+    await shot("networks");
     await page.click("#nav-devices");
     await shot("devices");
     await page.click("#nav-bridges");
     await page.click(".choices button:nth-child(2)"); // the invitations
     if (!await page.locator(".list .item").count()) throw new Error("No invitations");
     await page.click(".choices button:last-child");
+    await page.setViewportSize({ width: 1100, height: 880 }); // room for the whole map
     await shot("map");
+    await page.setViewportSize({ width: 1100, height: 690 });
     await page.click("#nav-stats");
     await page.clock.runFor(500);
     await page.click(".choices button:nth-child(4)");
