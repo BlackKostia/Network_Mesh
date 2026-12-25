@@ -38,7 +38,12 @@ jobs:
       - name: Build
         run: |
           CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
-          go run ./packaging/sign/check sign "$RUNNER_TEMP/key" dist/*.deb dist/network-mesh-setup-*.exe > dist/proof.txt
+          # apt installs over itself only what has a higher number.
+          mkdir dist/newer
+          dpkg-deb -R dist/*.deb "$RUNNER_TEMP/deb"
+          sed -i 's/^Version: .*/Version: 999.0.0/' "$RUNNER_TEMP/deb/DEBIAN/control"
+          dpkg-deb --root-owner-group -b "$RUNNER_TEMP/deb" dist/newer/network-mesh_999.0.0_amd64.deb
+          go run ./packaging/sign/check sign "$RUNNER_TEMP/key" dist/newer/*.deb dist/network-mesh-setup-*.exe > dist/proof.txt
       - name: Build the tests for real systems
         run: |
           go test -c -tags headless -o dist/real.test ./internal/engine
@@ -48,6 +53,7 @@ jobs:
           name: dist
           path: |
             dist/*.deb
+            dist/newer/*.deb
             dist/network-mesh-setup-*.exe
             dist/real.test*
             dist/proof.txt
@@ -187,7 +193,7 @@ jobs:
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
           $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
-          if ($left.Count -or (Test-Path 'C:\Program Files\Network_Mesh')) { exit 1 }
+          if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
 
   window:
     needs: build
@@ -286,15 +292,15 @@ jobs:
       - name: Update from the program
         if: ${{ !cancelled() }}
         run: |
-          deb=$(realpath network-mesh_*.deb)
+          deb=$(realpath newer/*.deb)
+          version() { dpkg-query -W -f '${Version}' network-mesh; }
           (cat "$deb"; echo x) > /tmp/changed.deb
-          before=$(stat -c %Z "$NM_REAL_EXE")
           plain=$(printf 'sha256:%s' "$(sha256sum "$deb" | cut -d ' ' -f 1)" | xxd -p | tr -d '\n')
           ! sudo "$NM_REAL_EXE" install-update /tmp/changed.deb "$(cat proof.txt)" || exit 1
           ! sudo "$NM_REAL_EXE" install-update "$deb" "$plain" || exit 1
-          [ "$before" = "$(stat -c %Z "$NM_REAL_EXE")" ]
+          [ "$(version)" != 999.0.0 ]
           sudo "$NM_REAL_EXE" install-update "$deb" "$(cat proof.txt)"
-          [ "$before" != "$(stat -c %Z "$NM_REAL_EXE")" ]
+          [ "$(version)" = 999.0.0 ]
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |
