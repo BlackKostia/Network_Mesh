@@ -7,7 +7,7 @@ package main
 //go:debug madvdontneed=1
 
 /*
-#cgo LDFLAGS: -llog -Wl,-z,max-page-size=16384
+#cgo LDFLAGS: -llog
 #include <jni.h>
 #include <stdlib.h>
 
@@ -57,7 +57,7 @@ func give(env *C.JNIEnv, s string) C.jbyteArray {
 }
 
 //export Java_io_github_blackkostia_networkmesh_Core_start
-func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, _ C.jobject, dir, zone C.jbyteArray) C.jbyteArray {
+func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.jobject, dir, zone C.jbyteArray) C.jbyteArray {
 	home, tz := text(env, dir), text(env, zone)
 	once.Do(func() {
 		os.Setenv("HOME", home)
@@ -78,7 +78,7 @@ func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, _ C.jobjec
 }
 
 //export Java_io_github_blackkostia_networkmesh_Core_call
-func Java_io_github_blackkostia_networkmesh_Core_call(env *C.JNIEnv, _ C.jobject, method, args C.jbyteArray) C.jbyteArray {
+func Java_io_github_blackkostia_networkmesh_Core_call(env *C.JNIEnv, self C.jobject, method, args C.jbyteArray) C.jbyteArray {
 	if m == nil {
 		b, _ := json.Marshal(map[string]any{"error": pocket.Error{Code: "settings", Detail: bad}})
 		return give(env, string(b))
@@ -89,7 +89,7 @@ func Java_io_github_blackkostia_networkmesh_Core_call(env *C.JNIEnv, _ C.jobject
 // plan waits until the VPN has to be another one than the one with number gen.
 //
 //export Java_io_github_blackkostia_networkmesh_Core_plan
-func Java_io_github_blackkostia_networkmesh_Core_plan(env *C.JNIEnv, _ C.jobject, gen C.jint) C.jbyteArray {
+func Java_io_github_blackkostia_networkmesh_Core_plan(env *C.JNIEnv, self C.jobject, gen C.jint) C.jbyteArray {
 	if m == nil {
 		return give(env, "{}")
 	}
@@ -101,7 +101,7 @@ func Java_io_github_blackkostia_networkmesh_Core_plan(env *C.JNIEnv, _ C.jobject
 // tun takes over the descriptor of the VPN, or -1 when there is none any more.
 //
 //export Java_io_github_blackkostia_networkmesh_Core_tun
-func Java_io_github_blackkostia_networkmesh_Core_tun(_ *C.JNIEnv, _ C.jobject, fd C.jint) {
+func Java_io_github_blackkostia_networkmesh_Core_tun(_ *C.JNIEnv, self C.jobject, fd C.jint) {
 	if m == nil {
 		return
 	}
