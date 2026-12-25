@@ -24,5 +24,8 @@ func trayVisible() bool {
 	return err == nil && has
 }
 
+// trayTap: a click on the icon opens the small window, the other button the menu.
+const trayTap = true
+
 // showLook makes the icon show the state of the networks.
 func showLook(look string) { systray.SetIcon(pngLook(trayIcon, look, false)) }

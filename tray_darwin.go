@@ -26,6 +26,9 @@ var trayIcon []byte // black with transparency; macOS chooses the color
 
 func trayVisible() bool { return true }
 
+// trayTap: on a Mac a click on the menu bar opens a menu, as everywhere there.
+const trayTap = false
+
 var (
 	macWindow atomic.Pointer[window]
 	macTray   func()

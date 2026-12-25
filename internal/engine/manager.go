@@ -937,6 +937,7 @@ type State struct {
 	// Devices are those that the user has added, and Nearby those that the
 	// computer has seen in its own networks.
 	Devices []config.Device `json:"devices"`
+	Pins    []config.Pin    `json:"pins"`
 	Nearby  []Nearby        `json:"nearby"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
@@ -970,7 +971,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Nearby: nearby, VPNNames: m.vpnNames,
+		Devices: cfg.Devices, Pins: cfg.Pins, Nearby: nearby, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

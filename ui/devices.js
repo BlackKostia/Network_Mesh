@@ -154,6 +154,7 @@ function deviceMenu(d) {
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],
     !far && [t("n_add"), t("n_menu_t"), () => inviteForm({ net: side, via: otherNet(d.net), address: "http://" + d.host })],
     [t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: side, host: d.host }])],
+    !far && [t(pinOf(d) ? "pn_off" : "pn_on"), t("pn_t"), () => act("pin", { net: side, host: d.host, name: d.name, on: !pinOf(d) })],
     d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })],
   ];
   menu(d.name, `${d.net.name} · ${d.address}`, items);

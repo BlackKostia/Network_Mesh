@@ -341,6 +341,12 @@ const MANUAL = {
         { warn: "У файлі є адреси й назви ваших мереж, тому не викладайте його у відкритий доступ." },
         { go: "settings" },
       ]],
+      ["quick", "Швидке вікно біля годинника", "Мережі, режими й пристрої без повного вікна", [
+        ["Натисніть значок програми біля годинника. На Mac відкрийте його меню й виберіть **Швидке вікно**.", "Вмикайте мережі й режими просто там.", "Натисніть будь-де поза вікном, і воно сховається."],
+        "Щоб пристрій завжди був під рукою, відкрийте **Пристрої**, меню **⋯** біля нього, і виберіть **Закріпити**. У швидкому вікні його адресу можна скопіювати або одразу під'єднатися.",
+        "Правою кнопкою на значку відкривається меню, як і раніше. Якщо в Linux значка немає, робоче середовище його не показує: у GNOME потрібне розширення AppIndicator.",
+        { go: "devices" },
+      ]],
       ["update", "Оновлення", "Нова версія однією кнопкою", [
         "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його цифровий підпис, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
         "Версія, розробник, код програми та кнопка **Повідомити про проблему** є в **Налаштуваннях**, у розділі **Про програму**.",
@@ -727,6 +733,12 @@ const MANUAL = {
         { names: [["WireGuard", "Not in the backup. Ask for a separate .conf file with its own key for the new computer."], ["OpenVPN", "Not in the backup. Add the .ovpn file on the new computer."], ["ZeroTier", "Join the network again by its ID. The owner has to approve the new device."], ["Bridges", "In the backup, but off at first unless you say otherwise. If an adapter has another name on the new computer, choose the network in the bridge again."]], plain: true },
         { warn: "The file contains addresses and names of your networks, so don't make it public." },
         { go: "settings" },
+      ]],
+      ["quick", "Quick window by the clock", "Networks, modes and devices without the whole window", [
+        ["Click the icon of the program by the clock. On a Mac, open its menu and choose **Quick window**.", "Turn networks and modes on and off right there.", "Click anywhere outside, and it goes away."],
+        "To have a device always at hand, open **Devices**, the **⋯** menu next to it, and choose **Pin**. In the quick window you can copy its address or connect at once.",
+        "The right button on the icon opens the menu, as before. If there is no icon on Linux, the desktop does not show it: GNOME needs the AppIndicator extension.",
+        { go: "devices" },
       ]],
       ["update", "Updates", "A new version with one button", [
         "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks its digital signature, asks for the administrator's password and opens again updated. Networks and settings stay.",

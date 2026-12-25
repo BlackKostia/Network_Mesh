@@ -247,6 +247,12 @@ function render() {
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
+  document.body.classList.toggle("mini", mini());
+  if (mini()) {
+    $("nav").replaceChildren();
+    $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), trialNote(), miniPage()].filter(Boolean));
+    return;
+  }
   const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
   $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));

@@ -27,6 +27,7 @@ type Info struct {
 	Window   bool      `json:"window"`   // the UI is in a desktop window
 	OS       string    `json:"os"`       // as Go calls it
 	Tray     bool      `json:"tray"`     // the desktop shows a tray icon
+	Mini     bool      `json:"mini"`     // the window is the small one by the clock
 	CanServ  bool      `json:"canServe"` // the system can run the program as a service
 	Login    bool      `json:"login"`    // starts at login
 	Service  bool      `json:"service"`  // installed as a service
@@ -64,9 +65,11 @@ type Update struct {
 // Host is what the surrounding application does for the UI. Only Quit is
 // always there; the rest is nil if the UI is in a browser.
 type Host struct {
-	Quit       func()
-	OpenURL    func(string)
-	Info       func() Info
+	Quit    func()
+	OpenURL func(string)
+	Info    func() Info
+	// Mini hides the small window or, with full, makes it the usual one.
+	Mini       func(full bool)
 	SetLogin   func(bool) error
 	SetService func(bool) error
 	SetBrowser func(bool) error
@@ -272,6 +275,13 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		text, err := host.PickFile()
 		return map[string]string{"text": text}, err
 	})
+	post(mux, "host/mini", func(r *http.Request, in struct{ Full bool }) (any, error) {
+		if host.Mini == nil {
+			return nil, errNotFound
+		}
+		host.Mini(in.Full)
+		return nil, nil
+	})
 	post(mux, "host/permit", func(r *http.Request, in struct{ Force bool }) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
@@ -465,6 +475,18 @@ func Engine(m *engine.Manager) http.Handler {
 	post(mux, "device/remove", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {
 			c.Devices = slices.DeleteFunc(c.Devices, func(d config.Device) bool { return d.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "pin", func(r *http.Request, in struct {
+		config.Pin
+		On bool
+	}) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Pins = slices.DeleteFunc(c.Pins, func(p config.Pin) bool { return p.Net == in.Net && p.Host == in.Host })
+			if in.On {
+				c.Pins = append(c.Pins, in.Pin)
+			}
 			return nil
 		})
 	})

@@ -170,6 +170,13 @@ type Device struct {
 	Host string `json:"host"`
 }
 
+// Pin is a device that the user wants at hand.
+type Pin struct {
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
+	Name string `json:"name"`
+}
+
 // Apply turns on what the mode lists and turns off everything else.
 func (c *Config) Apply(m Mode) {
 	for i := range c.Profiles {
@@ -445,6 +452,7 @@ type Config struct {
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
 	Devices []Device `json:"devices"`
+	Pins    []Pin    `json:"pins"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -462,6 +470,7 @@ func Default() Config {
 		Invites:  []Invite{},
 		Modes:    []Mode{},
 		Devices:  []Device{},
+		Pins:     []Pin{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
 	}
@@ -479,6 +488,7 @@ func (c Config) Clone() Config {
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Devices = append([]Device{}, c.Devices...)
+	c.Pins = append([]Pin{}, c.Pins...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
 	c.Invites = append([]Invite{}, c.Invites...)
@@ -962,6 +972,7 @@ func (c *Config) DropNetwork(id string) {
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
 	c.Devices = slices.DeleteFunc(c.Devices, func(d Device) bool { return d.Net == id })
+	c.Pins = slices.DeleteFunc(c.Pins, func(p Pin) bool { return p.Net == id })
 	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 
