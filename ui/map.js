@@ -5,10 +5,12 @@
 const MAX_DEVICES = 7;
 
 function mapPage() {
-  const ours = state.profiles.map((p) => p.id);
-  const used = state.bridges.flatMap((b) => [b.from, b.to]).filter(isSystem);
-  const system = [...new Set([...(used.includes(ANY) ? [ANY] : []), ...state.system.map((n) => n.id), ...used])];
-  if (!ours.length) return networksPage();
+  // What has bridges comes first, because the first row is next to the hub.
+  const used = state.bridges.flatMap((b) => [b.from, b.to]);
+  const ours = [...new Set([...used.filter((id) => !isSystem(id)), ...state.profiles.map((p) => p.id)])];
+  const system = [...new Set([...used.filter(isSystem), ...state.system.map((n) => n.id)])];
+  if (!ours.length)
+    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())));
   return h("div", { className: "page", "data-scroll": "map" },
     h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("map")), h("p", { className: "dim" }, t("map_t")))),
     h("div", { className: "map", id: "map" },
@@ -17,7 +19,7 @@ function mapPage() {
         h("div", { className: "row" }, h("img", { src: "icon.png", width: 22, height: 22, alt: "" }), h("strong", {}, t("sys_any")),
           !state.bridges.length && h("span", { className: "dim small" }, t("no_bridges"))),
         state.bridges.length > 0 && h("div", { className: "chips" }, state.bridges.map((b) => h("button", {
-          className: "chip " + bridgeLook(b), "data-bridge": b.id, title: t("ping"), onclick: () => checkOne("bridge", b),
+          className: "chip " + bridgeLook(b), "data-bridge": b.id, title: `${bridgeTitle(b)}. ${t("ping")}`, onclick: () => checkOne("bridge", b),
         }, h("strong", { className: "cut" }, b.name || b.targetHost || b.subnets.join(", ")), h("span", { className: "small" }, t("l_" + b.state)))))),
       h("div", { className: "tier" }, system.map(mapSystem))),
     h("div", { className: "legend small dim" }, ["on", "wait", "error", "off"].map((k) => h("span", {}, h("i", { className: k }), t("map_" + k)))));
@@ -30,8 +32,8 @@ function mapNetwork(id) {
   const peers = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const sites = state.sites.filter((s) => s.profile === id && s.enabled);
   return h("div", { className: "place " + look(p.state), "data-node": id, role: "button", tabIndex: 0,
-    onclick: () => { page = "networks"; selected = id; render(); }, onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
-    h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut" }, p.name)),
+    onclick: () => { page = "networks"; selected = id; query = ""; render(); }, onkeydown: pressed },
+    h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut", title: p.name }, p.name)),
     p.state !== "on" ? h("div", {}, pill(p.state, "st_")) : [
       h("ul", {}, peers.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") },
         dot(d.online ? "on" : "off"), d.name))),

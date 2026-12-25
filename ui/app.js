@@ -27,7 +27,7 @@ async function api(path, body) {
   const r = await fetch("/api/" + path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-  const data = await r.json();
+  const data = await r.json().catch(() => { throw new Error(t("lost")); });
   if (!r.ok) throw new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error);
   return data;
 }
@@ -60,12 +60,15 @@ async function saveBridge(b) {
   if (host.window && state.bridges.find((x) => x.id === id)?.state === "permit") permit();
 }
 
+const toastBox = $("toast");
 let toastTimer;
 function toast(text) {
-  $("toast").textContent = text;
-  $("toast").classList.add("show");
+  // An open dialog covers everything outside it.
+  (document.querySelector("dialog[open]") || document.body).append(toastBox);
+  toastBox.textContent = text;
+  toastBox.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3000);
+  toastTimer = setTimeout(() => toastBox.classList.remove("show"), Math.min(12000, Math.max(3000, text.length * 70)));
 }
 
 async function copy(text) {
@@ -77,7 +80,7 @@ async function copy(text) {
     document.execCommand("copy");
     a.remove();
   }
-  toast(t("copied", text));
+  toast(t("copied", text.length > 80 ? text.slice(0, 80).trim() + "…" : text));
 }
 
 async function openURL(url) {
@@ -92,25 +95,35 @@ async function openURL(url) {
 let pointerDown = false;
 addEventListener("pointerdown", () => { pointerDown = true; }, true);
 for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () => setTimeout(() => { pointerDown = false; }), true);
-const busy = () => pointerDown || $("main").contains(document.activeElement) && document.activeElement.matches("select, input[type=number]");
+// Marked text would lose its marking, but the page must not stay old for long.
+let marked = 0;
+addEventListener("selectionchange", () => { marked = Date.now(); });
+const marking = () => { const s = getSelection(); return !s.isCollapsed && $("main").contains(s.anchorNode) && Date.now() - marked < 20000; };
+const typing = (e) => $("main").contains(e) && (e.matches("select") || e.matches("input[type=number]") && e.value !== e.dataset.was);
+const busy = () => pointerDown || marking() || typing(document.activeElement);
+
+let asked = 0; // counts the questions, so that a late answer does not undo a newer one
 
 async function refresh(force) {
   if (closed) return;
-  let text, next;
+  let text, next, around;
+  const mine = ++asked;
   try {
     const r = await fetch("/api/state");
     if (!r.ok) throw new Error(r.status);
     text = await r.text();
     next = JSON.parse(text);
-    host = await api("host");
-    text += JSON.stringify(host);
+    around = await api("host");
+    text += JSON.stringify(around);
   } catch {
-    if (!lost && !moving) { lost = true; render(); }
+    if (mine === asked && !lost && !moving) { lost = true; render(); }
     return;
   }
+  if (mine !== asked) return;
   if (!force && (busy() || text === lastJSON && !lost)) return;
   lost = false;
   lastJSON = text;
+  host = around;
   state = next;
   render();
 }
@@ -149,9 +162,13 @@ const bytes = (n) => {
 };
 
 function render() {
-  if (!state) return;
+  if (!state) {
+    $("main").replaceChildren(h("div", { className: "page" }, empty(t("starting"), t("starting_t"))));
+    return;
+  }
   // Redrawing must not disturb typing or scrolling.
-  const focus = document.activeElement?.id;
+  const active = document.activeElement, focus = active?.id;
+  const place = $("main").contains(active) && !focus ? [...$("main").querySelectorAll(active.tagName)].indexOf(active) : -1;
   const caret = focus?.endsWith("search") ? document.activeElement.selectionStart : null;
   const scroll = [...document.querySelectorAll("[data-scroll]")].map((e) => [e.dataset.scroll, e.scrollTop]);
 
@@ -166,14 +183,18 @@ function render() {
 
   const body = { networks: networksPage, map: mapPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, modes: modesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
-  $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && updateNote(next), body].filter(Boolean));
+  $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
   for (const [k, top] of scroll) {
     const e = document.querySelector(`[data-scroll="${k}"]`);
     if (e) e.scrollTop = top;
   }
-  if (focus && $(focus)) {
-    $(focus).focus();
+  if (place >= 0) {
+    // The same button of the new page, if it is still there.
+    const e = $("main").querySelectorAll(active.tagName)[place];
+    if (e?.textContent === active.textContent) e.focus({ preventScroll: true });
+  } else if (focus && $(focus) && $(focus) !== document.activeElement && !$(focus).matches("select")) {
+    $(focus).focus({ preventScroll: true });
     if (caret != null) $(focus).setSelectionRange(caret, caret);
   }
 }
@@ -188,9 +209,20 @@ const toggle = (id, checked, onchange, label) =>
 // choose makes a line of the list open its details.
 const choose = (id) => ({
   tabIndex: 0, id: "net-" + id, role: "button", "aria-pressed": String(id === selected),
-  onclick: () => { selected = id; query = ""; render(); },
-  onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) e.currentTarget.click(); },
+  onclick: () => {
+    if (selected !== id) query = "";
+    selected = id;
+    render();
+    if (vpnInfo[id]?.id) loadVPN({ id }); // it may have changed elsewhere
+  },
+  onkeydown: pressed,
 });
+// pressed lets the keyboard press what only looks like a button.
+const pressed = (e) => {
+  if (e.key !== "Enter" && e.key !== " " || e.target !== e.currentTarget) return;
+  e.preventDefault();
+  e.currentTarget.click();
+};
 
 function networksPage() {
   const other = host.vpn?.vpns?.find((x) => x.id === selected);
@@ -212,12 +244,34 @@ function networksPage() {
 
 // otherVPNs are connections of other programs.
 const vpnBusy = new Set();
+const vpnError = {}; // why the last action failed, until the next one
 async function vpnAct(id, path, body) {
   vpnBusy.add(id);
+  delete vpnError[id];
   render();
-  await act(path, body);
+  try { await api(path, body); }
+  catch (e) {
+    vpnError[id] = e.message;
+    if (!host.vpn?.vpns?.some((x) => x.id === id)) toast(e.message);
+    else { page = "networks"; selected = id; } // the details show it
+  }
   vpnBusy.delete(id);
-  render();
+  await refresh(true);
+}
+
+const trialBox = (x) => {
+  const busy = vpnBusy.has(x.id);
+  const confirm = (keep) => vpnAct(x.id, "host/vpnconfirm", { id: x.id, enabled: keep });
+  return h("div", { className: "note warn" }, t("v_trial_t", x.trial),
+    h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), busy), h("button", { disabled: busy, onclick: () => confirm(false) }, t("v_undo"))));
+};
+// trialNote reminds on the other pages, or the change would be undone unnoticed.
+function trialNote() {
+  const x = host.vpn?.vpns?.find((v) => v.trial > 0);
+  if (!x || page === "networks" && selected === x.id) return "";
+  const box = trialBox(x);
+  box.prepend(h("strong", {}, x.name + ". "));
+  return box;
 }
 const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
 function otherVPNs() {
@@ -254,15 +308,14 @@ function vpnDetails(x) {
   if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
   const s = vpnInfo[x.id] || {};
   s.trial = x.trial > 0;
-  const confirm = (keep) => vpnAct(x.id, "host/vpnconfirm", { id: x.id, enabled: keep }).then(() => form && loadVPN(x));
   return h("div", { className: "page", "data-scroll": "vpn" + x.id },
     h("div", { className: "head" },
       h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name),
         h("span", { className: "pill " + { on: "ok", wait: "warn" }[st] }, t(x.trial ? "v_trial" : "v_" + st))),
       x.open && !form && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
       form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x); } }, t("edit"))),
-    x.trial > 0 && h("div", { className: "note warn" }, t("v_trial_t", x.trial),
-      h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), vpnBusy.has(x.id)), h("button", { disabled: vpnBusy.has(x.id), onclick: () => confirm(false) }, t("v_undo")))),
+    x.trial > 0 && trialBox(x),
+    vpnError[x.id] && h("div", { className: "note bad" }, vpnError[x.id]),
     s.error && h("div", { className: "note bad" }, s.error),
     x.fixed && h("div", { className: "note" }, t("v_fixed_t")),
     !x.fixed && !x.edit && !x.open && h("div", { className: "note" }, t(x.kind === "ZeroTier" ? "v_own_t" : "v_file_t")),
@@ -270,7 +323,7 @@ function vpnDetails(x) {
     s.id && vpnFacts(s));
 }
 
-const chips = (l) => !!l?.length && h("div", { className: "chips" }, l.map((v) => h("span", { className: "tag mono" }, v)));
+const chips = (l) => !!l?.length && h("div", { className: "tags" }, l.map((v) => h("span", { className: "tag mono" }, v)));
 
 function vpnFacts(s) {
   const fact = (k, v) => v && [h("dt", {}, t(k)), h("dd", {}, v)];
@@ -306,13 +359,17 @@ const isRoute = (s) => { const [net, via, more] = s.split(" via "); return !more
 // listEditor edits a list of addresses. Its field adds one or a whole pasted
 // list, and finds: also the network that an address belongs to. value() is null
 // if something in the list is wrong.
-function listEditor(label, values, { valid = isAddress, split = words, hint, placeholder = "10.0.0.0/24" } = {}) {
+function listEditor(label, values, { valid = isAddress, split = words, hint, placeholder = "10.0.0.0/24", networks = false } = {}) {
   let items = [...(values || [])], asText = false;
   const count = h("span", { className: "dim small" });
-  const box = h("div", { className: "chips" });
+  const box = h("div", { className: "tags" });
   const area = h("textarea", { className: "mono", rows: 8, spellcheck: false, "aria-label": label });
   const input = h("input", { type: "text", className: "mono", autocomplete: "off", spellcheck: false, placeholder, "aria-label": label });
+  // In a list of networks, a single address that one of them holds is a question,
+  // not a new item.
+  const question = () => networks && !asText && v4(input.value.trim()) !== null && items.some((v) => inNet(input.value.trim(), v));
   const take = () => {
+    if (question()) return;
     const more = split(asText ? area.value : input.value);
     items = [...new Set(asText ? more : [...items, ...more])];
     input.value = "";
@@ -347,7 +404,7 @@ function listEditor(label, values, { valid = isAddress, split = words, hint, pla
     has: (v) => items.includes(v),
     set: (v, on) => { take(); items = items.filter((x) => x !== v); if (on) items.push(v); area.value = items.join("\n"); draw(); },
     value() {
-      take(); asText = false; draw();
+      take(); asText = false; input.value = ""; draw();
       const wrong = items.find((v) => !valid(v));
       if (wrong) { el.scrollIntoView({ block: "center" }); throw new Error(t("e_vpn_address", wrong)); }
       return items;
@@ -365,7 +422,7 @@ function vpnForm(s, x) {
   let keys = null; // the secrets, once the user wants to see them
   const peers = h("div", { className: "peers" });
   const addPeer = (p, focus) => {
-    const nets = listEditor(t("v_allowed"), p.allowedIPs, { hint: t("v_allowed_h") });
+    const nets = listEditor(t("v_allowed"), p.allowedIPs, { networks: true, hint: t("v_allowed_h") });
     const all = h("input", { type: "checkbox", className: "switch", role: "switch", checked: nets.has(ALL[0]), onchange: () => ALL.forEach((a) => nets.set(a, all.checked)) });
     const box = h("fieldset", {},
       h("div", { className: "two endpoint" },
@@ -390,7 +447,7 @@ function vpnForm(s, x) {
   const addresses = w && listEditor(t("v_addresses"), w.addresses, { placeholder: "10.0.0.2/24" });
   const dns = listEditor(t("v_dns"), s.dns, { valid: (v) => isAddress(v, true), placeholder: "10.0.0.1", hint: !w && t("v_dns_h") });
   const search = listEditor(t("v_search"), (s.search || []).filter((d) => d !== "~"), { valid: (v) => /^~?[a-z0-9_.-]+$/i.test(v), placeholder: "corp.example.com", hint: t("v_search_h") });
-  const extra = listEditor(t(w ? "v_more_routes" : "v_routes"), s.routes, { valid: isRoute, split: routes, placeholder: "10.1.0.0/16", hint: t("v_routes_h") });
+  const extra = listEditor(t(w ? "v_more_routes" : "v_routes"), s.routes, { networks: true, valid: isRoute, split: routes, placeholder: "10.1.0.0/16", hint: t("v_routes_h") });
 
   const mine = h("div", {});
   const showKeys = async (e) => {
@@ -461,9 +518,7 @@ function vpnForm(s, x) {
     finally { b.textContent = t("save"); loadVPN(s); }
   });
   f.classList.add("long");
-  f.querySelector(".actions").prepend(f.querySelector(".err")); // stays in sight
   $("dialog").classList.add("wide");
-  $("dialog").scrollTop = 0;
 }
 // A route can have spaces in it: "10.1.0.0/16 via 10.0.0.1".
 const routes = (s) => s.split(/[,;\n]+/).map((r) => r.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -500,7 +555,7 @@ function zeroTier(x) {
 function networkDetails(p) {
   const fact = (k, v) => v && [h("dt", {}, t(k)), h("dd", {}, v)];
   const q = query.toLowerCase();
-  const found = p.peers.filter((d) => !q || [d.name, d.dns, d.os, ...d.ips].some((s) => s.toLowerCase().includes(q)));
+  const found = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)).filter((d) => !q || [d.name, d.dns, d.os, ...d.ips].some((s) => s.toLowerCase().includes(q)));
   return h("div", { className: "page", "data-scroll": "net" + p.id },
     h("div", { className: "head" },
       h("div", { className: "grow row" }, h("h1", { className: "cut" }, p.name), pill(p.state, "st_")),
@@ -517,9 +572,9 @@ function networkDetails(p) {
         fact("tailnet", p.tailnet), fact("account", p.user), fact("this_device", p.self),
         fact("address", h("span", { className: "mono" }, p.ips.join("  "))),
         fact("key_ends", p.keyEnds && new Date(p.keyEnds).toLocaleDateString(state.settings.language))),
-      h("div", { className: "row" }, h("h2", { className: "grow" }, t("devices")),
+      h("div", { className: "row wrap" }, h("h2", { className: "grow" }, t("devices")),
         h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
-      found.length ? h("table", {},
+      found.length ? h("table", { className: "devices" },
         h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("connection")), h("th", {}))),
         h("tbody", {}, found.map((d) => deviceRow(p, d))))
         : h("p", { className: "dim", style: "padding:26px 0" }, t(p.peers.length ? "nothing" : "no_devices")),
@@ -529,11 +584,11 @@ function networkDetails(p) {
 const copyable = (label, value) => h("button", { className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
 
 function deviceRow(p, d) {
-  const key = p.id + " " + d.ips[0];
+  const ip = d.ips[0] || "", key = p.id + " " + ip;
   const ping = async () => {
     pings[key] = t("pinging"); render();
     try {
-      const r = await api("profile/ping", { id: p.id, ip: d.ips[0] });
+      const r = await api("profile/ping", { id: p.id, ip });
       const ms = r.latencyMs < 10 ? r.latencyMs.toFixed(1) : Math.round(r.latencyMs);
       pings[key] = r.direct ? t("ping_direct", ms) : t("ping_relay", ms, r.via);
     } catch (e) { pings[key] = e.message; }
@@ -542,23 +597,33 @@ function deviceRow(p, d) {
   return h("tr", { className: d.online ? "" : "offline" },
     h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.name),
       h("div", { className: "dim small" }, [d.os, d.routes.length && t("routes", d.routes.join(", "))].filter(Boolean).join(" · "))),
-    h("td", {}, copyable(h("span", { className: "mono" }, d.ips[0]), d.ips[0])),
-    h("td", { className: "small" }, pings[key] || (!d.online ? t("offline") : d.direct ? t("direct") : t("online"))),
+    h("td", {}, copyable(h("span", { className: "mono" }, ip), ip)),
+    h("td", {}, status(d.online ? "on" : "off", pings[key] || (!d.online ? t("offline") : d.direct ? t("direct") : t("online")))),
     h("td", {},
       h("button", { className: "quiet", onclick: ping }, t("ping")),
       host.window && h("button", { className: "quiet", onclick: () => connectForm(p, d) }, t("connect")),
-      h("button", { className: "quiet", onclick: () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] }), title: t("open_port") }, t("b_port"))));
+      h("button", { className: "quiet", onclick: () => portForm(null, { profile: p.id, targetHost: d.dns || ip }), title: t("open_port") }, t("b_port"))));
 }
 
 async function showLogs(p) {
-  const { lines } = await api("profile/logs", { id: p.id });
-  dialog(t("logs") + ": " + p.name, [h("pre", { className: "mono" }, lines?.length ? lines.join("\n") : t("no_logs"))], null);
+  const pre = h("pre", { className: "mono" });
+  const load = async () => {
+    const { lines } = await api("profile/logs", { id: p.id });
+    pre.textContent = lines?.length ? lines.join("\n") : t("no_logs");
+    pre.scrollTop = pre.scrollHeight; // the newest line
+  };
+  try { await load(); } catch (e) { return toast(e.message); }
+  dialog(t("logs") + ": " + p.name, [pre], null, [
+    h("button", { type: "button", onclick: () => load().catch((e) => toast(e.message)) }, t("reload")),
+    h("button", { type: "button", className: "left", onclick: () => copy(pre.textContent) }, t("copy"))]);
+  $("dialog").classList.add("wide");
+  pre.scrollTop = pre.scrollHeight;
 }
 
 /* Dialogs */
 
 function dialog(title, fields, save, extra) {
-  const err = h("p", { className: "err" });
+  const err = h("p", { className: "err", role: "alert" });
   const d = $("dialog");
   d.classList.remove("wide");
   const form = h("form", {
@@ -568,24 +633,47 @@ function dialog(title, fields, save, extra) {
       err.textContent = "";
       const b = form.querySelector(".actions .primary");
       b.disabled = true;
-      try { await save(new FormData(form)); d.close(); }
-      catch (x) { err.textContent = x.message; }
+      try {
+        await save(new FormData(form));
+        if (form.isConnected) d.close(); // another dialog may be open by now
+      } catch (x) {
+        if (form.isConnected && d.open) err.textContent = x.message;
+        else toast(x.message);
+      }
       b.disabled = false;
       refresh(true);
     },
-  }, h("h1", {}, title), fields, err,
-    h("div", { className: "actions" }, extra,
+    oninput: () => { form.changed = true; },
+  }, h("h1", {}, title), fields,
+    h("div", { className: "actions" }, err, extra,
       save && h("button", { type: "button", onclick: () => d.close() }, t("cancel")),
       h("button", { className: "primary" }, t(save ? "save" : "close"))));
+  form.err = err;
   d.replaceChildren(form);
   if (!d.open) d.showModal();
+  d.scrollTop = 0;
   return form;
 }
+// Escape must not throw away what was typed. The second one does.
+$("dialog").addEventListener("cancel", (e) => {
+  const form = $("dialog").firstElementChild;
+  if (!form?.changed) return;
+  e.preventDefault();
+  form.changed = false;
+  form.err.textContent = t("unsaved");
+});
+$("dialog").addEventListener("close", () => document.body.append(toastBox));
 
 function confirmBox(text, label, run) {
   const f = dialog(label, [h("p", {}, text)], run);
   f.querySelector(".actions .primary").textContent = label;
 }
+
+// removeButton asks before it deletes something for good.
+const removeButton = (name, path, id) => h("button", { type: "button", className: "danger", onclick: () => {
+  confirmBox(t("remove_t", name), t("remove"), () => api(path, { id }));
+  $("dialog").querySelector(".primary").classList.add("danger");
+} }, t("remove"));
 
 const field = (label, input, hint) => h("label", { className: "field" }, h("span", {}, label), input,
   hint && (typeof hint === "string" ? h("span", { className: "dim small" }, hint) : hint));
@@ -633,7 +721,7 @@ function networkForm(p) {
   ], async (f) => {
     const r = await api("profile/save", {
       id: p?.id ?? "", name: f.get("name"), alias: f.get("alias"), hostname: f.get("hostname"),
-      controlURL: f.get("controlURL"), exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: true,
+      controlURL: f.get("controlURL"), exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: p?.enabled ?? true,
     });
     if (!p) { selected = r.id; page = "networks"; }
   }, p && [
@@ -673,16 +761,16 @@ function bridgeItem(b) {
   const system = isSystem(b.from), virtual = system && b.kind !== "port";
   const self = from.self || from.hostname || from.ips[0] || "127.0.0.1";
   return h("div", { className: "item" + (b.enabled ? "" : " off") },
-    h("div", { className: "row" },
+    h("div", { className: "row wrap" },
       h("div", { className: "path" },
         netName(b.from), left && h("span", { className: "mono" }, left),
         h("span", { className: "arrow" }, "→"),
         netName(b.to), h("span", { className: "mono" }, right)),
-      pill(b.state, "l_"),
+      h("div", { className: "acts" }, pill(b.state, "l_"),
       h("button", { className: "quiet", onclick: () => checkOne("bridge", b) }, t("ping")),
       h("button", { className: "quiet", onclick: () => showBridgeLog(b) }, t("logs")),
       h("button", { className: "quiet", onclick: () => bridgeForm(b) }, t("edit")),
-      toggle("br-" + b.id, b.enabled, (on) => saveBridge({ ...b, enabled: on }).catch((e) => { toast(e.message); refresh(true); }), b.name || right)),
+      toggle("br-" + b.id, b.enabled, (on) => saveBridge({ ...b, enabled: on }).catch((e) => { toast(e.message); refresh(true); }), b.name || right))),
     h("div", { className: "meta small dim" }, b.name && h("strong", {}, b.name),
       b.expires && h("span", {}, t("b_until", when(b.expires))),
       b.allow?.length > 0 && h("span", {}, t("b_only", b.allow.map((a) => allowName(b.from, a)).join(", "))),
@@ -718,7 +806,7 @@ function bridgeForm(b) {
   const v = { kind: "port", from: first ?? ANY, to: state.profiles[1]?.id ?? (first ? ANY : state.system[0]?.id), proto: "tcp", enabled: true, ...b };
   const rest = h("div", { style: "display:grid;gap:14px" });
   const draw = () => {
-    const f = rest.closest("form");
+    const f = rest.closest("form"), active = document.activeElement?.name;
     if (f) {
       const d = new FormData(f);
       if (d.get("who") === "some" && f.querySelector("[name=addresses]")) v.allow = [...d.getAll("device"), ...words(d.get("addresses"))];
@@ -753,6 +841,7 @@ function bridgeForm(b) {
       targets("bridge-targets", v.to),
     ].filter(Boolean));
     rest.querySelector("[name=targetHost]")?.setAttribute("list", "bridge-targets");
+    if (active) rest.querySelector(`[name=${active}]`)?.focus();
   };
   draw();
   const limits = [["", t("b_forever")], ...[1, 2, 8, 24].map((n) => [String(n), t("b_hours", n)])];
@@ -766,7 +855,7 @@ function bridgeForm(b) {
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
     proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
     subnets: words(f.get("subnets")), enabled: v.enabled || !!f.get("limit"),
-  }), b && h("button", { type: "button", className: "danger", onclick: async () => { await act("bridge/remove", { id: b.id }); $("dialog").close(); } }, t("remove")));
+  }), b && removeButton(bridgeTitle(b), "bridge/remove", b.id));
 }
 
 const words = (s) => (s || "").split(/[,\s]+/).filter(Boolean);
@@ -795,7 +884,8 @@ function allowField(v, draw) {
 }
 
 async function showBridgeLog(b) {
-  const list = await api("bridge/log", { id: b.id });
+  let list;
+  try { list = await api("bridge/log", { id: b.id }); } catch (e) { return toast(e.message); }
   dialog(t("logs") + ": " + bridgeTitle(b), [
     h("p", { className: "dim small" }, t("g_t")),
     list?.length ? h("div", { className: "scroll" }, h("table", {},
@@ -868,7 +958,7 @@ function checkPage() {
 }
 
 function addressForm() {
-  const lists = h("span", {}, targets("check-targets", state.profiles[0].id));
+  const lists = h("span", { hidden: true }, targets("check-targets", state.profiles[0].id));
   const box = h("div", {});
   const f = dialog(t("c_address"), [
     field(t("p_net"), select("profile", "", nets(), (e) => lists.replaceChildren(targets("check-targets", e.target.value)))),
@@ -946,7 +1036,7 @@ function modeForm(m) {
       h("div", { className: "picks" }, state[list].map((x) => h("label", {},
         h("input", { type: "checkbox", name: list, value: x.id, checked: m ? !!m[list]?.includes(x.id) : x.enabled }), TITLES[kind](x)))))),
   ], (d) => api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])) }),
-  m && h("button", { type: "button", className: "danger", onclick: async () => { await act("mode/remove", { id: m.id }); $("dialog").close(); } }, t("remove")));
+  m && removeButton(m.name, "mode/remove", m.id));
 }
 
 /* Backup */
@@ -995,15 +1085,15 @@ function sitesPage() {
     h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("sites")), h("p", { className: "dim" }, t("sites_t"))), add()),
     browserNote(),
     h("div", { className: "list" }, state.sites.map((s) => {
-      const st = !s.enabled ? "off" : netOf(s.profile).state === "on" ? "on" : "waiting";
+      const st = !s.enabled ? "off" : netOf(s.profile)?.state === "on" ? "on" : "waiting";
       return h("div", { className: "item" + (s.enabled ? "" : " off") },
-        h("div", { className: "row" },
+        h("div", { className: "row wrap" },
           h("div", { className: "path" }, h("span", { className: "mono" }, s.host), h("span", { className: "arrow" }, "→"), netName(s.profile)),
-          st !== "on" && pill(st, "l_"),
+          h("div", { className: "acts" }, st !== "on" && pill(st, "l_"),
           h("button", { className: "quiet", onclick: () => checkOne("site", s) }, t("ping")),
           h("button", { className: "quiet", onclick: () => openURL(s.url) }, t("open")),
           h("button", { className: "quiet", onclick: () => siteForm(s) }, t("edit")),
-          toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host)),
+          toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host))),
         h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name)));
     })));
 }
@@ -1028,7 +1118,7 @@ function siteForm(s) {
     await api("site/save", { id: s?.id ?? "", name: d.get("name"), url: d.get("url"), profile: d.get("profile"), enabled: v.enabled });
     page = "sites";
     if (d.has("browser")) await api("host/browser", { enabled: true }).catch((e) => toast(e.message));
-  }, s && h("button", { type: "button", className: "danger", onclick: async () => { await act("site/remove", { id: s.id }); $("dialog").close(); } }, t("remove")));
+  }, s && removeButton(TITLES.site(s), "site/remove", s.id));
 }
 
 /* Local ports */
@@ -1043,15 +1133,15 @@ function portsPage() {
     h("div", { className: "list" }, state.forwards.map((f) => {
       const local = `${f.listenHost.includes(":") ? `[${f.listenHost}]` : f.listenHost}:${f.listenPort}`;
       return h("div", { className: "item" + (f.enabled ? "" : " off") },
-        h("div", { className: "row" },
+        h("div", { className: "row wrap" },
           h("div", { className: "path" },
             h("span", { className: "mono" }, `${local} ${f.proto.toUpperCase()}`),
             h("span", { className: "arrow" }, "→"), netName(f.profile), h("span", { className: "mono" }, `${f.targetHost}:${f.targetPort}`)),
-          pill(f.state, "l_"),
+          h("div", { className: "acts" }, pill(f.state, "l_"),
           h("button", { className: "quiet", onclick: () => checkOne("forward", f) }, t("ping")),
           h("button", { className: "quiet", onclick: () => copy(local) }, t("copy")),
           h("button", { className: "quiet", onclick: () => portForm(f) }, t("edit")),
-          toggle("fw-" + f.id, f.enabled, (on) => act("forward/save", { ...f, enabled: on }), f.name || local)),
+          toggle("fw-" + f.id, f.enabled, (on) => act("forward/save", { ...f, enabled: on }), f.name || local))),
         h("div", { className: "meta small dim" }, f.name && h("strong", {}, f.name), stats(f)));
     })));
 }
@@ -1060,7 +1150,7 @@ function portForm(f, preset) {
   const v = { profile: state.profiles[0].id, proto: "tcp", listenHost: "127.0.0.1", enabled: true, ...preset, ...f };
   const host = text("targetHost", v.targetHost, { required: true, placeholder: "nas" });
   host.setAttribute("list", "port-targets");
-  const lists = h("span", {}, targets("port-targets", v.profile));
+  const lists = h("span", { hidden: true }, targets("port-targets", v.profile));
   const local = port("listenPort", v.listenPort);
   const remote = port("targetPort", v.targetPort);
   // Most people want the same number on both sides.
@@ -1078,17 +1168,19 @@ function portForm(f, preset) {
       listenPort: +d.get("listenPort"), targetHost: d.get("targetHost"), targetPort: +d.get("targetPort"), enabled: v.enabled,
     });
     page = "ports";
-  }, f && h("button", { type: "button", className: "danger", onclick: async () => { await act("forward/remove", { id: f.id }); $("dialog").close(); } }, t("remove")));
+  }, f && removeButton(TITLES.forward(f), "forward/remove", f.id));
 }
 
 /* Updates */
 
-function updateNote(r) {
+let later = ""; // the version that the user does not want to hear about now
+function updateNote(r, canHide) {
   const busy = host.update.busy || updating;
   return h("div", { className: "note update" }, h("strong", { className: "grow" }, t("u_new", r.version)),
     h("div", { className: "row" },
       r.canInstall && h("button", { className: "primary", disabled: busy, onclick: installUpdate }, t(busy ? "u_busy" : "u_install")),
       h("button", { onclick: () => openURL(r.page) }, t(r.canInstall ? "u_notes" : "u_page")),
+      canHide && !busy && h("button", { className: "quiet", onclick: () => { later = r.version; render(); } }, t("u_later")),
       busy && h("span", { className: "dim small" }, t("u_busy_h"))));
 }
 let updating = false;
@@ -1142,7 +1234,7 @@ function settingsPage() {
         opt("proxyEnabled", t("s_proxy_on")),
         opt("allowDirect", t("s_direct"), t("s_direct_h")),
         h("label", { className: "field", style: "width:130px" }, h("span", {}, t("s_port")),
-          h("input", { type: "number", id: "set-port", min: 1, max: 65535, value: s.proxyPort, onchange: (e) => set({ proxyPort: Math.max(0, Math.min(65535, Math.trunc(+e.target.value))) }) })),
+          h("input", { type: "number", id: "set-port", min: 1, max: 65535, value: s.proxyPort, "data-was": s.proxyPort, onchange: (e) => set({ proxyPort: Math.max(0, Math.min(65535, Math.trunc(+e.target.value))) }) })),
         host.canProxy && hostOpt("browser", t("w_browser"), t("w_browser_h")),
         s.proxyEnabled && [
           code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
@@ -1174,5 +1266,7 @@ function settingsPage() {
         h("p", { className: "dim small" }, t("s_data", state.dataDir)))));
 }
 
+render();
 refresh();
-setInterval(() => refresh(), 1500);
+// The next question waits for the answer, or a slow one would never count.
+(async () => { for (;;) { await new Promise((done) => setTimeout(done, 1500)); await refresh(); } })();
