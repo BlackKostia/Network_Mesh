@@ -57,6 +57,7 @@ type Manager struct {
 	names      namesState
 	reserves   reserves
 	programs   programs
+	comp       computers
 	conflicts  []Conflict
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
@@ -83,6 +84,10 @@ func New(dir string) (*Manager, error) {
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
 		stats: loadStats(dir), measured: make(chan struct{}),
+	}
+	if err := m.loadComputers(); err != nil {
+		cancel()
+		return nil, err
 	}
 	go m.loop()
 	go m.measure()
@@ -402,6 +407,7 @@ func (m *Manager) reconcileLinksLocked() {
 	for _, v := range m.cfg.Invites {
 		m.ensureInviteLocked(v, ensure)
 	}
+	m.ensureComputersLocked(ensure)
 	for k, l := range m.links {
 		if !want[k] {
 			l.stop()
@@ -873,6 +879,7 @@ type State struct {
 	Conflicts []Conflict     `json:"conflicts"`
 	Programs  []ProgramState `json:"programs"`
 	Invites   []InviteState  `json:"invites"`
+	Computers ComputersState `json:"computers"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -883,6 +890,7 @@ type State struct {
 	DataDir  string   `json:"dataDir"`
 	Net      NetState `json:"net"`
 	Exe      string   `json:"exe"`
+	Version  string   `json:"version"`
 }
 
 // State returns a snapshot for the UI.
@@ -893,9 +901,9 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	cfg := m.cfg.Clone()
 	s := State{
-		Exe: exe, System: system,
+		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

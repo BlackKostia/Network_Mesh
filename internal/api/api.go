@@ -533,6 +533,7 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	computers(mux, m)
 	return mux
 }
 
