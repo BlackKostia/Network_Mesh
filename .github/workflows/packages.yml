@@ -77,10 +77,9 @@ jobs:
           $found
           if ($found -notmatch "validation succeeded") { exit 1 }
           winget settings --enable LocalManifestFiles
-          # The installer is not signed, so SmartScreen would wait here for a click,
-          # as it does on the computers of users.
-          Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer SmartScreenEnabled Off
-          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Windows\System -Force | Set-ItemProperty -Name EnableSmartScreen -Value 0
+          # From a local manifest, winget marks the file as one from the internet, and
+          # Windows asks about its unknown publisher. Nobody can answer here.
+          New-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations -Force | Set-ItemProperty -Name LowRiskFileTypes -Value ".exe"
           winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
           $exe = "$env:ProgramFiles\Network_Mesh\network-mesh.exe"
