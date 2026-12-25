@@ -147,7 +147,7 @@ func (d *diagnosis) port(ctx context.Context, dial func(context.Context, string,
 }
 
 // web asks a site for its first page.
-func (d *diagnosis) web(ctx context.Context, c *conn, u *url.URL) {
+func (d *diagnosis) web(ctx context.Context, c siteDialer, u *url.URL) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	tr := &http.Transport{
@@ -203,7 +203,11 @@ func (d *diagnosis) web(ctx context.Context, c *conn, u *url.URL) {
 // unless port is 0.
 func (m *Manager) CheckDevice(ctx context.Context, profile, host string, port uint16) Report {
 	d := &diagnosis{}
-	if c := d.network(m, profile); c != nil && host != "" {
+	if _, sys := config.SystemInterface(profile); sys {
+		if d.through(ctx, m, profile, host, port, "tcp") && host == "" {
+			d.answers(m, profile)
+		}
+	} else if c := d.network(m, profile); c != nil && host != "" {
 		d.target(ctx, c, host, port, "tcp", false)
 	}
 	return Report{"profile", profile, d.steps}
@@ -215,7 +219,7 @@ func (m *Manager) Check(ctx context.Context, kind, id string) (Report, error) {
 	cfg, state := m.Config(), m.State()
 	switch kind {
 	case "profile":
-		if cfg.Profile(id) == nil {
+		if _, sys := config.SystemInterface(id); !sys && cfg.Profile(id) == nil {
 			return Report{}, &config.Error{Code: "not_found"}
 		}
 		return m.CheckDevice(ctx, id, "", 0), nil
@@ -233,7 +237,11 @@ func (m *Manager) Check(ctx context.Context, kind, id string) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		if c := d.network(m, s.Profile); c != nil && d.target(ctx, c, s.Host, uint16(port), "tcp", true) {
+		if _, sys := config.SystemInterface(s.Profile); sys {
+			if d.through(ctx, m, s.Profile, s.Host, uint16(port), "tcp") {
+				d.web(ctx, through{m, s.Profile}, u)
+			}
+		} else if c := d.network(m, s.Profile); c != nil && d.target(ctx, c, s.Host, uint16(port), "tcp", true) {
 			d.web(ctx, c, u)
 		}
 	case "forward":
@@ -242,10 +250,12 @@ func (m *Manager) Check(ctx context.Context, kind, id string) (Report, error) {
 			return Report{}, &config.Error{Code: "not_found"}
 		}
 		f := state.Forwards[i]
-		if c := d.network(m, f.Profile); c != nil {
-			if f.State == "error" {
-				d.add("listen", "fail", "error", f.Error)
-			}
+		if f.State == "error" {
+			d.add("listen", "fail", "error", f.Error)
+		}
+		if _, sys := config.SystemInterface(f.Profile); sys {
+			d.through(ctx, m, f.Profile, f.TargetHost, f.TargetPort, f.Proto)
+		} else if c := d.network(m, f.Profile); c != nil {
 			d.target(ctx, c, f.TargetHost, f.TargetPort, f.Proto, false)
 		}
 	case "apps":
@@ -369,6 +379,11 @@ func (m *Manager) CheckAll(ctx context.Context) []Report {
 	for _, b := range cfg.Bridges {
 		if b.Enabled {
 			items = append(items, item{"bridge", b.ID})
+		}
+	}
+	for _, n := range systemNets() {
+		if vpnName.MatchString(n.Name) || tunnel(n.Name) {
+			items = append(items, item{"profile", n.ID})
 		}
 	}
 	for _, s := range cfg.Sites {

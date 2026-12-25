@@ -2,14 +2,14 @@
 /* Spare ways to a device */
 
 let deviceView = "list";
-const reserveOf = (p, d) => state.reserves.find((r) => r.ways.some((w) => w.net === p.id && [d.dns, d.name, ...d.ips].includes(w.host)));
+const reserveOf = (d) => state.reserves.find((r) => r.ways.some((w) => isNet(d.net, w.net) && [d.host, d.dns, d.name, ...d.ips].includes(w.host)));
 
 function spareView() {
   const add = () => primary(t("r_add"), () => reserveForm());
   const same = sameDevices();
   const offers = same.length > 0 && h("section", { className: "way" }, h("h2", {}, t("r_same")), h("p", { className: "dim" }, t("r_same_t")),
     same.slice(0, 5).map(([name, ways]) => h("div", { className: "row" }, h("strong", { className: "cut" }, name),
-      h("span", { className: "dim small grow cut" }, ways.map((w) => netOf(w.net).name).join(", ")),
+      h("span", { className: "dim small grow cut" }, ways.map((w) => sideOf(w.net).name).join(", ")),
       h("button", { className: "small", onclick: () => reserveForm(null, name, ways) }, t("r_join")))));
   if (!state.reserves.length) return [empty(t("r_none"), t("r_none_t"), add()), offers];
   return [h("div", { className: "row bar" }, h("p", { className: "dim grow" }, t("r_t")), add()),
@@ -35,11 +35,12 @@ function reserveItem(r) {
 // the user knows for sure, so it is just an offer.
 function sameDevices() {
   const by = new Map();
-  for (const p of state.profiles) for (const d of p.peers) {
-    const name = slug(d.name);
-    if (!name || reserveOf(p, d) || state.reserves.some((r) => r.name === name)) continue;
+  for (const d of allDevices()) {
+    if (!d.net.side || v4(d.name) !== null || reserveOf(d)) continue;
+    const name = slug(d.name.split(".")[0]); // a router says "nas.lan"
+    if (state.reserves.some((r) => r.name === name)) continue;
     const ways = by.get(name) || by.set(name, []).get(name);
-    if (!ways.some((w) => w.net === p.id)) ways.push({ net: p.id, host: d.dns || d.ips[0] });
+    if (!ways.some((w) => w.net === d.net.side)) ways.push({ net: d.net.side, host: d.host });
   }
   return [...by].filter(([, ways]) => ways.length > 1);
 }
@@ -55,9 +56,9 @@ function reserveForm(r, name, ways) {
   let n = 0;
   const add = (w) => {
     const id = "way-" + n++, box = h("span", {}, targets(id, w.net));
-    const host = text("host", w.host, { required: true, list: id, placeholder: isSystem(w.net) ? "192.168.1.10" : "nas", "aria-label": t("b_target") });
+    const host = text("host", w.host, { required: true, list: id, placeholder: !netOf(w.net) ? "192.168.1.10" : "nas", "aria-label": t("b_target") });
     host.setAttribute("list", id);
-    const net = sideSelect("net", w.net, true, (e) => box.replaceChildren(targets(id, e.target.value)));
+    const net = sideSelect("net", w.net, "to", (e) => box.replaceChildren(targets(id, e.target.value)));
     net.setAttribute("aria-label", t("p_net"));
     const row = h("li", {}, net, host, box,
       h("button", { type: "button", className: "quiet up", title: t("r_up"), "aria-label": t("r_up"), onclick: () => moveBy(row, -1) }, "↑"),
@@ -68,13 +69,13 @@ function reserveForm(r, name, ways) {
   // A new way starts with a network that is not in the list yet.
   const next = () => {
     const used = [...list.querySelectorAll("[name=net]")].map((e) => e.value);
-    return { net: state.profiles.find((p) => !used.includes(p.id))?.id ?? ANY, host: "" };
+    return { net: networks().find((n) => n.side && !n.computer && !used.includes(n.side))?.side ?? ANY, host: "" };
   };
   for (const w of r?.ways || ways || []) add(w);
   while (list.children.length < 2) add(next());
   const alias = h("span", { className: "dim small" });
   const label = text("name", r?.name ?? name ?? "", { required: true, placeholder: "nas", oninput: () => hint() });
-  const hint = () => { alias.textContent = t("r_name_h", (slug(label.value) || "nas") + ".tsm"); };
+  const hint = () => { alias.textContent = t("r_name_h", (label.value.trim() ? slug(label.value) : "nas") + ".tsm"); };
   hint();
   dialog(t(r ? "r_title" : "r_title_new"), [
     h("p", { className: "dim small" }, t("r_form_t")),
@@ -94,16 +95,6 @@ function reserveForm(r, name, ways) {
   $("dialog").classList.add("medium");
 }
 
-// deviceMenu holds what is needed less often, with an explanation each.
-function deviceMenu(p, d) {
-  const r = reserveOf(p, d);
-  const item = (name, about, onclick) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, name), h("span", { className: "dim small" }, about));
-  dialog(d.name, [h("p", { className: "dim small" }, `${p.name} · ${d.ips[0] || ""}`), h("div", { className: "menu" },
-    item(t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: p.id, host: d.dns || d.ips[0] }])),
-    !far && item(t("n_add"), t("n_menu_t"), () => inviteForm({ net: p.id, via: state.profiles.find((x) => x.id !== p.id && x.state === "on")?.id ?? p.id, address: "http://" + (d.dns || d.ips[0]) })),
-    !far && item(t("m_port"), t("m_port_t"), () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] })))]);
-}
-
 /* Conflicts of addresses */
 
 // With "for all programs" every device has an address of its own, so then only
@@ -111,7 +102,6 @@ function deviceMenu(p, d) {
 const conflictBad = (c) => !c.ignored && (c.kind === "system" || c.kind === "default" || state.allApps.state !== "on");
 const claimName = (c) => vpnOf(c.side)?.name || sideOf(c.side)?.name || c.side;
 const conflictText = (c) => t("x_" + c.kind, c.net, claimName(c.a), claimName(c.b));
-const vpnOf = (id) => isSystem(id) && host.vpn?.vpns?.find((x) => x.devs?.includes(id.slice(3)));
 
 function conflictsSection() {
   if (!state.conflicts.length) return "";
@@ -149,7 +139,7 @@ function conflictDialog(c) {
       api("profile/save", { id: p.id, name: p.name, alias: p.alias, hostname: p.hostname, controlURL: p.controlURL, exitNode: p.exitNode, acceptRoutes: false, authKey: "", enabled: p.enabled }))));
   }
   function openVPN(w) {
-    return option(w.vpn.name, t("x_manual_t"), button(t("t_show"), async () => go("vpn", () => { selected = w.vpn.id; })));
+    return option(w.vpn.name, t("x_manual_t"), button(t("t_show"), async () => showNetwork(w.vpn.id)));
   }
   function narrow(w) {
     const input = text("ips", "", { className: "mono", placeholder: c.net.split("/")[0].replace(/\.0$/, ".10"), "aria-label": t("x_ips") });
@@ -178,7 +168,7 @@ async function saveVPN(x, change) {
   change(s);
   await api("host/vpnsave", s);
   loadVPN(x);
-  go("vpn", () => { selected = x.id; });
+  showNetwork(x.id);
 }
 
 // onlyAddresses leaves a VPN just some addresses of the disputed network. A

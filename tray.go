@@ -33,6 +33,12 @@ type netItem struct {
 	item *systray.MenuItem
 	id   string
 	on   bool
+	vpn  bool // of another program
+}
+
+type trayNet struct {
+	id, name string
+	on, vpn  bool
 }
 
 func trayMenu(w *window) {
@@ -71,13 +77,27 @@ func trayMenu(w *window) {
 			return
 		}
 		text := trayText[s.Settings.Language]
-		on, key := 0, s.Settings.Language
+		on, fixed, key := 0, 0, s.Settings.Language
+		var list []trayNet
 		for _, p := range s.Profiles {
 			if p.State == "on" {
 				on++
 			}
-			key += fmt.Sprintf("|%s %s %v %d", p.ID, p.Name, p.Enabled, on)
+			list = append(list, trayNet{p.ID, p.Name, p.Enabled, false})
 		}
+		if l := w.vpns.Load(); l != nil {
+			for _, v := range l.VPNs {
+				if v.On {
+					on++
+				}
+				if v.Fixed {
+					fixed++
+				} else {
+					list = append(list, trayNet{v.ID, v.Name, v.On, true})
+				}
+			}
+		}
+		key += fmt.Sprint(list, on, fixed)
 		for _, m := range s.Modes {
 			key += "|" + m.ID + " " + m.Name
 		}
@@ -87,17 +107,17 @@ func trayMenu(w *window) {
 		last = key
 		open.SetTitle(text["open"])
 		quit.SetTitle(text["quit"])
-		systray.SetTooltip("Network_Mesh. " + fmt.Sprintf(text["status"], on, len(s.Profiles)))
+		systray.SetTooltip("Network_Mesh. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
 		for i := range nets {
 			n := &nets[i]
-			if i >= len(s.Profiles) {
+			if i >= len(list) {
 				n.item.Hide()
 				continue
 			}
-			p := s.Profiles[i]
-			n.id, n.on = p.ID, p.Enabled
-			n.item.SetTitle(p.Name)
-			if p.Enabled {
+			p := list[i]
+			n.id, n.on, n.vpn = p.id, p.on, p.vpn
+			n.item.SetTitle(p.name)
+			if p.on {
 				n.item.Check()
 			} else {
 				n.item.Uncheck()
@@ -127,9 +147,12 @@ func trayMenu(w *window) {
 			w.quit()
 			return
 		case i := <-apply:
-			var out struct{}
-			w.call("POST", "mode/apply", map[string]string{"id": modes[i].id}, &out)
+			go w.applyMode(modes[i].id) // can ask for a password
 		case i := <-clicks:
+			if n := nets[i]; n.vpn {
+				go w.setVPN(n.id, !n.on)
+				continue
+			}
 			var out struct{}
 			w.call("POST", "profile/enable", map[string]any{"id": nets[i].id, "enabled": !nets[i].on}, &out)
 		}

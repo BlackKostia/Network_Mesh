@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -137,6 +138,40 @@ func TestModesAndMerge(t *testing.T) {
 	}
 	if len(other.Profiles) != 3 || other.Profile("a").Alias != "net-2" || other.Profile("b").Name != "B" || len(other.Sites) != 1 || len(other.Modes) != 1 {
 		t.Errorf("merge: %+v", other)
+	}
+}
+
+// Every kind of network can be used in the same places.
+func TestAnyNetwork(t *testing.T) {
+	c := Default()
+	c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "a", Hostname: "h"}}
+	c.Modes = []Mode{{ID: "old", Name: "Old"}, {ID: "new", Name: "New", VPNs: []string{"nm:1"}}}
+	for i, net := range []string{"a", "nm:1", "wg:office", "if:ztabc"} {
+		id := fmt.Sprint(i)
+		c.Devices = append(c.Devices, Device{ID: id, Net: net, Host: "10.0.0.7"})
+		c.Sites = append(c.Sites, Site{ID: id, URL: "s" + id + ".example", Profile: net})
+		c.Forwards = append(c.Forwards, Forward{ID: id, Profile: net, Proto: "tcp", ListenHost: "127.0.0.1", ListenPort: uint16(5000 + i), TargetHost: "10.0.0.7", TargetPort: 80})
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Devices[1].Name != "10.0.0.7" || c.Modes[0].VPNs != nil || len(c.Modes[1].VPNs) != 1 {
+		t.Errorf("%+v", c)
+	}
+	for name, d := range map[string]Device{"twice": {Net: "nm:1", Host: "10.0.0.7"}, "no network": {Net: "gone", Host: "10.0.0.8"}, "all networks": {Net: SystemAny, Host: "10.0.0.8"}, "no address": {Net: "a"}} {
+		bad := c.Clone()
+		bad.Devices = append(bad.Devices, d)
+		if bad.Validate() == nil {
+			t.Error(name)
+		}
+	}
+	SetAdapters(map[string]string{"nm:1": "tun3"})
+	defer SetAdapters(nil)
+	if name, _ := SystemInterface("nm:1"); name != "tun3" {
+		t.Error(name)
+	}
+	if name, sys := SystemInterface("nm:2"); !sys || name != "nm:2" {
+		t.Error("a VPN that is off must not become another network: " + name)
 	}
 }
 

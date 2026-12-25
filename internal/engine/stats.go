@@ -494,7 +494,7 @@ func (m *Manager) ClearStats() {
 func (s *stats) speedOf(id string) (in, out int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	x := s.series["n:"+id]
+	x := s.series[id]
 	if x == nil {
 		return 0, 0
 	}

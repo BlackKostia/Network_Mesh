@@ -21,6 +21,11 @@ type SystemNet struct {
 	Kind    string   `json:"kind,omitempty"` // if the name does not show it
 	IPs     []string `json:"ips"`
 	Subnets []string `json:"subnets"`
+	// In and Out are the speed now in bytes per second, zero if it is small.
+	In  int64 `json:"in"`
+	Out int64 `json:"out"`
+	// Internet means that the system sends the internet's traffic there.
+	Internet bool `json:"internet"`
 }
 
 type sysAddr struct {
@@ -59,13 +64,21 @@ func systemAddrs() []sysAddr {
 
 func systemNets() []SystemNet {
 	nets := []SystemNet{}
-	for _, a := range systemAddrs() {
+	addrs := systemAddrs()
+	// Connecting a UDP socket sends nothing, see reaches.
+	var out netip.Addr
+	if c, err := net.Dial("udp4", "1.1.1.1:9"); err == nil {
+		out = addrOf(c.LocalAddr()).Addr()
+		c.Close()
+	}
+	for _, a := range addrs {
 		id := config.SystemPrefix + a.iface
 		i := slices.IndexFunc(nets, func(n SystemNet) bool { return n.ID == id })
 		if i < 0 {
 			i = len(nets)
 			nets = append(nets, SystemNet{ID: id, Name: a.iface, Kind: netsetup.Kind(a.iface), Subnets: []string{}})
 		}
+		nets[i].Internet = nets[i].Internet || a.prefix.Addr() == out
 		nets[i].IPs = append(nets[i].IPs, a.prefix.Addr().String())
 		if a.prefix.Bits() < a.prefix.Addr().BitLen() {
 			nets[i].Subnets = append(nets[i].Subnets, a.prefix.Masked().String())

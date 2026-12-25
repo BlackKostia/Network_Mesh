@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/netsetup"
 )
@@ -293,30 +295,87 @@ func openvpnRuns() bool {
 }
 
 // Import adds a configuration file to the desktop's network menu, from where
-// it can be turned on and off.
-func Import(path string) error {
+// it can be turned on and off. It returns the connection's ID.
+func Import(path string) (string, error) {
 	kind := "openvpn"
 	if b, err := os.ReadFile(path); err != nil {
-		return err
+		return "", err
 	} else if strings.Contains(string(b), "[Interface]") {
 		kind = "wireguard"
 	}
 	out, err := system("nmcli", "connection", "import", "type", kind, "file", path)
 	if err != nil {
-		return err
+		if strings.Contains(out, "plugin") {
+			return "", &config.Error{Code: "vpn_plugin"}
+		}
+		return "", err
 	}
 	// It must wait for its switch. NetworkManager starts WireGuard right away.
 	id := uuidRE.FindString(out)
 	if id == "" {
-		return nil
+		return "", nil
 	}
 	if _, err := system("nmcli", "connection", "modify", "uuid", id, "connection.autoconnect", "no"); err != nil {
-		return err
+		return "", err
 	}
 	if kind == "wireguard" {
 		system("nmcli", "connection", "down", "uuid", id)
 	}
-	return nil
+	return "nm:" + id, nil
+}
+
+// Remove deletes a connection of the desktop's network menu.
+func Remove(id string) error {
+	m, uuid := split(id)
+	if m != "nm" || !uuidRE.MatchString(uuid) {
+		return errUnknown
+	}
+	_, err := system("nmcli", "connection", "delete", "uuid", uuid)
+	return err
+}
+
+// Log returns recent lines about a VPN from the journal of the system.
+func Log(id string) ([]string, error) {
+	args := []string{"--no-pager", "-o", "short-iso", "-n", "2000", "-b"}
+	m, name := split(id)
+	if u, ok := units[m]; ok {
+		args = append(args, "-u", u.unit+name)
+	} else if m == "zt" {
+		args = append(args, "-u", ztUnit)
+	} else if m == "nm" {
+		args = append(args, "_SYSTEMD_UNIT=NetworkManager.service", "+", "SYSLOG_IDENTIFIER=nm-openvpn")
+	} else {
+		return nil, nil
+	}
+	out, err := system("journalctl", args...)
+	if err != nil {
+		return nil, err
+	}
+	words := []string{"nm-openvpn["}
+	if m == "nm" {
+		words = append(words, name)
+		all, _ := networkManager()
+		for _, v := range all {
+			if v.ID == id {
+				words = append(words, "'"+v.Name+"'", "\""+v.Name+"\"")
+				for _, d := range v.Devs {
+					words = append(words, "("+d+")")
+				}
+				if v.Kind != "OpenVPN" {
+					words = words[1:]
+				}
+			}
+		}
+	}
+	var lines []string
+	for line := range strings.Lines(out) {
+		line = strings.TrimRight(line, "\n")
+		if strings.HasPrefix(line, "-- ") || m == "nm" && !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(line, w) }) {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines[max(0, len(lines)-300):], nil
 }
 
 var uuidRE = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)

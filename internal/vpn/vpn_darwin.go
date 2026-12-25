@@ -206,7 +206,13 @@ func others(known []VPN, tunnels []string) (out []VPN) {
 }
 
 // Import is not possible: only the app that makes a connection can add it.
-func Import(string) error { return errUnknown }
+func Import(string) (string, error) { return "", errUnknown }
+
+// Remove is not possible either, for the same reason.
+func Remove(string) error { return errUnknown }
+
+// Log is kept by the app of a connection, not by the system.
+func Log(string) ([]string, error) { return nil, errUnknown }
 
 // Scan asks for the administrator's password to find configurations in
 // protected folders. It returns them for Find.

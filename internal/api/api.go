@@ -85,9 +85,14 @@ type Host struct {
 
 // VPNHost controls the other VPNs of the computer.
 type VPNHost struct {
-	Set      func(id string, on bool) error
-	Scan     func() error // asks the administrator to look for more
-	Import   func() error // lets the user choose a file
+	Set  func(id string, on bool) error
+	Scan func() error // asks the administrator to look for more
+	// Import adds a configuration and returns its ID. Without a text, the user
+	// chooses a file.
+	Import   func(name, text string) (string, error)
+	Remove   func(id string) error
+	Log      func(id string) ([]string, error)
+	Mode     func(id string) error // turns a mode on, with its VPNs
 	Get      func(id string) (vpn.Settings, error)
 	Secrets  func(id string) (vpn.Keys, error)
 	Save     func(vpn.Settings) error
@@ -225,7 +230,16 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
-		post(mux, "host/vpnimport", func(r *http.Request, in struct{}) (any, error) { return nil, v.Import() })
+		post(mux, "host/vpnimport", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
+			id, err := v.Import(in.Name, in.Text)
+			return idInput{ID: id}, err
+		})
+		post(mux, "host/vpnremove", func(r *http.Request, in idInput) (any, error) { return nil, v.Remove(in.ID) })
+		post(mux, "host/vpnlog", func(r *http.Request, in idInput) (any, error) {
+			lines, err := v.Log(in.ID)
+			return map[string][]string{"lines": lines}, err
+		})
+		post(mux, "host/mode", func(r *http.Request, in idInput) (any, error) { return nil, v.Mode(in.ID) })
 		post(mux, "host/vpnget", func(r *http.Request, in idInput) (any, error) { return v.Get(in.ID) })
 		post(mux, "host/vpnkeys", func(r *http.Request, in idInput) (any, error) { return v.Secrets(in.ID) })
 		post(mux, "host/vpnsave", func(r *http.Request, in vpn.Settings) (any, error) { return nil, v.Save(in) })
@@ -440,6 +454,25 @@ func Engine(m *engine.Manager) http.Handler {
 			c.Programs = slices.DeleteFunc(c.Programs, func(p config.Program) bool { return p.ID == in.ID })
 			return nil
 		})
+	})
+	post(mux, "device/save", func(r *http.Request, in config.Device) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Devices, err = upsert(c.Devices, in, func(d *config.Device) *string { return &d.ID })
+			return err
+		})
+	})
+	post(mux, "device/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Devices = slices.DeleteFunc(c.Devices, func(d config.Device) bool { return d.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "device/look", func(r *http.Request, in struct{}) (any, error) {
+		m.LookNearby(r.Context())
+		return nil, nil
+	})
+	post(mux, "network/forget", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.ForgetNetwork(in.ID)
 	})
 	post(mux, "conflict/ignore", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.IgnoreConflict(in.ID, in.Enabled)

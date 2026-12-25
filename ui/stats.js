@@ -1,5 +1,5 @@
 "use strict";
-/* Statistics: the traffic of networks, other VPNs and bridges over time. */
+/* Statistics: the traffic of networks and bridges over time. */
 
 const PERIODS = ["live", "hour", "day", "month"];
 let stats = null, statsPeriod = "live", statsRow = "", statsTable = false;
@@ -20,26 +20,31 @@ const isTunnel = (r) => r.kind === "vpn" || /^if:(tailscale|zt|wg|tun|tap|ppp)/i
 // without data says why it has none.
 function statsGroups() {
   const rows = new Map(stats.rows.map((r) => [r.id, r]));
+  const none = (id) => ({ id, up: false, in: 0, out: 0, sumIn: 0, sumOut: 0, points: [] });
   const take = (id, more) => {
-    const r = rows.get(id) || { id, up: false, in: 0, out: 0, sumIn: 0, sumOut: 0, points: [] };
+    const r = rows.get(id) || none(id);
     rows.delete(id);
     return { ...r, ...more };
   };
-  const nets = state.profiles.map((p) => take("n:" + p.id, { title: p.name, state: p.state }));
+  const nets = [], own = [];
+  for (const n of networks()) {
+    const more = { title: n.name, state: n.state, kind: n.kind !== n.name && n.kind };
+    if (n.p) nets.push(take("n:" + n.id, more));
+    else if (n.devs.length) for (const d of n.devs) (n.computer ? own : nets).push(take("i:" + d.slice(3), more));
+    else if (n.state === "on") nets.push({ ...none("v:" + n.id), ...more, unknown: true });
+  }
   const links = [
     ...state.bridges.map((b) => take("b:" + b.id, { title: bridgeTitle(b), state: b.state, bridge: b })),
-    ...state.forwards.map((f) => take("f:" + f.id, { title: TITLES.forward(f), state: f.state, sub: t("ports") })),
+    ...state.forwards.map((f) => take("f:" + f.id, { title: TITLES.forward(f), state: f.state, kind: t("ports") })),
   ].filter((r) => r.state !== "off" || r.sumIn + r.sumOut > 0);
-  const adapters = [...rows.values()].filter((r) => r.id.startsWith("i:") && (r.up || r.sumIn + r.sumOut > 0));
-  const dress = (r) => {
-    const dev = r.id.slice(2), side = sideOf("if:" + dev);
-    return { ...r, title: r.name && r.name !== dev ? r.name : side.name, sub: r.name && r.name !== dev ? dev : "", state: r.up ? "on" : "off", sys: true };
-  };
-  const vpns = adapters.filter(isTunnel).map(dress);
-  for (const v of host.vpn?.vpns || [])
-    if (v.on && !(v.devs || []).some((d) => vpns.some((r) => r.id === "i:" + d)))
-      vpns.push({ id: "v:" + v.id, title: v.name, state: "on", sys: true, unknown: true, points: [] });
-  return [["networks", nets], ["vpn", vpns], ["x_links", links], ["b_system", adapters.filter((r) => !isTunnel(r)).map(dress)]].filter(([, l]) => l.length);
+  // Adapters that are gone, but had traffic in this time.
+  for (const r of rows.values()) {
+    if (!r.id.startsWith("i:") || !(r.up || r.sumIn + r.sumOut > 0)) continue;
+    const dev = r.id.slice(2), named = r.name && r.name !== dev;
+    (isTunnel(r) ? nets : own).push({ ...r, title: named ? r.name : sideOf("if:" + dev).name, kind: named ? sysKind(dev) || dev : "", state: r.up ? "on" : "off" });
+  }
+  nets.sort((a, b) => a.title.localeCompare(b.title));
+  return [["networks", nets], ["x_links", links], ["nw_computer", own]].filter(([, l]) => l.length);
 }
 
 const inOut = (a, b) => [h("span", { title: t("x_in") }, "↓ " + a), h("span", { title: t("x_out") }, "↑ " + b)];
@@ -48,7 +53,7 @@ function statsPage() {
   if (!stats) return h("div", { className: "page" }, empty(t("stats"), t("x_wait")));
   const groups = statsGroups(), all = groups.flatMap(([, l]) => l);
   if (!all.length)
-    return h("div", { className: "page" }, empty(t("x_empty"), t("x_empty_t"), primary(t("add_network"), () => networkForm())));
+    return h("div", { className: "page" }, empty(t("x_empty"), t("x_empty_t"), primary(t("add_network"), addNetwork)));
   let r = all.find((x) => x.id === statsRow);
   if (!r) {
     r = all[0];
@@ -63,7 +68,7 @@ function statsPage() {
         h("button", { className: "choice", "aria-pressed": String(p === statsPeriod), onclick: () => pick(() => { statsPeriod = p; }) }, t("x_" + p)))),
       groups.map(([name, list]) => [h("h3", {}, t(name)), list.map((x) =>
         h("div", { className: "net " + look(x.state), tabIndex: 0, role: "button", id: "row-" + x.id, "aria-pressed": String(x === r), onkeydown: pressed, onclick: () => pick(() => { statsRow = x.id; }) },
-          dot(x.state, x.sys && "sys"), h("strong", { className: "cut", title: x.title }, x.title), h("span"),
+          dot(x.state), h("span", { className: "row called" }, h("strong", { className: "cut", title: x.title }, x.title), x.kind && h("span", { className: "kind" }, x.kind)), h("span"),
           h("div", { className: "sub small dim flows" }, x.unknown ? t("x_none") : inOut(bytes(x.sumIn), bytes(x.sumOut)))))])),
     statsDetails(r));
 }
@@ -79,7 +84,7 @@ function statsDetails(r) {
   if (r.id === stats.rows.find((x) => x.points.length)?.id) measureActive(r.id.slice(2), devices);
   return h("div", { className: "page", "data-scroll": "stats" + r.id },
     h("div", { className: "head" }, h("div", { className: "grow" },
-      h("div", { className: "row" }, dot(r.state, r.sys && "sys"), h("h1", { className: "cut", title: r.title }, r.title), r.sub && h("span", { className: "dim small" }, r.sub)))),
+      h("div", { className: "row" }, dot(r.state), h("h1", { className: "cut", title: r.title }, r.title), r.kind && h("span", { className: "kind" }, r.kind)))),
     r.unknown ? h("div", { className: "note" }, t("x_none_t")) : [
       h("section", { className: "tile" },
         h("div", { className: "figures" }, figure("in", names[0], r.sumIn, r.in, "↓"), figure("out", names[1], r.sumOut, r.out, "↑")),

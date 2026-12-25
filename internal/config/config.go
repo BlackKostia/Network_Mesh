@@ -18,7 +18,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
+	"unicode"
 
 	"golang.org/x/net/idna"
 	"tailscale.com/net/tsaddr"
@@ -38,9 +40,35 @@ const (
 	SystemAny    = SystemPrefix + "*"
 )
 
+// VPNPrefixes start the ID of a VPN that another program manages. Such an ID
+// stays the same, while the adapter of an OpenVPN connection depends on which
+// one came first.
+var VPNPrefixes = []string{"nm:", "wg:", "ovpn:", "ovp:", "nc:"}
+
+// IsVPN reports whether a side is a VPN of another program.
+func IsVPN(side string) bool {
+	return len(side) <= 200 && !strings.ContainsFunc(side, unicode.IsControl) &&
+		slices.ContainsFunc(VPNPrefixes, func(p string) bool { return len(side) > len(p) && strings.HasPrefix(side, p) })
+}
+
+var adapters atomic.Pointer[map[string]string]
+
+// SetAdapters says which adapter each running VPN has now.
+func SetAdapters(byVPN map[string]string) { adapters.Store(&byVPN) }
+
 // SystemInterface returns the interface name in a bridge side, or an empty
-// name for SystemAny. It is false for a profile.
+// name for SystemAny. It is false for a profile. For a VPN that is off, it is a
+// name that no interface has.
 func SystemInterface(side string) (string, bool) {
+	if IsVPN(side) {
+		if name, ok := strings.CutPrefix(side, "wg:"); ok {
+			return name, true
+		}
+		if m := adapters.Load(); m != nil && (*m)[side] != "" {
+			return (*m)[side], true
+		}
+		return side, true
+	}
 	name, ok := strings.CutPrefix(side, SystemPrefix)
 	if name == "*" {
 		name = ""
@@ -127,6 +155,18 @@ type Mode struct {
 	Bridges  []string `json:"bridges"`
 	Forwards []string `json:"forwards"`
 	Sites    []string `json:"sites"`
+	// VPNs are those that other programs manage. The window turns them on and
+	// off. Without a list, a mode leaves them as they are.
+	VPNs []string `json:"vpns"`
+}
+
+// Device is a device that the user has added by its address. Most kinds of
+// networks cannot say who is in them.
+type Device struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
 }
 
 // Apply turns on what the mode lists and turns off everything else.
@@ -164,6 +204,7 @@ func (c *Config) Merge(from Config) {
 	merge(&c.Sites, from.Sites, func(s Site) string { return s.ID })
 	merge(&c.Reserves, from.Reserves, func(r Reserve) string { return r.ID })
 	merge(&c.Programs, from.Programs, func(p Program) string { return p.ID })
+	merge(&c.Devices, from.Devices, func(d Device) string { return d.ID })
 	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
 	for k, v := range from.Users {
 		c.Users[k] = v
@@ -391,6 +432,7 @@ type Config struct {
 	// Ignored are the conflicts of addresses that the user has seen.
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
+	Devices []Device `json:"devices"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -407,6 +449,7 @@ func Default() Config {
 		Programs: []Program{},
 		Invites:  []Invite{},
 		Modes:    []Mode{},
+		Devices:  []Device{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
 	}
@@ -423,6 +466,7 @@ func (c Config) Clone() Config {
 		c.Bridges[i].Allow = slices.Clone(c.Bridges[i].Allow)
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
+	c.Devices = append([]Device{}, c.Devices...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
 	c.Invites = append([]Invite{}, c.Invites...)
@@ -610,6 +654,10 @@ func (c *Config) Validate() error {
 		if !fromSystem && c.Profile(b.From) == nil || !toSystem && c.Profile(b.To) == nil {
 			return bad("unknown_network")
 		}
+		if IsVPN(b.From) {
+			// The administrator permits a bridge for one adapter.
+			return bad("bridge_from_adapter")
+		}
 		if fromSystem && toSystem && b.Kind == BridgeSubnet {
 			return bad("bridge_subnet_system") // that is ordinary routing
 		}
@@ -702,7 +750,7 @@ func (c *Config) Validate() error {
 		if f.ListenHost == "" {
 			f.ListenHost = "127.0.0.1"
 		}
-		if c.Profile(f.Profile) == nil {
+		if !c.oneNetwork(f.Profile) {
 			return bad("unknown_network")
 		}
 		if f.Proto != "tcp" && f.Proto != "udp" {
@@ -739,8 +787,24 @@ func (c *Config) Validate() error {
 		if p.Command == "" || strings.ContainsAny(p.Command, "\n\r\x00") {
 			return bad("bad_command")
 		}
-		if name, sys := SystemInterface(p.Net); sys && name == "" || !sys && c.Profile(p.Net) == nil {
+		if !c.oneNetwork(p.Net) {
 			return bad("unknown_network")
+		}
+	}
+	for i := range c.Devices {
+		d := &c.Devices[i]
+		d.Name, d.Host = strings.TrimSpace(d.Name), strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.Host), "."))
+		if !c.oneNetwork(d.Net) {
+			return bad("unknown_network")
+		}
+		if !validHost(d.Host) {
+			return bad("bad_target", d.Host)
+		}
+		if d.Name == "" {
+			d.Name = d.Host
+		}
+		if slices.ContainsFunc(c.Devices[:i], func(o Device) bool { return o.Net == d.Net && o.Host == d.Host }) {
+			return bad("device_taken", d.Host)
 		}
 	}
 
@@ -780,10 +844,10 @@ func (c *Config) Validate() error {
 		if err := s.normalize(); err != nil {
 			return err
 		}
-		if c.Profile(s.Profile) == nil {
+		if !c.oneNetwork(s.Profile) {
 			return bad("unknown_network")
 		}
-		if s.Backup != "" && (s.Backup == s.Profile || c.Profile(s.Backup) == nil) {
+		if s.Backup != "" && (s.Backup == s.Profile || !c.oneNetwork(s.Backup)) {
 			return bad("bad_spare")
 		}
 		if sites[s.Host] {
@@ -804,6 +868,13 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// oneNetwork reports whether id is one certain network: a profile, or one of
+// the computer's.
+func (c *Config) oneNetwork(id string) bool {
+	name, sys := SystemInterface(id)
+	return sys && name != "" || c.Profile(id) != nil
+}
+
 // DropNetwork removes the ways and sites through a network. One way alone is no
 // reserve, but a site moves to its spare network.
 func (c *Config) DropNetwork(id string) {
@@ -822,6 +893,7 @@ func (c *Config) DropNetwork(id string) {
 	}
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
+	c.Devices = slices.DeleteFunc(c.Devices, func(d Device) bool { return d.Net == id })
 	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 

@@ -59,6 +59,9 @@ type Manager struct {
 	programs   programs
 	comp       computers
 	conflicts  []Conflict
+	vpnNames   map[string]string // by ID
+	vpnDevs    map[string]string // the adapters of those that are on
+	nearby     nearby
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
 }
@@ -97,6 +100,7 @@ func New(dir string) (*Manager, error) {
 	go m.loop()
 	go m.measure()
 	go m.servePrograms()
+	go m.watchVPNs()
 	return m, nil
 }
 
@@ -365,7 +369,8 @@ func (m *Manager) reconcileLinksLocked() {
 		if len(ips) == 0 || !permitted(b, m.cfg, have) {
 			continue
 		}
-		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen, to != nil)
+		toIface, _ := config.SystemInterface(b.To) // a VPN can get another adapter
+		sig := fmt.Sprint(b.Kind, b.From, b.To, toIface, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen, to != nil)
 		virtual = virtual || fromSystem && b.Kind != config.BridgePort
 		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
 			l.cnt.gate = m.gateLocked(b.ID)
@@ -390,17 +395,24 @@ func (m *Manager) reconcileLinksLocked() {
 		ensure("all", fmt.Sprint(m.cfg.Settings.PoolNet, m.adapterGen), nil, m.startAllApps)
 	}
 	for _, f := range m.cfg.Forwards {
-		c := m.conns[f.Profile]
 		if !f.Enabled {
 			continue
 		}
+		c := m.conns[f.Profile]
+		sys, isSystem := systemSide(f.Profile, 0)
 		var conns []*conn
 		target := side{m: m, net: f.Profile}
-		if c != nil {
+		if isSystem {
+			target.direct = through{m, f.Profile}
+		} else if c != nil {
 			target.direct = c
 		}
 		if r, _, ok := reserveIn(&m.cfg, f.Profile, f.TargetHost); ok {
 			if !m.anyWayLocked(r, "") {
+				continue
+			}
+		} else if isSystem {
+			if !sys.ready() {
 				continue
 			}
 		} else if c == nil {
@@ -665,16 +677,24 @@ type PingResult struct {
 
 // Ping measures the path to a device.
 func (m *Manager) Ping(ctx context.Context, id, ip string) (PingResult, error) {
-	addr, err := netip.ParseAddr(ip)
-	if err != nil {
-		return PingResult{}, err
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if sys, ok := systemSide(id, 0); ok {
+		ips, err := through{m, id}.lookup(ctx, sys.iface, ip)
+		if err != nil {
+			return PingResult{}, err
+		}
+		ms, err := sys.ping(ctx, ips[0])
+		return PingResult{LatencyMS: ms, Direct: true}, err
 	}
 	c := m.conn(id)
 	if c == nil {
 		return PingResult{}, ErrOffline
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
+	addr, err := c.resolve(ctx, ip)
+	if err != nil {
+		return PingResult{}, err
+	}
 	r, err := c.ping(ctx, addr)
 	if err != nil {
 		return PingResult{}, err
@@ -891,6 +911,12 @@ type State struct {
 	Programs  []ProgramState `json:"programs"`
 	Invites   []InviteState  `json:"invites"`
 	Computers ComputersState `json:"computers"`
+	// Devices are those that the user has added, and Nearby those that the
+	// computer has seen in its own networks.
+	Devices []config.Device `json:"devices"`
+	Nearby  []Nearby        `json:"nearby"`
+	// VPNNames are the names of VPNs that the settings mention, by ID.
+	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -907,7 +933,10 @@ type State struct {
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system, reserves := systemNets(), m.Reserves()
+	system, reserves, nearby := systemNets(), m.Reserves(), m.nearby.list()
+	for i := range system {
+		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cfg := m.cfg.Clone()
@@ -915,6 +944,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Devices: cfg.Devices, Nearby: nearby, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
@@ -1054,7 +1084,7 @@ func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
 		s.Health = append(s.Health, st.Health...)
 		return s
 	}
-	s.In, s.Out = m.stats.speedOf(p.ID)
+	s.In, s.Out = m.stats.speedOf("n:" + p.ID)
 	if st.CurrentTailnet != nil {
 		s.Tailnet = st.CurrentTailnet.Name
 	}

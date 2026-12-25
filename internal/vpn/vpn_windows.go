@@ -15,6 +15,9 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+
+	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 )
 
@@ -107,7 +110,11 @@ func openvpnOn(name string) bool {
 func Find([]string) List {
 	var out List
 	if there, on := state(ztService); there {
-		out.VPNs = append(out.VPNs, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on})
+		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on}
+		if on {
+			v.Devs = adapters("zerotier")
+		}
+		out.VPNs = append(out.VPNs, v)
 	}
 	if exists(programFiles("WireGuard", "wireguard.exe")) {
 		names, ok := scanned()
@@ -124,8 +131,20 @@ func Find([]string) List {
 		}
 	}
 	if exists(openvpnGUI()) {
+		out.CanImport = true
+		on := -1 // the only one that is on, whose adapter is certain
+		devs := append(adapters("tap-windows"), adapters("openvpn data channel")...)
 		for name := range openvpnFiles() {
-			out.VPNs = append(out.VPNs, VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name), Open: true})
+			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name), Open: true}
+			if v.On && on == -1 {
+				on = len(out.VPNs)
+			} else if v.On {
+				on = -2
+			}
+			out.VPNs = append(out.VPNs, v)
+		}
+		if on >= 0 && len(devs) == 1 {
+			out.VPNs[on].Devs = devs
 		}
 	}
 	out.VPNs = sorted(out.VPNs)
@@ -210,5 +229,60 @@ func Helper(args []string, _ io.Writer) error {
 	return errUnknown
 }
 
-// Import is not needed: the programs' own windows do that.
-func Import(string) error { return errUnknown }
+// Import gives a file to OpenVPN. WireGuard takes them only in its own window.
+func Import(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(string(b), "[Interface]") {
+		if err := exec.Command(programFiles("WireGuard", "wireguard.exe")).Start(); err != nil {
+			return "", &config.Error{Code: "vpn_plugin"}
+		}
+		return "", &config.Error{Code: "vpn_own_window"}
+	}
+	if !exists(openvpnGUI()) {
+		return "", &config.Error{Code: "vpn_plugin"}
+	}
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	to := filepath.Join(openvpnFolders()[0], name+".ovpn")
+	if openvpnFiles()[name] != "" {
+		return "", &config.Error{Code: "vpn_name_taken", Detail: name}
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		return "", err
+	}
+	return "ovpn:" + name, os.WriteFile(to, b, 0o600)
+}
+
+// Remove is left to the programs that the connections belong to.
+func Remove(string) error { return errUnknown }
+
+// Log returns the end of an OpenVPN connection's log.
+func Log(id string) ([]string, error) {
+	m, name := split(id)
+	if m != "ovpn" || filepath.Base(name) != name {
+		return nil, nil
+	}
+	home, _ := os.UserHomeDir()
+	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(b), "\r", "")), "\n")
+	return lines[max(0, len(lines)-300):], err
+}
+
+// adapters lists the running adapters whose driver has a certain name.
+func adapters(driver string) (out []string) {
+	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, 0)
+	if err != nil {
+		return nil
+	}
+	for _, a := range list {
+		if a.OperStatus == winipcfg.IfOperStatusUp && strings.Contains(strings.ToLower(a.Description()), driver) {
+			out = append(out, a.FriendlyName())
+		}
+	}
+	return out
+}
