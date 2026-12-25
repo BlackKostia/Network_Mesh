@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Network_Mesh: усі ваші мережі в одному вікні</title>
-<meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN і ZeroTier поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux і Windows.">
+<meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN і ZeroTier поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux, Windows і macOS.">
 <meta property="og:title" content="Network_Mesh: усі ваші мережі в одному вікні">
 <meta property="og:description" content="Кілька мереж Tailscale одночасно, WireGuard, OpenVPN і ZeroTier та мости між ними.">
 <meta property="og:type" content="website">
@@ -88,6 +88,11 @@
         <p>Цю версію ще перевіряють на справжніх комп'ютерах. Можливі помилки, <a href="https://github.com/BlackKostia/Network_Mesh/issues">повідомляйте про них</a>.</p>
       </div>
       <div>
+        <h3>macOS 13 і новіші</h3>
+        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-…-macos.pkg</code></a> для Apple silicon та Intel. Він є у версіях після 0.13.0. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
+        <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
+      </div>
+      <div>
         <h3>Сервери та Linux на ARM</h3>
         <p>Візьміть <code>network-mesh-cli-linux</code> з <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">останнього випуску</a> і запустіть з командою <code>serve</code>. Програма надрукує адресу, за якою інтерфейс відкриється в браузері.</p>
       </div>
@@ -102,7 +107,7 @@
       <tr><th>Що надсилається</th><td>Програма питає GitHub про нові версії, це можна вимкнути. Вузли Tailscale надсилають діагностичні журнали компанії Tailscale, як і звичайний клієнт; у README написано, як це вимкнути.</td></tr>
       <tr><th>Права адміністратора</th><td>Для підключення мереж не потрібні. Режим «Для всіх програм» і деякі мости один раз питають пароль.</td></tr>
       <tr><th>Безпека</th><td>Незалежної перевірки ще не було. Міст відкриває шлях у мережу, тож переконайтеся, що її власник не проти.</td></tr>
-      <tr><th>macOS</th><td>Поки немає.</td></tr>
+      <tr><th>macOS</th><td>Нова версія. Мости до всього пристрою чи підмережі працюють лише для цього комп'ютера, а параметри інших VPN змінюються в їхніх програмах.</td></tr>
     </table>
   </section>
 </main>

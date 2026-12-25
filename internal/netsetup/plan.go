@@ -16,9 +16,6 @@ import (
 	"network-mesh/internal/elevate"
 )
 
-// Device is the name of the virtual adapter.
-const Device = "tsmany0"
-
 // ErrDeclined means that the user did not confirm the password prompt.
 var ErrDeclined = elevate.ErrDeclined
 

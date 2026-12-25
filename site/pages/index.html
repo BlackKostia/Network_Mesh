@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Network_Mesh: all your networks in one window</title>
-<meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN and ZeroTier, and build bridges between them. Free and open source, for Linux and Windows.">
+<meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN and ZeroTier, and build bridges between them. Free and open source, for Linux, Windows and macOS.">
 <meta property="og:title" content="Network_Mesh: all your networks in one window">
 <meta property="og:description" content="Several Tailscale networks at once, WireGuard, OpenVPN and ZeroTier, and bridges between them.">
 <meta property="og:type" content="website">
@@ -88,6 +88,11 @@
         <p>This version is still being tested on real computers. Expect rough edges, and please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report them</a>.</p>
       </div>
       <div>
+        <h3>macOS 13 or later</h3>
+        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Download <code>network-mesh-…-macos.pkg</code></a>, for Apple silicon and Intel. Versions after 0.13.0 have it. It is not signed by Apple, so macOS stops it the first time: open System Settings → Privacy &amp; Security and press “Open Anyway”.</p>
+        <p>This version is new. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
+      </div>
+      <div>
         <h3>Servers, and Linux on ARM</h3>
         <p>Take <code>network-mesh-cli-linux</code> from the <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">latest release</a> and run it with <code>serve</code>. It prints an address that opens the interface in your browser.</p>
       </div>
@@ -102,7 +107,7 @@
       <tr><th>What it sends</th><td>It asks GitHub for new versions, which you can turn off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the README says how to stop that.</td></tr>
       <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once.</td></tr>
       <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
-      <tr><th>macOS</th><td>Not available yet.</td></tr>
+      <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps.</td></tr>
     </table>
   </section>
 </main>

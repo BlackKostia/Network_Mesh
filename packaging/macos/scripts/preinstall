@@ -1,0 +1,10 @@
+#!/bin/sh
+# Closes the old version. launchd does not start a service again that has ended
+# properly; postinstall does.
+pkill -x network-mesh
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    pgrep -x network-mesh >/dev/null || exit 0
+    sleep 0.5
+done
+pkill -9 -x network-mesh
+exit 0

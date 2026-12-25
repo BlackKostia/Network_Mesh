@@ -23,7 +23,7 @@ func installed(exe string) bool {
 	return err == nil && strings.EqualFold(filepath.Clean(dir), filepath.Dir(exe))
 }
 
-// InstallAsRoot is only for Linux.
+// InstallAsRoot is not used on Windows.
 func InstallAsRoot(string, string) error { return errors.New("not used on this system") }
 
 // Install asks for confirmation and runs the installer, which closes this

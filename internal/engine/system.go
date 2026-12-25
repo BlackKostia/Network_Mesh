@@ -18,6 +18,7 @@ import (
 type SystemNet struct {
 	ID      string   `json:"id"` // what a bridge stores
 	Name    string   `json:"name"`
+	Kind    string   `json:"kind,omitempty"` // if the name does not show it
 	IPs     []string `json:"ips"`
 	Subnets []string `json:"subnets"`
 }
@@ -63,7 +64,7 @@ func systemNets() []SystemNet {
 		i := slices.IndexFunc(nets, func(n SystemNet) bool { return n.ID == id })
 		if i < 0 {
 			i = len(nets)
-			nets = append(nets, SystemNet{ID: id, Name: a.iface, Subnets: []string{}})
+			nets = append(nets, SystemNet{ID: id, Name: a.iface, Kind: netsetup.Kind(a.iface), Subnets: []string{}})
 		}
 		nets[i].IPs = append(nets[i].IPs, a.prefix.Addr().String())
 		if a.prefix.Bits() < a.prefix.Addr().BitLen() {
@@ -168,17 +169,17 @@ func (s system) listen(ctx context.Context, l *link, proto string, port uint16, 
 	opened := 0
 	var firstErr error
 	for _, ip := range ips {
-		addr := netip.AddrPortFrom(ip, port).String()
+		lc, network, addr := bind(proto, ip, port)
 		var err error
 		if proto == "tcp" {
 			var ln net.Listener
-			if ln, err = net.Listen("tcp", addr); err == nil {
+			if ln, err = lc.Listen(ctx, network, addr); err == nil {
 				l.own(ln)
 				go serveTCP(ctx, ln, dial, l.cnt)
 			}
 		} else {
 			var pc net.PacketConn
-			if pc, err = net.ListenPacket("udp", addr); err == nil {
+			if pc, err = lc.ListenPacket(ctx, network, addr); err == nil {
 				l.own(pc)
 				go serveUDP(ctx, pc, dial, l.cnt)
 			}

@@ -1,0 +1,65 @@
+# Builds the program for macOS and tries it on real Macs: the tests, a real
+# network adapter, the installer, the window and the service.
+name: macOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Separate machines, because the parts change the system. It is quicker too.
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+        part: [test, system, vpn, package]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        if: matrix.part == 'test'
+        run: go test -tags headless ./...
+
+      - name: Test with the system
+        if: matrix.part == 'system'
+        run: |
+          go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
+          export NM_MAC_TEST="$RUNNER_TEMP/network-mesh"
+          go test ./internal/sysproxy ./internal/engine -run TestMac -v -count=1
+
+      - name: Try other VPNs
+        if: matrix.part == 'vpn'
+        run: |
+          go build -tags headless -o "$RUNNER_TEMP/network-mesh" .
+          packaging/macos/check-vpn.sh "$RUNNER_TEMP/network-mesh"
+
+      - name: Build the package
+        if: matrix.part == 'package'
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
+
+      - name: Try the package
+        if: matrix.part == 'package'
+        run: SHOTS="$RUNNER_TEMP/shots" packaging/macos/check.sh dist/*.pkg
+
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.part == 'package'
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            dist/*.pkg
+            ${{ runner.temp }}/shots

@@ -78,6 +78,7 @@ const MANUAL = {
           "Якщо зв'язок зникає після паузи, поставте **Підтримувати зв'язок, с** 25.",
           "Інша сторона має знати публічний ключ цього комп'ютера. Його показує вікно **Змінити**."] },
         "У Windows параметри змінює сама програма WireGuard, а тут є перемикач. Якщо підключення не видно, натисніть **Знайти всі**.",
+        "На Mac підключення додають і змінюють у програмі WireGuard з App Store, а тут є перемикач. Файли wg-quick з Homebrew теж видно, для них потрібен пароль.",
         { go: "vpn" },
       ]],
       ["openvpn", "OpenVPN", "Файл .ovpn, пароль і маршрути від сервера", [
@@ -93,6 +94,7 @@ const MANUAL = {
           "З одним сертифікатом зазвичай може працювати лише один комп'ютер.",
           "Якщо VPN запущено командою в терміналі, його видно як «Увімкнено іншою програмою». Вимкнути його можна лише там."] },
         "У Windows підключенням керує програма OpenVPN GUI. Пароль запитає вона.",
+        "На Mac тут є перемикач для програм, які додають підключення в системні параметри, на вкладку VPN. Підключення Tunnelblick лише видно, вмикайте їх у ньому.",
         { go: "vpn" },
       ]],
       ["zerotier", "ZeroTier", "ID мережі, схвалення та маршрути", [
@@ -145,7 +147,7 @@ const MANUAL = {
       ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пошук, SSH і віддалений стіл одним натисканням", [
         ["Відкрийте **Пристрої** й почніть вводити ім'я, адресу або власника.", "**Перевірити** показує, чи відповідає пристрій і чи з'єднання пряме.", "**Під'єднатися** відкриває SSH або віддалений стіл Windows. Програма запам'ятає користувача."],
-        "Відкриється звичайна програма комп'ютера, і пароль запитає вона. Для віддаленого стола в Linux потрібен freerdp або Remmina.",
+        "Відкриється звичайна програма комп'ютера, і пароль запитає вона. Для віддаленого стола в Linux потрібен freerdp або Remmina, на Mac програма Windows App з App Store.",
         "У списку є пристрої Tailscale і Headscale. WireGuard, OpenVPN і ZeroTier не повідомляють комп'ютеру, хто ще є в мережі. Адреси їхніх пристроїв дізнайтеся в адміністратора або в консолі ZeroTier і під'єднуйтеся звичайною програмою:",
         { code: "ssh user@10.9.0.5" },
         { tip: "На самому пристрої SSH або віддалений стіл мають бути ввімкнені." },
@@ -172,7 +174,7 @@ const MANUAL = {
         "**Надійність**",
         { list: ["У Linux програма отримує власний мережевий адаптер, тож нічого не йде повз правило. Коли мережу вимкнено, зв'язку немає.", "Запити імен ідуть через ту саму мережу.", "Прав адміністратора це не потребує."] },
         "**Браузери** відкриваються в окремому профілі: без ваших закладок і паролів, зате незалежно від звичайного вікна.",
-        { warn: "Програми, встановлені як snap, так не працюють. Виняток: браузери, вони отримують проксі. У Windows також використовується проксі, тож надійно правило діє лише для браузерів." },
+        { warn: "Програми, встановлені як snap, так не працюють. Виняток: браузери, вони отримують проксі. У Windows і на Mac також використовується проксі, тож надійно правило діє лише для браузерів, крім Safari." },
         "У терміналі за тим самим правилом можна запустити будь-що:",
         { code: "network-mesh run \"Робочий браузер\" psql -h db" },
         { go: "access" },
@@ -230,7 +232,8 @@ const MANUAL = {
         { list: [
           "Якщо доступ отримує Tailscale, підмережу треба схвалити в консолі, а в Headscale командою на сервері.",
           "Якщо доступ отримує інша мережа, для всього пристрою чи підмережі система один раз запитає пароль адміністратора. Для одного порту пароль потрібен лише в Linux і лише для портів до 1024.",
-          "Тоді пристрої тієї мережі мають знати шлях до адреси моста. У WireGuard додайте її на іншому боці до AllowedIPs, в OpenVPN і ZeroTier маршрут додають на сервері або в консолі. Для одного порту цього не треба."] },
+          "Тоді пристрої тієї мережі мають знати шлях до адреси моста. У WireGuard додайте її на іншому боці до AllowedIPs, в OpenVPN і ZeroTier маршрут додають на сервері або в консолі. Для одного порту цього не треба.",
+          "На Mac увесь пристрій або підмережу можна відкрити лише для **Цей комп'ютер**. Іншим пристроям мережі дайте один порт."] },
         { tip: "Вкладка **Карта** показує всі мости разом. Натисніть на міст, щоб перевірити його." },
         { go: "bridges" },
       ]],
@@ -318,6 +321,7 @@ const MANUAL = {
         "Це стосується мереж Tailscale і Headscale та мостів. Інші VPN працюють окремо:",
         { names: [["WireGuard", "Увімкніть **Підключатися автоматично** в його параметрах."], ["OpenVPN", "Після перезавантаження ввімкніть його перемикачем. У Linux є й інший спосіб: у системних параметрах вашого Wi-Fi або Ethernet, на вкладці «Загальне», увімкніть автоматичне підключення до VPN і виберіть його."], ["ZeroTier", "Стартує разом із системою сам."]], plain: true },
         "У GNOME значок у треї з'являється лише з розширенням AppIndicator.",
+        "На Mac значок стоїть у рядку меню вгорі. Червона кнопка вікна лише ховає програму, а завершує її **Вийти** в меню значка або Cmd+Q.",
         { go: "settings" },
       ]],
       ["backup", "Перенести на інший комп'ютер", "Резервна копія налаштувань", [
@@ -344,8 +348,9 @@ const MANUAL = {
         { list: ["Не вмикається: причину показано на сторінці **Інші VPN**. Найчастіше це пароль, прострочений сертифікат або відсутній пакет network-manager-openvpn.", "Увімкнено, але мережа не відкривається: додайте її в **Мережі через VPN**."] },
         "**ZeroTier**",
         { list: ["Стан «Чекає схвалення»: власник ще не дозволив пристрій.", "Стан «Мережі з таким ID немає»: помилка в ID.", "Пристрій не відповідає: перевірте, чи ввімкнено **Адреси й маршрути від мережі**."] },
-        "Побачити, яким шляхом система йде до адреси, у Linux можна так:",
+        "Побачити, яким шляхом система йде до адреси, у Linux можна першою командою, а на Mac другою:",
         { code: "ip route get 10.9.0.5" },
+        { code: "route -n get 10.9.0.5" },
         { go: "check" },
       ]],
       ["names", "Імена пристроїв не працюють", "Відкривається за адресою, але не за іменем", [
@@ -437,6 +442,7 @@ const MANUAL = {
           "If the connection disappears after a pause, set **Keep alive, s** to 25.",
           "The other side has to know this computer's public key. The **Edit** window shows it."] },
         "On Windows, the WireGuard program itself changes the options, and here is the switch. If you don't see a connection, press **Find all**.",
+        "On a Mac, connections are added and changed in the WireGuard app from the App Store, and here is the switch. Files of wg-quick from Homebrew are listed too and need the password.",
         { go: "vpn" },
       ]],
       ["openvpn", "OpenVPN", "The .ovpn file, password and routes from the server", [
@@ -452,6 +458,7 @@ const MANUAL = {
           "One certificate usually works on only one computer at a time.",
           "A VPN that was started by a command in a terminal shows as “Turned on by another program”. It can only be turned off there."] },
         "On Windows, the program OpenVPN GUI runs the connection and asks for the password.",
+        "On a Mac, there is a switch for programs that add their connection to the VPN page of System Settings. Connections of Tunnelblick are only shown; turn them on there.",
         { go: "vpn" },
       ]],
       ["zerotier", "ZeroTier", "Network ID, approval and routes", [
@@ -504,7 +511,7 @@ const MANUAL = {
       ]],
       ["devices", "Find a device and connect", "Search, SSH and remote desktop in one click", [
         ["Open **Devices** and start typing a name, an address or an owner.", "**Test** shows whether the device answers and whether the connection is direct.", "**Connect** opens SSH or Windows remote desktop. The program remembers the user."],
-        "An ordinary program of the computer opens and asks for the password. Remote desktop on Linux needs freerdp or Remmina.",
+        "An ordinary program of the computer opens and asks for the password. Remote desktop on Linux needs freerdp or Remmina, on a Mac the Windows App from the App Store.",
         "The list has devices of Tailscale and Headscale. WireGuard, OpenVPN and ZeroTier don't tell the computer who else is in the network. Ask the administrator for the addresses, or look in the ZeroTier console, and connect with an ordinary program:",
         { code: "ssh user@10.9.0.5" },
         { tip: "SSH or remote desktop must be turned on on the device itself." },
@@ -531,7 +538,7 @@ const MANUAL = {
         "**How reliable it is**",
         { list: ["On Linux the program gets a network adapter of its own, so nothing goes around the rule. When the network is off, there is no connection.", "Questions about names go through the same network.", "It needs no administrator rights."] },
         "**Browsers** open in a separate profile: without your bookmarks and passwords, but independent of the usual window.",
-        { warn: "Programs installed as snaps don't work this way. Browsers are the exception: they get a proxy. Windows uses a proxy too, so the rule is reliable only for browsers there." },
+        { warn: "Programs installed as snaps don't work this way. Browsers are the exception: they get a proxy. Windows and macOS use a proxy too, so the rule is reliable only for browsers there, except Safari." },
         "In a terminal, you can start anything under the same rule:",
         { code: "network-mesh run \"Work browser\" psql -h db" },
         { go: "access" },
@@ -589,7 +596,8 @@ const MANUAL = {
         { list: [
           "If Tailscale gets access, the subnet has to be approved in the console, and in Headscale by a command on the server.",
           "If another network gets access, a whole device or a subnet makes the system ask for the administrator's password once. One port needs it only on Linux and only for ports below 1024.",
-          "Devices of that network then have to know the way to the bridge's address. In WireGuard, add it to AllowedIPs on the other side. In OpenVPN and ZeroTier, the route is added on the server or in the console. One port does not need this."] },
+          "Devices of that network then have to know the way to the bridge's address. In WireGuard, add it to AllowedIPs on the other side. In OpenVPN and ZeroTier, the route is added on the server or in the console. One port does not need this.",
+          "On a Mac, a whole device or a subnet can be opened only to **This computer**. Give other devices of the network one port."] },
         { tip: "The **Map** tab shows all bridges together. Click a bridge to test it." },
         { go: "bridges" },
       ]],
@@ -677,6 +685,7 @@ const MANUAL = {
         "This is about Tailscale and Headscale networks and bridges. Other VPNs start on their own:",
         { names: [["WireGuard", "Turn on **Connect automatically** in its options."], ["OpenVPN", "After a restart, turn it on with its switch. Linux has another way: in the system's options of your Wi-Fi or Ethernet, on the General tab, turn on automatic connection to a VPN and choose it."], ["ZeroTier", "Starts together with the system by itself."]], plain: true },
         "GNOME shows the tray icon only with the AppIndicator extension.",
+        "On a Mac, the icon is in the menu bar at the top. The red button of the window only hides the program. **Quit** in the menu of the icon or Cmd+Q ends it.",
         { go: "settings" },
       ]],
       ["backup", "Move to another computer", "A backup of the settings", [
@@ -703,8 +712,9 @@ const MANUAL = {
         { list: ["It does not turn on: the **Other VPNs** page shows the reason. Usually it is the password, an expired certificate or the missing package network-manager-openvpn.", "It is on, but a network does not open: add it to **Networks through the VPN**."] },
         "**ZeroTier**",
         { list: ["It waits for approval: the owner has not allowed the device yet.", "There is no network with this ID: the ID has a mistake.", "A device does not answer: check that **Addresses and routes from the network** is on."] },
-        "On Linux, this shows which way the system takes to an address:",
+        "To see which way the system takes to an address, use the first command on Linux and the second one on a Mac:",
         { code: "ip route get 10.9.0.5" },
+        { code: "route -n get 10.9.0.5" },
         { go: "check" },
       ]],
       ["names", "Device names don't work", "It opens by address but not by name", [

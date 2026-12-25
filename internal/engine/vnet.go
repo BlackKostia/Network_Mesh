@@ -96,6 +96,15 @@ func assignVirtual(c *config.Config, old config.Config) (err error) {
 		_, ok := config.SystemInterface(b.From)
 		return ok && b.Kind != config.BridgePort
 	}
+	if !netsetup.CanForward {
+		for _, b := range c.Bridges {
+			if needed(b) && b.Enabled && b.From != config.SystemAny && !slices.ContainsFunc(old.Bridges, func(o config.Bridge) bool {
+				return o.ID == b.ID && o.Enabled && o.From == b.From && o.Kind == b.Kind
+			}) {
+				return &config.Error{Code: "bridge_only_this"}
+			}
+		}
+	}
 	bridged := slices.ContainsFunc(c.Bridges, needed)
 	if !bridged && c.Settings.PoolNet == "" {
 		return nil

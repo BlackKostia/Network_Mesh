@@ -24,6 +24,7 @@ import (
 // Info says what the surrounding application can do.
 type Info struct {
 	Window   bool      `json:"window"`   // the UI is in a desktop window
+	OS       string    `json:"os"`       // as Go calls it
 	Tray     bool      `json:"tray"`     // the desktop shows a tray icon
 	CanServ  bool      `json:"canServe"` // the system can run the program as a service
 	Login    bool      `json:"login"`    // starts at login

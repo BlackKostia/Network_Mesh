@@ -166,7 +166,7 @@ function sideOf(id) {
   if (!isSystem(id)) return netOf(id) || { id, name: "?", state: "off", ips: [], subnets: [] };
   if (id === ANY) return { id, name: far ? farName() : t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
   const n = state.system.find((x) => x.id === id);
-  const name = id.slice(3), kind = sysKind(name);
+  const name = id.slice(3), kind = n?.kind || sysKind(name);
   return { ips: [], subnets: [], ...n, id, name: kind ? `${kind} (${name})` : name, state: n ? "on" : "off" };
 }
 const bytes = (n) => {
@@ -1475,7 +1475,7 @@ function settingsPage() {
     h("div", { className: "settings" },
       h("section", {}, h("h2", {}, t("s_app")),
         host.window && [
-          opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
+          host.os !== "darwin" && opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
           opt("notify", t("s_notify"), t("s_notify_h")),
           hostOpt("login", t("s_login"), t("s_login_h")),
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
