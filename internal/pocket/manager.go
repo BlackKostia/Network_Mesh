@@ -367,9 +367,9 @@ func (m *Manager) planLocked() {
 func (m *Manager) WaitPlan(gen int) (Plan, bool) {
 	for {
 		m.mu.Lock()
-		p, c := m.plan, m.planned
+		p, c, on := m.plan, m.planned, m.cfg.On
 		m.mu.Unlock()
-		if p.Gen > gen {
+		if p.Gen > gen && p.On == on { // else the switch was turned and a new one is coming
 			return p, true
 		}
 		select {

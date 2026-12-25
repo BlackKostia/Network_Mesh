@@ -24,6 +24,8 @@ class MeshService : VpnService() {
     private val main = Handler(Looper.getMainLooper())
     private var planner: Thread? = null
     private var shown = ""
+    private var wanted = false
+    private var last = 0
 
     @Volatile
     private var alive = true
@@ -31,29 +33,45 @@ class MeshService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
         // Also when Android starts it, as an always-on VPN after a restart.
         foreground()
+        last = id
         if (intent?.action == STOP) {
-            stop()
+            wanted = false
+            if (planner == null) leave() else stop()
             return START_NOT_STICKY
         }
-        if (planner == null) {
-            running = true
-            planner = Thread({ follow() }, "planner").apply { start() }
-            main.post(watch)
-        }
+        wanted = true
+        if (planner == null) begin()
         return START_STICKY
     }
 
+    private fun begin() {
+        running = true
+        planner = Thread({ follow() }, "planner").apply { start() }
+        main.removeCallbacks(watch)
+        main.post(watch)
+    }
+
+    /** The planner sees it and ends the service. */
     private fun stop() {
-        (application as App).worker.post {
-            Core.power(false)
-            Core.tun(-1)
-            main.post { leave() }
-        }
+        (application as App).worker.post { Core.power(false) }
     }
 
     private fun leave() {
+        planner = null
+        if (wanted) return begin() // turned on again in the meantime
+        running = false
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfResult(last)
+        Tile.refresh(this)
+    }
+
+    /** The end of the planner: off, or [lost] when Android does not give the VPN. */
+    private fun end(lost: Boolean) {
+        Core.tun(-1)
+        main.post {
+            if (lost) wanted = false
+            leave()
+        }
     }
 
     private fun follow() {
@@ -63,12 +81,7 @@ class MeshService : VpnService() {
             val plan = Core.next(gen)
             if (!alive) return
             gen = plan.optInt("gen", gen)
-            if (!plan.optBoolean("on")) {
-                if (gen <= 1) continue // from before the switch was turned
-                Core.tun(-1)
-                main.post { leave() }
-                return
-            }
+            if (!plan.optBoolean("on")) return end(false)
             // The old interface stays until the new one is there, so nothing gets
             // past the VPN in between.
             val fd = try {
@@ -79,9 +92,7 @@ class MeshService : VpnService() {
             }
             if (fd == null) { // another VPN has taken the place, or the user has withdrawn the right
                 Core.power(false)
-                Core.tun(-1)
-                main.post { leave() }
-                return
+                return end(true)
             }
             Core.tun(fd)
         }
@@ -117,7 +128,10 @@ class MeshService : VpnService() {
     private fun JSONArray.texts() = List(length()) { getString(it) }
 
     /** Another VPN took over, or the user turned this one off in the settings. */
-    override fun onRevoke() = stop()
+    override fun onRevoke() {
+        wanted = false
+        stop()
+    }
 
     override fun onDestroy() {
         alive = false

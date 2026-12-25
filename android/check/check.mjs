@@ -184,9 +184,11 @@ await sleep(1500);
 shot("notification");
 sh("cmd statusbar collapse");
 
-// Always on, after a restart of the phone.
-if (process.env.RESTART !== "0") {
-  sh(`settings put secure always_on_vpn_app ${app}; settings put secure always_on_vpn_lockdown 0`);
+// After a restart of the phone: by itself on some, as the always-on VPN with
+// everything else blocked on others.
+const always = sdk === 35;
+{
+  if (always) sh(`settings put secure always_on_vpn_app ${app}; settings put secure always_on_vpn_lockdown 1`);
   adb("reboot");
   await sleep(5000);
   adb("wait-for-device");
@@ -194,14 +196,27 @@ if (process.env.RESTART !== "0") {
   sh("wm dismiss-keyguard; input keyevent 82");
   await until("the VPN starts with the phone", () => sh(`pidof ${app}`) !== "", 90);
   await everything("after a restart: ");
-  sh("settings delete secure always_on_vpn_app");
+  await reach("the internet after a restart", outHost, outPort, "outside");
   await openApp();
+  if (always) {
+    await js("turn(false)");
+    await sleep(3000);
+    check("blocked without the VPN", say(outHost, outPort) === "", "");
+    await js("turn(true)");
+    await everything("after off and on: ");
+  }
 }
 
+for (let i = 0; i < 2; i++) { // off and on, also quickly
+  await js("turn(false)");
+  if (i) await sleep(3000);
+  await js("turn(true)");
+}
+await everything("after quick presses: ");
 await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
 await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s; });
-await reach("the phone works as before", outHost, outPort, "outside");
+if (sdk !== 35) await reach("the phone works as before", outHost, outPort, "outside");
 console.log("::group::logcat\n" + sh("logcat -d -t 400 AndroidRuntime:E NetworkMesh:* DEBUG:F Vpn:* '*:S'") + "\n::endgroup::");
 console.log(failed ? `${failed} checks failed` : "all checks passed");
 process.exit(failed ? 1 : 0);
