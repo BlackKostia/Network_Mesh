@@ -1,6 +1,7 @@
 package elevate
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"unsafe"
@@ -31,11 +32,15 @@ type shellExecuteInfo struct {
 var shellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
 
 // Windows passes on nothing but a number from the administrator's part, so its
-// error goes through a value that everybody can read.
+// error and what it prints go through values that everybody can read.
 const (
 	reportKey   = `SOFTWARE\Network_Mesh`
 	reportValue = "Error"
+	outputValue = "Output"
 )
+
+// Output takes what the administrator's part has for Run. It must not be secret.
+var Output = &bytes.Buffer{}
 
 // Report leaves the result of the administrator's part for Run.
 func Report(err error) {
@@ -44,15 +49,19 @@ func Report(err error) {
 		return
 	}
 	defer k.Close()
+	k.DeleteValue(outputValue)
 	if err == nil {
 		k.DeleteValue(reportValue)
+		if Output.Len() > 0 {
+			k.SetStringValue(outputValue, Output.String())
+		}
 		return
 	}
 	k.SetStringValue(reportValue, err.Error())
 }
 
-// Run runs exe as administrator and waits for it. Windows does not pass on what
-// it prints, so the string is always empty.
+// Run runs exe as administrator, waits for it and returns what it has written to
+// Output.
 func Run(exe string, args ...string) (string, error) {
 	const seeMaskNoCloseProcess = 0x40
 	params := windows.ComposeCommandLine(args)
@@ -78,14 +87,20 @@ func Run(exe string, args ...string) (string, error) {
 	if err := windows.GetExitCodeProcess(info.hProcess, &code); err != nil {
 		return "", err
 	}
-	if code != 0 {
-		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, reportKey, registry.QUERY_VALUE|registry.WOW64_64KEY); err == nil {
-			defer k.Close()
-			if msg, _, err := k.GetStringValue(reportValue); err == nil && msg != "" {
-				return "", errors.New(msg)
-			}
+	read := func(name string) string {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, reportKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			return ""
 		}
-		return "", fmt.Errorf("the administrator's part failed (exit code %d)", code)
+		defer k.Close()
+		s, _, _ := k.GetStringValue(name)
+		return s
 	}
-	return "", nil
+	if code == 0 {
+		return read(outputValue), nil
+	}
+	if msg := read(reportValue); msg != "" {
+		return "", errors.New(msg)
+	}
+	return "", fmt.Errorf("the administrator's part failed (exit code %d)", code)
 }

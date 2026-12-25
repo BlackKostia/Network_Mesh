@@ -370,6 +370,66 @@ func TestRealAllApps(t *testing.T) {
 	outside("at the end")
 }
 
+// TestRealInterruptions is about what happens to a computer all the time: it
+// sleeps, its network goes away and comes back, and a part of the program dies.
+func TestRealInterruptions(t *testing.T) {
+	realExe(t)
+	l := realLab(t)
+	a := newApp(t, l)
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	defer func() {
+		a.must("allapps", map[string]bool{"Remove": true}, nil)
+		a.run("permit")
+	}()
+	dev := a.bridge(config.Bridge{Name: "device", Kind: "device", From: config.SystemAny, To: "h", TargetHost: "nas"})
+	a.run("permit")
+	nas := a.bridgeOn(dev).VirtualIP
+	works := func(when string) {
+		t.Helper()
+		start := time.Now()
+		expect(t, "a name "+when, "home-nas hi", osDial("tcp", "nas.home.tsm:80"))
+		expect(t, "the other network "+when, "work-server hi", osDial("tcp", "server.work.tsm:80"))
+		expect(t, "a bridge "+when, "home-nas hi", osDial("tcp", nas+":80"))
+		eventually(t, "other names "+when, func() error { _, err := net.LookupHost("github.com"); return err })
+		t.Logf("%s: works after %v", when, time.Since(start).Round(100*time.Millisecond))
+	}
+	works("at first")
+
+	pids := []int{a.cmd.Process.Pid}
+	service := func() (pid int) {
+		fmt.Sscan(shell("(Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshNet'\").ProcessId"), &pid)
+		return pid
+	}
+	if onWindows {
+		pids = append(pids, service())
+	}
+	for _, pid := range pids {
+		if err := freeze(pid, true); err != nil {
+			t.Fatal(pid, err)
+		}
+	}
+	time.Sleep(200 * time.Second) // WireGuard forgets its keys after 180
+	for _, pid := range pids {
+		if err := freeze(pid, false); err != nil {
+			t.Fatal(pid, err)
+		}
+	}
+	works("after a sleep")
+	if !onWindows {
+		return // the machine needs its network, and systemd its unit
+	}
+
+	// As a cable that is pulled out for a while.
+	t.Log(shell("$n = Get-NetAdapter -Physical | Where-Object Status -eq Up; $n | Disable-NetAdapter -Confirm:$false; Start-Sleep 40; $n | Enable-NetAdapter -Confirm:$false; $n | Format-Table Name,InterfaceDescription"))
+	works("after the network was gone")
+
+	if err := exec.Command("taskkill", "/F", "/PID", fmt.Sprint(service())).Run(); err != nil {
+		t.Fatal(err)
+	}
+	works("after the service of the adapter died")
+}
+
 // farDial connects from the other device of a VPN.
 type farDial func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 
@@ -727,9 +787,13 @@ func TestRealZeroTier(t *testing.T) {
 	if far == "" {
 		t.Skip("NM_REAL_ZT is not set")
 	}
+	id := ""
 	defer func() {
 		if c, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", far, donePort), 5*time.Second); err == nil {
 			c.Close()
+		}
+		if list, err := vpn.ZeroTier(exe, "leave", id); err != nil || len(list) != 0 {
+			t.Errorf("after leaving: %+v %v", list, err)
 		}
 	}()
 	patient := func(what string) {
@@ -766,6 +830,14 @@ func TestRealZeroTier(t *testing.T) {
 		t.Error(err)
 	}
 	patient("the network after a pause")
+	list, err := vpn.ZeroTier(exe)
+	if err != nil || len(list) != 1 || list[0].Status != "OK" {
+		t.Fatalf("networks: %+v %v", list, err)
+	}
+	id = list[0].ID
+	if list, err = vpn.ZeroTier(exe, "allowDNS", id, "1"); err != nil || len(list) != 1 || !list[0].DNS {
+		t.Errorf("a changed option: %+v %v", list, err)
+	}
 	var side, self string
 	for _, a := range systemAddrs() {
 		if a.prefix.Contains(netip.MustParseAddr(far)) {

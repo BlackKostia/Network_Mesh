@@ -43,3 +43,9 @@ func Installed(string) []App {
 	slices.SortFunc(out, func(a, b App) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out
 }
+
+// CanShortcut reports whether Shortcut works on this system.
+const CanShortcut = false
+
+func Shortcut(string, string, string, string, bool) error { return nil }
+func Shortcuts() []string                                 { return []string{} }

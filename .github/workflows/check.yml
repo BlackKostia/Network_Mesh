@@ -111,7 +111,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -150,6 +150,17 @@ jobs:
       - name: A bridge opens nothing else
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealForwarding$' '-test.v' '-test.timeout=8m'
+      - name: Browsers with a network of their own
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealPrograms$' '-test.v' '-test.timeout=12m'
+      - name: OpenVPN
+        if: ${{ !cancelled() }}
+        run: |
+          choco install openvpn -y --no-progress | Select-Object -Last 5
+          ./real.test.exe '-test.run=^TestRealOpenVPN$' '-test.v' '-test.timeout=5m'
+      - name: Sleep, no network, a dead service
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealInterruptions$' '-test.v' '-test.timeout=12m'
       - name: Find nearby
         if: ${{ !cancelled() }}
         env: { NEARBY_TEST: 1 }
@@ -219,6 +230,8 @@ jobs:
           $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
           $key = & "$wg\wg.exe" genkey
           "[Interface]`nPrivateKey = $key`nAddress = 10.70.0.1/24" | Set-Content "$dir\nm-window.conf"
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+          Start-Service TermService
           npm install --no-save --no-audit --no-fund playwright-core
       - name: Use the window
         run: |
@@ -293,6 +306,9 @@ jobs:
       - name: A bridge opens nothing else
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
+      - name: Sleep
+        if: ${{ !cancelled() }}
+        run: ./real.test -test.run '^TestRealInterruptions$' -test.v -test.timeout 10m
       - name: Find nearby
         if: ${{ !cancelled() }}
         env: { NEARBY_TEST: 1 }

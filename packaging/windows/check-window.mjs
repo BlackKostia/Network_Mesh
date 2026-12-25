@@ -54,9 +54,49 @@ for (const id of ["nav-home", "nav-networks"]) {
   console.log(`::group::${id}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
 }
 
+// WireGuard is added and deleted in the window.
+const key = execFileSync("C:\\Program Files\\WireGuard\\wg.exe", ["genkey"], { encoding: "utf8" }).trim();
+const added = await call("host/vpnimport", { name: "nm-added", text: `[Interface]\nPrivateKey = ${key}\nAddress = 10.71.0.1/24\n` });
+check("WireGuard is added", added.id === "wg:nm-added" && (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.remove), JSON.stringify(added));
+check("other accounts cannot read its key", !/Users|Everyone/.test(ps("(Get-Acl 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*').Access.IdentityReference")), ps("(Get-Acl 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*').Access.IdentityReference"));
+await call("host/vpn", { id: "wg:nm-added", enabled: true });
+await until("the added WireGuard is on", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.on && v.devs?.length));
+await call("host/vpnremove", { id: "wg:nm-added" });
+await until("WireGuard is deleted", async () => !(await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added") && !ps("Get-ChildItem 'C:\\Program Files\\WireGuard\\Data\\Configurations' -Filter nm-added*"));
+const wrong = await call("host/vpnimport", { name: "nm-wrong", text: "[Interface]\nPrivateKey = no\n" }).catch(e => e.message);
+check("wrong settings are refused", /vpn_file/.test(wrong), JSON.stringify(wrong));
+
+// A browser with a network of its own, from the Start menu.
+const apps = await call("host/apps", { name: "uk" });
+const chrome = apps.find(a => a.name === "Google Chrome");
+check("browsers are found", chrome && apps.some(a => a.name === "Microsoft Edge"), JSON.stringify(apps));
+const { id: rule } = await call("program/save", { id: "", name: "Робочий Chrome", command: chrome.command, net: "if:nm-window", direct: false });
+await call("host/shortcut", { id: rule, name: "Робочий Chrome", enabled: true });
+const link = "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Network_Mesh\\*.lnk";
+check("the shortcut is there", ps(`@(Get-ChildItem "${link}").Count`) === "1" && (await call("host")).programs.shortcuts.includes(rule));
+ps(`Start-Process (Get-ChildItem "${link}").FullName`);
+const mine = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object CommandLine -match 'programs.${rule}' | Select-Object -First 1`;
+await until("the shortcut opens the browser", () => ps(`(${mine}).CommandLine`).includes("--proxy-server=socks5://127.0.0.1:"));
+ps("Stop-Process -Force -Name chrome -ErrorAction SilentlyContinue");
+await call("program/remove", { id: rule });
+await call("host/forget", { id: rule });
+check("the shortcut is gone", ps(`@(Get-ChildItem "${link}" -ErrorAction SilentlyContinue).Count`) === "0");
+
+// SSH that cannot connect leaves its message on the screen, and the remote
+// desktop asks for the password of the right user. The screenshot shows both.
+await call("host/connect", { kind: "ssh", profile: "if:nm-window", host: "10.70.0.1", port: 9, user: "someone" });
+await until("the window of ssh stays", async () => { await sleep(4000); return ps(`(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -match HostKeyAlias).CommandLine`); });
+await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
+await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
+
 const run = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).TailscaleMany";
 await call("host/login", { enabled: true });
 check("starts at login", ps(run).includes("network-mesh.exe") && (await call("host")).login, ps(run));
+const approved = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+ps(`New-Item -Force '${approved}' | Out-Null; Set-ItemProperty '${approved}' TailscaleMany ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
+check("sees that the Task Manager has switched it off", !(await call("host")).login);
+await call("host/login", { enabled: true });
+check("switches it on again", (await call("host")).login);
 await call("host/login", { enabled: false });
 check("does not start at login", !ps(run) && !(await call("host")).login, ps(run));
 
