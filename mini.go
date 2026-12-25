@@ -46,6 +46,9 @@ func (w *window) toggleMini() {
 }
 
 func (w *window) placeMini() {
+	if besideClock() {
+		return
+	}
 	screens, err := runtime.ScreenGetAll(w.ctx)
 	if err != nil {
 		return
@@ -70,7 +73,8 @@ func (w *window) hideMini() {
 	}
 }
 
-// leaveMini makes the window the usual one again, shown or not.
+// leaveMini makes the window the usual one again, shown or not. It is maximised
+// only when it is shown, because Windows shows a window that is maximised.
 func (w *window) leaveMini() {
 	if !w.mini.CompareAndSwap(true, false) {
 		return
@@ -81,9 +85,7 @@ func (w *window) leaveMini() {
 	runtime.WindowSetSize(w.ctx, size.Width, size.Height)
 	runtime.WindowSetMinSize(w.ctx, minWidth, minHeight)
 	runtime.WindowCenter(w.ctx)
-	if size.Max {
-		runtime.WindowMaximise(w.ctx)
-	}
+	w.maximise.Store(size.Max)
 }
 
 func (w *window) tellMini() {

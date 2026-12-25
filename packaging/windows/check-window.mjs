@@ -17,14 +17,17 @@ async function until(what, f) {
   check(what, false, JSON.stringify(last));
 }
 
-let browser;
-for (let i = 0; !browser; i++, await sleep(1000)) {
-  try { browser = await chromium.connectOverCDP("http://127.0.0.1:9333"); } catch (e) { if (i > 40) throw e; }
+let browser, page;
+async function connect() {
+  browser = null;
+  for (let i = 0; !browser; i++, await sleep(1000)) {
+    try { browser = await chromium.connectOverCDP("http://127.0.0.1:9333"); } catch (e) { if (i > 40) throw e; }
+  }
+  for (let i = 0; !(page = browser.contexts()[0].pages()[0]) && i < 40; i++) await sleep(500);
+  page.on("pageerror", e => errors.push(e.message));
 }
-let page;
-for (let i = 0; !(page = browser.contexts()[0].pages()[0]) && i < 40; i++) await sleep(500);
 const errors = [];
-page.on("pageerror", e => errors.push(e.message));
+await connect();
 const call = (path, body) => page.evaluate(async ([path, body]) => {
   const r = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
   const out = await r.json();
@@ -121,14 +124,22 @@ check("the quick window is by the clock", small && small[2] - small[0] < 420 && 
 check("it lists the networks", /nm-window/.test(await page.innerText("#main")));
 console.log(`::group::quick.jpg\n${ps(shot)}\n::endgroup::`);
 if (small) {
+  // While Playwright is connected, the page believes that it has the focus.
+  await browser.close();
   ps(win + `[W]::Click(${(small[0] + small[2]) >> 1}, ${small[3] - 90})`);
   await sleep(1000);
   check("it stays while it is used", !!place());
   ps(win + "[W]::Click(20, 300)");
   await until("it hides after a click elsewhere", () => !place());
+  tap();
+  await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
+  // Windows gives the focus only after a real click on the icon, so click here.
+  ps(win + `[W]::Click(${(small[0] + small[2]) >> 1}, ${small[3] - 90}); Start-Sleep 1; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
+  await until("it hides after Esc", () => !place());
+  tap();
+  await sleep(2000);
+  await connect();
 }
-tap();
-await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
 await call("host/mini", { full: true });
 await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
 
@@ -136,7 +147,8 @@ await until("the usual window has its size again", () => { const p = place(); re
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");
 const sent = call("host/send", { via: "if:nm-window", once: false, expires: new Date(Date.now() + 36e5).toISOString() }).catch(e => ({ error: e.message }));
 await sleep(4000);
-ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
+// The window is behind others here, so its dialog gets the keys after a click.
+ps(win + "Add-Type -AssemblyName System.Windows.Forms; $h = [W]::FindWindowEx(0, 0, '#32770', 'Open'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); [W]::Click($r.L + 290, $r.B - 60); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
 const chosen = await Promise.race([sent, sleep(20000).then(() => ({ error: "the dialog is still open" }))]);
 check("a file is chosen in the dialog", !!chosen.id, JSON.stringify(chosen));
 if (chosen.error) console.log(`::group::dialog.jpg\n${ps(shot)}\n::endgroup::`);
