@@ -8,7 +8,7 @@ const [folder, apk] = process.argv.slice(2);
 const app = "io.github.blackkostia.networkmesh.test";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 180000 }).trim();
-const sh = line => { const r = spawnSync("adb", ["shell", line], { encoding: "utf8", timeout: 30000 }); return ((r.stdout || "") + (r.stderr || "")).trim(); };
+const sh = line => { const r = spawnSync("adb", ["shell", line], { encoding: "utf8", timeout: 30000, maxBuffer: 1 << 28 }); return ((r.stdout || "") + (r.stderr || "")).trim(); };
 let failed = 0;
 const check = (what, ok, more = "") => { console.log(ok ? "ok  " : "FAIL", what, ok ? "" : more); if (!ok) failed++; return ok; };
 async function until(what, f, seconds = 40) {
@@ -39,7 +39,7 @@ const reach = (what, host, port, want, seconds) => until(`${what}: ${host}`, () 
 // The page of the app, over the debugging port of its WebView.
 let socket, last = 0;
 const answers = new Map();
-const trouble = () => sh("logcat -d -b crash -t 120") + "\n" + sh(`logcat -d -t 3000 | grep -iE "networkmesh|libmesh|GoLog|ActivityManager: (Killing|Process)" | tail -60`);
+const trouble = () => sh("logcat -d -t 6000").split("\n").filter(l => /networkmesh|NetworkMesh|libmesh|GoLog|AndroidRuntime|DEBUG  /.test(l)).slice(-80).join("\n");
 async function openApp() {
   const start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
   for (let i = 0; ; i++) {
@@ -54,7 +54,7 @@ async function openApp() {
       await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("socket")); });
       if (await js("typeof state === 'object' && !!state") === true) return;
       throw new Error("the page is empty");
-    } catch (e) { if (i > 40) throw e; }
+    } catch (e) { if (i > 20) throw e; }
     await sleep(500);
   }
 }

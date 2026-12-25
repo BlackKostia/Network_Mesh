@@ -17,7 +17,7 @@ for abi in ${ABIS:-arm64-v8a armeabi-v7a x86_64}; do
   CGO_ENABLED=1 GOOS=android GOARCH=$arch GOARM=7 \
     CC=$bin/$triple$api-clang CXX=$bin/$triple$api-clang++ \
     CGO_CFLAGS="-O2 -I$here/build/zerotier/include" \
-    CGO_LDFLAGS="-L$lib -lztcore -static-libstdc++ -lc++abi -Wl,-z,max-page-size=16384" \
+    CGO_LDFLAGS="-L$lib -lztcore -lc++_static -lc++abi -lm -Wl,--no-undefined -Wl,-z,max-page-size=16384" \
     go build -trimpath -tags zerotier -buildmode=c-shared -ldflags "-s -w" \
     -o "app/src/main/jniLibs/$abi/libmesh.so" ./core
 done
