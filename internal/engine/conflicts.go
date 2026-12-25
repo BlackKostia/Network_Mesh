@@ -67,7 +67,7 @@ func physical(name string, tunnel func(string) bool) bool {
 	return !tunnel(name) && !virtualName.MatchString(name)
 }
 
-var virtualName = regexp.MustCompile(`(?i)^(zt|zerotier|wg|wireguard|tun|tap|tailscale|openvpn|docker|br-|virbr|vmnet|vmware|vbox|virtualbox|vethernet|podman|cni|flannel|lxc|incus)`)
+var virtualName = regexp.MustCompile(`(?i)^(zt|feth|vmenet|bridge1\d\d$|zerotier|wg|wireguard|tun|tap|tailscale|openvpn|docker|br-|virbr|vmnet|vmware|vbox|virtualbox|vethernet|podman|cni|flannel|lxc|incus)`)
 
 // findConflicts compares the routes of the computer with those of our networks.
 // winner says which adapter the system uses for an address.

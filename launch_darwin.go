@@ -46,6 +46,20 @@ func inTerminal(args []string) error {
 	return exec.Command("/usr/bin/open", path).Run()
 }
 
+func start(args []string) error {
+	c := exec.Command(args[0], args[1:]...)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	go c.Wait()
+	return nil
+}
+
+// notice shows a message without a window.
+func notice(text string) {
+	exec.Command("/usr/bin/osascript", "-e", "on run argv", "-e", `display notification (item 1 of argv) with title "Network_Mesh"`, "-e", "end run", text).Run()
+}
+
 // openDesktop shows the Windows desktop at addr. The program asks for the
 // password.
 func openDesktop(addr, user, _ string) error {

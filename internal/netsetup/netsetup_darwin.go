@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -212,7 +213,21 @@ func freeAddr(addr string) error {
 }
 
 // Routes lists the networks in the routing table, without default routes.
-func Routes() (out []SysRoute) {
+func Routes() []SysRoute {
+	return slices.DeleteFunc(table(), func(r SysRoute) bool { return r.Dst.Bits() == 0 })
+}
+
+// Defaults lists the adapters that a default route leads to.
+func Defaults() (out []string) {
+	for _, r := range table() {
+		if r.Dst.Bits() == 0 && !slices.Contains(out, r.Iface) {
+			out = append(out, r.Iface)
+		}
+	}
+	return out
+}
+
+func table() (out []SysRoute) {
 	rib, err := route.FetchRIB(unix.AF_INET, route.RIBTypeRoute, 0)
 	if err != nil {
 		return nil
@@ -245,7 +260,7 @@ func Routes() (out []SysRoute) {
 			bits, _ = net.IPMask(mask.IP[:]).Size()
 		}
 		p := netip.PrefixFrom(netip.AddrFrom4(dst.IP), bits).Masked()
-		if bits == 0 || p.Addr().IsMulticast() || p.Addr().IsLoopback() || p.Addr().IsLinkLocalUnicast() {
+		if p.Addr().IsMulticast() || p.Addr().IsLoopback() || p.Addr().IsLinkLocalUnicast() {
 			continue
 		}
 		out = append(out, SysRoute{name, p})
@@ -259,6 +274,27 @@ func Upstreams() (out []netip.Addr) {
 	for line := range strings.Lines(string(b)) {
 		if f := strings.Fields(line); len(f) > 1 && f[0] == "nameserver" {
 			if ip, err := netip.ParseAddr(f[1]); err == nil {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out
+}
+
+// DNSOf lists the name servers that belong to an adapter.
+func DNSOf(iface string) []netip.Addr {
+	out, _ := exec.Command("/usr/sbin/scutil", "--dns").Output()
+	return parseDNS(string(out), iface)
+}
+
+func parseDNS(text, iface string) (out []netip.Addr) {
+	for block := range strings.SplitSeq(text, "\nresolver #") {
+		if !strings.Contains(block, " ("+iface+")\n") {
+			continue
+		}
+		for line := range strings.Lines(block) {
+			k, v, _ := strings.Cut(strings.TrimSpace(line), " : ")
+			if ip, err := netip.ParseAddr(v); err == nil && strings.HasPrefix(k, "nameserver[") && !slices.Contains(out, ip) {
 				out = append(out, ip)
 			}
 		}

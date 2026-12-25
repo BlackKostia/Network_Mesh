@@ -5,8 +5,6 @@ name: macOS
 on:
   workflow_dispatch:
   pull_request:
-  push:
-    branches: ["claude/**"]
 
 permissions:
   contents: read

@@ -15,7 +15,7 @@ var ports struct {
 
 // Kind says what an adapter is. In macOS Wi-Fi and Ethernet are both "en".
 func Kind(name string) string {
-	if strings.HasPrefix(name, "bridge") || strings.HasPrefix(name, "vmenet") {
+	if strings.HasPrefix(name, "bridge1") || strings.HasPrefix(name, "vmenet") {
 		return "VM"
 	}
 	if strings.HasPrefix(name, "feth") {

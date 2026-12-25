@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,7 +44,9 @@ func TestMac(t *testing.T) {
 		}
 		return out
 	}
-	kernel := func(when string) { t.Logf("%s:\n%s", when, sh("netstat -rnf inet | grep -v '^[0-9.]* *[0-9a-f:]* *UHL'")) }
+	kernel := func(when string) {
+		t.Logf("%s:\n%s", when, sh("netstat -rnf inet | grep -v '^[0-9.]* *[0-9a-f:]* *UHL'"))
+	}
 	before := table()
 	t.Log(before)
 	kernel("before")
@@ -93,6 +96,28 @@ func TestMac(t *testing.T) {
 	got, err := dial("tcp", ip+":81")()
 	t.Logf("own address of the interface: %q %v", got, err)
 	t.Log(sh("lsof -nP -a -p " + fmt.Sprint(os.Getpid()) + " -i | grep -E ':8[123]( |$)'"))
+
+	// One program through one network, and one adapter whatever the routes say.
+	update(t, m, func(c *config.Config) {
+		c.Programs = []config.Program{{ID: "p", Name: "p", Command: "true", Net: "h"}}
+	})
+	if proxy, err := m.proxyFor("p"); err != nil {
+		t.Error(err)
+	} else if out := sh("curl -sS -m8 --http0.9 -x socks5h://" + proxy + " http://nas"); !strings.Contains(out, "home-nas") {
+		t.Error(out)
+	} else {
+		t.Logf("a program's proxy: %q", out)
+	}
+	for iface, want := range map[string]bool{lan.iface: true, "lo0": false} {
+		c, err := dialThrough(t.Context(), iface, "tcp", netip.MustParseAddrPort("1.1.1.1:443"))
+		if (err == nil) != want {
+			t.Errorf("through %s: %v", iface, err)
+		}
+		if err == nil {
+			c.Close()
+		}
+	}
+	t.Logf("default routes: %v, name servers: %v, conflicts: %+v", netsetup.Defaults(), netsetup.DNSOf(lan.iface), m.State().Conflicts)
 
 	if err := m.Update(func(c *config.Config) error {
 		c.Bridges = []config.Bridge{{ID: "x", Kind: "device", From: config.SystemPrefix + lan.iface, To: "h", TargetHost: "nas", Enabled: true}}
