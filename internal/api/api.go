@@ -468,6 +468,13 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]string{"text": m.Report()}, nil)
+	})
+	post(mux, "recovery/seen", func(r *http.Request, in struct{}) (any, error) {
+		m.RecoverySeen()
+		return nil, nil
+	})
 	post(mux, "device/look", func(r *http.Request, in struct{}) (any, error) {
 		m.LookNearby(r.Context())
 		return nil, nil

@@ -88,7 +88,7 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 			}
 		}
 		state := p.State
-		if state == "starting" || state == "stopping" {
+		if state == "starting" || state == "stopping" || p.Offline {
 			state = "lost"
 			if _, ok := w.was[id]; !ok {
 				continue // the first connection is still coming up

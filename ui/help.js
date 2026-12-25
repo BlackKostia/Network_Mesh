@@ -347,6 +347,18 @@ const MANUAL = {
       ]],
     ]],
     ["Якщо щось не так", [
+      ["nolink", "Мережа пише «Немає зв'язку»", "Що це означає і що робити", [
+        "Мережа підключена, але її сервер зараз не відповідає. Уже відкриті з'єднання часто працюють далі, бо пристрої говорять напряму. Нові пристрої та зміни з'являться, коли зв'язок повернеться.",
+        ["Перевірте, чи відкривається будь-який сайт. Якщо ні, справа в інтернеті.", "Якщо без зв'язку лише одна мережа, справа в її сервері. Для Headscale запитайте того, хто його тримає.", "Зачекайте. Мережа відновиться сама, перезапускати програму не треба."],
+        "Значок біля годинника показує стан, навіть коли вікно закрите: сірий означає, що все вимкнено, а помаранчева крапка, що якась мережа потребує уваги.",
+        { go: "networks" },
+      ]],
+      ["report", "Повідомити про проблему", "Звіт без ваших приватних даних", [
+        ["Відкрийте **Налаштування**, розділ **Про програму**, і натисніть **Повідомити про проблему**.", "Перегляньте звіт і натисніть **Копіювати**.", "Опишіть, що сталося, і вставте звіт на GitHub або в лист розробнику."],
+        "У звіті є версія, система, стан мереж і останні рядки журналу. Назви мереж, адреси, імена й ключі програма замінює. Сама вона нічого не надсилає.",
+        { warn: "Сторінку на GitHub бачать усі. Перегляньте звіт, перш ніж надсилати." },
+        { go: "settings" },
+      ]],
       ["check", "Пристрій або сайт не відкривається", "Знайти, де саме обрив", [
         "**Будь-яка мережа**",
         ["Відкрийте **Діагностику** й натисніть **Перевірити все**.", "Подивіться на перший червоний рядок. Він каже, де обрив і що зробити.", "Окрему адресу перевіряє кнопка **Перевірити адресу**."],
@@ -720,6 +732,18 @@ const MANUAL = {
       ]],
     ]],
     ["If something is wrong", [
+      ["nolink", "A network says “No link”", "What it means and what to do", [
+        "The network is connected, but its server does not answer now. Open connections often go on, because the devices talk directly. New devices and changes appear when the link is back.",
+        ["Check whether any website opens. If not, it is the internet.", "If only one network has no link, it is its server. For Headscale, ask whoever runs it.", "Wait. The network recovers by itself, there is no need to restart the program."],
+        "The icon by the clock shows the state even when the window is closed: grey means that everything is off, an orange dot means that a network needs attention.",
+        { go: "networks" },
+      ]],
+      ["report", "Report a problem", "A report without your private data", [
+        ["Open **Settings**, section **About**, and press **Report a problem**.", "Look the report over and press **Copy**.", "Describe what happened and paste the report on GitHub or into a mail to the developer."],
+        "The report has the version, the system, the state of the networks and the last lines of the log. The program replaces names of networks, addresses, people and keys. It sends nothing by itself.",
+        { warn: "Everybody can see the page on GitHub. Look the report over before you send it." },
+        { go: "settings" },
+      ]],
       ["check", "A device or site does not open", "Find where the way breaks", [
         "**Any network**",
         ["Open **Diagnostics** and press **Check everything**.", "Look at the first red line. It says where the way breaks and what to do.", "**Check an address** tests a single address."],

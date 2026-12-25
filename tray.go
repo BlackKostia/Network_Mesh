@@ -4,11 +4,13 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"fyne.io/systray"
 
 	"network-mesh/internal/engine"
+	"network-mesh/internal/vpn"
 )
 
 const (
@@ -70,11 +72,16 @@ func trayMenu(w *window) {
 	systray.AddSeparator()
 	quit := systray.AddMenuItem(trayText["uk"]["quit"], "")
 
-	last := ""
+	last, look := "", lookOn
 	update := func() {
 		var s engine.State
 		if w.call("GET", "state", nil, &s) != nil {
 			return
+		}
+		l := w.vpns.Load()
+		if next := trayLook(s, l != nil && slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool { return v.On })); next != look {
+			look = next
+			showLook(look)
 		}
 		text := trayText[s.Settings.Language]
 		on, fixed, key := 0, 0, s.Settings.Language
@@ -85,7 +92,7 @@ func trayMenu(w *window) {
 			}
 			list = append(list, trayNet{p.ID, p.Name, p.Enabled, false})
 		}
-		if l := w.vpns.Load(); l != nil {
+		if l != nil {
 			for _, v := range l.VPNs {
 				if v.On {
 					on++

@@ -533,21 +533,67 @@ func path(dir string) string { return filepath.Join(dir, "config.json") }
 
 // Load reads the configuration, or returns the default if there is none yet.
 func Load(dir string) (Config, error) {
-	c := Default()
-	b, err := os.ReadFile(path(dir))
+	c, err := read(path(dir))
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
+		return Default(), nil
 	}
+	return c, err
+}
+
+func read(name string) (Config, error) {
+	c := Default()
+	b, err := os.ReadFile(name)
 	if err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("%s: %w", path(dir), err)
+		return c, fmt.Errorf("%s: %w", name, err)
 	}
 	return c, c.Validate()
 }
 
-// Save writes the configuration atomically.
+// Recovery says that the configuration could not be read at the start.
+type Recovery struct {
+	// Kind is "restored" if the copy of the last good configuration took its
+	// place, or "reset" if there was none.
+	Kind string `json:"kind"`
+	// File is where the unreadable one is now. It is empty if it was missing.
+	File string `json:"file,omitempty"`
+}
+
+// LoadSafe is Load for the program itself, which has to start in any case. A
+// file that cannot be understood is put aside and the last good one is used.
+func LoadSafe(dir string) (Config, *Recovery, error) {
+	c, err := Load(dir)
+	missing := false
+	if err == nil {
+		_, serr := os.Stat(path(dir))
+		_, berr := os.Stat(spare(dir))
+		if missing = errors.Is(serr, fs.ErrNotExist) && berr == nil; !missing {
+			return c, nil, nil
+		}
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) { // for example no permission: the file may be fine
+		return c, nil, err
+	}
+	r := &Recovery{Kind: "reset"}
+	if !missing {
+		r.File = filepath.Join(dir, "config.broken-"+time.Now().Format("2006-01-02-150405")+".json")
+		if err := os.Rename(path(dir), r.File); err != nil {
+			return c, nil, err
+		}
+	}
+	c = Default()
+	if old, err := read(spare(dir)); err == nil {
+		c, r.Kind = old, "restored"
+	}
+	return c, r, Save(dir, c)
+}
+
+func spare(dir string) string { return filepath.Join(dir, "config.last-good.json") }
+
+// Save writes the configuration atomically, and then a copy of it.
 func Save(dir string, c Config) error {
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
@@ -556,7 +602,17 @@ func Save(dir string, c Config) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "config-*.tmp") // created with mode 0600
+	if err := WriteFile(path(dir), b); err != nil {
+		return err
+	}
+	WriteFile(spare(dir), b) // the program works without it
+	return nil
+}
+
+// WriteFile replaces a file as a whole, so that it is never half written. Only
+// the user can read it.
+func WriteFile(name string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+"-*.tmp") // created with mode 0600
 	if err != nil {
 		return err
 	}
@@ -571,7 +627,7 @@ func Save(dir string, c Config) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path(dir))
+	return os.Rename(tmp.Name(), name)
 }
 
 // Error is a validation error with a stable code that the UI translates.

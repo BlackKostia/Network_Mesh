@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -35,6 +36,9 @@ var ErrNoExitNode = errors.New("exit node is not available")
 
 const maxLogLines = 300
 
+// offlineAfter spares the user the short breaks of a changing network.
+const offlineAfter = 8 * time.Second
+
 const (
 	loginGrace = 10 * time.Second // for the login that a start begins itself
 	loginRetry = 30 * time.Second
@@ -53,11 +57,14 @@ type conn struct {
 	status *ipnstate.Status
 	// statusAt is when status was read.
 	statusAt time.Time
-	err      error
-	routes   []netip.Prefix // what bridges want advertised
-	exit     string         // the exit node to use, or empty
-	logs     []string
-	refused  string // the last suffix that refuseNames has reported
+	err      error     // why it could not start
+	failed   time.Time // when that was
+	// silent is since when a connected node has no link to its server.
+	silent  time.Time
+	routes  []netip.Prefix // what bridges want advertised
+	exit    string         // the exit node to use, or empty
+	logs    []string
+	refused string // the last suffix that refuseNames has reported
 
 	// Traffic of all devices together, and what each counter showed. Only the
 	// statistics use them.
@@ -90,6 +97,7 @@ func (c *conn) stop() { c.cancel() }
 
 func (c *conn) logf(format string, a ...any) {
 	line := time.Now().Format("15:04:05 ") + strings.TrimSpace(fmt.Sprintf(format, a...))
+	log.Printf("network %s: %s", c.profile.ID, line[len("15:04:05 "):])
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.logs = append(c.logs, line)
@@ -122,7 +130,7 @@ func (c *conn) run(ctx context.Context) {
 	if err := c.srv.Start(); err != nil {
 		c.logf("start failed: %v", err)
 		c.mu.Lock()
-		c.err = err
+		c.err, c.failed = err, time.Now()
 		c.mu.Unlock()
 		c.changed()
 		return
@@ -158,6 +166,11 @@ func (c *conn) run(ctx context.Context) {
 		if err == nil {
 			c.mu.Lock()
 			c.status, c.statusAt = st, time.Now()
+			if st.BackendState != ipn.Running.String() || st.Self == nil || st.Self.Online {
+				c.silent = time.Time{}
+			} else if c.silent.IsZero() {
+				c.silent = time.Now()
+			}
 			c.mu.Unlock()
 			// The server ends an unfinished login after a while, and an expired
 			// key needs a new one. Either way ask for a fresh login page.
@@ -214,6 +227,22 @@ func (c *conn) snapshot() (*ipnstate.Status, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.status, c.err
+}
+
+// failedFor reports whether the node could not start that long ago, so that it
+// is time to try again. The disk may have been full, for example.
+func (c *conn) failedFor(d time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err != nil && time.Since(c.failed) > d
+}
+
+// offline reports whether the server has been out of reach for a while. The
+// library still calls such a node running. Devices may answer all the same.
+func (c *conn) offline() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.silent.IsZero() && time.Since(c.silent) > offlineAfter
 }
 
 // running returns the status if the node is connected.

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -215,5 +217,40 @@ func TestAllow(t *testing.T) {
 		if got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestLoadSafe(t *testing.T) {
+	dir := t.TempDir()
+	if _, r, err := LoadSafe(dir); err != nil || r != nil {
+		t.Fatalf("a new user: %v %v", r, err)
+	}
+	c := Default()
+	c.Settings.ProxyPort = 12345
+	if err := Save(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	for what, b := range map[string][]byte{"cut": []byte(`{"settings":`), "empty": {}, "nonsense": []byte(`{"settings":{"proxyPort":-4}}`), "missing": nil} {
+		os.Remove(path(dir))
+		if b != nil {
+			os.WriteFile(path(dir), b, 0o600)
+		}
+		got, r, err := LoadSafe(dir)
+		if err != nil || r == nil || r.Kind != "restored" || got.Settings.ProxyPort != 12345 {
+			t.Fatalf("%s: %+v %v", what, r, err)
+		}
+		if b != nil {
+			if old, _ := os.ReadFile(r.File); !bytes.Equal(old, b) {
+				t.Errorf("%s: the old file is not kept", what)
+			}
+		}
+		if _, r, err := LoadSafe(dir); r != nil || err != nil {
+			t.Errorf("%s: again %+v %v", what, r, err)
+		}
+	}
+	os.WriteFile(path(dir), []byte("{"), 0o600)
+	os.WriteFile(spare(dir), []byte("{"), 0o600)
+	if got, r, err := LoadSafe(dir); err != nil || r == nil || r.Kind != "reset" || got.Settings.ProxyPort != Default().Settings.ProxyPort {
+		t.Errorf("both broken: %+v %v", r, err)
 	}
 }

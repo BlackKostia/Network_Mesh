@@ -83,8 +83,12 @@ func (m *Manager) loadComputers() error {
 	} else if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(b, &m.comp.saved); err != nil {
-		return fmt.Errorf("computers.json: %w", err)
+	if json.Unmarshal(b, &m.comp.saved) != nil {
+		// The other computers have to be paired again. Starting matters more.
+		m.comp.saved = computers{}.saved
+		if err := os.Rename(filepath.Join(m.dir, "computers.json"), filepath.Join(m.dir, "computers.broken.json")); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -94,20 +98,7 @@ func (c *computers) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "computers-*.tmp") // created with mode 0600
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(b)
-	if err = cmp.Or(err, tmp.Sync()); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, "computers.json"))
+	return config.WriteFile(filepath.Join(dir, "computers.json"), b)
 }
 
 // SetRemote sets what a trusted computer may use. Its paths begin with /api/.

@@ -118,7 +118,7 @@ const busy = () => pointerDown || marking() || typing(document.activeElement);
 let asked = 0; // counts the questions, so that a late answer does not undo a newer one
 
 async function refresh(force) {
-  if (closed) return;
+  if (closed || document.hidden && state && !force) return; // nobody looks
   let text, next, around;
   const mine = ++asked;
   try {
@@ -247,7 +247,12 @@ function render() {
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
-  const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  const show = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page];
+  let body;
+  try { body = show(); } catch (e) { // the other pages still work
+    console.error(e);
+    body = h("div", { className: "page" }, empty(t("broken"), t("broken_t"), h("div", { className: "row middle" }, primary(t("i_report"), () => showReport(e)))));
+  }
   const next = host.update?.new;
   $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
@@ -276,7 +281,13 @@ const toggle = (id, checked, onchange, label) =>
 // attention lists what the user has to do something about.
 function attention() {
   const list = [], add = (bad, text, label, onclick) => list.push({ bad, text, label, onclick });
+  const gone = state.profiles.filter((p) => p.offline), r = !far && state.recovery;
+  if (r) add(true, t(r.kind === "restored" ? "t_restored" : "t_reset", r.file || state.dataDir), t("t_seen"), () => act("recovery/seen", {}));
+  // If all of them are cut off, it is hardly their servers.
+  if (gone.length > 1 && gone.length === state.profiles.filter((p) => p.state === "on").length) add(false, t("t_no_internet"), t("check"), () => go("check"));
+  else for (const p of gone) add(false, t("t_offline", p.name), t("t_show"), () => showNetwork(p.id));
   for (const p of state.profiles) {
+    if (p.state === "starting" && trouble(p)) add(false, t("t_net", p.name), t("t_show"), () => showNetwork(p.id));
     const days = p.keyEnds && (new Date(p.keyEnds) - Date.now()) / 864e5;
     if (p.state === "login") add(false, t("t_login", p.name), t("login"), () => openURL(p.authURL));
     else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => showNetwork(p.id));
@@ -297,12 +308,13 @@ function attention() {
 }
 
 function homePage() {
-  const nets = networks(), list = nets.filter((n) => !n.computer);
+  const nets = networks(), list = nets.filter((n) => !n.computer), todo = attention();
+  const notes = todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label))));
   if (!list.length)
     return h("div", { className: "page", "data-scroll": "home" }, h("div", { className: "hero" },
       h("img", { src: "icon.png", width: 72, height: 72, alt: "" }), h("h1", {}, t("h_hello")), h("p", { className: "dim" }, t("h_hello_t")),
-      h("div", { className: "row" }, primary(t("add_network"), addNetwork), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
-  const on = list.filter((n) => n.state === "on"), todo = attention();
+      h("div", { className: "row" }, primary(t("add_network"), addNetwork), h("button", { onclick: () => go("help") }, t("h_how")))), notes, firstSteps());
+  const on = list.filter((n) => n.state === "on");
   const devices = on.flatMap(devicesOf).filter((d) => d.peer?.online).length;
   const starting = list.some((n) => n.state === "starting"), sum = (k) => speed(on.reduce((x, n) => x + (n[k] || 0), 0));
   const all = todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off";
@@ -312,13 +324,13 @@ function homePage() {
       h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
         h("div", { className: "dim small" }, t("h_count", on.length, list.length), devices > 0 && t("h_online", devices))),
       on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(sum("in"), sum("out")))),
-    todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
+    notes,
     !far && firstSteps(),
     h("div", { className: "tiles" },
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: addNetwork }, t("add"))),
-        list.map((n) => h("div", { className: "line" }, dot(n.state),
+        list.map((n) => h("div", { className: "line" }, dot(shown(n)),
           h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), h("span", { className: "grow" }),
-          n.state !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
+          shown(n) !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
           netSwitch(n, "home-") || h("span", { className: "dim small" }, t("v_fixed"))))),
       !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
@@ -672,6 +684,9 @@ function dialog(title, fields, save, extra) {
   d.scrollTop = 0;
   return form;
 }
+// The second click of a double click is meant for the button that opened the
+// dialog. On the backdrop it would select the nearest text.
+$("dialog").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget && e.detail > 1) e.preventDefault(); });
 // Escape must not throw away what was typed. The second one does.
 $("dialog").addEventListener("cancel", (e) => {
   const form = $("dialog").firstElementChild;
@@ -1291,6 +1306,19 @@ async function setHost(key, on) {
 
 const DEVELOPER = "Недбайло Костянтин Геннадійович", MAIL = "ChessPlayerSedoy@gmail.com", CODE = "https://github.com/BlackKostia/Network_Mesh";
 
+// showReport shows everything that would go to the developer. The user sends it,
+// not the program.
+async function showReport(error) {
+  let text;
+  try { ({ text } = await api("report")); } catch (e) { return toast(e.message); }
+  if (error instanceof Error) text += `\n\n${error.message}\n${error.stack}`;
+  const pre = h("pre", { className: "mono", tabIndex: 0 }, text);
+  dialog(t("i_report"), [h("p", {}, t("rp_t")), pre], null, [
+    h("button", { type: "button", onclick: () => copy(text) }, t("copy")),
+    h("button", { type: "button", onclick: () => openURL(CODE + "/issues/new") }, t("rp_github"))]);
+  $("dialog").classList.add("wide");
+}
+
 // aboutProgram tells the version, who makes the program and where its code is.
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
@@ -1307,7 +1335,7 @@ function aboutProgram(watch) {
     u?.new && updateNote(u.new),
     h("div", { className: "row wrap" },
       u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),
-      h("button", { onclick: () => openURL(CODE + "/issues") }, t("i_report"))),
+      h("button", { onclick: showReport }, t("i_report"))),
     watch);
 }
 
@@ -1366,6 +1394,19 @@ function settingsPage() {
       aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
 }
 
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+// Ctrl+F goes to the search of the page, or of the devices, and Ctrl with a
+// number to a page of the menu.
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !state || $("dialog").open) return;
+  const p = MENU.filter(Boolean)[+e.key - 1];
+  if (p && (!far || FAR_PAGES.includes(p))) go(p);
+  else if (e.code === "KeyF") {
+    if (!document.querySelector("#main .search")) go("devices", () => { deviceView = "list"; });
+    document.querySelector("#main .search")?.focus();
+  } else return;
+  e.preventDefault();
+});
 render();
 refresh();
 // The next question waits for the answer, or a slow one would never count.

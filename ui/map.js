@@ -32,8 +32,8 @@ const bridgeLook = (b) => !b.enabled ? "off" : b.state === "on" ? "on" : b.state
 function mapNetwork(n) {
   const list = devicesOf(n).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   const sites = state.sites.filter((s) => s.enabled && isNet(n, s.profile));
-  return h("div", { className: "place " + look(n.state), "data-node": n.id, role: "button", tabIndex: 0, onclick: () => showNetwork(n.id), onkeydown: pressed },
-    h("div", { className: "row" }, dot(n.state), h("strong", { className: "grow cut", title: n.name }, n.name), kindTag(n)),
+  return h("div", { className: "place " + look(shown(n)), "data-node": n.id, role: "button", tabIndex: 0, onclick: () => showNetwork(n.id), onkeydown: pressed },
+    h("div", { className: "row" }, dot(shown(n)), h("strong", { className: "grow cut", title: n.name }, n.name), kindTag(n)),
     n.state !== "on" ? h("div", {}, h("span", { className: "pill" }, stateText(n))) : [
       h("ul", {}, list.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") }, dot(deviceStatus(d)[0]), d.name))),
       list.length > MAX_DEVICES && h("div", { className: "dim small" }, t("map_more", list.length - MAX_DEVICES)),
