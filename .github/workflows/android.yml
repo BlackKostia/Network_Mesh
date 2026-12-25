@@ -26,6 +26,10 @@ jobs:
         run: android/zerotier.sh "$RUNNER_TEMP/zt" g++ ar
       - name: Test
         run: |
+          sudo ip link add lab0 type dummy
+          sudo ip addr add 172.29.0.1/24 dev lab0
+          sudo ip link set lab0 up
+          export LAB_IP=172.29.0.1
           export CGO_CFLAGS="-I$PWD/android/build/zerotier/include" CGO_LDFLAGS="-L$RUNNER_TEMP/zt -lztcore -lstdc++ -lm"
           go vet -tags zerotier ./internal/pocket ./internal/zt
           go test -race -tags zerotier -v ./internal/pocket 2>&1 | grep -E '^(---|    ---|ok|FAIL|panic|WARNING: DATA RACE|\s+\S+_test.go)' ; exit ${PIPESTATUS[0]}

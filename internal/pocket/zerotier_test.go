@@ -95,13 +95,15 @@ func newZeroTier(t *testing.T, self netip.Addr) (network, ip string, roots []byt
 
 // Two nodes find each other through a root server of their own and talk.
 func TestZeroTier(t *testing.T) {
-	var self netip.Addr
+	// In 10.0.0.0/8, the range of the test network, ZeroTier would refuse to use
+	// it. LAB_IP is for such computers.
+	self := netip.MustParseAddr(labIP)
 	for _, p := range hostPrefixes(t) {
-		if p.Addr().Is4() {
+		if self.IsLoopback() && p.Addr().Is4() {
 			self = p.Addr()
 		}
 	}
-	if !self.IsValid() {
+	if self.IsLoopback() {
 		t.Skip("no address but loopback, which ZeroTier does not use")
 	}
 	network, ip, roots := newZeroTier(t, self)
