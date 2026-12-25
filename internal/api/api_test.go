@@ -1,0 +1,35 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestRequireToken(t *testing.T) {
+	h := RequireToken("secret", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for _, tt := range []struct {
+		name, url, cookie, site string
+		want                    int
+	}{
+		{"no token", "http://127.0.0.1:1/api/state", "", "", 401},
+		{"wrong token", "http://127.0.0.1:1/?token=x", "", "", 401},
+		{"token signs in", "http://127.0.0.1:1/?token=secret", "", "", 303},
+		{"cookie", "http://127.0.0.1:1/api/state", "secret", "same-origin", 200},
+		{"another local page", "http://127.0.0.1:1/api/state", "secret", "same-site", 403},
+		{"rebound name", "http://evil.example/api/state", "secret", "same-origin", 403},
+	} {
+		r := httptest.NewRequest("GET", tt.url, nil)
+		if tt.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: cookieName, Value: tt.cookie})
+		}
+		if tt.site != "" {
+			r.Header.Set("Sec-Fetch-Site", tt.site)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tt.want {
+			t.Errorf("%s: got %d, want %d", tt.name, w.Code, tt.want)
+		}
+	}
+}
