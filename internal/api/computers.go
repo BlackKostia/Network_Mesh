@@ -20,6 +20,7 @@ var remotePaths = map[string]bool{
 	"profile/save": true, "profile/enable": true, "profile/order": true, "profile/logs": true, "profile/ping": true,
 	"bridge/save": true, "bridge/remove": true, "bridge/log": true,
 	"reserve/save": true, "reserve/remove": true, "conflict/ignore": true,
+	"device/save": true, "device/remove": true,
 	"mode/save": true, "mode/remove": true, "mode/apply": true,
 	"check": true, "check/all": true, "check/device": true,
 }

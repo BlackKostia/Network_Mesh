@@ -2,7 +2,7 @@
 /* Invitations: a link that opens one service for a while */
 
 const PUBLIC = "public:";
-const viaName = (via) => via.startsWith(PUBLIC) ? t("n_public") : isSystem(via) ? vpnOf(via)?.name || sideOf(via).name : sideOf(via).name;
+const viaName = (via) => via.startsWith(PUBLIC) ? t("n_public") : sideOf(via).name;
 const inviteTarget = (v) => (v.kind === "web" ? (v.tls ? "https://" : "http://") : "") + (v.host.includes(":") ? `[${v.host}]` : v.host)
   + (v.kind === "web" && v.port === (v.tls ? 443 : 80) ? "" : ":" + v.port) + (v.path && v.path !== "/" ? v.path : "");
 const inviteName = (v) => v.name || inviteTarget(v);
@@ -51,7 +51,7 @@ function parseService(s, kind) {
 
 function inviteForm(b) {
   const online = state.profiles.find((p) => p.state === "on")?.id ?? state.profiles[0]?.id;
-  const v = { kind: "web", net: online ?? ANY, via: online ?? state.system[0]?.id, once: false, ...b };
+  const v = { kind: "web", net: online ?? ANY, via: online ?? networks().flatMap((n) => n.devs)[0], once: false, ...b };
   if (b?.host) v.address = inviteTarget(v);
   const rest = h("div", { style: "display:grid;gap:14px" });
   const draw = () => {
@@ -59,15 +59,13 @@ function inviteForm(b) {
     if (f) for (const [k, x] of new FormData(f)) if (k !== "once") v[k] = x;
     const web = v.kind === "web";
     if (!web && v.via.startsWith(PUBLIC)) v.via = v.via.slice(PUBLIC.length);
-    const option = (id, label) => h("option", { value: id, selected: id === v.via }, label);
-    const funnel = web ? state.profiles.filter((p) => !p.controlURL) : [];
+    const funnel = web ? state.profiles.filter((p) => profileKind(p) === "Tailscale") : [];
+    const via = sideSelect("via", v.via, "guests", draw);
+    if (funnel.length) via.append(h("optgroup", { label: t("n_via_public") }, funnel.map((p) => h("option", { value: PUBLIC + p.id, selected: v.via === PUBLIC + p.id }, t("n_through", p.name)))));
     rest.replaceChildren(
-      field(t("n_net"), sideSelect("net", v.net, true, draw)),
+      field(t("n_net"), sideSelect("net", v.net, "to", draw)),
       field(t(web ? "n_address" : "n_address_tcp"), text("address", v.address, { required: true, className: "mono", placeholder: v.net === ANY ? (web ? "http://localhost:3000" : "localhost:22") : web ? "http://nas:5000" : "nas:22" }), t(web ? "n_address_h" : "n_address_tcp_h")),
-      field(t("n_via"), h("select", { name: "via", onchange: draw },
-        state.profiles.length > 0 && h("optgroup", { label: t("n_via_ours") }, state.profiles.map((p) => option(p.id, p.name))),
-        state.system.length > 0 && h("optgroup", { label: t("n_via_system") }, state.system.map((n) => option(n.id, sideOf(n.id).name + (n.ips[0] ? " · " + n.ips[0] : "")))),
-        funnel.length > 0 && h("optgroup", { label: t("n_via_public") }, funnel.map((p) => option(PUBLIC + p.id, t("n_through", p.name))))),
+      field(t("n_via"), via,
       h("span", { className: "small " + (v.via.startsWith(PUBLIC) ? "warntext" : "dim") }, t(v.via.startsWith(PUBLIC) ? "n_public_h" : isSystem(v.via) ? "n_system_h" : "n_ours_h"))),
       targets("invite-targets", v.net));
     rest.querySelector("[name=address]").setAttribute("list", "invite-targets");

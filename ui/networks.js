@@ -1,0 +1,323 @@
+"use strict";
+/* All networks in one model. What a network is made with is only a label: pages
+   and forms ask here, and never whether something is Tailscale or not. */
+
+// A side is what the settings store: the ID of a profile, of a VPN ("nm:…"), or
+// an adapter of this computer ("if:eth0").
+const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc):/.test(id);
+const ANY = "if:*"; // all networks of this computer
+const TUNNELS = ["Tailscale", "WireGuard", "ZeroTier", "OpenVPN", "VPN"];
+const TOPIC = { Tailscale: "tailscale", Headscale: "headscale", WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" };
+const profileKind = (p) => p.controlURL && !/^https:\/\/([\w-]+\.)*tailscale\.com(\/|$)/i.test(p.controlURL) ? "Headscale" : "Tailscale";
+const vpnOf = (id) => host.vpn?.vpns?.find((x) => x.id === id || x.devs?.some((d) => "if:" + d === id));
+
+// networks lists them in an order that does not depend on their state. The
+// connections of the computer itself, such as Wi-Fi, are marked with computer.
+function networks() {
+  const sum = (l, k) => l.reduce((n, x) => n + (x[k] || 0), 0);
+  const list = state.profiles.map((p) => ({ id: p.id, side: p.id, name: p.name, kind: profileKind(p), state: p.state, p, devs: [], ips: p.ips, subnets: [], in: p.in, out: p.out }));
+  const taken = new Set();
+  for (const x of host.vpn?.vpns || []) {
+    const devs = (x.devs || []).map((d) => "if:" + d), own = state.system.filter((n) => devs.includes(n.id));
+    devs.forEach((d) => taken.add(d));
+    const allowed = (vpnInfo[x.id]?.wireguard?.peers || []).flatMap((p) => p.allowedIPs || []).filter((n) => !/\/(0|1|32|128)$/.test(n));
+    list.push({
+      id: x.id, side: x.id === "zt:" ? devs[0] || "" : x.id, name: x.name, kind: x.kind, state: vpnState(x), vpn: x, devs,
+      ips: own.flatMap((n) => n.ips), subnets: [...new Set([...own.flatMap((n) => n.subnets), ...allowed])], in: sum(own, "in"), out: sum(own, "out"), internet: own.some((n) => n.internet),
+    });
+  }
+  for (const n of state.system) {
+    if (taken.has(n.id)) continue;
+    const kind = sysKind(n.name), tunnel = TUNNELS.includes(kind);
+    list.push({ id: n.id, side: n.id, name: !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
+  }
+  return list.sort((a, b) => !!a.computer - !!b.computer || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+const isNet = (n, id) => n.id === id || n.side === id || n.devs.includes(id);
+const netFor = (id) => networks().find((n) => isNet(n, id));
+const kindTag = (n) => n.kind && n.kind !== n.name && h("span", { className: "kind" }, n.kind);
+const showNetwork = (id) => go("networks", () => { selected = netFor(id)?.id || id; });
+
+function sideOf(id) {
+  const p = netOf(id);
+  if (p) return p;
+  if (id === ANY) return { id, name: far ? farName() : t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
+  const n = netFor(id), kind = sysKind(id.slice(3));
+  if (n) return { ...n, id, name: n.vpn ? n.name : kind ? `${kind} (${id.slice(3)})` : n.name };
+  return { id, name: state.vpnNames?.[id] || (!id.startsWith("if:") ? "?" : kind ? `${kind} (${id.slice(3)})` : id.slice(3)), state: "off", ips: [], subnets: [] };
+}
+const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
+
+// sideSelect chooses a network. what is "to" for any network or the whole
+// computer, "from" for where a bridge starts and "guests" for where the
+// guests of an invitation are, which need an adapter, and "one" for a single
+// network. A label in none adds an empty choice.
+function sideSelect(name, value, what, onchange, none) {
+  let found = value === "" && none !== undefined;
+  const option = (id, label, disabled) => {
+    const selected = !found && id !== "" && id === value;
+    found ||= selected;
+    return h("option", { value: id, selected, disabled }, label);
+  };
+  const list = networks(), chosen = value && value !== ANY ? list.find((n) => isNet(n, value)) : null;
+  const line = (n) => {
+    const off = n.state === "off" ? ` (${t("st_off").toLowerCase()})` : "";
+    const label = n.name + (n.kind && n.kind !== n.name ? ` · ${n.kind}` : "") + off;
+    if (n.vpn && (what === "from" || what === "guests" || n.id === "zt:")) {
+      if (!n.devs.length) return option("", label, true);
+      return n.devs.map((d) => option(d, n.devs.length > 1 ? `${n.name} · ${d.slice(3)}` : label));
+    }
+    // An older entry may name the adapter of this VPN.
+    if (chosen === n && value !== n.side && !found) { found = true; return h("option", { value: n.side, selected: true }, label); }
+    return option(n.side, label);
+  };
+  const vpns = list.filter((n) => !n.computer).map(line), own = list.filter((n) => n.computer).map(line);
+  if (what === "to" || what === "from") own.unshift(option(ANY, sideOf(ANY).name));
+  if (value && !found && !value.startsWith("public:")) (chosen?.computer ? own : vpns).push(h("option", { value, selected: true }, sideOf(value).name));
+  return h("select", { name, onchange },
+    none !== undefined && h("option", { value: "", selected: !value }, none),
+    vpns.length > 0 && h("optgroup", { label: t("networks") }, vpns),
+    own.length > 0 && h("optgroup", { label: t("nw_computer") }, own));
+}
+// firstNet is what a new entry starts with.
+const firstNet = () => { const l = networks().filter((n) => n.side); return (l.find((n) => n.state === "on" && !n.computer) || l.find((n) => !n.computer) || l[0])?.side ?? ""; };
+
+/* The page */
+
+function networksPage() {
+  loadPeers();
+  const list = networks(), v = host.vpn || {};
+  const n = list.find((x) => x.id === selected) || list.find((x) => isNet(x, selected)) || list[0];
+  const scan = v.hidden && h("button", { disabled: vpnBusy.has("scan"), title: t("nw_scan_h"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan"));
+  if (!list.some((x) => !x.computer) && !n)
+    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), h("div", { className: "row middle" }, primary(t("add_network"), addNetwork), scan)));
+  selected = n.id;
+  const line = (x) => {
+    const count = devicesOf(x).length, parts = [];
+    if (x.state !== "on" && x.state !== "off") parts.push(status(x.state, stateText(x)));
+    else if (x.state === "off") parts.push(t("st_off"));
+    else {
+      if (x.computer && x.ips[0]) parts.push(x.ips[0]);
+      if (count) parts.push(t("n_devices", count));
+      if (!x.computer) parts.push("↓ " + speed(x.in || 0));
+    }
+    return h("div", { className: "net " + look(x.state), ...choose(x.id) }, dot(x.state),
+      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), kindTag(x)), netSwitch(x, "on-") || h("span"),
+      h("div", { className: "sub cut small dim" }, parts.flatMap((p, i) => i ? [" · ", p] : [p])));
+  };
+  const vpns = list.filter((x) => !x.computer), own = list.filter((x) => x.computer);
+  return h("div", { className: "split" },
+    h("div", { className: "side", "data-scroll": "side" },
+      h("div", { className: "row top" }, h("span", { className: "row" }, h("h1", {}, t("networks")), about("networks")), primary(t("add"), addNetwork)),
+      vpns.length ? vpns.map(line) : h("p", { className: "dim small under" }, t("no_networks_t")),
+      scan && h("div", { className: "under" }, scan),
+      own.length > 0 && [h("h3", {}, t("nw_computer")), own.map(line)]),
+    networkDetails(n));
+}
+
+const stateText = (n) => t(n.p ? "st_" + n.state : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+// netSwitch turns any network on and off. What another program holds has none.
+function netSwitch(n, prefix) {
+  if (n.p) return toggle(prefix + n.id, n.p.enabled, (on) => act("profile/enable", { id: n.id, enabled: on }), n.name);
+  return n.vpn && !n.vpn.fixed ? vpnToggle(n.vpn, prefix) : null;
+}
+
+const fact = (k, v) => v && h("div", { className: "fact" }, h("span", { className: "dim small" }, t(k)), h("strong", {}, v));
+
+// server is where a VPN leads to, without the port.
+const server = (s) => (s.remote || s.wireguard?.peers?.find((p) => p.endpoint)?.endpoint || "").split(",")[0].trim().replace(/(:\d+)?(:(udp|tcp)\d?)?$/i, "");
+
+function networkDetails(n) {
+  const p = n.p, x = n.vpn, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
+  // The settings may have changed when a trial ends.
+  if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
+  const s = x && vpnInfo[x.id] || {};
+  if (x) s.trial = x.trial > 0;
+  const gate = state.nearby?.find((d) => d.net === n.id && d.gateway);
+  const everything = s.default ?? s.wireguard?.peers?.some((q) => q.allowedIPs?.includes("0.0.0.0/0"));
+  const wide = n.internet || !!everything;
+  const note = (cls, ...kids) => h("div", { className: "note " + cls }, kids);
+  return h("div", { className: "page", "data-scroll": "net" + n.id },
+    h("div", { className: "head" },
+      h("div", { className: "grow row wrap" }, h("h1", { className: "cut", title: n.name }, n.name), kindTag(n), about(TOPIC[n.kind] || (n.computer ? "local" : "networks")),
+        h("span", { className: "pill " + { on: "ok", wait: "warn", error: "bad" }[look(n.state)] }, stateText(n))),
+      h("div", { className: "acts" },
+        h("button", { onclick: () => on ? checkDialog(n.name, api("check/device", { profile: n.side || n.id, host: "", port: 0 })) : toast(t("d_disabled")) }, t("ping")),
+        (p || x && !x.fixed) && h("button", { onclick: () => showLogs(n) }, t("logs")),
+        p ? h("button", { onclick: () => networkForm(p) }, t("edit"))
+          : form ? h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
+            : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")))),
+    p?.state === "login" && note("warn", t("login_t"),
+      h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
+    p?.state === "approval" && note("warn", t("approval_t")),
+    p?.state === "error" && note("bad", p.error),
+    p?.state === "starting" && p.health.length > 0 && note("warn", p.health.map((q) => h("p", {}, q))),
+    p?.state === "off" && note("", t("off_t")),
+    x?.trial > 0 && trialBox(x),
+    x && vpnError[x.id] && note("bad", vpnError[x.id]),
+    s.error && note("bad", s.error),
+    (x?.fixed || !p && !x && !n.computer && !far) && note("", t("v_fixed_t")),
+    x && !x.fixed && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : "v_file_t")),
+    h("div", { className: "factbar" },
+      fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
+      p ? fact(p.user ? "account" : "nw_server", p.user || p.controlURL.replace(/^https?:\/\//, "") || "tailscale.com")
+        : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
+      fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
+      p ? fact("nw_until", p.keyEnds ? new Date(p.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+    contents(n),
+    zt && h("section", { className: "tile block" }, zeroTier(x)),
+    traffic(n),
+    p && p.state === "on" && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),
+      h("dl", { className: "facts" }, [["tailnet", p.tailnet], ["this_device", p.self], ["address", p.ips.join(", ")], ["f_alias", p.alias]].filter(([, v]) => v).map(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, copyable(h("span", { className: "mono" }, v), v))]))),
+    s.id && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")), vpnFacts(s)));
+}
+let detailsOpen = false;
+
+async function editVPN(x) {
+  await loadVPN(x);
+  if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x);
+}
+
+const SHOWN = 6;
+// contents shows the devices and subnets, or says why there are none.
+function contents(n) {
+  const list = devicesOf(n), nets = n.p ? n.p.peers.flatMap((d) => d.routes.map((r) => [d.name, r, d.online])) : n.subnets.map((r) => ["", r, n.state === "on"]);
+  seek(list.slice(0, SHOWN));
+  const row = (st, name, address, menu) => h("div", { className: "line bordered" }, dot(st), h("strong", { className: "cut", title: name }, name), h("span", { className: "mono dim cut grow" }, address), h("button", { className: "quiet small", onclick: menu }, t("nw_access")));
+  return h("section", { className: "tile block" },
+    h("div", { className: "row wrap" }, h("h2", { className: "grow" }, t("nw_inside")),
+      n.side && h("button", { className: "quiet small", onclick: () => deviceForm(null, { net: n.side }) }, t("dv_add")),
+      list.length > 0 && h("button", { className: "small", onclick: () => showDevices(n.id) }, t("nw_all_devices", list.length))),
+    list.slice(0, SHOWN).map((d) => row(deviceStatus(d)[0], d.name, d.name === d.address ? "" : d.address, () => deviceMenu(d))),
+    nets.slice(0, SHOWN).map(([name, r, up]) => row(up ? "on" : "off", name ? t("nw_behind", name) : t("nw_subnet"), r, () => subnetMenu(n, r))),
+    nets.length > SHOWN && h("p", { className: "dim small" }, t("map_more", nets.length - SHOWN)),
+    !list.length && h("p", { className: "dim small" }, t(n.p ? n.state === "on" ? "no_devices" : "nw_off_devices" : n.computer ? "nw_near" : n.kind === "WireGuard" ? "nw_wg" : "nw_silent")));
+}
+
+// traffic lists everything that goes through a network, whatever page it is on.
+function traffic(n) {
+  const is = (id) => !!id && isNet(n, id), rows = [];
+  const add = (kind, text, off, onclick) => rows.push(h("div", { className: "line bordered" + (off ? " dim" : "") }, h("span", { className: "dim small use" }, t(kind)), h("button", { className: "link cut grow", title: text, onclick }, text), off && h("span", { className: "small" }, t("st_off").toLowerCase())));
+  for (const b of state.bridges) if (is(b.from) || is(b.to)) add("c_bridge", bridgeTitle(b), !b.enabled, () => go("bridges", () => { bridgeView = "list"; }));
+  if (!far) {
+    for (const g of state.programs) if (is(g.net)) add("g_program", g.name, false, () => go("access"));
+    for (const s of state.sites) if (is(s.profile) || is(s.backup)) add("c_site", (s.name || s.host) + (is(s.backup) ? `. ${t("w_spare", n.name)}` : ""), !s.enabled, () => go("access"));
+    for (const f of state.forwards) if (is(f.profile)) add("c_forward", TITLES.forward(f), !f.enabled, () => go("access"));
+    for (const v of state.invites) if (!over(v) && (is(v.net) || is(v.via))) add("nw_invite", inviteName(v), false, () => go("bridges", () => { bridgeView = "invites"; }));
+  }
+  for (const r of state.reserves) if (r.ways.some((w) => is(w.net))) add("nw_spare", `${r.name}: ${r.ways.map((w) => sideOf(w.net).name).join(", ")}`, !r.enabled, () => go("devices", () => { deviceView = "spare"; }));
+  return h("section", { className: "tile block" }, h("h2", {}, t("nw_through")), rows.length ? rows : h("p", { className: "dim small" }, t("nw_nothing")));
+}
+
+/* VPNs that the system or another program runs */
+
+const vpnBusy = new Set();
+const vpnError = {}; // why the last action failed, until the next one
+async function vpnAct(id, path, body) {
+  vpnBusy.add(id);
+  delete vpnError[id];
+  render();
+  try { await api(path, body); }
+  catch (e) {
+    vpnError[id] = e.message;
+    if (!host.vpn?.vpns?.some((x) => x.id === id)) toast(e.message);
+    else { page = "networks"; selected = id; } // the details show it
+  }
+  vpnBusy.delete(id);
+  await refresh(true);
+}
+
+const trialBox = (x) => {
+  const busy = vpnBusy.has(x.id);
+  const confirm = (keep) => vpnAct(x.id, "host/vpnconfirm", { id: x.id, enabled: keep });
+  return h("div", { className: "note warn" }, t("v_trial_t", x.trial),
+    h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), busy), h("button", { disabled: busy, onclick: () => confirm(false) }, t("v_undo"))));
+};
+// trialNote reminds on the other pages, or the change would be undone unnoticed.
+function trialNote() {
+  const x = host.vpn?.vpns?.find((v) => v.trial > 0);
+  if (!x || page === "networks" && selected === x.id) return "";
+  const box = trialBox(x);
+  box.prepend(h("strong", {}, x.name + ". "));
+  return box;
+}
+const vpnToggle = (x, prefix) => {
+  const sw = toggle(prefix + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
+  sw.disabled = vpnBusy.has(x.id);
+  return sw;
+};
+const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
+
+/* Adding a network: the question is what the user has, not what it is called */
+
+const addTitle = (kind) => `${t("add_network")}: ${kind}`;
+function addNetwork() {
+  const v = host.vpn, zt = v?.vpns?.find((x) => x.id === "zt:");
+  const item = (key, onclick, cls = "") => h("button", { type: "button", className: "topic " + cls, onclick }, h("strong", {}, t("ad_" + key)), h("span", { className: "dim small" }, t("ad_" + key + "_t")));
+  dialog(t("add_network"), [h("p", { className: "dim" }, t("ad_ask")), h("div", { className: "topics add-net" },
+    item("ts", () => networkForm()), item("hs", () => networkForm(null, true)),
+    v && [item("zt", () => zt ? joinZeroTier(zt) : needZeroTier()), v.canImport && [item("wg", wireguardForm), item("file", importFile, "file")]]),
+    !v && h("p", { className: "dim small" }, t(far ? "ad_far" : "ad_window"))], null);
+  $("dialog").classList.add("medium");
+}
+
+const needZeroTier = () => dialog("ZeroTier", [h("p", {}, t("ad_zt_need")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => openURL("https://www.zerotier.com/download/") }, t("ad_zt_get")))], null);
+
+function joinZeroTier(x) {
+  dialog(addTitle("ZeroTier"), [field(t("zt_id"), text("id", "", { className: "mono", required: true, placeholder: "8056c2e21c000001" }), t("zt_id_h"))], async (d) => {
+    const id = d.get("id").trim().toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(id)) throw new Error(t("e_vpn_zt", id));
+    if (!x.on) await api("host/vpn", { id: x.id, enabled: true });
+    vpnInfo[x.id] = { networks: await api("host/vpnzt", { args: ["join", id] }) };
+    showNetwork(x.id);
+  });
+}
+
+async function importFile() {
+  $("dialog").close();
+  try { await imported(await api("host/vpnimport", {})); } catch (e) { toast(e.message); }
+}
+// imported shows a new connection. One that needs a name and a password asks
+// for them right away.
+async function imported({ id }) {
+  if (!id) return;
+  await refresh(true);
+  showNetwork(id);
+  const x = host.vpn?.vpns.find((v) => v.id === id);
+  if (!x?.edit) return;
+  await loadVPN(x);
+  const s = vpnInfo[id];
+  if (/password/.test(s?.options?.["connection-type"] || "") && !s.user) vpnForm(s, x);
+  else toast(t("ad_ready", x.name));
+}
+
+function wireguardForm() {
+  const mono = { className: "mono" }, area = h("textarea", { name: "whole", className: "mono", rows: 7, spellcheck: false, placeholder: "[Interface]\nPrivateKey = …" });
+  const parts = h("div", { style: "display:grid;gap:14px" },
+    field(t("v_addresses"), text("address", "", { ...mono, required: true, placeholder: "10.9.0.2/24" })),
+    field(t("v_private"), h("input", { type: "password", name: "private", className: "mono", autocomplete: "off", required: true })),
+    field(t("v_public") + " " + t("ad_of_server"), text("public", "", { ...mono, required: true })),
+    field(t("v_endpoint"), text("endpoint", "", { ...mono, required: true, placeholder: "vpn.example.com:51820" })),
+    field(t("v_allowed"), text("allowed", "", { ...mono, required: true, placeholder: "10.9.0.0/24" }), t("ad_allowed_h")),
+    h("details", {}, h("summary", {}, t("f_more")), h("div", {}, field(t("v_dns"), text("dns", "", { ...mono, placeholder: "10.9.0.1" })),
+      field(t("v_shared"), h("input", { type: "password", name: "shared", className: "mono", autocomplete: "off" }), t("v_shared_h")),
+      field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")))));
+  const paste = h("details", { ontoggle: () => {
+    parts.hidden = paste.open;
+    for (const e of parts.querySelectorAll("input")) e.disabled = paste.open;
+  } }, h("summary", {}, t("ad_paste")), h("div", {}, area));
+  dialog(addTitle("WireGuard"), [field(t("f_name"), text("name", "", { required: true, placeholder: "office", maxLength: 15 }), t("ad_name_h")), parts, paste], async (d) => {
+    const v = (k) => (d.get(k) || "").trim(), line = (k, x) => x ? `${k} = ${x}\n` : "";
+    if (!/^[A-Za-z0-9_-]{1,15}$/.test(v("name"))) throw new Error(t("e_bad_vpn_name", v("name")));
+    let conf = paste.open ? v("whole") + "\n" : "";
+    if (paste.open && !/\[Interface\]/i.test(conf)) throw new Error(t("ad_no_conf"));
+    if (!paste.open) {
+      const key = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
+      for (const a of [...words(v("address")), ...words(v("allowed")), ...words(v("dns"))]) if (!isAddress(a)) throw new Error(t("e_vpn_address", a));
+      if (!/^\S+:\d+$/.test(v("endpoint"))) throw new Error(t("e_vpn_endpoint", v("endpoint")));
+      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", key("private")) + line("DNS", words(v("dns")).join(", "))
+        + "\n[Peer]\n" + line("PublicKey", key("public")) + line("PresharedKey", key("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
+    }
+    await imported(await api("host/vpnimport", { name: v("name"), text: conf }));
+  });
+}

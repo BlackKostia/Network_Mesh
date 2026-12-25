@@ -1,6 +1,6 @@
 "use strict";
-let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected = "", query = "", inNetwork = "", bridgeView = "list", lost = false, closed = false;
-const pings = {}; // "<network> <ip>" -> text
+let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected = "", bridgeView = "list", lost = false, closed = false;
+
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => {
@@ -150,25 +150,12 @@ const pill = (st, prefix) => h("span", { className: "pill " + (PILL[st] || "") }
 // yellow waits, red is broken, an empty ring is off.
 const LOOK = { on: "on", off: "off", stopping: "off", error: "error" };
 const look = (st) => LOOK[st] || "wait";
-const dot = (st, extra) => h("span", { className: `dot ${look(st)} ${extra || ""}` });
+const dot = (st) => h("span", { className: "dot " + look(st) });
 const status = (st, ...text) => h("span", { className: "status small " + look(st) }, ...text);
-const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state, isSystem(id) && "sys"), h("span", { className: "cut" }, sideOf(id).name));
-
-// A side of a bridge is one of our networks, or a network of this computer:
-// "if:eth0", or "if:*" for all of them.
-const ANY = "if:*";
-const isSystem = (id) => id.startsWith("if:");
 const sysKind = (name) => [
-  [/^tailscale/i, "Tailscale"], [/^(wg|wireguard)/i, "WireGuard"], [/^zt/i, "ZeroTier"], [/^(tun|tap|ppp|openvpn)/i, "VPN"],
-  [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
+  [/^tailscale/i, "Tailscale"], [/^(wg|wireguard)/i, "WireGuard"], [/^zt/i, "ZeroTier"], [/^(tun|tap|ppp|openvpn|utun)/i, "VPN"],
+  [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet|bridge\d)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
 ].find(([re]) => re.test(name))?.[1];
-function sideOf(id) {
-  if (!isSystem(id)) return netOf(id) || { id, name: "?", state: "off", ips: [], subnets: [] };
-  if (id === ANY) return { id, name: far ? farName() : t("sys_any"), state: "on", ips: [], subnets: state.system.flatMap((n) => n.subnets) };
-  const n = state.system.find((x) => x.id === id);
-  const name = id.slice(3), kind = sysKind(name);
-  return { ips: [], subnets: [], ...n, id, name: kind ? `${kind} (${name})` : name, state: n ? "on" : "off" };
-}
 const bytes = (n) => {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -177,12 +164,11 @@ const bytes = (n) => {
 };
 
 // The menu goes from what there is, over how to use it, to the rest.
-const MENU = ["home", null, "networks", "devices", "vpn", null, "access", "bridges", null, "stats", "check", "settings", "help"];
+const MENU = ["home", null, "networks", "devices", null, "access", "bridges", null, "stats", "check", "settings", "help"];
 const ICONS = {
   home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
   networks: "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10",
   devices: "M4 5h16v10H4zM9 19h6M12 15v4",
-  vpn: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
   access: "M4 12h11M11 8l4 4-4 4M14 4h5v16h-5",
   bridges: "M3 18h18M6 18V7M18 18V7M6 8c3 6 9 6 12 0M2 12l4-4M22 12l-4-4",
   stats: "M4 4v16h16M8 16v-5M12.5 16V7M17 16v-8",
@@ -230,11 +216,11 @@ function render() {
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
     computerSelect() || "",
-    ...MENU.map((p) => !p ? h("hr") : p === "vpn" && !host.vpn || far && !FAR_PAGES.includes(p) ? "" :
+    ...MENU.map((p) => !p ? h("hr") : far && !FAR_PAGES.includes(p) ? "" :
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
-  const body = { home: homePage, networks: networksPage, devices: devicesPage, vpn: vpnPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   const next = host.update?.new;
   $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
@@ -266,9 +252,9 @@ function attention() {
   for (const p of state.profiles) {
     const days = p.keyEnds && (new Date(p.keyEnds) - Date.now()) / 864e5;
     if (p.state === "login") add(false, t("t_login", p.name), t("login"), () => openURL(p.authURL));
-    else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => go("networks"));
-    else if (p.state === "error") add(true, t("t_net", p.name), t("t_show"), () => go("networks"));
-    else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => go("networks"));
+    else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => showNetwork(p.id));
+    else if (p.state === "error") add(true, t("t_net", p.name), t("t_show"), () => showNetwork(p.id));
+    else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => showNetwork(p.id));
   }
   const a = state.allApps;
   if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
@@ -277,40 +263,36 @@ function attention() {
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
-  const wanted = (w) => isSystem(w.net) || netOf(w.net)?.enabled;
+  const wanted = (w) => netOf(w.net)?.enabled ?? !(vpnOf(w.net) && !vpnOf(w.net).on);
   for (const x of state.reserves) if (x.enabled && (x.active > 0 ? wanted(x.ways[0]) : x.active < 0 && x.ways.some(wanted))) add(x.active < 0, x.active < 0 ? t("t_reserve_down", x.name) : t("t_reserve", x.name, sideOf(x.ways[x.active].net).name), t("t_show"), () => go("devices", () => { deviceView = "spare"; }));
   if (state.proxyErr && !far) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
   return list;
 }
 
 function homePage() {
-  const vpns = host.vpn?.vpns || [];
-  if (!state.profiles.length && !vpns.length)
+  const nets = networks(), list = nets.filter((n) => !n.computer);
+  if (!list.length)
     return h("div", { className: "page", "data-scroll": "home" }, h("div", { className: "hero" },
       h("img", { src: "icon.png", width: 72, height: 72, alt: "" }), h("h1", {}, t("h_hello")), h("p", { className: "dim" }, t("h_hello_t")),
-      h("div", { className: "row" }, primary(t("add_network"), () => networkForm()), h("button", { onclick: () => go("vpn") }, t("vpn")), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
-  const on = state.profiles.filter((p) => p.state === "on"), todo = attention();
-  const devices = on.reduce((n, p) => n + p.peers.filter((d) => d.online).length, 0);
-  const starting = state.profiles.some((p) => p.state === "starting"), working = on.length + vpns.filter((x) => x.on).length;
+      h("div", { className: "row" }, primary(t("add_network"), addNetwork), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
+  const on = list.filter((n) => n.state === "on"), todo = attention();
+  const devices = on.flatMap(devicesOf).filter((d) => d.peer?.online).length;
+  const starting = list.some((n) => n.state === "starting"), sum = (k) => speed(on.reduce((x, n) => x + (n[k] || 0), 0));
+  const all = todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off";
   return h("div", { className: "page", "data-scroll": "home" },
     title("home", "", "start"),
-    h("div", { className: "sum " + (todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : working ? "on" : "off") }, dot(todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : working ? "on" : "off"),
-      h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : working ? "h_good" : "h_off")),
-        h("div", { className: "dim small" }, t("h_count", working, state.profiles.length + vpns.length), state.profiles.length > 0 && t("h_online", devices))),
-      on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(speed(on.reduce((n, p) => n + (p.in || 0), 0)), speed(on.reduce((n, p) => n + (p.out || 0), 0))))),
+    h("div", { className: "sum " + all }, dot(all),
+      h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
+        h("div", { className: "dim small" }, t("h_count", on.length, list.length), devices > 0 && t("h_online", devices))),
+      on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(sum("in"), sum("out")))),
     todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
-    state.profiles.length > 0 && !far && firstSteps(),
+    !far && firstSteps(),
     h("div", { className: "tiles" },
-      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: () => networkForm() }, t("add"))),
-        state.profiles.map((p) => h("div", { className: "line" }, dot(p.state),
-          h("button", { className: "link cut", title: p.name, onclick: () => p.state === "on" ? showDevices(p.id) : go("networks") }, p.name),
-          h("span", { className: "dim small" }, p.state === "on" ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state)),
-          toggle("home-" + p.id, p.enabled, (x) => act("profile/enable", { id: p.id, enabled: x }), p.name))),
-        !state.profiles.length && h("p", { className: "dim small" }, t("h_no_networks"))),
-      vpns.length > 0 && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("vpn")), h("button", { className: "quiet small", onclick: () => go("vpn") }, t("t_show"))),
-        vpns.map((x) => h("div", { className: "line" }, dot(vpnState(x), "sys"),
-          h("button", { className: "link cut", title: x.name, onclick: () => go("vpn", () => { selected = x.id; }) }, x.name),
-          h("span", { className: "dim small" }, x.name !== x.kind && x.kind), x.fixed ? h("span", { className: "dim small" }, t("v_fixed")) : vpnToggle(x, "home-vpn-")))),
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: addNetwork }, t("add"))),
+        list.map((n) => h("div", { className: "line" }, dot(n.state),
+          h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), h("span", { className: "grow" }),
+          n.state !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
+          netSwitch(n, "home-") || h("span", { className: "dim small" }, t("v_fixed"))))),
       !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
         host.canProxy && h("div", { className: "line" }, dot(host.browser ? "on" : "off"), h("span", { className: "grow" }, t("a_browser")), browserToggle("home-browser")),
@@ -323,10 +305,12 @@ function homePage() {
 
 // firstSteps leads a new user until the networks can really be used.
 function firstSteps() {
-  const usable = state.allApps.state === "on" || host.browser || state.forwards.length > 0;
+  const list = networks().filter((n) => !n.computer);
+  // A VPN of the system needs nothing more. A tailnet has to be let in first.
+  const usable = state.allApps.state === "on" || host.browser || state.forwards.length > 0 || list.every((n) => !n.p) && list.some((n) => n.state === "on");
   const steps = [
-    [state.profiles.length > 0, "1", () => networkForm()],
-    [state.profiles.some((p) => p.state === "on"), "2", () => go("networks")],
+    [list.length > 0, "1", addNetwork],
+    [list.some((n) => n.state === "on"), "2", () => go("networks")],
     [usable, "3", () => go("access")],
   ];
   if (steps.every(([done]) => done)) return "";
@@ -334,7 +318,7 @@ function firstSteps() {
   return h("ol", { className: "first" }, steps.map(([done, n, onclick], i) => h("li", { className: done ? "done" : i === now ? "now" : "" },
     h("span", { className: "num", "aria-hidden": "true" }, done ? "✓" : n),
     h("div", { className: "grow" }, h("strong", {}, t("h_step" + n)), h("div", { className: "dim small" }, t("h_step" + n + "_t"))),
-    i === now && state.profiles.length > 0 && h("button", { onclick }, t("t_show")))));
+    i === now && list.length > 0 && h("button", { onclick }, t("t_show")))));
 }
 
 /* Networks */
@@ -356,127 +340,6 @@ const pressed = (e) => {
   e.currentTarget.click();
 };
 
-function networksPage() {
-  const add = () => primary(t("add_network"), () => networkForm());
-  if (!state.profiles.length)
-    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), add()));
-  return h("div", { className: "page", "data-scroll": "networks" },
-    title("networks", t("n_t"), "networks", add()),
-    h("div", { className: "list" }, state.profiles.map(networkCard)));
-}
-
-function networkCard(p) {
-  const fact = (k, v) => v && h("div", {}, h("dt", {}, t(k)), h("dd", {}, v));
-  const more = (cls, ...kids) => h("div", { className: "note " + cls }, kids);
-  return h("div", { className: "item card " + look(p.state), id: "card-" + p.id },
-    h("div", { className: "row wrap" },
-      h("div", { className: "row grow" }, dot(p.state), h("h2", { className: "cut", title: p.name }, p.name), status(p.state, t("st_" + p.state))),
-      h("div", { className: "acts" },
-        p.state === "on" && h("button", { onclick: () => showDevices(p.id) }, t("n_devices", p.peers.length)),
-        h("button", { className: "quiet", onclick: () => showLogs(p) }, t("logs")),
-        h("button", { className: "quiet", onclick: () => networkForm(p) }, t("edit")),
-        toggle("on-" + p.id, p.enabled, (on) => act("profile/enable", { id: p.id, enabled: on }), p.name))),
-    p.state === "login" && more("warn", t("login_t"),
-      h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
-    p.state === "approval" && more("warn", t("approval_t")),
-    p.state === "error" && more("bad", p.error),
-    p.state === "starting" && p.health.length > 0 && more("warn", p.health.map((s) => h("p", {}, s))),
-    p.state === "off" && h("p", { className: "dim small" }, t("off_t")),
-    p.state === "on" && h("dl", { className: "brief" },
-      fact("account", p.user), fact("tailnet", p.tailnet !== p.user && p.tailnet),
-      fact("this_device", p.self && copyable(h("span", {}, p.self.split(".")[0]), p.self)),
-      fact("address", p.ips[0] && copyable(h("span", { className: "mono" }, p.ips[0]), p.ips[0])),
-      fact("x_traffic", h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = "n:" + p.id; }) }, inOut(speed(p.in || 0), speed(p.out || 0)))),
-      fact("key_ends", p.keyEnds && new Date(p.keyEnds).toLocaleDateString(state.settings.language))));
-}
-
-/* Devices */
-
-const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
-function devicesPage() {
-  const nets = state.profiles.filter((p) => p.state === "on");
-  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
-  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
-  if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
-  if (!nets.length)
-    return h("div", { className: "page" }, state.reserves.length > 0 && [title("devices", "", "devices"), tabs()], empty(t("dv_none"), t("dv_none_t"), primary(t("networks"), () => go("networks"))));
-  if (!nets.some((p) => p.id === inNetwork)) inNetwork = "";
-  const q = query.trim().toLowerCase();
-  const found = nets.filter((p) => !inNetwork || p.id === inNetwork).flatMap((p) => p.peers.map((d) => [p, d]))
-    .filter(([p, d]) => !q || [d.name, d.dns, d.os, d.user, d.addr || "", p.name, ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
-    .sort(([, a], [, b]) => b.online - a.online || a.name.localeCompare(b.name));
-  return h("div", { className: "page", "data-scroll": "devices" },
-    title("devices", t(state.allApps.state === "on" ? "dv_t_apps" : "dv_t"), "devices"),
-    tabs(
-      nets.length > 1 && h("select", { id: "in-network", "aria-label": t("p_net"), onchange: (e) => { inNetwork = e.target.value; e.target.blur(); render(); } },
-        [["", t("dv_all")], ...nets.map((p) => [p.id, p.name])].map(([id, name]) => h("option", { value: id, selected: id === inNetwork }, name))),
-      h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
-    found.length ? h("table", { className: "devices" },
-      h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("connection")), h("th", {}))),
-      h("tbody", {}, found.map(([p, d]) => deviceRow(p, d, !inNetwork && nets.length > 1))))
-      : h("p", { className: "dim", style: "padding:26px 0" }, t(q || nets.some((p) => p.peers.length) && !inNetwork ? "nothing" : "no_devices")));
-}
-
-/* Other VPNs */
-
-const vpnBusy = new Set();
-const vpnError = {}; // why the last action failed, until the next one
-async function vpnAct(id, path, body) {
-  vpnBusy.add(id);
-  delete vpnError[id];
-  render();
-  try { await api(path, body); }
-  catch (e) {
-    vpnError[id] = e.message;
-    if (!host.vpn?.vpns?.some((x) => x.id === id)) toast(e.message);
-    else { page = "vpn"; selected = id; } // the details show it
-  }
-  vpnBusy.delete(id);
-  await refresh(true);
-}
-
-const trialBox = (x) => {
-  const busy = vpnBusy.has(x.id);
-  const confirm = (keep) => vpnAct(x.id, "host/vpnconfirm", { id: x.id, enabled: keep });
-  return h("div", { className: "note warn" }, t("v_trial_t", x.trial),
-    h("div", { className: "row" }, primary(t("v_keep"), () => confirm(true), busy), h("button", { disabled: busy, onclick: () => confirm(false) }, t("v_undo"))));
-};
-// trialNote reminds on the other pages, or the change would be undone unnoticed.
-function trialNote() {
-  const x = host.vpn?.vpns?.find((v) => v.trial > 0);
-  if (!x || page === "vpn" && selected === x.id) return "";
-  const box = trialBox(x);
-  box.prepend(h("strong", {}, x.name + ". "));
-  return box;
-}
-const vpnToggle = (x, prefix) => {
-  const sw = toggle(prefix + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
-  sw.disabled = vpnBusy.has(x.id);
-  return sw;
-};
-const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
-function vpnPage() {
-  const v = host.vpn || {}, list = v.vpns || [];
-  const buttons = [
-    v.hidden && h("button", { disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")),
-    v.canImport && h("button", { disabled: vpnBusy.has("import"), title: t("v_import_h"), onclick: () => vpnAct("import", "host/vpnimport", {}) }, t("v_import"))];
-  if (!list.length)
-    return h("div", { className: "page" }, empty(t("v_empty"), t("v_empty_t"), h("div", { className: "row middle" }, buttons)));
-  const x = list.find((y) => y.id === selected) || list[0];
-  selected = x.id;
-  return h("div", { className: "split" },
-    h("div", { className: "side", "data-scroll": "side" },
-      h("div", { className: "row top" }, h("h1", {}, t("vpn")), about("vpn")),
-      list.map((x) => {
-        const st = vpnState(x);
-        return h("div", { className: "net " + st, ...choose(x.id) }, dot(st, "sys"), h("strong", { className: "cut" }, x.name), x.fixed ? h("span") : vpnToggle(x, "vpn-"),
-          h("div", { className: "sub cut" }, status(st, t(x.trial ? "v_trial" : st === "wait" ? "v_wait" : x.fixed ? "v_fixed" : x.on ? "v_on" : "v_off")),
-            x.name !== x.kind && h("span", { className: "dim small" }, " · " + x.kind)));
-      }),
-      h("div", { className: "under" }, buttons)),
-    vpnDetails(x));
-}
-
 // vpnInfo holds the settings that were read, by the connection's id. ZeroTier
 // has a list of networks there, once the administrator has shown it.
 const vpnInfo = {};
@@ -487,26 +350,10 @@ async function loadVPN(x) {
   catch (e) { vpnInfo[x.id] = { error: e.message }; }
   render();
 }
-
-function vpnDetails(x) {
-  const zt = x.id === "zt:", form = x.edit && !zt, st = vpnState(x);
-  // The settings may have changed when a trial ends.
-  if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
-  const s = vpnInfo[x.id] || {};
-  s.trial = x.trial > 0;
-  return h("div", { className: "page", "data-scroll": "vpn" + x.id },
-    h("div", { className: "head" },
-      h("div", { className: "grow row" }, h("h1", { className: "cut" }, x.name), about({ WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" }[x.kind] || "vpn"),
-        h("span", { className: "pill " + { on: "ok", wait: "warn" }[st] }, t(x.trial ? "v_trial" : "v_" + st))),
-      x.open && !form && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
-      form && h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: async () => { await loadVPN(x); if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x); } }, t("edit"))),
-    x.trial > 0 && trialBox(x),
-    vpnError[x.id] && h("div", { className: "note bad" }, vpnError[x.id]),
-    s.error && h("div", { className: "note bad" }, s.error),
-    x.fixed && h("div", { className: "note" }, t("v_fixed_t")),
-    !x.fixed && !x.edit && !x.open && h("div", { className: "note" }, t(x.kind === "ZeroTier" ? "v_own_t" : "v_file_t")),
-    zt && zeroTier(x),
-    s.id && vpnFacts(s));
+// loadPeers reads the settings of all WireGuard networks once, because the
+// addresses of their devices are only there.
+function loadPeers() {
+  for (const x of host.vpn?.vpns || []) if (x.kind === "WireGuard" && x.edit && !vpnInfo[x.id]) loadVPN(x);
 }
 
 const chips = (l) => !!l?.length && h("div", { className: "tags" }, l.map((v) => h("span", { className: "tag mono" }, v)));
@@ -702,10 +549,19 @@ function vpnForm(s, x) {
     b.textContent = t("v_wait");
     try { await api("host/vpnsave", out); }
     finally { b.textContent = t("save"); loadVPN(s); }
-  });
+  }, removeVPN(x));
   f.classList.add("long");
   $("dialog").classList.add("wide");
 }
+// removeVPN deletes the connection from the system, and what leads through it here.
+const removeVPN = (x) => h("button", { type: "button", className: "danger", onclick: () => {
+  confirmBox(t("ad_remove_t", x.name), t("remove"), async () => {
+    await api("host/vpnremove", { id: x.id });
+    delete vpnInfo[x.id];
+    selected = "";
+  });
+  $("dialog").querySelector(".primary").classList.add("danger");
+} }, t("remove"));
 // A route can have spaces in it: "10.1.0.0/16 via 10.0.0.1".
 const routes = (s) => s.split(/[,;\n]+/).map((r) => r.trim().replace(/\s+/g, " ")).filter(Boolean);
 
@@ -740,37 +596,15 @@ function zeroTier(x) {
 
 const copyable = (label, value) => h("button", { className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
 
-function deviceRow(p, d, showNetwork) {
-  const ip = d.ips[0] || "", key = p.id + " " + ip;
-  const ping = async () => {
-    pings[key] = t("pinging"); render();
-    try {
-      const r = await api("profile/ping", { id: p.id, ip });
-      const ms = r.latencyMs < 10 ? r.latencyMs.toFixed(1) : Math.round(r.latencyMs);
-      pings[key] = r.direct ? t("ping_direct", ms) : t("ping_relay", ms, r.via);
-    } catch (e) { pings[key] = e.message; }
-    render();
-  };
-  return h("tr", { className: d.online ? "" : "offline" },
-    h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.name),
-      h("div", { className: "dim small" }, [showNetwork && p.name, d.os, d.routes.length && t("routes", d.routes.join(", ")), reserveOf(p, d) && t("r_has")].filter(Boolean).join(" · "))),
-    h("td", {}, copyable(h("span", { className: "mono" }, d.addr || ip), d.addr || ip), d.addr && h("div", { className: "dim small mono" }, ip)),
-    h("td", {}, status(d.online ? "on" : "off", pings[key] || (!d.online ? t("offline") : d.direct ? t("direct") : t("online")))),
-    h("td", {},
-      h("button", { className: "quiet", onclick: ping }, t("ping")),
-      host.window && h("button", { className: "quiet", onclick: () => connectForm(p, d) }, t("connect")),
-      h("button", { className: "quiet", onclick: () => deviceMenu(p, d), title: t("m_more"), "aria-label": t("m_more") + ": " + d.name }, "⋯")));
-}
-
-async function showLogs(p) {
+async function showLogs(n) {
   const pre = h("pre", { className: "mono" });
   const load = async () => {
-    const { lines } = await api("profile/logs", { id: p.id });
+    const { lines } = await api(n.p ? "profile/logs" : "host/vpnlog", { id: n.id });
     pre.textContent = lines?.length ? lines.join("\n") : t("no_logs");
     pre.scrollTop = pre.scrollHeight; // the newest line
   };
   try { await load(); } catch (e) { return toast(e.message); }
-  dialog(t("logs") + ": " + p.name, [pre], null, [
+  dialog(t("logs") + ": " + n.name, [pre], null, [
     h("button", { type: "button", onclick: () => load().catch((e) => toast(e.message)) }, t("reload")),
     h("button", { type: "button", className: "left", onclick: () => copy(pre.textContent) }, t("copy"))]);
   $("dialog").classList.add("wide");
@@ -841,7 +675,6 @@ const select = (name, value, options, onchange) => h("select", { name, onchange 
 const check = (name, checked, label, hint) => h("label", { className: "check" },
   h("input", { type: "checkbox", className: "switch", role: "switch", name, checked }),
   h("span", {}, label, hint && h("div", { className: "dim small" }, hint)));
-const nets = () => state.profiles.map((p) => [p.id, p.name]);
 
 const LETTERS = Object.fromEntries("а-a б-b в-v г-h ґ-g д-d е-e є-ie ж-zh з-z и-y і-i ї-i й-i к-k л-l м-m н-n о-o п-p р-r с-s т-t у-u ф-f х-kh ц-ts ч-ch ш-sh щ-shch ю-iu я-ia ь- '-".split(" ").map((s) => [s[0], s.slice(2)]));
 function slug(s) {
@@ -860,17 +693,20 @@ function exitField(p) {
   return field(t("f_exit"), select("exitNode", p.exitNode || "", options), t("f_exit_h"));
 }
 
-function networkForm(p) {
+// networkForm is for Tailscale, and for Headscale with its own server.
+function networkForm(p, headscale) {
+  const own = headscale || !!p && profileKind(p) === "Headscale";
+  const server = field(t("f_control"), text("controlURL", p?.controlURL, { required: own, placeholder: own ? "https://headscale.example.com" : "https://controlplane.tailscale.com" }), t(own ? "f_control_own" : "f_control_h"));
   const aliasHint = h("span", { className: "dim small" });
   const alias = text("alias", p?.alias ?? "", { oninput: () => { alias.touched = true; hint(); } });
   const hint = () => { aliasHint.textContent = t("f_alias_h", alias.value || "…"); };
   const name = text("name", p?.name, { placeholder: t("f_name_ph"), required: true, oninput: () => { if (!p && !alias.touched) { alias.value = slug(name.value); hint(); } } });
   hint();
-  dialog(p ? p.name : t("add_network"), [
-    field(t("f_name"), name),
-    field(t("f_key"), h("input", { type: "password", name: "authKey", autocomplete: "off", placeholder: "tskey-auth-…" }), t(p ? "f_key_h2" : "f_key_h")),
+  dialog(p ? p.name : addTitle(own ? "Headscale" : "Tailscale"), [
+    field(t("f_name"), name), own && server,
+    field(t("f_key"), h("input", { type: "password", name: "authKey", autocomplete: "off", placeholder: own ? "" : "tskey-auth-…" }), t(p ? "f_key_h2" : "f_key_h")),
     h("details", { open: !!p }, h("summary", {}, t("f_more")), h("div", {},
-      field(t("f_control"), text("controlURL", p?.controlURL, { placeholder: "https://controlplane.tailscale.com" }), t("f_control_h")),
+      p && !own && server,
       field(t("f_hostname"), text("hostname", p?.hostname ?? "network-mesh")),
       field(t("f_alias"), alias, aliasHint),
       p && exitField(p),
@@ -878,9 +714,9 @@ function networkForm(p) {
   ], async (f) => {
     const r = await api("profile/save", {
       id: p?.id ?? "", name: f.get("name"), alias: f.get("alias"), hostname: f.get("hostname"),
-      controlURL: f.get("controlURL"), exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: p?.enabled ?? true,
+      controlURL: f.get("controlURL") ?? "", exitNode: f.get("exitNode") ?? p?.exitNode ?? "", acceptRoutes: f.has("acceptRoutes"), authKey: f.get("authKey").trim(), enabled: p?.enabled ?? true,
     });
-    if (!p) { await refresh(true); go("networks"); setTimeout(() => $("card-" + r.id)?.scrollIntoView({ block: "nearest" })); }
+    if (!p) { await refresh(true); showNetwork(r.id); }
   }, p && [
     !far && h("button", { type: "button", className: "danger", onclick: () => confirmBox(t("remove_net_t", p.name), t("remove"), () => api("profile/remove", { id: p.id })) }, t("remove")),
     !far && h("button", { type: "button", onclick: () => confirmBox(t("logout_t", p.name), t("logout"), () => api("profile/logout", { id: p.id })) }, t("logout")),
@@ -951,23 +787,18 @@ function bridgeItem(b) {
     b.state === "noroute" && h("div", { className: "note warn", style: "margin:10px 0 0" }, t(isSystem(b.to) ? "noroute_sys" : "noroute_t", to.name)));
 }
 
+// targets offers what is known of a network to an input.
 function targets(id, net) {
-  if (isSystem(net)) return h("datalist", { id }, net === ANY && h("option", { value: "localhost" }, t("sys_this")));
-  return h("datalist", { id }, (netOf(net)?.peers || []).map((d) => h("option", { value: d.dns || d.ips[0] }, d.name)));
-}
-
-function sideSelect(name, value, withSystem, onchange) {
-  const option = (id) => h("option", { value: id, selected: id === value }, sideOf(id).name + (sideOf(id).ips[0] && isSystem(id) ? " · " + sideOf(id).ips[0] : ""));
-  const system = [ANY, ...state.system.map((n) => n.id)];
-  if (isSystem(value) && !system.includes(value)) system.push(value); // currently down
-  return h("select", { name, onchange },
-    h("optgroup", { label: t("b_ours") }, state.profiles.map((p) => option(p.id))),
-    withSystem && h("optgroup", { label: t("b_system") }, system.map(option)));
+  const n = netFor(net);
+  return h("datalist", { id }, net === ANY && h("option", { value: "localhost" }, t("sys_this")),
+    n && devicesOf(n).map((d) => h("option", { value: d.host }, d.name)));
 }
 
 function bridgeForm(b) {
-  const first = state.profiles[0]?.id;
-  const v = { kind: "port", from: first ?? ANY, to: state.profiles[1]?.id ?? (first ? ANY : state.system[0]?.id), proto: "tcp", enabled: true, ...b };
+  const first = state.profiles[0]?.id, from = b?.from ?? first ?? ANY;
+  const others = networks().filter((n) => n.side && !isNet(n, from) && (!n.computer || from === ANY));
+  const to = (others.find((n) => n.state === "on") || others[0])?.side ?? ANY;
+  const v = { kind: "port", from, to, proto: "tcp", enabled: true, ...b };
   const rest = h("div", { style: "display:grid;gap:14px" });
   const draw = () => {
     const f = rest.closest("form"), active = document.activeElement?.name;
@@ -985,9 +816,8 @@ function bridgeForm(b) {
     rest.replaceChildren(...[
       h("p", { className: "dim small" }, t(`k_${v.kind}_h${virtual ? "_sys" : ""}`)),
       h("div", { className: "two" },
-        field(t("b_from"), sideSelect("from", v.from, fromSystem, draw)),
-        field(t("b_to"), sideSelect("to", v.to, true, draw))),
-      state.system.length > 0 && h("p", { className: "small dim" }, t("b_found", state.system.map((n) => sideOf(n.id).name).join(", "))),
+        field(t("b_from"), sideSelect("from", v.from, "from", draw)),
+        field(t("b_to"), sideSelect("to", v.to, "to", draw))),
       !fromSystem && h("p", { className: "small dim" }, t("b_from_sys")),
       v.kind === "port" && h("div", { className: "two" },
         field(t("b_listen"), port("listenPort", v.listenPort)),
@@ -1010,7 +840,7 @@ function bridgeForm(b) {
   draw();
   const limits = [["", t("b_forever")], ...[1, 2, 8, 24].map((n) => [String(n), t("b_hours", n)])];
   if (v.expires) limits.push(["keep", t("b_until", when(v.expires))]);
-  dialog(t(b ? "b_title" : "b_title_new"), [
+  dialog(t(b?.id ? "b_title" : "b_title_new"), [
     field(t("b_kind"), select("kind", v.kind, ["port", "device", "subnet"].map((k) => [k, t("k_" + k)]), draw)), rest,
     field(t("b_limit"), select("limit", v.expires ? "keep" : "", limits), t("b_limit_h")),
   ], (f) => saveBridge({
@@ -1019,7 +849,7 @@ function bridgeForm(b) {
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
     proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
     subnets: words(f.get("subnets")), enabled: v.enabled || !!f.get("limit"),
-  }), b && removeButton(bridgeTitle(b), "bridge/remove", b.id));
+  }), b?.id && removeButton(bridgeTitle(b), "bridge/remove", b.id));
 }
 
 // chosen lists who may use a bridge. An empty list would mean everybody.
@@ -1038,20 +868,22 @@ function when(time) {
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, clock) : d.toLocaleString(lang, { day: "2-digit", month: "2-digit", ...clock });
 }
 
-// allowField chooses who may use a bridge. Devices are known only in our own
-// networks; elsewhere there are just addresses.
+// allowField chooses who may use a bridge. Our own networks know their devices
+// for sure; elsewhere a device is just its address.
 function allowField(v, draw) {
-  const list = v.allow || [];
+  const list = v.allow || [], own = netOf(v.from);
   v.who ??= list.length ? "some" : "all";
-  const peers = isSystem(v.from) ? [] : netOf(v.from)?.peers || [];
-  const gone = isSystem(v.from) || v.from !== v.allowFrom && v.allowFrom ? [] : list.filter((a) => a.startsWith(NODE) && !peers.some((d) => NODE + d.id === a));
+  const from = netFor(v.from), known = own ? own.peers.map((d) => [NODE + d.id, d.name])
+    : (from ? devicesOf(from) : []).filter((d) => v4(d.host) !== null).map((d) => [d.host, d.name === d.host ? d.name : `${d.name} (${d.host})`]);
+  const has = (a) => list.some((x) => x.replace(/\/(32|128)$/, "") === a);
+  const gone = !own || v.from !== v.allowFrom && v.allowFrom ? [] : list.filter((a) => a.startsWith(NODE) && !known.some(([x]) => x === a));
   v.allowFrom = v.from;
   return h("div", { className: "field" },
     field(t("b_who"), select("who", v.who, [["all", t("b_who_all")], ["some", t("b_who_some")]], draw)),
     v.who === "some" && [
-      peers.length + gone.length > 0 && h("div", { className: "picks" }, [...peers.map((d) => [NODE + d.id, d.name]), ...gone.map((a) => [a, t("b_gone")])].map(([a, name]) =>
-        h("label", {}, h("input", { type: "checkbox", name: "device", value: a, checked: list.includes(a) }), name))),
-      field(t("b_addresses"), text("addresses", v.addresses ?? list.filter((a) => !a.startsWith(NODE)).map((a) => allowName(v.from, a)).join(", "), { placeholder: "192.168.1.20, 10.0.0.0/24" })),
+      known.length + gone.length > 0 && h("div", { className: "picks" }, [...known, ...gone.map((a) => [a, t("b_gone")])].map(([a, name]) =>
+        h("label", {}, h("input", { type: "checkbox", name: "device", value: a, checked: has(a) }), name))),
+      field(t("b_addresses"), text("addresses", list.filter((a) => !a.startsWith(NODE) && !known.some(([x]) => x === allowName(v.from, a))).map((a) => allowName(v.from, a)).join(", "), { placeholder: "192.168.1.20, 10.0.0.0/24" })),
     ]);
 }
 
@@ -1087,7 +919,7 @@ function stepText(s) {
   if (s.key === "listen" && STRINGS.en["e_" + detail]) detail = t("e_" + detail, "");
   if (s.key === "device" && detail) detail = t("d_seen", when(detail));
   if (s.key === "net" && !detail) detail = t("sys_any");
-  if (s.key === "net" && isSystem(detail)) detail = sideOf(detail).name;
+  if (s.key === "net" && (isSystem(detail) || detail === ANY)) detail = sideOf(detail).name;
   return t(`d_${s.key}_${s.code}`, detail);
 }
 const steps = (r) => h("ol", { className: "steps" }, r.steps.map((s) => h("li", { className: s.state },
@@ -1116,12 +948,12 @@ async function checkAll() {
 
 function checkPage() {
   // What was removed since the check is no longer interesting.
-  const found = (reports || []).map((r) => [r, r.kind === "apps" ? state.allApps : state[LISTS[r.kind]].find((x) => x.id === r.id)]).filter(([, x]) => x);
+  const found = (reports || []).map((r) => [r, r.kind === "apps" ? state.allApps : r.kind === "profile" ? netFor(r.id) : state[LISTS[r.kind]].find((x) => x.id === r.id)]).filter(([, x]) => x);
   const bad = found.filter(([r]) => verdict(r) === "fail").length;
   const order = { fail: 0, warn: 1, ok: 2 };
   return h("div", { className: "page", "data-scroll": "check" },
     title("check", t("c_t"), "check",
-      h("button", { onclick: addressForm, disabled: !state.profiles.length }, t("c_address")),
+      h("button", { onclick: addressForm, disabled: !firstNet() }, t("c_address")),
       primary(t(checking ? "pinging" : "c_all"), checkAll, checking)),
     reports && h("div", { className: "note " + (bad ? "bad" : "") }, !found.length ? t("c_none") : bad ? t("c_bad", bad, found.length) : t("c_good"), " ", h("span", { className: "dim small" }, when(checkedAt))),
     h("div", { className: "list" }, found.sort(([a], [b]) => order[verdict(a)] - order[verdict(b)]).map(([r, x]) =>
@@ -1132,10 +964,10 @@ function checkPage() {
 }
 
 function addressForm() {
-  const lists = h("span", { hidden: true }, targets("check-targets", state.profiles[0].id));
+  const lists = h("span", { hidden: true }, targets("check-targets", firstNet()));
   const box = h("div", {});
   const f = dialog(t("c_address"), [
-    field(t("p_net"), select("profile", "", nets(), (e) => lists.replaceChildren(targets("check-targets", e.target.value)))),
+    field(t("p_net"), sideSelect("profile", firstNet(), "one", (e) => lists.replaceChildren(targets("check-targets", e.target.value)))),
     h("div", { className: "two port" }, field(t("b_target"), text("host", "", { required: true, placeholder: "nas" })),
       field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))), lists, box,
   ], () => {});
@@ -1155,34 +987,18 @@ function addressForm() {
   }, true);
 }
 
-/* Remote access */
-
-function connectForm(p, d) {
-  const target = d.dns || d.ips[0];
-  const windows = /windows/i.test(d.os);
-  const f = dialog(t("x_title", d.name), [
-    field(t("x_kind"), select("kind", windows ? "rdp" : "ssh", [["ssh", t("x_ssh")], ["rdp", t("x_rdp")]])),
-    h("div", { className: "two port" }, field(t("x_user"), text("user", state.users?.[p.id + "/" + target], { placeholder: windows ? "" : "root" })),
-      field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))),
-    h("p", { className: "dim small" }, t("x_h")),
-  ], async (v) => {
-    await api("host/connect", { kind: v.get("kind"), profile: p.id, host: target, user: v.get("user").trim(), port: +v.get("port") });
-  });
-  const kind = f.querySelector("[name=kind]"), num = f.querySelector("[name=port]");
-  const hint = () => { num.placeholder = kind.value === "ssh" ? "22" : "3389"; };
-  kind.addEventListener("change", hint);
-  hint();
-  f.querySelector(".actions .primary").textContent = t("connect");
-}
-
 /* Modes */
 
 const PARTS = [["profile", "profiles"], ["bridge", "bridges"], ["site", "sites"], ["forward", "forwards"]];
 const LABEL = { profile: "networks", bridge: "bridges", site: "sites", forward: "ports" };
-const modeActive = (m) => PARTS.every(([, list]) => state[list].every((x) => x.enabled === (m[list] || []).includes(x.id)));
+// The part of a mode for VPNs of the system. Older modes have none and leave
+// them alone.
+const modeVPNs = () => (host.vpn?.vpns || []).filter((x) => !x.fixed);
+const modeActive = (m) => PARTS.every(([, list]) => state[list].every((x) => x.enabled === (m[list] || []).includes(x.id)))
+  && (!m.vpns || modeVPNs().every((x) => x.on === m.vpns.includes(x.id)));
 
 async function applyMode(m) {
-  await act("mode/apply", { id: m.id }, t("m_on", m.name));
+  await act(host.vpn ? "host/mode" : "mode/apply", { id: m.id }, t("m_on", m.name));
   if (host.window && state.bridges.some((b) => b.state === "permit")) permit();
 }
 
@@ -1194,14 +1010,21 @@ function modesTile() {
 }
 
 function modeForm(m) {
+  const pick = (list, x, label, on) => h("label", {}, h("input", { type: "checkbox", name: list, value: x.id, checked: on }), label);
+  const part = (label, picks) => picks.length > 0 && h("div", { className: "field" }, h("span", {}, t(label)), h("div", { className: "picks" }, picks));
+  const parts = PARTS.map(([kind, list]) => [LABEL[kind], state[list].map((x) => [x, pick(list, x, TITLES[kind](x), m ? !!m[list]?.includes(x.id) : x.enabled)])]);
+  // All networks together, whoever runs them.
+  parts[0][1].push(...modeVPNs().map((x) => [x, pick("vpns", x, x.name, m?.vpns ? m.vpns.includes(x.id) : x.on)]));
+  parts[0][1].sort(([a], [b]) => (a.name || "").localeCompare(b.name || ""));
   dialog(t(m ? "m_title" : "m_title_new"), [
     field(t("f_name"), text("name", m?.name, { required: true, placeholder: t("f_name_ph") })),
     h("p", { className: "dim small" }, t("m_h")),
-    PARTS.map(([kind, list]) => state[list].length > 0 && h("div", { className: "field" }, h("span", {}, t(LABEL[kind])),
-      h("div", { className: "picks" }, state[list].map((x) => h("label", {},
-        h("input", { type: "checkbox", name: list, value: x.id, checked: m ? !!m[list]?.includes(x.id) : x.enabled }), TITLES[kind](x)))))),
-  ], (d) => api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])) }),
-  m && removeButton(m.name, "mode/remove", m.id));
+    parts.map(([label, list]) => part(label, list.map(([, e]) => e))),
+  ], (d) => {
+    // What is not there right now stays in the mode.
+    const away = (m?.vpns || []).filter((id) => !modeVPNs().some((x) => x.id === id));
+    return api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])), vpns: host.vpn ? [...d.getAll("vpns"), ...away] : m?.vpns ?? null });
+  }, m && removeButton(m.name, "mode/remove", m.id));
 }
 
 /* Backup */
@@ -1301,14 +1124,13 @@ function browserNote() {
 }
 
 function sitesSection() {
-  const ready = state.profiles.length > 0;
   return way(t("a_browser"), host.canProxy ? (host.browser ? "on" : "off") : state.settings.proxyEnabled ? "on" : "off", host.canProxy ? browserToggle("browser") : "", t("a_browser_t"),
     !host.canProxy && browserNote(),
     host.canProxy && !host.browser && state.sites.length > 0 && state.allApps.state !== "on" && browserNote(),
-    h("div", { className: "row" }, h("h3", { className: "grow" }, t("sites")), about("sites"), h("button", { disabled: !ready, onclick: () => siteForm() }, t("add_site"))),
+    h("div", { className: "row" }, h("h3", { className: "grow" }, t("sites")), about("sites"), h("button", { disabled: !firstNet(), onclick: () => siteForm() }, t("add_site"))),
     !state.sites.length ? h("p", { className: "dim small" }, t("no_sites_t")) :
     h("div", { className: "list" }, state.sites.map((s) => {
-      const st = !s.enabled ? "off" : [s.profile, s.backup].some((id) => id && netOf(id)?.state === "on") ? "on" : "waiting";
+      const st = !s.enabled ? "off" : [s.profile, s.backup].some((id) => id && sideOf(id).state === "on") ? "on" : "waiting";
       return h("div", { className: "item" + (s.enabled ? "" : " off") },
         h("div", { className: "row wrap" },
           h("div", { className: "path" }, h("span", { className: "mono" }, s.host), h("span", { className: "arrow" }, "→"), netName(s.profile)),
@@ -1317,25 +1139,25 @@ function sitesSection() {
           h("button", { className: "quiet", onclick: () => openURL(s.url) }, t("open")),
           h("button", { className: "quiet", onclick: () => siteForm(s) }, t("edit")),
           toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host))),
-        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name), s.backup && h("span", {}, t("w_spare", netOf(s.backup)?.name)), s.allApps && state.settings.allApps && h("span", {}, t("w_all_on"))));
+        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name), s.backup && h("span", {}, t("w_spare", sideOf(s.backup).name)), s.allApps && state.settings.allApps && h("span", {}, t("w_all_on"))));
     })));
 }
 
-function siteForm(s) {
-  const v = { profile: state.profiles[0].id, enabled: true, ...s };
+function siteForm(s, preset) {
+  const v = { profile: firstNet(), enabled: true, ...preset, ...s };
   const url = text("url", v.url, { required: true, placeholder: "https://site.example.com" });
-  const net = select("profile", v.profile, nets());
+  const net = sideSelect("profile", v.profile, "one");
   // The name often tells the network already.
   net.addEventListener("change", () => { net.touched = true; });
   url.addEventListener("input", () => {
     const host = url.value.replace(/^\w+:\/\//, "").split(/[/:?]/)[0].toLowerCase();
     const p = state.profiles.find((p) => p.lastSuffix && host.endsWith("." + p.lastSuffix));
-    if (p && !s && !net.touched) net.value = p.id;
+    if (p && !s && !preset && !net.touched) net.value = p.id;
   });
   dialog(t(s ? "w_title" : "w_title_new"), [
     field(t("w_url"), url, t("w_url_h")),
     field(t("w_net"), net),
-    state.profiles.length > 1 && field(t("w_backup"), select("backup", v.backup ?? "", [["", t("w_no_backup")], ...nets()]), t("w_backup_h")),
+    networks().length > 1 && field(t("w_backup"), sideSelect("backup", v.backup ?? "", "one", undefined, t("w_no_backup")), t("w_backup_h")),
     field(t("b_name"), text("name", v.name)),
     host.canProxy && !host.browser && check("browser", true, t("w_browser"), t("w_browser_h")),
     state.settings.allApps && check("allApps", !!v.allApps, t("w_all"), t("w_all_h")),
@@ -1350,8 +1172,7 @@ function siteForm(s) {
 /* Local ports */
 
 function portsSection() {
-  const ready = state.profiles.length > 0;
-  return way(t("ports"), state.forwards.some((f) => f.enabled) ? "on" : "off", [about("ports"), h("button", { disabled: !ready, onclick: () => portForm() }, t("add_port"))], t("ports_t"),
+  return way(t("ports"), state.forwards.some((f) => f.enabled) ? "on" : "off", [about("ports"), h("button", { disabled: !firstNet(), onclick: () => portForm() }, t("add_port"))], t("ports_t"),
     state.forwards.length > 0 && h("div", { className: "list" }, state.forwards.map((f) => {
       const local = `${f.listenHost.includes(":") ? `[${f.listenHost}]` : f.listenHost}:${f.listenPort}`;
       return h("div", { className: "item" + (f.enabled ? "" : " off") },
@@ -1369,7 +1190,7 @@ function portsSection() {
 }
 
 function portForm(f, preset) {
-  const v = { profile: state.profiles[0].id, proto: "tcp", listenHost: "127.0.0.1", enabled: true, ...preset, ...f };
+  const v = { profile: firstNet(), proto: "tcp", listenHost: "127.0.0.1", enabled: true, ...preset, ...f };
   const host = text("targetHost", v.targetHost, { required: true, placeholder: "nas" });
   host.setAttribute("list", "port-targets");
   const lists = h("span", { hidden: true }, targets("port-targets", v.profile));
@@ -1379,7 +1200,7 @@ function portForm(f, preset) {
   remote.addEventListener("input", () => { if (!f && !local.touched) local.value = remote.value; });
   local.addEventListener("input", () => { local.touched = true; });
   dialog(t(f ? "p_title" : "p_title_new"), [
-    field(t("p_net"), select("profile", v.profile, nets(), (e) => lists.replaceChildren(targets("port-targets", e.target.value)))),
+    field(t("p_net"), sideSelect("profile", v.profile, "one", (e) => lists.replaceChildren(targets("port-targets", e.target.value)))),
     h("div", { className: "two port" }, field(t("b_target"), host), field(t("b_port"), remote)), lists,
     h("div", { className: "two" }, field(t("p_listen"), local), field(t("b_proto"), select("proto", v.proto, [["tcp", "TCP"], ["udp", "UDP"]]))),
     field(t("b_name"), text("name", v.name)),

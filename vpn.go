@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/engine"
 	"network-mesh/internal/vpn"
 )
 
@@ -49,16 +51,79 @@ func (w *window) setVPN(id string, on bool) error {
 }
 
 // importVPN lets the user choose a configuration file.
-func (w *window) importVPN() error {
+// It can also be given a text, for a WireGuard connection that was typed in.
+func (w *window) importVPN(name, text string) (string, error) {
+	if text != "" {
+		if !vpnNameRE.MatchString(name) {
+			return "", &config.Error{Code: "bad_vpn_name", Detail: name}
+		}
+		dir, err := os.MkdirTemp("", "network-mesh-")
+		if err != nil {
+			return "", err
+		}
+		path := filepath.Join(dir, name+".conf") // the system names the connection after it
+		defer func() { os.Remove(path); os.Remove(dir) }()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			return "", err
+		}
+		id, err := vpn.Import(path)
+		w.findVPNs()
+		return id, err
+	}
 	path, err := runtime.OpenFileDialog(w.ctx, runtime.OpenDialogOptions{
 		Filters: []runtime.FileFilter{{DisplayName: "OpenVPN, WireGuard", Pattern: "*.ovpn;*.conf"}},
 	})
 	if err != nil || path == "" {
+		return "", err
+	}
+	id, err := vpn.Import(path)
+	w.findVPNs()
+	return id, err
+}
+
+// vpnNameRE also has to suit the name of a network adapter.
+var vpnNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
+
+// removeVPN deletes a connection and what leads through it.
+func (w *window) removeVPN(id string) error {
+	if err := vpn.Remove(id); err != nil {
 		return err
 	}
-	err = vpn.Import(path)
 	w.findVPNs()
-	return err
+	var out struct{}
+	return w.call("POST", "network/forget", map[string]string{"id": id}, &out)
+}
+
+// applyMode turns on what a mode lists. VPNs come first, because bridges and
+// sites may need them.
+func (w *window) applyMode(id string) error {
+	var s engine.State
+	if err := w.call("GET", "state", nil, &s); err != nil {
+		return err
+	}
+	var failed error
+	for _, m := range s.Modes {
+		if m.ID != id || m.VPNs == nil {
+			continue
+		}
+		w.findVPNs()
+		for _, on := range []bool{false, true} {
+			for _, v := range w.vpns.Load().VPNs {
+				if v.Fixed || v.On == on || slices.Contains(m.VPNs, v.ID) != on || errors.Is(failed, elevate.ErrDeclined) {
+					continue
+				}
+				if err := vpn.Set(w.target.Exe, v.ID, on); err != nil {
+					failed = err
+				}
+			}
+		}
+		w.findVPNs()
+	}
+	var out struct{}
+	if err := w.call("POST", "mode/apply", map[string]string{"id": id}, &out); err != nil {
+		return err
+	}
+	return declined(failed)
 }
 
 func (w *window) scanVPNs() error {

@@ -1,0 +1,169 @@
+"use strict";
+/* Devices of all networks. Some networks say who is in them. For the others,
+   the user adds devices by address, or the settings and the system know some. */
+
+let inNetwork = "", query = "";
+const pings = {}; // by device: { text, look, at }
+
+const plain = (host) => host.replace(/\/(32|128)$/, "");
+function devicesOf(n) {
+  const out = [], seen = new Set();
+  const add = (d) => {
+    const key = plain(d.host).toLowerCase();
+    if (seen.has(key) || d.ips?.some((ip) => seen.has(ip))) return;
+    [key, ...(d.ips || [])].forEach((k) => seen.add(k));
+    out.push({ net: n, os: "", ips: [], routes: [], address: d.host, online: n.state === "on", ...d, key: (n.side || n.id) + " " + d.host });
+  };
+  for (const d of state.devices || []) if (isNet(n, d.net)) add({ name: d.name, host: d.host, from: "manual", own: d });
+  if (n.p) for (const d of n.p.state === "on" ? n.p.peers : []) add({ name: d.name, host: d.dns || d.ips[0], address: d.addr || d.ips[0] || "", dns: d.dns, ips: d.ips, os: d.os, user: d.user, routes: d.routes, online: d.online, from: "network", peer: d });
+  const w = n.vpn && vpnInfo[n.id]?.wireguard;
+  if (w) for (const p of w.peers || []) for (const a of p.allowedIPs || [])
+    if (/^\d+(\.\d+){3}(\/32)?$/.test(a) && out.length < 200) add({ name: plain(a), host: plain(a), from: "settings" });
+  for (const d of state.nearby || []) if (isNet(n, d.net)) add({ name: d.name || (d.gateway ? t("nw_router") : d.ip), host: d.ip, from: "near" });
+  return out;
+}
+function allDevices() {
+  const list = networks(), out = list.flatMap(devicesOf);
+  // A device stays although its network is not there now.
+  for (const d of state.devices || []) if (!list.some((n) => isNet(n, d.net)))
+    out.push({ net: { id: d.net, side: d.net, devs: [], kind: "", name: sideOf(d.net).name, state: "off" }, name: d.name, host: d.host, address: d.host, os: "", ips: [], routes: [], online: false, from: "manual", own: d, key: d.net + " " + d.host });
+  return out;
+}
+
+const delay = (ms) => ms < 10 ? ms.toFixed(1) : Math.round(ms);
+async function pingDevice(d, quietly) {
+  pings[d.key] = { text: t("pinging"), look: "wait", at: Date.now() };
+  if (!quietly) render();
+  try {
+    const r = await api("profile/ping", { id: d.net.side, ip: d.peer ? d.peer.ips[0] : d.host });
+    pings[d.key] = { look: "on", at: Date.now(), text: !d.peer ? t("dv_answers", delay(r.latencyMs)) : r.direct ? t("ping_direct", delay(r.latencyMs)) : t("ping_relay", delay(r.latencyMs), r.via) };
+  } catch (e) { pings[d.key] = { look: "off", at: Date.now(), text: d.peer ? e.message : t("dv_no_ping") }; }
+  if (!busy()) render();
+}
+// seek asks the devices whose networks do not tell whether they are there.
+function seek(list) {
+  for (const d of list)
+    if ((d.from === "manual" || d.from === "settings") && d.net.state === "on" && d.net.side && !(Date.now() - pings[d.key]?.at < 60000)) setTimeout(() => pingDevice(d, true));
+}
+
+// deviceStatus is the state for the dot and what to say about it.
+function deviceStatus(d) {
+  const p = pings[d.key];
+  if (d.net.state !== "on") return ["off", t("dv_net_off")];
+  if (p) return [p.look, p.text];
+  if (d.peer) return [d.online ? "on" : "off", t(!d.online ? "offline" : d.peer.direct ? "direct" : "online")];
+  return d.from === "near" ? ["on", t("dv_near")] : ["off", t("dv_unknown")];
+}
+
+const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
+function devicesPage() {
+  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
+  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
+  if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
+  loadPeers();
+  const nets = networks();
+  if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
+  const q = query.trim().toLowerCase(), all = allDevices();
+  const found = all.filter((d) => !inNetwork || d.net.id === inNetwork)
+    .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
+    .sort((a, b) => b.online - a.online || !!a.net.computer - !!b.net.computer || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  seek(found.slice(0, 24));
+  const near = !far && nets.some((n) => n.computer && (!inNetwork || n.id === inNetwork));
+  return h("div", { className: "page", "data-scroll": "devices" },
+    title("devices", t(state.allApps.state === "on" ? "dv_t_apps" : "dv_t"), "devices", near && h("button", { disabled: looking, title: t("dv_look_h"), onclick: lookNearby }, t(looking ? "dv_looking" : "dv_look")), nets.length > 0 && primary(t("dv_add"), () => deviceForm(null, { net: inNetwork && netFor(inNetwork).side || undefined }))),
+    tabs(
+      nets.length > 1 && h("select", { id: "in-network", "aria-label": t("p_net"), onchange: (e) => { inNetwork = e.target.value; e.target.blur(); render(); } },
+        [["", t("dv_all")], ...nets.map((n) => [n.id, n.name])].map(([id, name]) => h("option", { value: id, selected: id === inNetwork }, name))),
+      h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
+    found.length ? h("table", { className: "devices" },
+      h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("p_net")), h("th", {}, t("connection")), h("th", {}))),
+      h("tbody", {}, found.map(deviceRow)))
+      : q || all.length && !inNetwork ? h("p", { className: "dim", style: "padding:26px 0" }, t("nothing"))
+        : empty(t("dv_none"), t("dv_none_t"), !nets.length && primary(t("add_network"), addNetwork)));
+}
+
+let looking = false;
+async function lookNearby() {
+  looking = true;
+  render();
+  try { await api("device/look", {}); } catch (e) { toast(e.message); }
+  looking = false;
+  await refresh(true);
+}
+
+function deviceRow(d) {
+  const [st, words] = deviceStatus(d), ip = d.ips[0] || "";
+  return h("tr", { className: d.online ? "" : "offline" },
+    h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.host),
+      h("div", { className: "dim small" }, [d.os, d.from !== "network" && t("dv_from_" + d.from), d.routes.length && t("routes", d.routes.join(", ")), reserveOf(d) && t("r_has")].filter(Boolean).join(" · "))),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), ip && ip !== d.address && h("div", { className: "dim small mono" }, ip)),
+    h("td", {}, h("span", { className: "row called" }, h("button", { className: "link cut", title: d.net.name, onclick: () => showNetwork(d.net.id) }, d.net.name), kindTag(d.net))),
+    h("td", {}, status(st, words)),
+    h("td", {},
+      h("button", { className: "quiet", disabled: d.net.state !== "on", onclick: () => pingDevice(d) }, t("ping")),
+      host.window && h("button", { className: "quiet", disabled: d.net.state !== "on", onclick: () => connectForm(d) }, t("connect")),
+      h("button", { className: "quiet", onclick: () => deviceMenu(d), title: t("m_more"), "aria-label": t("m_more") + ": " + d.name }, "⋯")));
+}
+
+function deviceForm(d, preset) {
+  const v = { net: firstNet(), ...Object.fromEntries(Object.entries(preset || {}).filter(([, x]) => x !== undefined)), ...d };
+  dialog(t(d ? "dv_edit" : "dv_add"), [
+    h("p", { className: "dim small" }, t("dv_add_t")),
+    field(t("p_net"), sideSelect("net", v.net, "one")),
+    field(t("dv_address"), text("host", v.host, { required: true, className: "mono", placeholder: "10.9.0.20" }), t("dv_address_h")),
+    field(t("f_name"), text("name", v.name && v.name !== v.host ? v.name : "", { placeholder: t("dv_name_ph") })),
+  ], (f) => api("device/save", { id: d?.id ?? "", net: f.get("net"), host: f.get("host"), name: f.get("name") }), d && removeButton(d.name, "device/remove", d.id));
+}
+
+// deviceMenu holds all ways to use a device, with an explanation each. They are
+// the same in every network.
+function deviceMenu(d) {
+  const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
+  const items = [
+    host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
+    [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
+    !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
+    !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],
+    !far && [t("n_add"), t("n_menu_t"), () => inviteForm({ net: side, via: otherNet(d.net), address: "http://" + d.host })],
+    [t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: side, host: d.host }])],
+    d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })],
+  ];
+  menu(d.name, `${d.net.name} · ${d.address}`, items);
+}
+const menu = (name, about, items) => dialog(name, [h("p", { className: "dim small" }, about), h("div", { className: "menu" },
+  items.filter(Boolean).map(([label, more, onclick]) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, label), h("span", { className: "dim small" }, more))))], null);
+
+// otherNet is where people who get access probably are. Bridges need an
+// adapter there.
+const otherNet = (n) => { const o = networks().find((x) => x.id !== n.id && !x.computer && x.state === "on"); return o ? o.p ? o.id : o.devs[0] : ANY; };
+
+function subnetMenu(n, r) {
+  const ours = n.p ? ANY : state.profiles.find((p) => p.state === "on")?.id ?? state.profiles[0]?.id;
+  menu(r, n.name, [
+    !r.includes(":") && ours && [t("nw_open_bridge"), t("nw_open_net_t"), () => bridgeForm(null, { kind: "subnet", from: ours, to: n.side, subnets: [r] })],
+    n.p && !r.includes(":") && state.net.supported && [t("nw_open_here"), t("nw_open_here_t"), async () => {
+      $("dialog").close();
+      try { await saveBridge({ id: "", name: "", kind: "subnet", from: ANY, to: n.id, subnets: [r], proto: "tcp", enabled: true }); } catch (e) { toast(e.message); }
+    }],
+    [t("dv_add"), t("nw_add_behind"), () => deviceForm(null, { net: n.side, host: r.split("/")[0].replace(/\.0$/, ".") })],
+  ]);
+}
+
+/* Remote access */
+
+function connectForm(d) {
+  const windows = /windows/i.test(d.os);
+  const f = dialog(t("x_title", d.name), [
+    field(t("x_kind"), select("kind", windows ? "rdp" : "ssh", [["ssh", t("x_ssh")], ["rdp", t("x_rdp")]])),
+    h("div", { className: "two port" }, field(t("x_user"), text("user", state.users?.[d.net.side + "/" + d.host], { placeholder: windows ? "" : "root" })),
+      field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))),
+    h("p", { className: "dim small" }, t("x_h")),
+  ], async (v) => {
+    await api("host/connect", { kind: v.get("kind"), profile: d.net.side, host: d.host, user: v.get("user").trim(), port: +v.get("port") });
+  });
+  const kind = f.querySelector("[name=kind]"), num = f.querySelector("[name=port]");
+  const hint = () => { num.placeholder = kind.value === "ssh" ? "22" : "3389"; };
+  kind.addEventListener("change", hint);
+  hint();
+  f.querySelector(".actions .primary").textContent = t("connect");
+}

@@ -3,7 +3,7 @@
 
 function programsSection() {
   const full = !host.programs || host.programs.full;
-  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !state.profiles.length && !state.system.length, onclick: programForm.bind(null, null) }, t("g_add"))], t("g_about"),
+  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
     !full && h("div", { className: "note" }, t("g_windows")),
     state.programs.length > 0 && h("div", { className: "list" }, state.programs.map((p) => h("div", { className: "item" },
       h("div", { className: "row wrap" },
@@ -53,14 +53,8 @@ async function programForm(p) {
   });
   app.required = true;
   line.hidden = app.value !== other;
-  const first = state.profiles[0]?.id ?? state.system[0]?.id, now = p?.net ?? first;
-  const system = state.system.map((n) => n.id);
-  if (isSystem(now) && !system.includes(now)) system.push(now);
-  const option = (id) => h("option", { value: id, selected: id === now }, isSystem(id) ? vpnOf(id)?.name || sideOf(id).name : sideOf(id).name);
   const rest = h("div", {});
-  const net = h("select", { name: "net", onchange: () => draw() },
-    state.profiles.length > 0 && h("optgroup", { label: t("b_ours") }, state.profiles.map((n) => option(n.id))),
-    system.length > 0 && h("optgroup", { label: t("b_system") }, system.map(option)));
+  const net = sideSelect("net", p?.net ?? firstNet(), "one", () => draw());
   const draw = () => rest.replaceChildren(isSystem(net.value) ? h("p", { className: "dim small" }, t("g_all_h"))
     : field(t("g_rest"), select("direct", String(p?.direct ?? true), [["true", t("g_direct")], ["false", t("g_closed")]]), t("g_rest_h")));
   draw();

@@ -4,11 +4,15 @@
 
 const MAX_DEVICES = 7;
 
+// place is the ID of a card. A bridge may name an adapter of a VPN instead.
+const place = (id) => netFor(id)?.id || id;
+
 function mapView() {
+  loadPeers();
   // What has bridges comes first, because the first row is next to the hub.
-  const used = state.bridges.flatMap((b) => [b.from, b.to]);
-  const ours = [...new Set([...used.filter((id) => !isSystem(id)), ...state.profiles.map((p) => p.id)])];
-  const system = [...new Set([...used.filter(isSystem), ...state.system.map((n) => n.id)])];
+  const used = [...new Set(state.bridges.flatMap((b) => [b.from, b.to]).map(place))], all = networks();
+  const known = [...used.map((id) => all.find((n) => n.id === id) || { ...sideOf(id), devs: [], computer: id.startsWith("if:") }), ...all.filter((n) => !used.includes(n.id))];
+  const ours = known.filter((n) => !n.computer), system = known.filter((n) => n.computer);
   if (!ours.length) return h("p", { className: "dim" }, t("no_networks"));
   return h("div", {},
     h("div", { className: "map", id: "map" },
@@ -25,28 +29,24 @@ function mapView() {
 
 const bridgeLook = (b) => !b.enabled ? "off" : b.state === "on" ? "on" : b.state === "error" ? "error" : "wait";
 
-function mapNetwork(id) {
-  const p = netOf(id);
-  const peers = [...p.peers].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
-  const sites = state.sites.filter((s) => s.profile === id && s.enabled);
-  return h("div", { className: "place " + look(p.state), "data-node": id, role: "button", tabIndex: 0,
-    onclick: () => p.state === "on" ? showDevices(id) : go("networks"), onkeydown: pressed },
-    h("div", { className: "row" }, dot(p.state), h("strong", { className: "grow cut", title: p.name }, p.name)),
-    p.state !== "on" ? h("div", {}, pill(p.state, "st_")) : [
-      h("ul", {}, peers.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") },
-        dot(d.online ? "on" : "off"), d.name))),
-      peers.length > MAX_DEVICES && h("div", { className: "dim small" }, t("map_more", peers.length - MAX_DEVICES)),
-      !peers.length && h("div", { className: "dim small" }, t("no_devices")),
+function mapNetwork(n) {
+  const list = devicesOf(n).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+  const sites = state.sites.filter((s) => s.enabled && isNet(n, s.profile));
+  return h("div", { className: "place " + look(n.state), "data-node": n.id, role: "button", tabIndex: 0, onclick: () => showNetwork(n.id), onkeydown: pressed },
+    h("div", { className: "row" }, dot(n.state), h("strong", { className: "grow cut", title: n.name }, n.name), kindTag(n)),
+    n.state !== "on" ? h("div", {}, h("span", { className: "pill" }, stateText(n))) : [
+      h("ul", {}, list.slice(0, MAX_DEVICES).map((d) => h("li", { className: "cut" + (d.online ? "" : " dim") }, dot(deviceStatus(d)[0]), d.name))),
+      list.length > MAX_DEVICES && h("div", { className: "dim small" }, t("map_more", list.length - MAX_DEVICES)),
+      !list.length && h("div", { className: "dim small mono" }, n.subnets[0] || n.ips[0] || ""),
     ],
     sites.length > 0 && h("div", { className: "dim small" }, t("sites") + ": " + sites.map((s) => s.name || s.host).join(", ")));
 }
 
-function mapSystem(id) {
-  const s = sideOf(id);
-  return h("div", { className: "place sys " + look(s.state) + (s.state === "on" ? "" : " gone"), "data-node": id },
-    h("div", { className: "row" }, dot(s.state, "sys"), h("strong", { className: "grow cut" }, id === ANY ? t("map_any") : s.name)),
-    s.ips.length > 0 && h("div", { className: "mono dim cut" }, s.ips[0]),
-    s.state !== "on" && h("div", { className: "dim small" }, t("map_gone")));
+function mapSystem(n) {
+  return h("div", { className: "place sys " + look(n.state) + (n.state === "on" ? "" : " gone"), "data-node": n.id },
+    h("div", { className: "row" }, dot(n.state), h("strong", { className: "grow cut" }, n.id === ANY ? t("map_any") : n.name), kindTag(n)),
+    n.ips.length > 0 && h("div", { className: "mono dim cut" }, n.ips[0]),
+    n.state !== "on" && h("div", { className: "dim small" }, t("map_gone")));
 }
 
 // drawMap connects what the page shows. It needs the finished layout.
@@ -68,7 +68,7 @@ function drawMap() {
   const node = (id) => rect(`[data-node="${CSS.escape(id)}"]`);
   const ends = {}; // how many lines already end at a card, to spread them
   const total = {};
-  for (const b of state.bridges) for (const id of [b.from, b.to]) total[id] = (total[id] || 0) + 1;
+  for (const b of state.bridges) for (const id of [b.from, b.to].map(place)) total[id] = (total[id] || 0) + 1;
   const spot = (id, r) => {
     ends[id] = (ends[id] || 0) + 1;
     return r.x + r.w * ends[id] / ((total[id] || 1) + 1);
@@ -83,7 +83,7 @@ function drawMap() {
   for (const b of state.bridges) {
     const chip = rect(`[data-bridge="${CSS.escape(b.id)}"]`);
     if (!chip) continue;
-    [[b.from, false], [b.to, true]].forEach(([id, out]) => {
+    [[place(b.from), false], [place(b.to), true]].forEach(([id, out]) => {
       const r = node(id);
       if (!r) return;
       const above = r.y < chip.y;
@@ -94,7 +94,7 @@ function drawMap() {
     });
   }
   const hub = node("hub");
-  for (const p of state.profiles) {
+  for (const p of networks().filter((n) => !n.computer)) {
     const r = node(p.id);
     if (r && !total[p.id]) {
       const x = r.x + r.w / 2;

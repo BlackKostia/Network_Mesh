@@ -442,7 +442,13 @@ func (m *Manager) dialSite(ctx context.Context, s config.Site, network, host str
 	var firstErr error
 	for i, id := range nets {
 		err := ErrOffline
-		if c := m.conn(id); c != nil {
+		var c siteDialer
+		if _, ok := config.SystemInterface(id); ok {
+			c = through{m, id}
+		} else if own := m.conn(id); own != nil {
+			c = own
+		}
+		if c != nil {
 			dctx, cancel := ctx, context.CancelFunc(func() {})
 			if i+1 < len(nets) {
 				dctx, cancel = context.WithTimeout(ctx, 6*time.Second)
@@ -455,14 +461,14 @@ func (m *Manager) dialSite(ctx context.Context, s config.Site, network, host str
 				return out, nil
 			}
 		}
-		if ctx.Err() == nil {
+		// A network that is off needs no pause: that costs no time to notice.
+		if ctx.Err() == nil && !errors.Is(err, ErrOffline) {
 			m.reserves.report(key(id), err)
 		}
 		if firstErr == nil {
-			cfg := m.Config()
 			firstErr = err
-			if p := cfg.Profile(id); p != nil && errors.Is(err, ErrOffline) {
-				firstErr = fmt.Errorf("%s: %w", p.Name, err)
+			if errors.Is(err, ErrOffline) {
+				firstErr = fmt.Errorf("%s: %w", m.nameOfNet(id), err)
 			}
 		}
 	}

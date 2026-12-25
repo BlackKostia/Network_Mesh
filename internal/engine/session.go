@@ -15,15 +15,24 @@ const sessionIdle = 2 * time.Minute
 func (m *Manager) OpenSession(profile, host string, port uint16) (string, error) {
 	cfg := m.Config()
 	c, to := m.conn(profile), side{m: m, net: profile}
-	if c != nil {
+	sys, isSystem := systemSide(profile, 0)
+	if isSystem {
+		to.direct = through{m, profile}
+	} else if c != nil {
 		to.direct = c
 	}
 	if _, _, ok := reserveIn(&cfg, profile, host); !ok {
-		if c == nil {
+		if isSystem {
+			if !sys.ready() {
+				return "", &config.Error{Code: "site_offline", Detail: m.nameOfNet(profile)}
+			}
+		} else if c == nil {
 			return "", &config.Error{Code: "unknown_network"}
 		}
-		if _, ok := c.running(); !ok {
-			return "", &config.Error{Code: "site_offline", Detail: c.profile.Name}
+		if c != nil {
+			if _, ok := c.running(); !ok {
+				return "", &config.Error{Code: "site_offline", Detail: c.profile.Name}
+			}
 		}
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
