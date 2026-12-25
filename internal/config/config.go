@@ -94,6 +94,31 @@ type Bridge struct {
 // AllowNode marks a device in Bridge.Allow.
 const AllowNode = "node:"
 
+// Reserve is one device that can be reached in several ways. When the first way
+// fails, connections take the next one.
+type Reserve struct {
+	ID string `json:"id"`
+	// Name is a DNS label. "<name>.tsm" always takes the best way.
+	Name    string `json:"name"`
+	Ways    []Way  `json:"ways"` // the preferred one first
+	Enabled bool   `json:"enabled"`
+}
+
+// Way is a device as one network knows it.
+type Way struct {
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
+	// Known are all names and addresses of the device in Net, and its stable ID
+	// as AllowNode. They were seen on the last connection and are needed most
+	// when the network is off.
+	Known []string `json:"known,omitempty"`
+}
+
+// Is reports whether host, in lower case, means the device of the way.
+func (w Way) Is(host string) bool {
+	return host == strings.ToLower(strings.TrimSuffix(w.Host, ".")) || slices.Contains(w.Known, host)
+}
+
 // Mode is a named set of what is turned on together.
 type Mode struct {
 	ID       string   `json:"id"`
@@ -137,6 +162,8 @@ func (c *Config) Merge(from Config) {
 	merge(&c.Bridges, from.Bridges, func(b Bridge) string { return b.ID })
 	merge(&c.Forwards, from.Forwards, func(f Forward) string { return f.ID })
 	merge(&c.Sites, from.Sites, func(s Site) string { return s.ID })
+	merge(&c.Reserves, from.Reserves, func(r Reserve) string { return r.ID })
+	merge(&c.Programs, from.Programs, func(p Program) string { return p.ID })
 	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
 	for k, v := range from.Users {
 		c.Users[k] = v
@@ -178,10 +205,26 @@ type Site struct {
 	URL     string `json:"url"` // what to open
 	Host    string `json:"host"`
 	Profile string `json:"profile"`
+	// Backup is another network to use while the first one does not work.
+	Backup string `json:"backup,omitempty"`
 	// AllApps opens it that way in all programs and not only in browsers. It
 	// works together with the setting of the same name.
 	AllApps bool `json:"allApps,omitempty"`
 	Enabled bool `json:"enabled"`
+}
+
+// Program is a program of this computer whose connections go into one network,
+// whatever the others do.
+type Program struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Command is what to start, with arguments in quotes if they need them.
+	Command string `json:"command"`
+	Net     string `json:"net"` // a profile ID or a system network
+	// Direct lets connections that the network does not know leave the usual
+	// way. Otherwise they are refused. It only matters for a profile: a system
+	// network gets everything.
+	Direct bool `json:"direct"`
 }
 
 // Match reports whether host belongs to the site.
@@ -252,7 +295,11 @@ type Config struct {
 	Bridges  []Bridge  `json:"bridges"`
 	Forwards []Forward `json:"forwards"`
 	Sites    []Site    `json:"sites"`
-	Modes    []Mode    `json:"modes"`
+	Reserves []Reserve `json:"reserves"`
+	Programs []Program `json:"programs"`
+	// Ignored are the conflicts of addresses that the user has seen.
+	Ignored []string `json:"ignored,omitempty"`
+	Modes   []Mode   `json:"modes"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -265,6 +312,8 @@ func Default() Config {
 		Bridges:  []Bridge{},
 		Forwards: []Forward{},
 		Sites:    []Site{},
+		Reserves: []Reserve{},
+		Programs: []Program{},
 		Modes:    []Mode{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
@@ -282,6 +331,12 @@ func (c Config) Clone() Config {
 		c.Bridges[i].Allow = slices.Clone(c.Bridges[i].Allow)
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
+	c.Ignored = slices.Clone(c.Ignored)
+	c.Programs = append([]Program{}, c.Programs...)
+	c.Reserves = append([]Reserve{}, c.Reserves...)
+	for i := range c.Reserves {
+		c.Reserves[i].Ways = slices.Clone(c.Reserves[i].Ways)
+	}
 	c.Users = maps.Clone(c.Users)
 	if c.Users == nil {
 		c.Users = map[string]string{}
@@ -573,6 +628,23 @@ func (c *Config) Validate() error {
 		used[k] = true
 	}
 
+	if err := c.validateReserves(); err != nil {
+		return err
+	}
+	for i := range c.Programs {
+		p := &c.Programs[i]
+		p.Name, p.Command = strings.TrimSpace(p.Name), strings.TrimSpace(p.Command)
+		if p.Name == "" {
+			return bad("name_required")
+		}
+		if p.Command == "" || strings.ContainsAny(p.Command, "\n\r\x00") {
+			return bad("bad_command")
+		}
+		if name, sys := SystemInterface(p.Net); sys && name == "" || !sys && c.Profile(p.Net) == nil {
+			return bad("unknown_network")
+		}
+	}
+
 	have := map[string]bool{}
 	for _, p := range c.Profiles {
 		have[p.ID] = true
@@ -612,6 +684,9 @@ func (c *Config) Validate() error {
 		if c.Profile(s.Profile) == nil {
 			return bad("unknown_network")
 		}
+		if s.Backup != "" && (s.Backup == s.Profile || c.Profile(s.Backup) == nil) {
+			return bad("bad_backup")
+		}
 		if sites[s.Host] {
 			return bad("site_taken", s.Host)
 		}
@@ -626,6 +701,61 @@ func (c *Config) Validate() error {
 	}
 	if c.Settings.Language != "en" {
 		c.Settings.Language = "uk"
+	}
+	return nil
+}
+
+// DropNetwork removes the ways and sites through a network. One way alone is no
+// reserve, but a site moves to its spare network.
+func (c *Config) DropNetwork(id string) {
+	for i := range c.Sites {
+		s := &c.Sites[i]
+		if s.Profile == id {
+			s.Profile, s.Backup = s.Backup, ""
+		} else if s.Backup == id {
+			s.Backup = ""
+		}
+	}
+	c.Sites = slices.DeleteFunc(c.Sites, func(s Site) bool { return s.Profile == "" })
+	for i := range c.Reserves {
+		r := &c.Reserves[i]
+		r.Ways = slices.DeleteFunc(r.Ways, func(w Way) bool { return w.Net == id })
+	}
+	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
+	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
+}
+
+func (c *Config) validateReserves() error {
+	names := map[string]bool{}
+	type place struct{ net, host string }
+	places := map[place]bool{}
+	for i := range c.Reserves {
+		r := &c.Reserves[i]
+		r.Name = strings.ToLower(strings.TrimSpace(r.Name))
+		if !ValidLabel(r.Name) {
+			return bad("bad_reserve_name", r.Name)
+		}
+		if names[r.Name] {
+			return bad("reserve_taken", r.Name)
+		}
+		names[r.Name] = true
+		if len(r.Ways) < 2 {
+			return bad("reserve_ways")
+		}
+		for j := range r.Ways {
+			w := &r.Ways[j]
+			w.Host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(w.Host), "."))
+			if _, sys := SystemInterface(w.Net); !sys && c.Profile(w.Net) == nil {
+				return bad("unknown_network")
+			}
+			if !validHost(w.Host) || strings.HasSuffix(w.Host, ".tsm") {
+				return bad("bad_target", w.Host)
+			}
+			if places[place{w.Net, w.Host}] {
+				return bad("way_taken", w.Host)
+			}
+			places[place{w.Net, w.Host}] = true
+		}
 	}
 	return nil
 }

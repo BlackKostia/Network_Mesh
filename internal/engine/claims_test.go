@@ -84,3 +84,21 @@ func TestSameNames(t *testing.T) {
 		return nil
 	})
 }
+
+// A device with a reserve must not bring a foreign name along.
+func TestReserveNames(t *testing.T) {
+	cfg := &config.Config{
+		Profiles: []config.Profile{{ID: "a", Alias: "a", ControlURL: "https://a", LastSuffix: "mesh.example.org"}},
+		Reserves: []config.Reserve{{ID: "r", Name: "files", Enabled: true, Ways: []config.Way{
+			{Net: "a", Host: "100.64.0.5", Known: []string{"github.com", "nas.mesh.example.org"}},
+			{Net: "a", Host: "db.office.example"},
+		}}},
+	}
+	for host, want := range map[string]bool{
+		"github.com": false, "nas.mesh.example.org": true, "db.office.example": true, "github.com.a.tsm": true, "files": true,
+	} {
+		if _, _, ok := reserveNamed(cfg, host); ok != want {
+			t.Errorf("%s: got %v", host, ok)
+		}
+	}
+}

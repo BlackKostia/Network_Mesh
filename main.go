@@ -28,6 +28,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
 )
@@ -35,7 +36,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.9.2"
+var version = "0.11.0"
 
 const usage = `Network_Mesh %s
 
@@ -44,6 +45,9 @@ const usage = `Network_Mesh %s
   network-mesh nc HOST PORT         connect stdin/stdout to a device, for example
                                       ssh -o ProxyCommand="network-mesh nc %%h %%p" HOST
 
+  network-mesh run NAME [COMMAND]   start a program through its network, see the
+                                      page "Apps and sites". COMMAND replaces
+                                      the program, for example psql -h db
   network-mesh service install      run in the background from system start
   network-mesh service remove       stop doing that
   network-mesh permit               set up the network for bridges that need
@@ -85,6 +89,12 @@ func main() {
 		switch flag.Arg(1) {
 		case "vpn":
 			err = vpn.Helper(flag.Args()[2:], os.Stdout)
+		case "program": // in a network of its own, started by "run"
+			if flag.NArg() < 4 {
+				os.Exit(2)
+			}
+			programs.Inside(*dir, flag.Arg(2), flag.Args()[3:])
+			os.Exit(1) // it has reported the error
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":
@@ -96,6 +106,8 @@ func main() {
 		err = update.InstallAsRoot(flag.Arg(1), flag.Arg(2))
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
+	case "run":
+		err = runProgram(*dir, flag.Args()[1:])
 	case "url":
 		var r remote
 		if r, err = findRemote(*dir); err == nil {
@@ -213,6 +225,34 @@ func service(dir string, ui fs.FS, action string) error {
 		})
 	}
 	return errors.New("use: service install or service remove")
+}
+
+// runProgram starts a program that has a network of its own.
+func runProgram(dir string, args []string) error {
+	fl := flag.NewFlagSet("run", flag.ExitOnError)
+	force := fl.Bool("force", false, "start even if the program already runs")
+	report := fl.Bool("report", false, "for the window")
+	menu := fl.Bool("menu", false, "for the application menu")
+	fl.Parse(args)
+	if fl.NArg() == 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	ready, failed := func() {}, func(error) {}
+	if *report {
+		ready, failed = programs.Reporter()
+	}
+	o := programs.Options{Args: fl.Args()[1:], Check: (*report || *menu) && !*force}
+	code, err := programs.Run(dir, fl.Arg(0), o, ready)
+	if *menu {
+		code, err = fromMenu(dir, fl.Arg(0), o, code, err)
+	}
+	if err != nil {
+		failed(err)
+		return err
+	}
+	os.Exit(code)
+	return nil
 }
 
 // permit does in a terminal what the window does with a password prompt.
