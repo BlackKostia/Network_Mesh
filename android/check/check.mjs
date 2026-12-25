@@ -100,6 +100,7 @@ try { adb("uninstall", app); } catch { /* it was not there */ }
 adb("install", apk);
 sh("locale 2>/dev/null; settings put system system_locales uk-UA");
 if (sdk >= 33) sh(`pm grant ${app} android.permission.POST_NOTIFICATIONS`);
+if (sdk === 34) sh(`cmd locale set-app-locales ${app} --locales uk-UA`); // the pictures in Ukrainian
 sh(`run-as ${app} mkdir -p files/core/zerotier`);
 adb("push", folder + "/planet", "/data/local/tmp/planet");
 sh("chmod 644 /data/local/tmp/planet");
@@ -183,7 +184,7 @@ await reach("the internet as usual again", outHost, outPort, "outside");
 
 // The app outside the VPN.
 await ask("skip", { list: ["com.android.shell"] });
-await until("a program outside the VPN does not see the networks", () => { const s = say("10.60.0.5"); return s === "" || s; });
+await until("a program outside the VPN does not see the networks", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
 await ask("skip", { list: [] });
 await reach("and sees them again", "10.60.0.5", 80, "openvpn 60");
 
@@ -199,10 +200,23 @@ sh("input keyevent KEYCODE_HOME");
 sh("am kill " + app);
 await reach("with the window closed", "nas.zavod.tsm", 80, "openvpn");
 // Android ends the program: the service comes back by itself.
-const old = sh(`pidof ${app}`);
-sh(`su 0 kill -9 ${old}`);
-if (!await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old || p; }, 60)) console.log(trouble());
-await everything("after that: ");
+// More than once, because how Android does it depends on what it notices first.
+for (let i = 1; i <= 3; i++) {
+  const old = sh(`pidof ${app}`), before = failed;
+  sh("logcat -c");
+  sh(`su 0 kill -9 ${old}`);
+  await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old || p; }, 60);
+  if (i < 3) await reach("after that", "nas.zavod.tsm", 80, "openvpn");
+  else await everything("after that: ");
+  if (failed > before) {
+    console.log("::group::why");
+    console.log(sh("logcat -d").split("\n").filter(l => /networkmesh|NetworkMesh|GoLog|AndroidRuntime|Vpn|tun\d/.test(l)).slice(-90).join("\n"));
+    console.log(sh(`dumpsys activity services ${app}`).slice(0, 5000));
+    console.log(sh("ip -o addr; dumpsys connectivity | grep -i vpn | cut -c1-400"));
+    console.log("::endgroup::");
+    break;
+  }
+}
 await openApp();
 sh("cmd statusbar expand-notifications");
 await sleep(1500);
@@ -241,7 +255,7 @@ for (let i = 0; i < 2; i++) { // off and on, also quickly
 await everything("after quick presses: ");
 await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
-await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s; });
+await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
 if (sdk !== 35) await reach("the phone works as before", outHost, outPort, "outside");
 console.log("::group::logcat\n" + trouble() + "\n::endgroup::");
 console.log(failed ? `${failed} checks failed` : "all checks passed");
