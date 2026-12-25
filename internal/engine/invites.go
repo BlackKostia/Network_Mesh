@@ -281,6 +281,15 @@ func (s *inviteServer) guest(ip netip.Addr) string {
 		if p := peerByIP(st, ip); p != nil {
 			return config.AllowNode + string(p.ID)
 		}
+		// The list is a little old and does not have a device that has just come.
+		// Under another name the guest would not be let in later.
+		if lc, err := s.at.conn.srv.LocalClient(); err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if who, err := lc.WhoIs(ctx, ip.String()); err == nil && who.Node != nil {
+				return config.AllowNode + string(who.Node.StableID)
+			}
+		}
 	}
 	if s.at.conn == nil {
 		return ip.String() + " at " + s.at.ip.String()

@@ -132,12 +132,22 @@ func TestInvites(t *testing.T) {
 	if out, err := dial(); err == nil {
 		t.Errorf("before the button: %q", out)
 	}
+	// A guest who has just joined the network is not in the list yet.
+	conn := m.conns["w"]
+	conn.mu.Lock()
+	early := *conn.status
+	early.Peer = nil
+	conn.status = &early
+	conn.mu.Unlock()
 	res, err := g.Post(tcp.URL, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), tcp.Service) {
 		t.Errorf("after the button: %s", b)
+	}
+	if v := m.Config().Invites; len(v) != 1 || len(v[0].Guests) != 1 || !strings.HasPrefix(v[0].Guests[0], config.AllowNode) {
+		t.Errorf("the guest is not known as a device: %+v", v)
 	}
 	expect(t, "the service", "home-nas hi", dial)
 	if res, err := client(other.Dial).Post(tcp.URL, "", nil); err != nil || res.StatusCode != http.StatusGone {
