@@ -185,9 +185,23 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright-core
       - name: Use the window
         run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          # WebView2 ignores the environment of a program that runs as administrator.
+          $key = New-Item -Force 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          $key | Set-ItemProperty -Name network-mesh.exe -Value '--remote-debugging-port=9333'
           Start-Process 'C:\Program Files\Network_Mesh\network-mesh.exe'
           node packaging/windows/check-window.mjs
+      - name: What the screen shows
+        if: always()
+        shell: powershell
+        run: |
+          Get-CimInstance Win32_Process | Where-Object Name -match 'network-mesh|webview2' | Format-List Name,CommandLine
+          Get-WinEvent -LogName Application -MaxEvents 8 | Format-List TimeCreated,ProviderName,Message
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          New-Item -Force -ItemType Directory shots | Out-Null
+          $i.Save("$PWD\shots\desktop.png")
       - uses: actions/upload-artifact@v7
         if: always()
         with:

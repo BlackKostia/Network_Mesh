@@ -66,9 +66,4 @@ await until("runs without the service", async () => !(await call("host")).servic
 await call("host/vpn", { id: "wg:nm-window", enabled: false });
 await until("WireGuard is off", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-window" && !v.on));
 check("no errors in the window", !errors.length, errors.join("\n"));
-ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-[System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-$i.Save("$PWD\\shots\\desktop.png")`);
 process.exit(failed ? 1 : 0);
