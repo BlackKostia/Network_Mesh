@@ -23,6 +23,9 @@ func TestNewer(t *testing.T) {
 }
 
 func TestCheckAndDownload(t *testing.T) {
+	old := trusted
+	trusted = nil
+	defer func() { trusted = old }()
 	file := []byte("package")
 	sum := sha256.Sum256(file)
 	digest := "sha256:" + hex.EncodeToString(sum[:])

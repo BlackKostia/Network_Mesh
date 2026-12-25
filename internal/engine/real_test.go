@@ -123,7 +123,7 @@ func (a *app) call(path string, in, out any) error {
 	if err != nil {
 		return err
 	}
-	req.AddCookie(&http.Cookie{Name: "tsmany_token", Value: r.Token})
+	req.Header.Set("Network-Mesh-Token", r.Token)
 	c := http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	res, err := c.Do(req)
 	if err != nil {

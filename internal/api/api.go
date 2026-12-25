@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 
@@ -546,13 +547,17 @@ func Engine(m *engine.Manager) http.Handler {
 		c.Invites = []config.Invite{} // they are for this computer and soon over
 		reply(w, backup{backupFormat, c}, nil)
 	})
-	post(mux, "backup/import", func(r *http.Request, in struct{ Text string }) (any, error) {
+	post(mux, "backup/import", func(r *http.Request, in struct {
+		Text string
+		// Open turns on at once what lets others in.
+		Open bool
+	}) (any, error) {
 		b := backup{Config: config.Default()}
 		if err := json.Unmarshal([]byte(in.Text), &b); err != nil || b.Format != backupFormat {
 			return nil, &config.Error{Code: "bad_backup"}
 		}
 		return nil, m.Update(func(c *config.Config) error {
-			c.Merge(b.Config)
+			c.Merge(b.Config, in.Open)
 			return nil
 		})
 	})
@@ -571,14 +576,23 @@ func Engine(m *engine.Manager) http.Handler {
 	return mux
 }
 
-// CookieName is the cookie that carries the token of RequireToken.
-const CookieName = "tsmany_token"
+// TokenHeader carries the token of RequireToken.
+const TokenHeader = "Network-Mesh-Token"
+
+// Authorize adds the token to a request. Versions up to 0.14.0, which may still
+// be serving, look for it in a cookie.
+func Authorize(r *http.Request, token string) {
+	r.Header.Set(TokenHeader, token)
+	r.AddCookie(&http.Cookie{Name: "tsmany_token", Value: token})
+}
 
 // RequireToken protects a handler that listens on localhost. Other programs
-// and web pages can reach that port too, so requests need the token and must
-// name a loopback host, which stops DNS rebinding.
+// and web pages can reach that port too, so requests to the API need the token
+// and must name a loopback host, which stops DNS rebinding. The pages
+// themselves are the same for everybody. They take the token from the address,
+// from the part after # that a browser does not send, and put it into a header:
+// a cookie would also go to the servers on all other ports of localhost.
 func RequireToken(token string, next http.Handler) http.Handler {
-	ok := func(s string) bool { return subtle.ConstantTimeCompare([]byte(s), []byte(token)) == 1 }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
@@ -588,23 +602,19 @@ func RequireToken(token string, next http.Handler) http.Handler {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
-		if r.URL.Path == "/" && ok(r.URL.Query().Get("token")) {
-			http.SetCookie(w, &http.Cookie{
-				Name: CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-			})
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
+		if strings.HasPrefix(path.Clean("/"+r.URL.Path)+"/", "/api/") {
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get(TokenHeader)), []byte(token)) != 1 {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				json.NewEncoder(w).Encode(map[string]string{"code": "no_token", "error": "the token is missing or wrong, see network-mesh url"})
+				return
+			}
+			if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
+				http.Error(w, "forbidden origin", http.StatusForbidden)
+				return
+			}
 		}
-		if c, err := r.Cookie(CookieName); err != nil || !ok(c.Value) {
-			http.Error(w, "Open the address with the token that the program printed.", http.StatusUnauthorized)
-			return
-		}
-		// Every other localhost port is the same site to a browser, so the
-		// cookie alone does not prove that our own page made the request.
-		if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
-			http.Error(w, "forbidden origin", http.StatusForbidden)
-			return
-		}
+		w.Header().Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
 }

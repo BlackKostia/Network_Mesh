@@ -24,7 +24,7 @@ type remote struct {
 
 func remoteFile(dir string) string { return filepath.Join(dir, "serve.json") }
 
-func (r remote) openURL() string { return "http://" + r.Addr + "/?token=" + r.Token }
+func (r remote) openURL() string { return "http://" + r.Addr + "/#token=" + r.Token }
 
 func (r remote) save(dir string) (forget func(), err error) {
 	b, err := json.Marshal(r)
@@ -56,7 +56,7 @@ func (r remote) check() error {
 	if err != nil {
 		return err
 	}
-	req.AddCookie(&http.Cookie{Name: api.CookieName, Value: r.Token})
+	api.Authorize(req, r.Token)
 	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	res, err := c.Do(req)
 	if err != nil {
@@ -78,7 +78,7 @@ func (r remote) handler() http.Handler {
 			for _, h := range []string{"Cookie", "Origin", "Referer", "Sec-Fetch-Site"} {
 				p.Out.Header.Del(h)
 			}
-			p.Out.AddCookie(&http.Cookie{Name: api.CookieName, Value: r.Token})
+			api.Authorize(p.Out, r.Token)
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)

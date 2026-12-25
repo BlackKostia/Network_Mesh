@@ -1,9 +1,10 @@
 #!/bin/bash
 # Installs the package and tries the parts that need a real macOS: check.sh
-# <package>. For throwaway machines: sudo must not ask, and the settings of the
+# <package> <file that signs it, see packaging/sign/check>. For throwaway machines: sudo must not ask, and the settings of the
 # system change. Pictures of the screen go to $SHOTS.
 set -u
 pkg=$1
+proof=$(cat "$2")
 app=/Applications/Network_Mesh.app
 exe=$app/Contents/MacOS/network-mesh
 data="$HOME/Library/Application Support/network-mesh"
@@ -60,10 +61,11 @@ check "service: runs as the user" test "$(ps -o user= -p "$(pgrep -x network-mes
 check "service: page" curl -fsS -o /dev/null "$("$exe" url)"
 old=$(pgrep -x network-mesh)
 # The way the button "Update" does it, after the password.
-sum="sha256:$(shasum -a 256 "$pkg" | cut -d ' ' -f 1)"
-check "update: refuses a changed file" not sudo "$exe" install-update "$pkg" "sha256:0000"
+(cat "$pkg"; echo x) > /tmp/changed.pkg
+check "update: refuses a changed file" not sudo "$exe" install-update /tmp/changed.pkg "$proof"
+check "update: refuses what is not signed" not sudo "$exe" install-update "$pkg" "$(printf %s "sha256:$(shasum -a 256 "$pkg" | cut -d ' ' -f 1)" | xxd -p | tr -d '\n')"
 check "update: nothing changed" test "$old" = "$(pgrep -x network-mesh)"
-check "update over a running service" sudo "$exe" install-update "$pkg" "$sum"
+check "update over a running service" sudo "$exe" install-update "$pkg" "$proof"
 check "update: no copy is left" test -z "$(sudo find /private/var/tmp -maxdepth 1 -name 'network-mesh-*')"
 check "service: answers after the update" until_ok "$exe" url
 check "service: is a new process" test "$old" != "$(pgrep -x network-mesh)"

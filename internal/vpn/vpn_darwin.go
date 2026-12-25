@@ -18,9 +18,13 @@ import (
 )
 
 const (
-	ztJob  = "com.zerotier.one"
-	ztTool = "/usr/local/bin/zerotier-cli"
+	ztJob = "com.zerotier.one"
+	// zerotier-cli is only a link to this. The link is in a folder that
+	// Homebrew gives to the user, and this runs as root.
+	ztTool = "/Library/Application Support/ZeroTier/One/zerotier-one"
 )
+
+var ztFlags = []string{"-q"} // makes it zerotier-cli
 
 // wireguardDirs are where wg-quick looks for configurations. Homebrew has one
 // of the first two.

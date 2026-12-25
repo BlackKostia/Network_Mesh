@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -186,8 +187,19 @@ func (c *Config) Apply(m Mode) {
 }
 
 // Merge adds the entries of a backup. Entries with the same ID are replaced,
-// others stay.
-func (c *Config) Merge(from Config) {
+// others stay. Unless open is set, what would let other devices in stays off if
+// it is not on already: a bridge that is new here, or not the same as here.
+func (c *Config) Merge(from Config, open bool) {
+	if !open {
+		from.Bridges, from.Forwards = slices.Clone(from.Bridges), slices.Clone(from.Forwards)
+		for i, b := range from.Bridges {
+			from.Bridges[i].Enabled = b.Enabled && slices.ContainsFunc(c.Bridges, func(o Bridge) bool { return reflect.DeepEqual(o, b) })
+		}
+		for i, f := range from.Forwards {
+			ip, err := netip.ParseAddr(f.ListenHost)
+			from.Forwards[i].Enabled = f.Enabled && (err == nil && ip.IsLoopback() || slices.Contains(c.Forwards, f))
+		}
+	}
 	for _, p := range from.Profiles {
 		if old := c.Profile(p.ID); old != nil {
 			*old = p
