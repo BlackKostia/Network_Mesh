@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -86,7 +87,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
 		Info: func() api.Info {
 			return api.Info{
-				Window: true, Tray: trayVisible(), CanServ: w.canServe,
+				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
 				VPN: w.vpnList(), Update: w.updateInfo(), Programs: w.programsInfo(),
@@ -115,13 +116,14 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Permit:        w.permit,
 	})
 	err = wails.Run(&options.App{
-		Title:            "Network_Mesh",
-		Width:            1120,
-		Height:           740,
-		MinWidth:         760,
-		MinHeight:        520,
-		StartHidden:      hidden,
-		BackgroundColour: options.NewRGB(244, 245, 243),
+		Title:             "Network_Mesh",
+		Width:             1120,
+		Height:            740,
+		MinWidth:          760,
+		MinHeight:         520,
+		StartHidden:       hidden,
+		HideWindowOnClose: closeHides,
+		BackgroundColour:  options.NewRGB(244, 245, 243),
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               appID,
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { w.show() },
@@ -402,7 +404,7 @@ func (w *window) show() {
 // beforeClose hides the window in the tray instead of closing it.
 func (w *window) beforeClose(ctx context.Context) bool {
 	var s engine.State
-	if w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
+	if closeHides || w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
 		return false
 	}
 	runtime.WindowHide(ctx)

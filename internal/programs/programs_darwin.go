@@ -1,0 +1,45 @@
+package programs
+
+import (
+	"cmp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// executable finds a program. In macOS that can be the folder of an app.
+func executable(name string) (string, error) {
+	if filepath.Ext(name) != ".app" {
+		return exec.LookPath(name)
+	}
+	out, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleExecutable", "raw", "-o", "-", filepath.Join(name, "Contents", "Info.plist")).Output()
+	if err != nil {
+		return "", err
+	}
+	return exec.LookPath(filepath.Join(name, "Contents", "MacOS", strings.TrimSpace(string(out))))
+}
+
+// plainName spells the name of a browser as elsewhere: "Google Chrome" is
+// google-chrome.
+func plainName(path string) string {
+	return strings.ReplaceAll(filepath.Base(path), " ", "-")
+}
+
+// Installed lists the apps in the folders for them.
+func Installed(string) []App {
+	out := []App{}
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{"/Applications", "/Applications/Utilities", filepath.Join(home, "Applications")} {
+		apps, _ := filepath.Glob(filepath.Join(dir, "*.app"))
+		for _, path := range apps {
+			name := strings.TrimSuffix(filepath.Base(path), ".app")
+			if name != "Network_Mesh" && name != "Safari" { // Safari takes no proxy of its own
+				out = append(out, App{Name: name, Command: `"` + path + `"`})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b App) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out
+}

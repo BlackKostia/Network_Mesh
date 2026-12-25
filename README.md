@@ -1,6 +1,6 @@
 # Network_Mesh
 
-**All your networks in one window.** Network_Mesh keeps several Tailscale and Headscale networks connected at the same time, switches WireGuard, OpenVPN and ZeroTier next to them, and builds bridges between any of them. For Linux and Windows, in English and Ukrainian.
+**All your networks in one window.** Network_Mesh keeps several Tailscale and Headscale networks connected at the same time, switches WireGuard, OpenVPN and ZeroTier next to them, and builds bridges between any of them. For Linux, Windows and macOS, in English and Ukrainian.
 
 [Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (51 s)](site/pages/img/demo.en.mp4)
 
@@ -16,7 +16,7 @@ The networks in the picture are invented.
 - **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
-- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows it works through a proxy and is not tested enough yet.
+- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
 - **One place for other VPNs.** Turn WireGuard, OpenVPN and ZeroTier connections on and off. On Linux you can also edit their settings, and a change to a running VPN is undone unless you confirm it.
 
 It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
@@ -31,6 +31,8 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 
 **Windows 10/11** (64-bit): run `network-mesh-setup-*.exe` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed yet, so SmartScreen may show a warning ([code signing policy](CODE_SIGNING.md)).
 
+**macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest); versions after 0.13.0 have it. It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
+
 **Without a window** (servers, also ARM64): `network-mesh-cli-linux-* serve` prints an address that opens the same interface in a browser. `… service install` keeps it running.
 
 ## State of the project
@@ -39,7 +41,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 |---|---|
 | Linux | In daily use. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
-| macOS | Not available yet. |
+| macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
 | Security | No independent audit yet. |
 
 Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).
@@ -64,19 +66,20 @@ A bridge runs through this computer while the program is running, and works in o
 
 ## Your data
 
-Settings and node keys are in `~/.config/network-mesh` or `%AppData%\network-mesh`. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
+Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
 Network_Mesh has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 
 ## A similar program
 
-[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once, and it has a macOS version. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN and ZeroTier.
+[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN and ZeroTier.
 
 ## Development
 
 Go, with a window made with [Wails](https://wails.io) and an interface in plain HTML, CSS and JavaScript.
 
     ./build.sh                    # everything, in dist/
+    packaging/macos/build.sh      # the installer for macOS, only on a Mac
     go test ./internal/...        # with two real test networks in one process
     site/build.sh /tmp/site       # the site with the interface to try
 

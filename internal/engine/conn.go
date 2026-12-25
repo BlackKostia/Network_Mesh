@@ -35,6 +35,11 @@ var ErrNoExitNode = errors.New("exit node is not available")
 
 const maxLogLines = 300
 
+const (
+	loginGrace = 10 * time.Second // for the login that a start begins itself
+	loginRetry = 30 * time.Second
+)
+
 // conn is one running Tailscale node. It is never reused after stop: a
 // reconnect makes a new conn.
 type conn struct {
@@ -129,7 +134,10 @@ func (c *conn) run(ctx context.Context) {
 	var appliedExit string
 	havePrefs := false // tsnet resets preferences on every start
 	var lastKey string
-	var lastLogin time.Time
+	// Start has just begun a login of its own when one is needed. A second one
+	// next to it would register this computer twice, with two keys, so the
+	// first request here waits a little.
+	lastLogin := time.Now().Add(loginGrace - loginRetry)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -150,7 +158,7 @@ func (c *conn) run(ctx context.Context) {
 			c.mu.Unlock()
 			// The server ends an unfinished login after a while, and an expired
 			// key needs a new one. Either way ask for a fresh login page.
-			if st.BackendState == ipn.NeedsLogin.String() && st.AuthURL == "" && time.Since(lastLogin) > 30*time.Second {
+			if st.BackendState == ipn.NeedsLogin.String() && st.AuthURL == "" && time.Since(lastLogin) > loginRetry {
 				lastLogin = time.Now()
 				if err := lc.StartLoginInteractive(ctx); err != nil && ctx.Err() == nil {
 					c.logf("login: %v", err)
