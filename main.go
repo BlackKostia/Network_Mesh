@@ -33,7 +33,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.5.0"
+var version = "0.6.0"
 
 const usage = `Network_Mesh %s
 

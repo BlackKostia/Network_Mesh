@@ -534,16 +534,21 @@ func TestSites(t *testing.T) {
 	}
 	expect(t, "device", "home-nas hi", open("nas:80"))
 	expect(t, "subnet", "exit-10.77.0.4:443 hi", open("10.77.0.4:443"))
+	// code is the first thing that is wrong with a site.
 	code := func(id string) string {
-		_, err := m.CheckSite(t.Context(), id)
-		var ce *config.Error
-		if errors.As(err, &ce) {
-			return ce.Code
+		r, err := m.Check(t.Context(), "site", id)
+		if err != nil {
+			return err.Error()
 		}
-		return fmt.Sprint(err)
+		for _, st := range r.Steps {
+			if st.State == "fail" && st.Key != "web" { // the test exit node speaks no HTTP
+				return st.Key + " " + st.Code
+			}
+		}
+		return ""
 	}
 	for _, id := range []string{"pub", "wrong"} {
-		if got := code(id); got != "site_outside" {
+		if got := code(id); got != "find missing" {
 			t.Errorf("%s without an exit node: %s", id, got)
 		}
 	}
@@ -559,7 +564,7 @@ func TestSites(t *testing.T) {
 	})
 	update(t, m, func(c *config.Config) { c.Profile("h").ExitNode = exit })
 	expect(t, "public site", "exit-203.0.113.5:80 hi", open("203.0.113.5:80"))
-	expect(t, "check", "<nil>", func() (string, error) { return code("pub"), nil })
+	expect(t, "check", "", func() (string, error) { return code("pub"), nil })
 	// The exit node is for assigned sites only.
 	if _, err := m.conn("h").dial(t.Context(), "tcp", "203.0.113.7", 80); !errors.Is(err, ErrNotInNetwork) {
 		t.Errorf("a bridge could use the exit node: %v", err)
@@ -567,14 +572,136 @@ func TestSites(t *testing.T) {
 	if c, _, err := m.route("203.0.113.7"); c != nil || err != nil {
 		t.Errorf("another address goes through a network: %v", err)
 	}
-	if got := code("wrong"); got != "site_outside" {
+	if got := code("wrong"); got != "find missing" {
 		t.Errorf("a site leaked out of its network: %s", got)
 	}
 	update(t, m, func(c *config.Config) { c.Profile("h").ExitNode = "nosuch" })
-	expect(t, "missing exit node", "site_no_exit", func() (string, error) { return code("pub"), nil })
+	expect(t, "missing exit node", "port exit", func() (string, error) { return code("pub"), nil })
 	update(t, m, func(c *config.Config) { c.Profile("h").Enabled = false })
-	expect(t, "network off", "site_offline", func() (string, error) { return code("pub"), nil })
+	expect(t, "network off", "net off", func() (string, error) { return code("pub"), nil })
 	if _, err := open("203.0.113.5:80")(); !errors.Is(err, ErrOffline) {
 		t.Errorf("network off: %v", err)
 	}
+}
+
+func TestBridgeLimits(t *testing.T) {
+	l := newLab(t)
+	m := newManager(t, l, t.TempDir())
+	waitOn(t, m, 2, "w", "h")
+	ids := map[string]string{}
+	for _, p := range m.State().Profiles[0].Peers {
+		ids[p.Name] = p.ID
+	}
+	self := m.State().Profiles[0].IPs[0]
+	from := func(s *tsnet.Server, network, port string) func() (string, error) {
+		return func() (string, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			c, err := s.Dial(ctx, network, self+":"+port)
+			if err == nil {
+				c.SetDeadline(time.Now().Add(2 * time.Second))
+			}
+			return ask(c, err)
+		}
+	}
+	update(t, m, func(c *config.Config) {
+		c.Bridges = []config.Bridge{
+			{ID: "p", Kind: "port", From: "w", To: "h", Proto: "tcp", ListenPort: 8000, TargetHost: "nas", TargetPort: 80, Enabled: true, Allow: []string{config.AllowNode + ids["laptop"]}},
+			{ID: "u", Kind: "port", From: "w", To: "h", Proto: "udp", ListenPort: 53, TargetHost: "nas", TargetPort: 53, Enabled: true, Allow: []string{ip4(l.workServer)}},
+		}
+	})
+	expect(t, "allowed device", "home-nas hi", from(l.workPC, "tcp", "8000"))
+	expect(t, "allowed address", "udp hi", from(l.workServer, "udp", "53"))
+	if got, err := from(l.workServer, "tcp", "8000")(); err == nil {
+		t.Errorf("a device that is not allowed got %q", got)
+	}
+	if got, err := from(l.workPC, "udp", "53")(); err == nil {
+		t.Errorf("an address that is not allowed got %q", got)
+	}
+	var log []ConnEntry
+	eventually(t, "log", func() error {
+		if log = m.BridgeLog("p"); len(log) < 2 || log[1].Seconds < 0 {
+			return fmt.Errorf("%+v", log)
+		}
+		return nil
+	})
+	if !log[0].Denied || log[0].Device != "server" || log[1].Denied || log[1].Device != "laptop" || log[1].Bytes == 0 || !strings.HasSuffix(log[1].To, ":8000") {
+		t.Errorf("log: %+v", log)
+	}
+
+	at := time.Now().Add(time.Second)
+	update(t, m, func(c *config.Config) { c.Bridges[0].Expires = &at })
+	eventually(t, "temporary bridge ends", func() error {
+		if b := m.Config().Bridges[0]; b.Enabled || b.Expires != nil {
+			return errors.New("still on")
+		}
+		return nil
+	})
+	if saved, err := config.Load(m.dir); err != nil || saved.Bridges[0].Enabled {
+		t.Error("the end of the bridge is not saved")
+	}
+	if len(m.BridgeLog("p")) < 2 {
+		t.Error("the log is gone")
+	}
+}
+
+func TestCheck(t *testing.T) {
+	l := newLab(t)
+	m := newManager(t, l, t.TempDir())
+	waitOn(t, m, 2, "w", "h")
+	steps := func(r Report) string {
+		var s []string
+		for _, st := range r.Steps {
+			if st.Key == "path" {
+				st.Code = "any"
+			}
+			s = append(s, st.Key+"="+st.State+"/"+st.Code)
+		}
+		return strings.Join(s, " ")
+	}
+	ln, err := l.homePC.Listen("tcp", ":8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go http.Serve(ln, http.NotFoundHandler())
+	update(t, m, func(c *config.Config) {
+		c.Sites = []config.Site{{ID: "s", URL: "http://nas:8080", Profile: "h", Enabled: true}, {ID: "tls", URL: "https://nas.home-net.ts.net:8080", Profile: "h", Enabled: true}}
+		c.Forwards = []config.Forward{{ID: "f", Profile: "h", Proto: "udp", ListenPort: freePort(t), TargetHost: "nas", TargetPort: 53, Enabled: true}}
+		c.Bridges = []config.Bridge{{ID: "b", Kind: "subnet", From: "w", To: "h", Subnets: []string{homeLAN}, Enabled: true}}
+	})
+	good := "net=ok/on find=ok/found path=ok/any "
+	for _, tt := range []struct {
+		host string
+		port uint16
+		want string
+	}{
+		{"nas", 80, good + "port=ok/open"},
+		{"nas", 9, good + "port=fail/closed"},
+		{"nas", 0, strings.TrimSpace(good)},
+		{"ghost", 80, "net=ok/on find=fail/missing"},
+		{"10.77.0.9", 80, "net=ok/on find=ok/router path=ok/any port=ok/open"},
+	} {
+		if got := steps(m.CheckDevice(t.Context(), "h", tt.host, tt.port)); got != tt.want {
+			t.Errorf("%s:%d: got %s, want %s", tt.host, tt.port, got, tt.want)
+		}
+	}
+	want := map[string]string{
+		"w": "net=ok/on", "h": "net=ok/on",
+		"s": good + "port=ok/open web=ok/answers", "tls": good + "port=ok/open web=fail/nohttps",
+		"f": good + "port=warn/udp",
+	}
+	expect(t, "bridge asks for approval", "net=ok/on route=fail/approval net=ok/on find=ok/router path=ok/any", func() (string, error) {
+		r, err := m.Check(t.Context(), "bridge", "b")
+		return steps(r), err
+	})
+	for _, r := range m.CheckAll(t.Context()) {
+		if w, ok := want[r.ID]; ok && steps(r) != w {
+			t.Errorf("%s: got %s, want %s", r.ID, steps(r), w)
+		}
+	}
+	addr, err := m.OpenSession("h", "nas", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "session", "home-nas hi", func() (string, error) { return ask(net.Dial("tcp", addr)) })
 }

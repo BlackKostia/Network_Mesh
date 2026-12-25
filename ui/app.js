@@ -148,21 +148,22 @@ function render() {
   if (!state) return;
   // Redrawing must not disturb typing or scrolling.
   const focus = document.activeElement?.id;
-  const caret = focus === "search" ? document.activeElement.selectionStart : null;
+  const caret = focus?.endsWith("search") ? document.activeElement.selectionStart : null;
   const scroll = [...document.querySelectorAll("[data-scroll]")].map((e) => [e.dataset.scroll, e.scrollTop]);
 
   document.documentElement.lang = state.settings.language;
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
-    ...[["networks", state.profiles], ["bridges", state.bridges], ["sites", state.sites], ["ports", state.forwards], ["settings"]].map(([p, list]) =>
+    ...[["networks", state.profiles], ["map"], ["bridges", state.bridges], ["sites", state.sites], ["ports", state.forwards], ["modes", state.modes], ["check"], ["settings"], ["help"]].map(([p, list]) =>
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => { page = p; render(); } },
         t(p), list?.length ? h("span", { className: "dim" }, String(list.length)) : "")),
     h("div", { className: "foot small " + (state.proxyErr ? "err" : "dim") },
       state.proxyErr ? t("proxy_err") : state.settings.proxyEnabled ? t("proxy_on", state.settings.proxyPort) : t("proxy_off")));
 
-  const body = { networks: networksPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, settings: settingsPage }[page]();
+  const body = { networks: networksPage, map: mapPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, modes: modesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
   if (lost) body.prepend(h("div", { className: "note bad", style: "grid-column:1/-1" }, t("lost")));
   $("main").replaceChildren(body);
+  drawMap();
   for (const [k, top] of scroll) {
     const e = document.querySelector(`[data-scroll="${k}"]`);
     if (e) e.scrollTop = top;
@@ -228,6 +229,8 @@ function networkDetails(p) {
     ]);
 }
 
+const copyable = (label, value) => h("button", { className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
+
 function deviceRow(p, d) {
   const key = p.id + " " + d.ips[0];
   const ping = async () => {
@@ -240,14 +243,14 @@ function deviceRow(p, d) {
     render();
   };
   return h("tr", { className: d.online ? "" : "offline" },
-    h("td", {}, h("strong", {}, d.name),
+    h("td", {}, copyable(h("strong", {}, d.name), d.dns || d.name),
       h("div", { className: "dim small" }, [d.os, d.routes.length && t("routes", d.routes.join(", "))].filter(Boolean).join(" · "))),
-    h("td", {}, h("span", { className: "mono" }, d.ips[0])),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.ips[0]), d.ips[0])),
     h("td", { className: "small" }, pings[key] || (!d.online ? t("offline") : d.direct ? t("direct") : t("online"))),
     h("td", {},
       h("button", { className: "quiet", onclick: ping }, t("ping")),
-      h("button", { className: "quiet", onclick: () => copy(d.dns || d.ips[0]) }, t("copy")),
-      h("button", { className: "quiet", onclick: () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] }) }, t("open_port"))));
+      host.window && h("button", { className: "quiet", onclick: () => connectForm(p, d) }, t("connect")),
+      h("button", { className: "quiet", onclick: () => portForm(null, { profile: p.id, targetHost: d.dns || d.ips[0] }), title: t("open_port") }, t("b_port"))));
 }
 
 async function showLogs(p) {
@@ -260,6 +263,7 @@ async function showLogs(p) {
 function dialog(title, fields, save, extra) {
   const err = h("p", { className: "err" });
   const d = $("dialog");
+  d.classList.remove("wide");
   const form = h("form", {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -378,9 +382,14 @@ function bridgeItem(b) {
         h("span", { className: "arrow" }, "→"),
         netName(b.to), h("span", { className: "mono" }, right)),
       pill(b.state, "l_"),
+      h("button", { className: "quiet", onclick: () => checkOne("bridge", b) }, t("ping")),
+      h("button", { className: "quiet", onclick: () => showBridgeLog(b) }, t("logs")),
       h("button", { className: "quiet", onclick: () => bridgeForm(b) }, t("edit")),
       toggle("br-" + b.id, b.enabled, (on) => saveBridge({ ...b, enabled: on }).catch((e) => { toast(e.message); refresh(true); }), b.name || right)),
-    h("div", { className: "meta small dim" }, b.name && h("strong", {}, b.name), stats(b),
+    h("div", { className: "meta small dim" }, b.name && h("strong", {}, b.name),
+      b.expires && h("span", {}, t("b_until", when(b.expires))),
+      b.allow?.length > 0 && h("span", {}, t("b_only", b.allow.map((a) => allowName(b.from, a)).join(", "))),
+      stats(b),
       b.kind === "port" && b.state === "on" && h("span", {}, h("span", { className: "mono" }, `${self}:${b.listenPort}`), " ",
         h("button", { className: "quiet small", onclick: () => copy(`${self}:${b.listenPort}`) }, t("copy"))),
       virtual && b.state === "on" && h("span", {}, t(b.kind === "device" ? "virtual_device" : "virtual_subnet"), " ",
@@ -413,7 +422,11 @@ function bridgeForm(b) {
   const rest = h("div", { style: "display:grid;gap:14px" });
   const draw = () => {
     const f = rest.closest("form");
-    if (f) for (const [k, x] of new FormData(f)) v[k] = x;
+    if (f) {
+      const d = new FormData(f);
+      if (d.get("who") === "some" && f.querySelector("[name=addresses]")) v.allow = [...d.getAll("device"), ...words(d.get("addresses"))];
+      for (const [k, x] of d) if (k !== "device") v[k] = x;
+    }
     const subnets = Array.isArray(v.subnets) ? v.subnets.join(", ") : v.subnets;
     // Elsewhere only single ports can lead from a network of this computer.
     const fromSystem = v.kind === "port" || state.net.supported;
@@ -437,6 +450,7 @@ function bridgeForm(b) {
         lan.length ? h("span", { className: "row small" }, lan.filter((n) => !n.includes(":")).map((n) => h("button", { type: "button", className: "quiet mono",
           onclick: () => { rest.querySelector("[name=subnets]").value = n; } }, n))) : t("b_subnets_h")),
       field(t("b_name"), text("name", v.name)),
+      allowField(v, draw),
       h("p", { className: "small dim" }, t(virtual ? "b_warn_virtual" : sys ? "b_warn_sys" : "b_warn")),
       v.to === ANY && h("p", { className: "small dim" }, t("b_warn_any")),
       targets("bridge-targets", v.to),
@@ -444,13 +458,224 @@ function bridgeForm(b) {
     rest.querySelector("[name=targetHost]")?.setAttribute("list", "bridge-targets");
   };
   draw();
+  const limits = [["", t("b_forever")], ...[1, 2, 8, 24].map((n) => [String(n), t("b_hours", n)])];
+  if (v.expires) limits.push(["keep", t("b_until", when(v.expires))]);
   dialog(t(b ? "b_title" : "b_title_new"), [
     field(t("b_kind"), select("kind", v.kind, ["port", "device", "subnet"].map((k) => [k, t("k_" + k)]), draw)), rest,
+    field(t("b_limit"), select("limit", v.expires ? "keep" : "", limits), t("b_limit_h")),
   ], (f) => saveBridge({
+    allow: f.get("who") === "some" ? [...f.getAll("device"), ...words(f.get("addresses"))] : [],
+    expires: f.get("limit") === "keep" ? v.expires : f.get("limit") ? new Date(Date.now() + f.get("limit") * 3600e3).toISOString() : undefined,
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
     proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
-    subnets: (f.get("subnets") || "").split(/[,\s]+/).filter(Boolean), enabled: v.enabled,
+    subnets: words(f.get("subnets")), enabled: v.enabled || !!f.get("limit"),
   }), b && h("button", { type: "button", className: "danger", onclick: async () => { await act("bridge/remove", { id: b.id }); $("dialog").close(); } }, t("remove")));
+}
+
+const words = (s) => (s || "").split(/[,\s]+/).filter(Boolean);
+const NODE = "node:";
+const allowName = (net, a) => !a.startsWith(NODE) ? a.replace(/\/(32|128)$/, "") : netOf(net)?.peers.find((d) => NODE + d.id === a)?.name || t("b_gone");
+function when(time) {
+  const d = new Date(time), lang = state.settings.language, clock = { hour: "2-digit", minute: "2-digit" };
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, clock) : d.toLocaleString(lang, { day: "2-digit", month: "2-digit", ...clock });
+}
+
+// allowField chooses who may use a bridge. Devices are known only in our own
+// networks; elsewhere there are just addresses.
+function allowField(v, draw) {
+  const list = v.allow || [];
+  v.who ??= list.length ? "some" : "all";
+  const peers = isSystem(v.from) ? [] : netOf(v.from)?.peers || [];
+  const gone = isSystem(v.from) || v.from !== v.allowFrom && v.allowFrom ? [] : list.filter((a) => a.startsWith(NODE) && !peers.some((d) => NODE + d.id === a));
+  v.allowFrom = v.from;
+  return h("div", { className: "field" },
+    field(t("b_who"), select("who", v.who, [["all", t("b_who_all")], ["some", t("b_who_some")]], draw)),
+    v.who === "some" && [
+      peers.length + gone.length > 0 && h("div", { className: "picks" }, [...peers.map((d) => [NODE + d.id, d.name]), ...gone.map((a) => [a, t("b_gone")])].map(([a, name]) =>
+        h("label", {}, h("input", { type: "checkbox", name: "device", value: a, checked: list.includes(a) }), name))),
+      field(t("b_addresses"), text("addresses", v.addresses ?? list.filter((a) => !a.startsWith(NODE)).map((a) => allowName(v.from, a)).join(", "), { placeholder: "192.168.1.20, 10.0.0.0/24" })),
+    ]);
+}
+
+async function showBridgeLog(b) {
+  const list = await api("bridge/log", { id: b.id });
+  dialog(t("logs") + ": " + bridgeTitle(b), [
+    h("p", { className: "dim small" }, t("g_t")),
+    list?.length ? h("div", { className: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["g_time", "g_who", "g_to", "g_result"].map((k) => h("th", {}, t(k))))),
+      h("tbody", {}, list.map((c) => h("tr", {},
+        h("td", { className: "small" }, when(c.time)),
+        h("td", {}, c.device || c.ip, c.device && h("div", { className: "dim small mono" }, c.ip)),
+        h("td", { className: "mono" }, c.to),
+        h("td", { className: "small" + (c.denied || c.error ? " err" : "") },
+          c.denied ? t("g_denied") : c.error ? c.error : t(c.seconds < 0 ? "g_open" : "g_done", bytes(c.bytes), Math.max(1, Math.round(c.seconds)))))))))
+      : h("p", {}, t("g_none"))], null);
+  $("dialog").classList.add("wide");
+}
+
+/* Checks */
+
+const bridgeTitle = (b) => b.name || `${sideOf(b.from).name} → ${sideOf(b.to).name} ${b.targetHost || b.subnets.join(", ")}`;
+const TITLES = {
+  profile: (p) => p.name, bridge: bridgeTitle, site: (s) => s.name || s.host,
+  forward: (f) => f.name || `${f.listenPort} → ${f.targetHost}:${f.targetPort}`,
+};
+const LISTS = { profile: "profiles", bridge: "bridges", site: "sites", forward: "forwards" };
+
+function stepText(s) {
+  let detail = s.detail || "";
+  if (s.key === "listen" && STRINGS.en["e_" + detail]) detail = t("e_" + detail, "");
+  if (s.key === "device" && detail) detail = t("d_seen", when(detail));
+  if (s.key === "net" && !detail) detail = t("sys_any");
+  if (s.key === "net" && isSystem(detail)) detail = sideOf(detail).name;
+  return t(`d_${s.key}_${s.code}`, detail);
+}
+const steps = (r) => h("ol", { className: "steps" }, r.steps.map((s) => h("li", { className: s.state },
+  h("span", { "aria-hidden": "true" }, { ok: "✓", warn: "!", fail: "✕" }[s.state]), h("span", {}, stepText(s)))));
+const verdict = (r) => r.steps.some((s) => s.state === "fail") ? "fail" : r.steps.some((s) => s.state === "warn") ? "warn" : "ok";
+const verdictPill = (r) => h("span", { className: "pill " + { ok: "ok", warn: "warn", fail: "bad" }[verdict(r)] }, t("v_" + verdict(r)));
+
+async function checkDialog(title, request) {
+  const box = h("div", {}, h("p", { className: "dim" }, t("pinging")));
+  dialog(title, [box], null);
+  try { box.replaceChildren(steps(await request)); }
+  catch (e) { box.replaceChildren(h("p", { className: "err" }, e.message)); }
+}
+const checkOne = (kind, x) => x.enabled ? checkDialog(TITLES[kind](x), api("check", { kind, id: x.id })) : toast(t("d_disabled"));
+
+const checkOpen = new WeakMap(); // reports that the user folded or unfolded
+let reports = null, checking = false, checkedAt;
+async function checkAll() {
+  checking = true;
+  render();
+  try { reports = await api("check/all", {}); checkedAt = new Date(); }
+  catch (e) { toast(e.message); }
+  checking = false;
+  render();
+}
+
+function checkPage() {
+  // What was removed since the check is no longer interesting.
+  const found = (reports || []).map((r) => [r, state[LISTS[r.kind]].find((x) => x.id === r.id)]).filter(([, x]) => x);
+  const bad = found.filter(([r]) => verdict(r) === "fail").length;
+  const order = { fail: 0, warn: 1, ok: 2 };
+  return h("div", { className: "page", "data-scroll": "check" },
+    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("check")), h("p", { className: "dim" }, t("c_t"))),
+      h("button", { onclick: addressForm, disabled: !state.profiles.length }, t("c_address")),
+      primary(t(checking ? "pinging" : "c_all"), checkAll, checking)),
+    reports && h("div", { className: "note " + (bad ? "bad" : "") }, !found.length ? t("c_none") : bad ? t("c_bad", bad, found.length) : t("c_good"), " ", h("span", { className: "dim small" }, when(checkedAt))),
+    h("div", { className: "list" }, found.sort(([a], [b]) => order[verdict(a)] - order[verdict(b)]).map(([r, x]) =>
+      h("details", { className: "item", open: checkOpen.get(r) ?? verdict(r) !== "ok", ontoggle: (e) => checkOpen.set(r, e.target.open) },
+        h("summary", { className: "row" }, h("span", { className: "grow" }, h("span", { className: "dim" }, t("c_" + r.kind) + " "), h("strong", {}, TITLES[r.kind](x))), verdictPill(r)),
+        steps(r)))));
+}
+
+function addressForm() {
+  const lists = h("span", {}, targets("check-targets", state.profiles[0].id));
+  const box = h("div", {});
+  const f = dialog(t("c_address"), [
+    field(t("p_net"), select("profile", "", nets(), (e) => lists.replaceChildren(targets("check-targets", e.target.value)))),
+    h("div", { className: "two port" }, field(t("b_target"), text("host", "", { required: true, placeholder: "nas" })),
+      field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))), lists, box,
+  ], () => {});
+  f.querySelector("[name=host]").setAttribute("list", "check-targets");
+  const go = f.querySelector(".actions .primary");
+  go.textContent = t("ping");
+  // The answer appears in the dialog itself.
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const d = new FormData(f);
+    go.disabled = true;
+    box.replaceChildren(h("p", { className: "dim" }, t("pinging")));
+    try { box.replaceChildren(steps(await api("check/device", { profile: d.get("profile"), host: d.get("host").trim(), port: +d.get("port") }))); }
+    catch (x) { box.replaceChildren(h("p", { className: "err" }, x.message)); }
+    go.disabled = false;
+  }, true);
+}
+
+/* Remote access */
+
+function connectForm(p, d) {
+  const target = d.dns || d.ips[0];
+  const windows = /windows/i.test(d.os);
+  const f = dialog(t("x_title", d.name), [
+    field(t("x_kind"), select("kind", windows ? "rdp" : "ssh", [["ssh", t("x_ssh")], ["rdp", t("x_rdp")]])),
+    h("div", { className: "two port" }, field(t("x_user"), text("user", state.users?.[p.id + "/" + target], { placeholder: windows ? "" : "root" })),
+      field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))),
+    h("p", { className: "dim small" }, t("x_h")),
+  ], async (v) => {
+    await api("host/connect", { kind: v.get("kind"), profile: p.id, host: target, user: v.get("user").trim(), port: +v.get("port") });
+  });
+  const kind = f.querySelector("[name=kind]"), num = f.querySelector("[name=port]");
+  const hint = () => { num.placeholder = kind.value === "ssh" ? "22" : "3389"; };
+  kind.addEventListener("change", hint);
+  hint();
+  f.querySelector(".actions .primary").textContent = t("connect");
+}
+
+/* Modes */
+
+const PARTS = [["profile", "profiles"], ["bridge", "bridges"], ["site", "sites"], ["forward", "forwards"]];
+const LABEL = { profile: "networks", bridge: "bridges", site: "sites", forward: "ports" };
+const modeActive = (m) => PARTS.every(([, list]) => state[list].every((x) => x.enabled === (m[list] || []).includes(x.id)));
+
+async function applyMode(m) {
+  await act("mode/apply", { id: m.id }, t("m_on", m.name));
+  if (host.window && state.bridges.some((b) => b.state === "permit")) permit();
+}
+
+function modesPage() {
+  const add = () => primary(t("add_mode"), () => modeForm());
+  if (!state.modes.length)
+    return h("div", { className: "page" }, empty(t("no_modes"), t("no_modes_t"), add()));
+  return h("div", { className: "page", "data-scroll": "modes" },
+    h("div", { className: "head" }, h("div", { className: "grow" }, h("h1", {}, t("modes")), h("p", { className: "dim" }, t("modes_t"))), add()),
+    h("div", { className: "list" }, state.modes.map((m) => h("div", { className: "item" },
+      h("div", { className: "row" }, h("strong", { className: "grow cut" }, m.name),
+        modeActive(m) ? h("span", { className: "pill ok" }, t("m_active")) : h("button", { onclick: () => applyMode(m) }, t("m_apply")),
+        h("button", { className: "quiet", onclick: () => modeForm(m) }, t("edit"))),
+      h("div", { className: "meta small dim" }, PARTS.map(([kind, list]) => {
+        const names = state[list].filter((x) => m[list]?.includes(x.id)).map(TITLES[kind]);
+        return names.length > 0 && h("span", {}, t(LABEL[kind]) + ": " + names.join(", "));
+      }))))));
+}
+
+function modeForm(m) {
+  dialog(t(m ? "m_title" : "m_title_new"), [
+    field(t("f_name"), text("name", m?.name, { required: true, placeholder: t("f_name_ph") })),
+    h("p", { className: "dim small" }, t("m_h")),
+    PARTS.map(([kind, list]) => state[list].length > 0 && h("div", { className: "field" }, h("span", {}, t(LABEL[kind])),
+      h("div", { className: "picks" }, state[list].map((x) => h("label", {},
+        h("input", { type: "checkbox", name: list, value: x.id, checked: m ? !!m[list]?.includes(x.id) : x.enabled }), TITLES[kind](x)))))),
+  ], (d) => api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])) }),
+  m && h("button", { type: "button", className: "danger", onclick: async () => { await act("mode/remove", { id: m.id }); $("dialog").close(); } }, t("remove")));
+}
+
+/* Backup */
+
+async function saveBackup() {
+  try {
+    const name = `network-mesh-${new Date().toLocaleDateString("sv")}.json`;
+    const text = JSON.stringify(await api("backup"), null, 2);
+    if (host.window) {
+      const { path } = await api("host/save", { name, text });
+      if (path) toast(t("a_saved", path));
+      return;
+    }
+    const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (e) { toast(e.message); }
+}
+
+async function loadBackup() {
+  const restore = (text) => text && confirmBox(t("a_load_t"), t("a_load"), () => api("backup/import", { text }));
+  try {
+    if (host.window) return restore((await api("host/pick", {})).text);
+    const input = h("input", { type: "file", accept: ".json", onchange: async () => restore(await input.files[0]?.text()) });
+    input.click();
+  } catch (e) { toast(e.message); }
 }
 
 /* Sites */
@@ -462,17 +687,6 @@ function browserNote() {
   const pac = `http://127.0.0.1:${state.settings.proxyPort}/proxy.pac`;
   return h("div", { className: "note warn" }, t("w_manual"),
     h("div", { className: "copy", style: "margin-top:9px" }, h("code", { className: "mono" }, pac), h("button", { onclick: () => copy(pac) }, t("copy"))));
-}
-
-const checks = {}; // site id -> text
-async function checkSite(s) {
-  checks[s.id] = { text: t("pinging") };
-  render();
-  try {
-    const r = await api("site/check", { id: s.id });
-    checks[s.id] = { text: t("w_ok", Math.max(1, Math.round(r.latencyMs))) };
-  } catch (e) { checks[s.id] = { text: e.message, bad: true }; }
-  render();
 }
 
 function sitesPage() {
@@ -489,12 +703,11 @@ function sitesPage() {
         h("div", { className: "row" },
           h("div", { className: "path" }, h("span", { className: "mono" }, s.host), h("span", { className: "arrow" }, "→"), netName(s.profile)),
           st !== "on" && pill(st, "l_"),
-          h("button", { className: "quiet", onclick: () => checkSite(s) }, t("ping")),
+          h("button", { className: "quiet", onclick: () => checkOne("site", s) }, t("ping")),
           h("button", { className: "quiet", onclick: () => openURL(s.url) }, t("open")),
           h("button", { className: "quiet", onclick: () => siteForm(s) }, t("edit")),
           toggle("site-" + s.id, s.enabled, (on) => act("site/save", { ...s, enabled: on }), s.name || s.host)),
-        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name),
-          checks[s.id] && h("span", { className: checks[s.id].bad ? "err" : "" }, checks[s.id].text)));
+        h("div", { className: "meta small dim" }, s.name && h("strong", {}, s.name)));
     })));
 }
 
@@ -538,6 +751,7 @@ function portsPage() {
             h("span", { className: "mono" }, `${local} ${f.proto.toUpperCase()}`),
             h("span", { className: "arrow" }, "→"), netName(f.profile), h("span", { className: "mono" }, `${f.targetHost}:${f.targetPort}`)),
           pill(f.state, "l_"),
+          h("button", { className: "quiet", onclick: () => checkOne("forward", f) }, t("ping")),
           h("button", { className: "quiet", onclick: () => copy(local) }, t("copy")),
           h("button", { className: "quiet", onclick: () => portForm(f) }, t("edit")),
           toggle("fw-" + f.id, f.enabled, (on) => act("forward/save", { ...f, enabled: on }), f.name || local)),
@@ -571,7 +785,6 @@ function portForm(f, preset) {
 }
 
 /* Settings */
-
 
 async function setHost(key, on) {
   moving = key;
@@ -615,12 +828,16 @@ function settingsPage() {
       h("section", {}, h("h2", {}, t("s_app")),
         host.window && [
           opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
+          opt("notify", t("s_notify"), t("s_notify_h")),
           hostOpt("login", t("s_login"), t("s_login_h")),
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
         ],
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
             [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
+        h("div", { className: "field" }, h("span", {}, t("a_title")),
+          h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
+          h("span", { className: "dim small" }, t("a_h"))),
         h("div", { className: "row" }, h("button", {
           onclick: async () => {
             try { await api("quit", {}); } catch { /* it may close before it answers */ }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/net/idna"
 	"tailscale.com/net/tsaddr"
@@ -81,7 +83,76 @@ type Bridge struct {
 	// VirtualIP is where this computer finds the device of a BridgeDevice that
 	// starts in a system network. The engine assigns it.
 	VirtualIP string `json:"virtualIP,omitempty"`
-	Enabled   bool   `json:"enabled"`
+	// Allow limits who may use the bridge: devices of From as AllowNode plus
+	// their stable ID, and addresses or subnets. Empty means everybody.
+	Allow []string `json:"allow,omitempty"`
+	// Expires is when a temporary bridge turns itself off.
+	Expires *time.Time `json:"expires,omitempty"`
+	Enabled bool       `json:"enabled"`
+}
+
+// AllowNode marks a device in Bridge.Allow.
+const AllowNode = "node:"
+
+// Mode is a named set of what is turned on together.
+type Mode struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Profiles []string `json:"profiles"`
+	Bridges  []string `json:"bridges"`
+	Forwards []string `json:"forwards"`
+	Sites    []string `json:"sites"`
+}
+
+// Apply turns on what the mode lists and turns off everything else.
+func (c *Config) Apply(m Mode) {
+	for i := range c.Profiles {
+		c.Profiles[i].Enabled = slices.Contains(m.Profiles, c.Profiles[i].ID)
+	}
+	for i := range c.Bridges {
+		c.Bridges[i].Enabled = slices.Contains(m.Bridges, c.Bridges[i].ID)
+	}
+	for i := range c.Forwards {
+		c.Forwards[i].Enabled = slices.Contains(m.Forwards, c.Forwards[i].ID)
+	}
+	for i := range c.Sites {
+		c.Sites[i].Enabled = slices.Contains(m.Sites, c.Sites[i].ID)
+	}
+}
+
+// Merge adds the entries of a backup. Entries with the same ID are replaced,
+// others stay.
+func (c *Config) Merge(from Config) {
+	for _, p := range from.Profiles {
+		if old := c.Profile(p.ID); old != nil {
+			*old = p
+			continue
+		}
+		base := p.Alias
+		for n := 2; slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Alias == p.Alias }); n++ {
+			p.Alias = fmt.Sprintf("%s-%d", base, n)
+		}
+		c.Profiles = append(c.Profiles, p)
+	}
+	merge(&c.Bridges, from.Bridges, func(b Bridge) string { return b.ID })
+	merge(&c.Forwards, from.Forwards, func(f Forward) string { return f.ID })
+	merge(&c.Sites, from.Sites, func(s Site) string { return s.ID })
+	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
+	for k, v := range from.Users {
+		c.Users[k] = v
+	}
+	from.Settings.VirtualNet = c.Settings.VirtualNet // depends on the computer
+	c.Settings = from.Settings
+}
+
+func merge[T any](to *[]T, from []T, id func(T) string) {
+	for _, v := range from {
+		if i := slices.IndexFunc(*to, func(o T) bool { return id(o) == id(v) }); i >= 0 {
+			(*to)[i] = v
+		} else {
+			*to = append(*to, v)
+		}
+	}
 }
 
 // Forward opens a port on this computer that leads to an address in a network.
@@ -156,6 +227,8 @@ type Settings struct {
 	// KeepRunning hides the window in the tray when it is closed.
 	KeepRunning bool   `json:"keepRunning"`
 	Language    string `json:"language"`
+	// Notify shows desktop notifications about problems.
+	Notify bool `json:"notify"`
 	// VirtualNet is the network of the virtual adapter, chosen on first use.
 	VirtualNet string `json:"virtualNet,omitempty"`
 }
@@ -166,7 +239,10 @@ type Config struct {
 	Bridges  []Bridge  `json:"bridges"`
 	Forwards []Forward `json:"forwards"`
 	Sites    []Site    `json:"sites"`
-	Settings Settings  `json:"settings"`
+	Modes    []Mode    `json:"modes"`
+	// Users remembers the user name for remote access, by "<profile>/<device>".
+	Users    map[string]string `json:"users,omitempty"`
+	Settings Settings          `json:"settings"`
 }
 
 // Default returns the configuration of a fresh install.
@@ -176,7 +252,9 @@ func Default() Config {
 		Bridges:  []Bridge{},
 		Forwards: []Forward{},
 		Sites:    []Site{},
-		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Language: "uk"},
+		Modes:    []Mode{},
+		Users:    map[string]string{},
+		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Language: "uk"},
 	}
 }
 
@@ -188,6 +266,12 @@ func (c Config) Clone() Config {
 	c.Bridges = append([]Bridge{}, c.Bridges...)
 	for i := range c.Bridges {
 		c.Bridges[i].Subnets = slices.Clone(c.Bridges[i].Subnets)
+		c.Bridges[i].Allow = slices.Clone(c.Bridges[i].Allow)
+	}
+	c.Modes = append([]Mode{}, c.Modes...)
+	c.Users = maps.Clone(c.Users)
+	if c.Users == nil {
+		c.Users = map[string]string{}
 	}
 	return c
 }
@@ -365,6 +449,26 @@ func (c *Config) Validate() error {
 		if fromSystem && toSystem && b.Kind == BridgeSubnet {
 			return bad("bridge_subnet_system") // that is ordinary routing
 		}
+		if !b.Enabled {
+			b.Expires = nil
+		}
+		for j, a := range b.Allow {
+			if id, ok := strings.CutPrefix(a, AllowNode); ok {
+				if id == "" || fromSystem {
+					return bad("bad_allow", a)
+				}
+				continue
+			}
+			p, err := netip.ParsePrefix(strings.TrimSpace(a))
+			if ip := parseAddr(strings.TrimSpace(a)); ip.IsValid() {
+				ip = ip.Unmap().WithZone("")
+				p, err = netip.PrefixFrom(ip, ip.BitLen()), nil
+			}
+			if err != nil {
+				return bad("bad_allow", a)
+			}
+			b.Allow[j] = p.Masked().String()
+		}
 		if b.From == b.To {
 			return bad("bridge_same_network")
 		}
@@ -454,6 +558,35 @@ func (c *Config) Validate() error {
 			return bad("port_taken", fmt.Sprint(f.ListenPort))
 		}
 		used[k] = true
+	}
+
+	have := map[string]bool{}
+	for _, p := range c.Profiles {
+		have[p.ID] = true
+	}
+	for _, b := range c.Bridges {
+		have[b.ID] = true
+	}
+	for _, f := range c.Forwards {
+		have[f.ID] = true
+	}
+	for _, s := range c.Sites {
+		have[s.ID] = true
+	}
+	for i := range c.Modes {
+		m := &c.Modes[i]
+		if m.Name = strings.TrimSpace(m.Name); m.Name == "" {
+			return bad("name_required")
+		}
+		for _, ids := range []*[]string{&m.Profiles, &m.Bridges, &m.Forwards, &m.Sites} {
+			kept := []string{} // without entries that have been removed
+			for _, id := range *ids {
+				if have[id] {
+					kept = append(kept, id)
+				}
+			}
+			*ids = kept
+		}
 	}
 
 	sites := map[string]bool{}

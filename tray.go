@@ -12,11 +12,14 @@ import (
 	"network-mesh/internal/engine"
 )
 
-const trayNetworks = 20 // menu entries prepared for networks
+const (
+	trayNetworks = 20 // menu entries prepared for networks
+	trayModes    = 12 // and for modes
+)
 
 var trayText = map[string]map[string]string{
-	"uk": {"open": "Відкрити", "quit": "Вийти", "status": "Підключено мереж: %d з %d"},
-	"en": {"open": "Open", "quit": "Quit", "status": "Networks connected: %d of %d"},
+	"uk": {"open": "Відкрити", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d"},
+	"en": {"open": "Open", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d"},
 }
 
 // runTray shows the tray icon with a menu that turns networks on and off.
@@ -52,6 +55,18 @@ func trayMenu(w *window) {
 		}()
 	}
 	systray.AddSeparator()
+	apply := make(chan int)
+	var modes [trayModes]netItem
+	for i := range modes {
+		modes[i].item = systray.AddMenuItem("", "")
+		modes[i].item.Hide()
+		go func() {
+			for range modes[i].item.ClickedCh {
+				apply <- i
+			}
+		}()
+	}
+	systray.AddSeparator()
 	quit := systray.AddMenuItem(trayText["uk"]["quit"], "")
 
 	last := ""
@@ -67,6 +82,9 @@ func trayMenu(w *window) {
 				on++
 			}
 			key += fmt.Sprintf("|%s %s %v %d", p.ID, p.Name, p.Enabled, on)
+		}
+		for _, m := range s.Modes {
+			key += "|" + m.ID + " " + m.Name
 		}
 		if key == last {
 			return
@@ -91,6 +109,15 @@ func trayMenu(w *window) {
 			}
 			n.item.Show()
 		}
+		for i := range modes {
+			if i >= len(s.Modes) {
+				modes[i].item.Hide()
+				continue
+			}
+			modes[i].id = s.Modes[i].ID
+			modes[i].item.SetTitle(fmt.Sprintf(text["mode"], s.Modes[i].Name))
+			modes[i].item.Show()
+		}
 	}
 
 	tick := time.NewTicker(2 * time.Second)
@@ -104,6 +131,9 @@ func trayMenu(w *window) {
 		case <-quit.ClickedCh:
 			w.quit()
 			return
+		case i := <-apply:
+			var out struct{}
+			w.call("POST", "mode/apply", map[string]string{"id": modes[i].id}, &out)
 		case i := <-clicks:
 			var out struct{}
 			w.call("POST", "profile/enable", map[string]any{"id": nets[i].id, "enabled": !nets[i].on}, &out)

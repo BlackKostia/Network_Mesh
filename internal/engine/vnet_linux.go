@@ -222,12 +222,20 @@ func (a *adapter) serveTCP(req *tcp.ForwarderRequest) {
 		req.Complete(true)
 		return
 	}
+	from := netip.AddrPortFrom(src, req.ID().RemotePort)
+	if !r.cnt.gate.permits(from, dst) {
+		req.Complete(true)
+		return
+	}
 	// Dial first, so that a closed port looks closed to the client.
 	ctx, cancel := context.WithTimeout(r.ctx, dialTimeout)
 	out, err := r.dial(ctx, "tcp", dst)
 	cancel()
 	if err != nil {
 		r.cnt.setErr(err)
+		if rec, _ := r.cnt.gate.enter(from, dst); rec != nil {
+			r.cnt.gate.leave(rec, err)
+		}
 		req.Complete(true)
 		return
 	}

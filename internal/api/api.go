@@ -38,12 +38,41 @@ type Host struct {
 	SetLogin   func(bool) error
 	SetService func(bool) error
 	SetBrowser func(bool) error
-	Permit     func() error // asks for the administrator's password and sets up the network
+	// SaveFile and PickFile show the system's file dialog. An empty name or
+	// text means that the user closed it.
+	SaveFile func(name, text string) (string, error)
+	PickFile func() (string, error)
+	Connect  func(Remote) error
+	Permit   func() error // asks for the administrator's password and sets up the network
+}
+
+// Remote is a device to open in a remote access program.
+type Remote struct {
+	Kind    string `json:"kind"` // ssh or rdp
+	Profile string `json:"profile"`
+	Host    string `json:"host"`
+	User    string `json:"user"`
+	Port    uint16 `json:"port"`
+}
+
+// Session is the request for a temporary local port.
+type Session struct {
+	Profile string `json:"profile"`
+	Host    string `json:"host"`
+	Port    uint16 `json:"port"`
+	User    string `json:"user"`
 }
 
 type profileInput struct {
 	config.Profile
 	AuthKey string `json:"authKey"`
+}
+
+const backupFormat = "network-mesh-backup-1"
+
+type backup struct {
+	Format string        `json:"format"`
+	Config config.Config `json:"config"`
 }
 
 type idInput struct {
@@ -125,6 +154,26 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	post(mux, "host/login", set(host.SetLogin))
 	post(mux, "host/service", set(host.SetService))
 	post(mux, "host/browser", set(host.SetBrowser))
+	post(mux, "host/connect", func(r *http.Request, in Remote) (any, error) {
+		if host.Connect == nil {
+			return nil, errNotFound
+		}
+		return nil, host.Connect(in)
+	})
+	post(mux, "host/save", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
+		if host.SaveFile == nil {
+			return nil, errNotFound
+		}
+		path, err := host.SaveFile(in.Name, in.Text)
+		return map[string]string{"path": path}, err
+	})
+	post(mux, "host/pick", func(r *http.Request, in struct{}) (any, error) {
+		if host.PickFile == nil {
+			return nil, errNotFound
+		}
+		text, err := host.PickFile()
+		return map[string]string{"text": text}, err
+	})
 	post(mux, "host/permit", func(r *http.Request, in struct{}) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
@@ -266,8 +315,70 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
-	post(mux, "site/check", func(r *http.Request, in idInput) (any, error) {
-		return m.CheckSite(r.Context(), in.ID)
+	post(mux, "check", func(r *http.Request, in struct{ Kind, ID string }) (any, error) {
+		return m.Check(r.Context(), in.Kind, in.ID)
+	})
+	post(mux, "check/all", func(r *http.Request, in struct{}) (any, error) {
+		return m.CheckAll(r.Context()), nil
+	})
+	post(mux, "check/device", func(r *http.Request, in Session) (any, error) {
+		return m.CheckDevice(r.Context(), in.Profile, in.Host, in.Port), nil
+	})
+	post(mux, "bridge/log", func(r *http.Request, in idInput) (any, error) {
+		return m.BridgeLog(in.ID), nil
+	})
+	post(mux, "session", func(r *http.Request, in Session) (any, error) {
+		addr, err := m.OpenSession(in.Profile, in.Host, in.Port)
+		if err != nil {
+			return nil, err
+		}
+		if in.User != "" {
+			err = m.Update(func(c *config.Config) error {
+				c.Users[in.Profile+"/"+in.Host] = in.User
+				return nil
+			})
+		}
+		return map[string]string{"addr": addr}, err
+	})
+
+	post(mux, "mode/save", func(r *http.Request, in config.Mode) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Modes, err = upsert(c.Modes, in, func(v *config.Mode) *string { return &v.ID })
+			return err
+		})
+	})
+	post(mux, "mode/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Modes = slices.DeleteFunc(c.Modes, func(v config.Mode) bool { return v.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "mode/apply", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			for _, v := range c.Modes {
+				if v.ID == in.ID {
+					c.Apply(v)
+					return nil
+				}
+			}
+			return errNotFound
+		})
+	})
+
+	// A backup holds the settings, but no identity: two computers must not
+	// share one.
+	mux.HandleFunc("GET /api/backup", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, backup{backupFormat, m.Config()}, nil)
+	})
+	post(mux, "backup/import", func(r *http.Request, in struct{ Text string }) (any, error) {
+		b := backup{Config: config.Default()}
+		if err := json.Unmarshal([]byte(in.Text), &b); err != nil || b.Format != backupFormat {
+			return nil, &config.Error{Code: "bad_backup"}
+		}
+		return nil, m.Update(func(c *config.Config) error {
+			c.Merge(b.Config)
+			return nil
+		})
 	})
 	post(mux, "settings", func(r *http.Request, in config.Settings) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {

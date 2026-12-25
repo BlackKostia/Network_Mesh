@@ -25,6 +25,7 @@ type counters struct {
 
 	mu      sync.Mutex
 	lastErr string
+	gate    *gate // nil for anything but a bridge
 }
 
 func (c *counters) setErr(err error) {
@@ -45,11 +46,15 @@ func (c *counters) err() string {
 type countingWriter struct {
 	w io.Writer
 	n *atomic.Int64
+	r *connRecord // may be nil
 }
 
 func (w countingWriter) Write(p []byte) (int, error) {
 	n, err := w.w.Write(p)
 	w.n.Add(int64(n))
+	if w.r != nil {
+		w.r.bytes.Add(int64(n))
+	}
 	return n, err
 }
 
@@ -65,6 +70,10 @@ func closeWrite(c net.Conn) {
 // Canceling ctx tears the connection down.
 func relayTCP(ctx context.Context, in net.Conn, dial dialFunc, cnt *counters) {
 	defer in.Close()
+	rec, ok := cnt.gate.enter(addrOf(in.RemoteAddr()), addrOf(in.LocalAddr()))
+	if !ok {
+		return
+	}
 	cnt.total.Add(1)
 	cnt.active.Add(1)
 	defer cnt.active.Add(-1)
@@ -72,6 +81,7 @@ func relayTCP(ctx context.Context, in net.Conn, dial dialFunc, cnt *counters) {
 	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	out, err := dial(dctx)
 	cancel()
+	defer func() { cnt.gate.leave(rec, err) }()
 	if ctx.Err() == nil {
 		cnt.setErr(err)
 	}
@@ -84,11 +94,11 @@ func relayTCP(ctx context.Context, in net.Conn, dial dialFunc, cnt *counters) {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		io.Copy(countingWriter{out, &cnt.toTarget}, in)
+		io.Copy(countingWriter{out, &cnt.toTarget, rec}, in)
 		closeWrite(out)
 	})
 	wg.Go(func() {
-		io.Copy(countingWriter{in, &cnt.toPeer}, out)
+		io.Copy(countingWriter{in, &cnt.toPeer, rec}, out)
 		closeWrite(in)
 	})
 	wg.Wait()
@@ -166,6 +176,11 @@ func serveUDP(ctx context.Context, pc net.PacketConn, dial dialFunc, cnt *counte
 }
 
 func runUDPSession(ctx context.Context, pc net.PacketConn, src net.Addr, s *udpSession, dial dialFunc, cnt *counters) {
+	rec, ok := cnt.gate.enter(addrOf(src), addrOf(pc.LocalAddr()))
+	if !ok {
+		time.Sleep(time.Second) // drops the client's packets without checking each
+		return
+	}
 	cnt.total.Add(1)
 	cnt.active.Add(1)
 	defer cnt.active.Add(-1)
@@ -175,6 +190,7 @@ func runUDPSession(ctx context.Context, pc net.PacketConn, src net.Addr, s *udpS
 	dctx, dcancel := context.WithTimeout(ctx, dialTimeout)
 	out, err := dial(dctx)
 	dcancel()
+	defer func() { cnt.gate.leave(rec, err) }()
 	if ctx.Err() == nil {
 		cnt.setErr(err)
 	}
@@ -196,6 +212,9 @@ func runUDPSession(ctx context.Context, pc net.PacketConn, src net.Addr, s *udpS
 				return
 			}
 			cnt.toPeer.Add(int64(n))
+			if rec != nil {
+				rec.bytes.Add(int64(n))
+			}
 		}
 	}()
 	tick := time.NewTicker(udpIdle / 4)
@@ -216,6 +235,9 @@ func runUDPSession(ctx context.Context, pc net.PacketConn, src net.Addr, s *udpS
 				return
 			}
 			cnt.toTarget.Add(int64(n))
+			if rec != nil {
+				rec.bytes.Add(int64(n))
+			}
 		}
 	}
 }

@@ -112,3 +112,45 @@ func TestSites(t *testing.T) {
 		t.Error("wrong match")
 	}
 }
+
+func TestModesAndMerge(t *testing.T) {
+	c := Default()
+	c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "net", Hostname: "h", Enabled: true}, {ID: "b", Name: "B", Alias: "b", Hostname: "h"}}
+	c.Sites = []Site{{ID: "s", URL: "x.example", Profile: "a", Enabled: true}}
+	c.Modes = []Mode{{ID: "m", Name: "M", Profiles: []string{"b", "gone"}}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Modes[0].Profiles) != 1 {
+		t.Error("a removed network stays in the mode")
+	}
+	c.Apply(c.Modes[0])
+	if c.Profiles[0].Enabled || !c.Profiles[1].Enabled || c.Sites[0].Enabled {
+		t.Errorf("mode: %+v", c)
+	}
+
+	other := Default()
+	other.Profiles = []Profile{{ID: "z", Name: "Z", Alias: "net", Hostname: "h"}, {ID: "b", Name: "Old", Alias: "old", Hostname: "h"}}
+	other.Merge(c)
+	if err := other.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(other.Profiles) != 3 || other.Profile("a").Alias != "net-2" || other.Profile("b").Name != "B" || len(other.Sites) != 1 || len(other.Modes) != 1 {
+		t.Errorf("merge: %+v", other)
+	}
+}
+
+func TestAllow(t *testing.T) {
+	for in, want := range map[string]string{"10.0.0.7": "10.0.0.7/32", "10.0.0.7/24": "10.0.0.0/24", "node:n1": "node:n1", "node:": "", "nas": "", "::1": "::1/128"} {
+		c := Default()
+		c.Profiles = []Profile{{ID: "a", Name: "A", Alias: "a", Hostname: "a"}}
+		c.Bridges = []Bridge{{ID: "1", Kind: "device", From: "a", To: SystemAny, TargetHost: "x", Allow: []string{in}}}
+		got := ""
+		if c.Validate() == nil {
+			got = c.Bridges[0].Allow[0]
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

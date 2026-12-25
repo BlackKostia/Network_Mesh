@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -48,6 +47,7 @@ type Manager struct {
 	wipe     map[string]bool   // networks whose saved identity must go before the next start
 	authKeys map[string]string // one-time keys, kept in memory only
 	links    map[string]*link  // by "b:"+bridge ID or "f:"+forward ID
+	gates    map[string]*gate  // by bridge ID
 	proxy    *proxy
 	proxyErr string
 	adapter  *adapter // nil until a bridge needs it
@@ -74,7 +74,7 @@ func New(dir string) (*Manager, error) {
 		dir: dir, ctx: ctx, cancel: cancel, cfg: cfg,
 		kick: make(chan struct{}, 1), done: make(chan struct{}),
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
-		authKeys: map[string]string{}, links: map[string]*link{},
+		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
 	}
 	go m.loop()
 	return m, nil
@@ -183,6 +183,11 @@ func (m *Manager) reconcile() {
 		}
 	}
 	saved := false
+	for i := range m.cfg.Bridges {
+		if b := &m.cfg.Bridges[i]; b.Expires != nil && !time.Now().Before(*b.Expires) {
+			b.Enabled, b.Expires, saved = false, nil, true
+		}
+	}
 	for i := range m.cfg.Profiles {
 		p := &m.cfg.Profiles[i]
 		c := m.conns[p.ID]
@@ -310,8 +315,10 @@ func (m *Manager) reconcileLinksLocked() {
 		if len(ips) == 0 || !permitted(b, m.cfg, have) {
 			continue
 		}
-		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, m.adapterGen)
+		sig := fmt.Sprint(b.Kind, b.From, b.To, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen)
 		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
+			l.cnt.gate = m.gateLocked(b.ID)
+			l.cnt.gate.set(bridgeGate(b, from))
 			if fromSystem && b.Kind != config.BridgePort {
 				return m.startVirtual(ctx, l, b, sys, target)
 			}
@@ -651,47 +658,6 @@ func (m *Manager) site(host string) (c *conn, network string, ok bool) {
 	return m.conns[best.Profile], m.cfg.Profile(best.Profile).Name, true
 }
 
-// CheckSite connects to a site through its network and explains a failure.
-func (m *Manager) CheckSite(ctx context.Context, id string) (PingResult, error) {
-	m.mu.Lock()
-	i := slices.IndexFunc(m.cfg.Sites, func(s config.Site) bool { return s.ID == id })
-	if i < 0 {
-		m.mu.Unlock()
-		return PingResult{}, &config.Error{Code: "not_found"}
-	}
-	s := m.cfg.Sites[i]
-	c, name := m.conns[s.Profile], m.cfg.Profile(s.Profile).Name
-	m.mu.Unlock()
-	if c == nil {
-		return PingResult{}, &config.Error{Code: "site_offline", Detail: name}
-	}
-	u, err := url.Parse(s.URL)
-	if err != nil {
-		return PingResult{}, err
-	}
-	port, err := net.LookupPort("tcp", cmp.Or(u.Port(), u.Scheme))
-	if err != nil {
-		return PingResult{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
-	start := time.Now()
-	conn, err := c.dialSite(ctx, "tcp", s.Host, uint16(port))
-	var dns *net.DNSError
-	switch {
-	case errors.Is(err, ErrOffline):
-		return PingResult{}, &config.Error{Code: "site_offline", Detail: name}
-	case errors.Is(err, ErrNoExitNode):
-		return PingResult{}, &config.Error{Code: "site_no_exit", Detail: name}
-	case errors.Is(err, ErrNotInNetwork) || errors.As(err, &dns):
-		return PingResult{}, &config.Error{Code: "site_outside", Detail: name}
-	case err != nil:
-		return PingResult{}, err
-	}
-	conn.Close()
-	return PingResult{LatencyMS: float64(time.Since(start).Microseconds()) / 1000}, nil
-}
-
 // AliasZone is the made-up domain of "<device>.<alias>.tsm" names, which pick
 // a network explicitly.
 const AliasZone = "tsm"
@@ -827,12 +793,15 @@ type NetState struct {
 
 // State is everything the UI needs.
 type State struct {
-	Profiles []ProfileState  `json:"profiles"`
-	System   []SystemNet     `json:"system"`
-	Bridges  []BridgeState   `json:"bridges"`
-	Forwards []ForwardState  `json:"forwards"`
-	Sites    []config.Site   `json:"sites"`
-	Settings config.Settings `json:"settings"`
+	Profiles []ProfileState `json:"profiles"`
+	System   []SystemNet    `json:"system"`
+	Bridges  []BridgeState  `json:"bridges"`
+	Forwards []ForwardState `json:"forwards"`
+	Sites    []config.Site  `json:"sites"`
+	Modes    []config.Mode  `json:"modes"`
+	// Users are the remembered names for remote access.
+	Users    map[string]string `json:"users"`
+	Settings config.Settings   `json:"settings"`
 	// PAC changes whenever the proxy's auto-configuration file does.
 	PAC      string   `json:"pac"`
 	ProxyErr string   `json:"proxyErr,omitempty"`
@@ -847,10 +816,11 @@ func (m *Manager) State() State {
 	system := systemNets()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	cfg := m.cfg.Clone()
 	s := State{
 		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: m.cfg.Clone().Sites, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

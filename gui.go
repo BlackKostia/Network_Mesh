@@ -88,6 +88,9 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
 		SetService: w.setService,
 		SetBrowser: w.setBrowser,
+		Connect:    w.connectTo,
+		SaveFile:   w.saveFile,
+		PickFile:   w.pickFile,
 		Permit:     w.permit,
 	})
 	err = wails.Run(&options.App{
@@ -111,6 +114,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				go w.syncBrowser()
 			}
 			go runTray(w)
+			go w.notifications()
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)
 			}
