@@ -30,7 +30,10 @@ import (
 // an RSA key as PKIX. While there is none, the digest that GitHub names has to
 // do. To replace a key, publish a version with both that is signed with the
 // old one, and sign with the new one from then on.
-var trusted = []string{}
+var trusted = []string{
+	// SIGNING_KEY of the repository, C97D C87C F1B1 CBD2 1AE8 F542 0157 7769 AAA0 B03E.
+	"MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsV2a8+Wee9ftFd2O7rz/LOpCEeDPfgdzoqjZ0IytHO0JsXrj9lPm4xndlKUWZkQpVPRuzW3hrmoqJPHR3Ntb7W+deYOiWwlARH6b36f84fhZBklTAjgBpZNcWrsPpQA5aA+QIavEqu2dKBxWg8m+wQ98z2QHTTm+y6i2lP5/wJQzRHWbOjK04L9RiLgJnkk83bMXrStWvUPZy7bTPMrNL4+f2qFEzPpQZKRKfBefCFhDOv1Va/+uJuCAz18LN4RMY0HCshDkwnDKNZDmp3/NMnjs+MOjmQb89zRNbI69aekwJl4lJ/Ym56xl1+LhIvL6qYL26k2eyN/vDrgmRdRGmgMCSELj8+D3f0/AaOsf5eRMJIHDCRJuUqdwp3DTi//ip/VdY6jNKsuC+qQSoIWWbaPEEyooQBOqPxogCtmR0dGaM+V9JmnCWqVw+GzTDoHvEzAV+2ynCkT+qber43wPNRLVi/UNpKG/+NBDcKli9H1z4c8wSuI+1supFX0tWH5VAYZ62G0ucPYDBYAJvAaHFTTiI16SerDyCPJZxda8NwrVSgPg9eRfkZXUSCOsV2QnJJMq0e22VKN1SORTWaO2jo1W27IMvnAV5KgGxRbxCSJohIeJmSxkhfHkM+CC6Ld8X2rP1SWUyJ2qZOZPG9LrIuZVACLbNRyeAuU+ZaXeF2UCAwEAAQ==",
+}
 
 // checkKey is one more such key. Only build.sh sets it, for builds that the
 // checks of the repository install and throw away. No release has it.

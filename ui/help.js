@@ -335,7 +335,7 @@ const MANUAL = {
         { go: "settings" },
       ]],
       ["update", "Оновлення", "Нова версія однією кнопкою", [
-        "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
+        "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його цифровий підпис, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
         "Версія, розробник, код програми та кнопка **Повідомити про проблему** є в **Налаштуваннях**, у розділі **Про програму**.",
         { go: "settings" },
       ]],
@@ -702,7 +702,7 @@ const MANUAL = {
         { go: "settings" },
       ]],
       ["update", "Updates", "A new version with one button", [
-        "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks it, asks for the administrator's password and opens again updated. Networks and settings stay.",
+        "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks its digital signature, asks for the administrator's password and opens again updated. Networks and settings stay.",
         "The version, the developer, the source code and **Report a problem** are in **Settings**, under **About**.",
         { go: "settings" },
       ]],
