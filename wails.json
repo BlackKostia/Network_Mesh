@@ -5,7 +5,7 @@
   "frontend:dir": "ui",
   "info": {
     "productName": "Network_Mesh",
-    "productVersion": "0.6.0",
+    "productVersion": "0.7.0",
     "comments": "Several Tailscale networks at once, with bridges between them"
   }
 }

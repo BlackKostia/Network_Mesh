@@ -2,13 +2,17 @@
 // service that works before anybody logs in.
 package autostart
 
-import "errors"
+import (
+	"errors"
+
+	"network-mesh/internal/elevate"
+)
 
 // ErrUnsupported means that this system has no supported service manager.
 var ErrUnsupported = errors.New("not supported on this system")
 
 // ErrDeclined means that the user did not confirm the administrator prompt.
-var ErrDeclined = errors.New("administrator rights were not granted")
+var ErrDeclined = elevate.ErrDeclined
 
 // Target is what to start: this executable with one data directory.
 type Target struct{ Exe, Dir string }

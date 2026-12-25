@@ -28,6 +28,11 @@ const MANUAL = {
       "В обох списках є не тільки мережі Tailscale, а й мережі самого комп'ютера: Wi-Fi, Ethernet, WireGuard, OpenVPN, ZeroTier, Docker. Пункт «Цей комп'ютер» означає їх усі.",
       "Деяким мостам потрібен дозвіл адміністратора. Тоді програма покаже кнопку **Надати доступ**, а система запитає пароль.",
     ]],
+    ["vpn", "WireGuard, OpenVPN і ZeroTier", [
+      "Внизу списку на сторінці **Мережі** є розділ **Інші VPN**. Там можна вмикати й вимикати підключення, які вже налаштовані в системі.",
+      "Нові підключення створюються у своїх програмах або в меню мережі системи. Якщо частину конфігурацій видно лише адміністратору, з'явиться кнопка **Знайти всі**.",
+      "ZeroTier вмикається цілком, з усіма своїми мережами. Щоб з'єднати таку мережу з Tailscale, увімкніть її та створіть міст.",
+    ]],
     ["limits", "Обмежити міст", [
       "У вікні моста можна вибрати:",
       { list: ["**Хто може користуватися**: усі або лише вибрані пристрої та адреси. Решті міст відмовить.", "**Час роботи**: 1, 2, 8 або 24 години. Потім міст вимкнеться сам."] },
@@ -64,6 +69,10 @@ const MANUAL = {
       ["У **Налаштуваннях** натисніть **Зберегти копію**.", "На іншому комп'ютері встановіть програму та натисніть **Відновити з копії**.", "Увійдіть у кожну мережу."],
       "Входів у копії немає навмисно: два комп'ютери не можуть бути одним пристроєм. У файлі є адреси та назви ваших мереж, тому не викладайте його у відкритий доступ.",
     ]],
+    ["update", "Оновлення", [
+      "Коли виходить нова версія, програма показує сповіщення і смугу з кнопкою **Встановити**. Вона завантажить версію з GitHub, перевірить файл, попросить пароль адміністратора й відкриється вже оновленою. Мережі та налаштування лишаються.",
+      "Перевірити самостійно можна в **Налаштуваннях**. Там же вимикається стеження за оновленнями.",
+    ]],
     ["safe", "Безпека", [
       { list: ["Міст відкриває доступ усім, кого пускають правила першої мережі. Якщо треба вужче, обмежте його.", "У другій мережі всі з'єднання моста виглядають як з'єднання цього комп'ютера.", "Адреса 0.0.0.0 у локальному порту відкриває його всім у вашій локальній мережі.", "Паролі SSH і віддаленого стола програма не бачить, а ключі авторизації на диск не записує."] },
     ]],
@@ -92,6 +101,11 @@ const MANUAL = {
       ["Press **Create bridge** and choose what to connect.", "**Network that gets access**: where people come from.", "**Network being opened**: where they get to.", "Enter the device and port, and save.", "Copy the address under the bridge and give it to whoever will use it."],
       "Both lists hold not only Tailscale networks but also networks of the computer itself: Wi-Fi, Ethernet, WireGuard, OpenVPN, ZeroTier, Docker. “This computer” means all of them.",
       "Some bridges need an administrator. The program then shows **Allow**, and the system asks for the password.",
+    ]],
+    ["vpn", "WireGuard, OpenVPN and ZeroTier", [
+      "**Other VPNs** at the end of the list on the **Networks** page turns connections on and off that are already set up in the system.",
+      "New connections are made in their own programs or in the system's network menu. If only the administrator can see some configurations, there is a button **Find all**.",
+      "ZeroTier is turned on as a whole, with all its networks. To link such a network with Tailscale, turn it on and create a bridge.",
     ]],
     ["limits", "Limit a bridge", [
       "In the bridge's window you can choose:",
@@ -128,6 +142,10 @@ const MANUAL = {
     ["backup", "Backup and a new computer", [
       ["Press **Save a backup** in **Settings**.", "Install the program on the other computer and press **Restore a backup**.", "Sign in to every network."],
       "The backup holds no sign-ins on purpose: two computers can't be one device. The file does contain addresses and names of your networks, so don't make it public.",
+    ]],
+    ["update", "Updates", [
+      "When there is a new version, the program shows a notification and a bar with **Install**. It downloads the version from GitHub, checks the file, asks for the administrator's password and opens again updated. Networks and settings stay.",
+      "You can look for updates yourself in **Settings**, and turn off watching for them there.",
     ]],
     ["safe", "Safety", [
       { list: ["A bridge is open to everyone whom the first network's rules let through. Limit it if that is too many.", "In the second network, all connections of a bridge look like this computer's.", "The address 0.0.0.0 for a local port opens it to everyone on your local network.", "The program never sees SSH and remote desktop passwords, and does not write auth keys to disk."] },

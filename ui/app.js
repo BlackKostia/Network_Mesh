@@ -161,8 +161,8 @@ function render() {
       state.proxyErr ? t("proxy_err") : state.settings.proxyEnabled ? t("proxy_on", state.settings.proxyPort) : t("proxy_off")));
 
   const body = { networks: networksPage, map: mapPage, bridges: bridgesPage, sites: sitesPage, ports: portsPage, modes: modesPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
-  if (lost) body.prepend(h("div", { className: "note bad", style: "grid-column:1/-1" }, t("lost")));
-  $("main").replaceChildren(body);
+  const next = host.update?.new;
+  $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), next && page !== "settings" && updateNote(next), body].filter(Boolean));
   drawMap();
   for (const [k, top] of scroll) {
     const e = document.querySelector(`[data-scroll="${k}"]`);
@@ -183,7 +183,7 @@ const toggle = (id, checked, onchange, label) =>
 
 function networksPage() {
   if (!state.profiles.length)
-    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())));
+    return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), () => networkForm())), otherVPNs());
   if (!netOf(selected)) selected = state.profiles[0].id;
   return h("div", { className: "split" },
     h("div", { className: "side", "data-scroll": "side" },
@@ -196,8 +196,32 @@ function networksPage() {
         dot(p), h("strong", { className: "cut" }, p.name),
         toggle("on-" + p.id, p.enabled, (on) => act("profile/enable", { id: p.id, enabled: on }), p.name),
         h("span", { className: "sub dim small cut" }, p.state === "on"
-          ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state))))),
+          ? t("devices_n", p.peers.filter((d) => d.online).length, p.peers.length) : t("st_" + p.state)))),
+      otherVPNs()),
     networkDetails(netOf(selected)));
+}
+
+// otherVPNs are connections of other programs. They are only turned on and off.
+const vpnBusy = new Set();
+async function vpnAct(id, path, body) {
+  vpnBusy.add(id);
+  render();
+  await act(path, body);
+  vpnBusy.delete(id);
+  render();
+}
+function otherVPNs() {
+  const v = host.vpn;
+  if (!v || !v.vpns?.length && !v.hidden) return "";
+  return h("div", { className: "others" },
+    h("h2", {}, t("v_title")),
+    (v.vpns || []).map((x) => {
+      const sw = toggle("vpn-" + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
+      sw.disabled = vpnBusy.has(x.id);
+      return h("div", { className: "net other" }, h("span", { className: "dot sys" + (x.on ? "" : " off") }), h("strong", { className: "cut" }, x.name), sw,
+        h("span", { className: "sub dim small" }, x.name === x.kind ? "" : x.kind + ", ", t(vpnBusy.has(x.id) ? "v_wait" : x.on ? "v_on" : "v_off")));
+    }),
+    v.hidden && h("button", { className: "quiet small", disabled: vpnBusy.has("scan"), onclick: () => vpnAct("scan", "host/vpnscan", {}) }, t("v_scan")));
 }
 
 function networkDetails(p) {
@@ -784,6 +808,32 @@ function portForm(f, preset) {
   }, f && h("button", { type: "button", className: "danger", onclick: async () => { await act("forward/remove", { id: f.id }); $("dialog").close(); } }, t("remove")));
 }
 
+/* Updates */
+
+function updateNote(r) {
+  const busy = host.update.busy || updating;
+  return h("div", { className: "note update" }, h("strong", { className: "grow" }, t("u_new", r.version)),
+    h("div", { className: "row" },
+      r.canInstall && h("button", { className: "primary", disabled: busy, onclick: installUpdate }, t(busy ? "u_busy" : "u_install")),
+      h("button", { onclick: () => openURL(r.page) }, t(r.canInstall ? "u_notes" : "u_page")),
+      busy && h("span", { className: "dim small" }, t("u_busy_h"))));
+}
+let updating = false;
+async function installUpdate() {
+  updating = true;
+  render();
+  await act("host/update", { install: true });
+  updating = false;
+  render();
+}
+async function checkUpdate() {
+  try {
+    await api("host/update", {});
+    await refresh(true);
+    if (!host.update.new) toast(t("u_none"));
+  } catch (e) { toast(e.message); }
+}
+
 /* Settings */
 
 async function setHost(key, on) {
@@ -835,6 +885,9 @@ function settingsPage() {
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
             [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
+        host.update && h("div", { className: "field" }, h("span", {}, t("u_title", host.update.version)),
+          host.update.new ? updateNote(host.update.new) : h("div", {}, h("button", { onclick: checkUpdate }, t("u_check")))),
+        host.window && opt("updates", t("u_auto"), t("u_auto_h")),
         h("div", { className: "field" }, h("span", {}, t("a_title")),
           h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
           h("span", { className: "dim small" }, t("a_h"))),

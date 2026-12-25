@@ -31,6 +31,8 @@ import (
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/sysproxy"
+	"network-mesh/internal/update"
+	"network-mesh/internal/vpn"
 )
 
 const appID = "tailscale-many-5f0c1d"
@@ -45,12 +47,15 @@ type window struct {
 	canServe bool
 	canProxy bool
 
-	backend atomic.Pointer[backend]
-	mu      sync.Mutex // held while the backend is being replaced
-	closed  bool
-	browser atomic.Bool // the system uses our proxy settings
-	proxyMu sync.Mutex  // held while the proxy settings of the system change
-	updated bool        // an older service has been replaced
+	backend  atomic.Pointer[backend]
+	mu       sync.Mutex // held while the backend is being replaced
+	closed   bool
+	browser  atomic.Bool // the system uses our proxy settings
+	proxyMu  sync.Mutex  // held while the proxy settings of the system change
+	vpns     atomic.Pointer[vpn.List]
+	release  atomic.Pointer[update.Release] // a newer version
+	updating atomic.Bool
+	updated  bool // an older service has been replaced
 }
 
 type backend struct {
@@ -83,15 +88,20 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, Tray: trayVisible(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
+				VPN: w.vpns.Load(), Update: w.updateInfo(),
 			}
 		},
-		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
-		SetService: w.setService,
-		SetBrowser: w.setBrowser,
-		Connect:    w.connectTo,
-		SaveFile:   w.saveFile,
-		PickFile:   w.pickFile,
-		Permit:     w.permit,
+		SetLogin:      func(on bool) error { return autostart.SetLogin(w.target, on) },
+		SetService:    w.setService,
+		SetBrowser:    w.setBrowser,
+		Connect:       w.connectTo,
+		SaveFile:      w.saveFile,
+		PickFile:      w.pickFile,
+		SetVPN:        w.setVPN,
+		ScanVPN:       w.scanVPNs,
+		CheckUpdate:   w.checkUpdate,
+		InstallUpdate: w.installUpdate,
+		Permit:        w.permit,
 	})
 	err = wails.Run(&options.App{
 		Title:            "Network_Mesh",
@@ -115,6 +125,8 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			}
 			go runTray(w)
 			go w.notifications()
+			go w.watchUpdates()
+			go w.watchVPNs()
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)
 			}

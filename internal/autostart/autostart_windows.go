@@ -7,12 +7,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"network-mesh/internal/elevate"
 )
 
 const (
@@ -234,58 +235,9 @@ func icacls(path string, args ...string) error {
 	return nil
 }
 
-// shellExecuteInfo is SHELLEXECUTEINFOW.
-type shellExecuteInfo struct {
-	size      uint32
-	mask      uint32
-	hwnd      uintptr
-	verb      *uint16
-	file      *uint16
-	params    *uint16
-	directory *uint16
-	show      int32
-	instApp   uintptr
-	idList    uintptr
-	class     *uint16
-	keyClass  uintptr
-	hotKey    uint32
-	iconOrMon uintptr
-	hProcess  windows.Handle
-}
-
-var shellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
-
-// runElevated runs "service <action>" of this program as administrator and
-// waits for it.
 func runElevated(t Target, action string) error {
-	const seeMaskNoCloseProcess = 0x40
-	params := windows.ComposeCommandLine([]string{"-dir", t.Dir, "service", action})
-	info := shellExecuteInfo{
-		mask:   seeMaskNoCloseProcess,
-		verb:   windows.StringToUTF16Ptr("runas"),
-		file:   windows.StringToUTF16Ptr(t.Exe),
-		params: windows.StringToUTF16Ptr(params),
-		show:   windows.SW_HIDE,
-	}
-	info.size = uint32(unsafe.Sizeof(info))
-	if ok, _, err := shellExecuteEx.Call(uintptr(unsafe.Pointer(&info))); ok == 0 {
-		if errors.Is(err, windows.ERROR_CANCELLED) {
-			return ErrDeclined
-		}
-		return err
-	}
-	defer windows.CloseHandle(info.hProcess)
-	if _, err := windows.WaitForSingleObject(info.hProcess, windows.INFINITE); err != nil {
-		return err
-	}
-	var code uint32
-	if err := windows.GetExitCodeProcess(info.hProcess, &code); err != nil {
-		return err
-	}
-	if code != 0 {
-		return fmt.Errorf("could not %s the service (exit code %d)", action, code)
-	}
-	return nil
+	_, err := elevate.Run(t.Exe, "-dir", t.Dir, "service", action)
+	return err
 }
 
 // RunService runs the service's work until Windows stops it.

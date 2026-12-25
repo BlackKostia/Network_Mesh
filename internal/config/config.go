@@ -229,6 +229,8 @@ type Settings struct {
 	Language    string `json:"language"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
+	// Updates lets the window look for new versions of the program.
+	Updates bool `json:"updates"`
 	// VirtualNet is the network of the virtual adapter, chosen on first use.
 	VirtualNet string `json:"virtualNet,omitempty"`
 }
@@ -254,7 +256,7 @@ func Default() Config {
 		Sites:    []Site{},
 		Modes:    []Mode{},
 		Users:    map[string]string{},
-		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Language: "uk"},
+		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
 	}
 }
 

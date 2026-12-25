@@ -47,7 +47,9 @@ button:disabled { opacity: .5; cursor: default; }
 #nav button[aria-current] { background: var(--panel); font-weight: 600; }
 #nav .foot { margin-top: auto; padding: 10px; }
 
-main { overflow: hidden; min-width: 0; }
+main { overflow: hidden; min-width: 0; display: flex; flex-direction: column; }
+main > .note { margin: 12px 16px 0; }
+main > .page, main > .split { flex: 1; min-height: 0; }
 .page { height: 100%; overflow: auto; padding: 22px 26px 40px; }
 .head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
 .head p { margin-top: 3px; max-width: 64ch; }
@@ -186,3 +188,9 @@ details.item summary { color: inherit; }
 .manual summary { font-weight: 650; }
 .manual ol, .manual ul { margin: 0; padding-left: 22px; display: grid; gap: 5px; }
 .manual li::marker { color: var(--dim); }
+.others { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.others h2 { padding: 0 10px 6px; }
+.net.other { cursor: default; }
+.net.other:hover { background: none; }
+.note.update { background: var(--ok-bg); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.note.update .row { margin: 0; }

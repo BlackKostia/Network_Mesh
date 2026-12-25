@@ -16,17 +16,28 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/update"
+	"network-mesh/internal/vpn"
 )
 
 // Info says what the surrounding application can do.
 type Info struct {
-	Window   bool `json:"window"`   // the UI is in a desktop window
-	Tray     bool `json:"tray"`     // the desktop shows a tray icon
-	CanServ  bool `json:"canServe"` // the system can run the program as a service
-	Login    bool `json:"login"`    // starts at login
-	Service  bool `json:"service"`  // installed as a service
-	CanProxy bool `json:"canProxy"` // the program can change the system's proxy settings
-	Browser  bool `json:"browser"`  // browsers get the proxy from the system
+	Window   bool      `json:"window"`   // the UI is in a desktop window
+	Tray     bool      `json:"tray"`     // the desktop shows a tray icon
+	CanServ  bool      `json:"canServe"` // the system can run the program as a service
+	Login    bool      `json:"login"`    // starts at login
+	Service  bool      `json:"service"`  // installed as a service
+	CanProxy bool      `json:"canProxy"` // the program can change the system's proxy settings
+	Browser  bool      `json:"browser"`  // browsers get the proxy from the system
+	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
+	Update   *Update   `json:"update"`
+}
+
+// Update says which version runs and which one there is.
+type Update struct {
+	Version string          `json:"version"`
+	New     *update.Release `json:"new"`
+	Busy    bool            `json:"busy"` // being installed
 }
 
 // Host is what the surrounding application does for the UI. Only Quit is
@@ -40,10 +51,14 @@ type Host struct {
 	SetBrowser func(bool) error
 	// SaveFile and PickFile show the system's file dialog. An empty name or
 	// text means that the user closed it.
-	SaveFile func(name, text string) (string, error)
-	PickFile func() (string, error)
-	Connect  func(Remote) error
-	Permit   func() error // asks for the administrator's password and sets up the network
+	SaveFile      func(name, text string) (string, error)
+	PickFile      func() (string, error)
+	Connect       func(Remote) error
+	SetVPN        func(id string, on bool) error
+	CheckUpdate   func() error
+	InstallUpdate func() error
+	ScanVPN       func() error // asks the administrator to look for more
+	Permit        func() error // asks for the administrator's password and sets up the network
 }
 
 // Remote is a device to open in a remote access program.
@@ -159,6 +174,28 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			return nil, errNotFound
 		}
 		return nil, host.Connect(in)
+	})
+	post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) {
+		if host.SetVPN == nil {
+			return nil, errNotFound
+		}
+		return nil, host.SetVPN(in.ID, in.Enabled)
+	})
+	post(mux, "host/update", func(r *http.Request, in struct{ Install bool }) (any, error) {
+		f := host.CheckUpdate
+		if in.Install {
+			f = host.InstallUpdate
+		}
+		if f == nil {
+			return nil, errNotFound
+		}
+		return nil, f()
+	})
+	post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) {
+		if host.ScanVPN == nil {
+			return nil, errNotFound
+		}
+		return nil, host.ScanVPN()
 	})
 	post(mux, "host/save", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
 		if host.SaveFile == nil {

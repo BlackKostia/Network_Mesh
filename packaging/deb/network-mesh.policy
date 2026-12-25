@@ -3,10 +3,10 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <action id="net.network-mesh.setup">
-    <description>Set up the network for bridges</description>
-    <description xml:lang="uk">Налаштувати мережу для мостів</description>
-    <message>Network_Mesh needs administrator rights to set up the network for your bridges</message>
-    <message xml:lang="uk">Network_Mesh потребує прав адміністратора, щоб налаштувати мережу для ваших мостів</message>
+    <description>Change network settings</description>
+    <description xml:lang="uk">Змінити мережеві налаштування</description>
+    <message>Network_Mesh needs administrator rights to change the network settings</message>
+    <message xml:lang="uk">Network_Mesh потребує прав адміністратора, щоб змінити мережеві налаштування</message>
     <icon_name>network-mesh</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

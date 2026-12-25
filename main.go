@@ -28,12 +28,13 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/vpn"
 )
 
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.6.0"
+var version = "0.7.0"
 
 const usage = `Network_Mesh %s
 
@@ -80,7 +81,11 @@ func main() {
 	case "permit":
 		err = permit(*dir)
 	case "helper": // started as root by the password prompt
-		err = netsetup.Helper(os.Stdin)
+		if flag.Arg(1) == "vpn" {
+			err = vpn.Helper(flag.Args()[2:], os.Stdout)
+		} else {
+			err = netsetup.Helper(os.Stdin)
+		}
 	case "url":
 		var r remote
 		if r, err = findRemote(*dir); err == nil {

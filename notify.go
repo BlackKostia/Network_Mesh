@@ -16,12 +16,12 @@ var notifyText = map[string]map[string]string{
 	"uk": {
 		"lost": "Мережа «%s» від'єдналася", "back": "Мережа «%s» знову працює", "login": "Мережа «%s» просить увійти знову",
 		"key": "Вхід у мережу «%s» закінчується %s", "bridge": "Міст «%s» не працює", "expired": "Час роботи моста «%s» вийшов, його вимкнено",
-		"error": "Не вдалося підключити мережу «%s»",
+		"error": "Не вдалося підключити мережу «%s»", "update": "Доступна нова версія %s. Її можна встановити у вікні програми.",
 	},
 	"en": {
 		"lost": "Network “%s” disconnected", "back": "Network “%s” works again", "login": "Network “%s” asks you to sign in again",
 		"key": "The sign-in to “%s” expires on %s", "bridge": "Bridge “%s” does not work", "expired": "The time of bridge “%s” is up, it is off now",
-		"error": "Could not connect network “%s”",
+		"error": "Could not connect network “%s”", "update": "Version %s is available. You can install it in the program's window.",
 	},
 }
 
@@ -122,25 +122,27 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 	return out
 }
 
+func (w *window) notify(format string, args ...any) {
+	id := fmt.Sprint("network-mesh-", time.Now().UnixNano())
+	if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: id, Title: "Network_Mesh", Body: fmt.Sprintf(format, args...)}); err != nil {
+		log.Printf("notifications: %v", err)
+	}
+}
+
 func (w *window) notifications() {
 	if err := runtime.InitializeNotifications(w.ctx); err != nil {
 		log.Printf("notifications: %v", err)
 		return
 	}
 	watch := newWatcher()
-	for n := 0; ; time.Sleep(2 * time.Second) {
+	for ; ; time.Sleep(2 * time.Second) {
 		var s engine.State
 		if w.call("GET", "state", nil, &s) != nil {
 			continue
 		}
-		msgs := watch.look(s, time.Now())
-		if !s.Settings.Notify {
-			continue
-		}
-		for _, m := range msgs {
-			n++
-			if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: fmt.Sprint("network-mesh-", n), Title: "Network_Mesh", Body: m}); err != nil {
-				log.Printf("notifications: %v", err)
+		for _, m := range watch.look(s, time.Now()) {
+			if s.Settings.Notify {
+				w.notify("%s", m)
 			}
 		}
 	}

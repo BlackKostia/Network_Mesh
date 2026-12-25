@@ -1,0 +1,154 @@
+// Package update finds new versions of the program on GitHub and installs
+// them.
+package update
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Tests replace it.
+var latestURL = "https://api.github.com/repos/BlackKostia/Network_Mesh/releases/latest"
+
+const maxSize = 300 << 20
+
+// Release is a newer version.
+type Release struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"`
+	Page    string `json:"page"`
+	// CanInstall is false if this copy was not installed, or the version has no
+	// installer for this system.
+	CanInstall bool `json:"canInstall"`
+
+	asset asset
+}
+
+type asset struct {
+	Name   string `json:"name"`
+	URL    string `json:"browser_download_url"`
+	Digest string `json:"digest"`
+	Size   int64  `json:"size"`
+}
+
+func get(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Network_Mesh")
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if r.StatusCode != http.StatusOK {
+		r.Body.Close()
+		return nil, &statusError{r.StatusCode, r.Status}
+	}
+	return r, nil
+}
+
+type statusError struct {
+	code int
+	text string
+}
+
+func (e *statusError) Error() string { return "server says " + e.text }
+
+// newer reports whether version a comes after b.
+func newer(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range 3 {
+		var n, m int
+		if i < len(x) {
+			n, _ = strconv.Atoi(x[i])
+		}
+		if i < len(y) {
+			m, _ = strconv.Atoi(y[i])
+		}
+		if c := cmp.Compare(n, m); c != 0 {
+			return c > 0
+		}
+	}
+	return false
+}
+
+// Check returns the latest release if it is newer than current, else nil.
+func Check(ctx context.Context, current, exe string) (*Release, error) {
+	r, err := get(ctx, latestURL)
+	var se *statusError
+	if errors.As(err, &se) && se.code == http.StatusNotFound {
+		return nil, nil // nothing has been published
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	var in struct {
+		Tag    string  `json:"tag_name"`
+		Body   string  `json:"body"`
+		Page   string  `json:"html_url"`
+		Assets []asset `json:"assets"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in); err != nil {
+		return nil, err
+	}
+	v := strings.TrimPrefix(in.Tag, "v")
+	if !newer(v, current) {
+		return nil, nil
+	}
+	out := &Release{Version: v, Notes: in.Body, Page: in.Page}
+	for _, a := range in.Assets {
+		if a.Name == installerName(v) && strings.HasPrefix(a.Digest, "sha256:") {
+			out.asset, out.CanInstall = a, installed(exe)
+		}
+	}
+	return out, nil
+}
+
+// Download fetches the installer into dir, checks it and returns its path.
+func (r *Release) Download(ctx context.Context, dir string) (string, error) {
+	if !r.CanInstall {
+		return "", errors.New("no installer for this copy")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// Installers of earlier updates are of no use any more.
+	old, _ := filepath.Glob(filepath.Join(dir, "network-mesh*"))
+	for _, f := range old {
+		os.Remove(f)
+	}
+	res, err := get(ctx, r.asset.URL)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	path := filepath.Join(dir, installerName(r.Version))
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.New()
+	_, err = io.Copy(io.MultiWriter(f, sum), io.LimitReader(res.Body, maxSize))
+	err = errors.Join(err, f.Close())
+	if got := "sha256:" + hex.EncodeToString(sum.Sum(nil)); err == nil && got != r.asset.Digest {
+		err = fmt.Errorf("the downloaded file is damaged (%s instead of %s)", got, r.asset.Digest)
+	}
+	if err != nil {
+		os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}

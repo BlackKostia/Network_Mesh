@@ -142,6 +142,14 @@ Section "$(Program)"
   ; does nothing.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
   Pop $0
+
+  ; The program updates itself with /S /RELAUNCH.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/RELAUNCH" $1
+  ${IfNot} ${Errors}
+    Call Launch
+  ${EndIf}
 SectionEnd
 
 Section "$(Desktop)"

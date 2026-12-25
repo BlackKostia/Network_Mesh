@@ -1,0 +1,196 @@
+package vpn
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+
+	"network-mesh/internal/elevate"
+)
+
+const (
+	ztService = "ZeroTierOneService"
+	wgService = "WireGuardTunnel$"
+	// The administrator's part leaves here what it finds. Users can only read it.
+	scanKey = `SOFTWARE\Network_Mesh`
+)
+
+func programFiles(path ...string) string {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		dir = `C:\Program Files`
+	}
+	return filepath.Join(append([]string{dir}, path...)...)
+}
+
+func exists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+// state returns whether a service exists and runs.
+func state(name string) (there, on bool) {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return false, false
+	}
+	defer windows.CloseServiceHandle(m)
+	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(name), windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return errors.Is(err, windows.ERROR_ACCESS_DENIED), false
+	}
+	s := mgr.Service{Name: name, Handle: h}
+	defer s.Close()
+	st, err := s.Query()
+	return true, err == nil && (st.State == svc.Running || st.State == svc.StartPending)
+}
+
+func wireguardDir() string { return programFiles("WireGuard", "Data", "Configurations") }
+
+// scanned returns what the last Scan has found.
+func scanned() ([]string, bool) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, scanKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return nil, false
+	}
+	defer k.Close()
+	names, _, err := k.GetStringsValue("WireGuard")
+	return names, err == nil
+}
+
+func openvpnFolders() []string {
+	home, _ := os.UserHomeDir()
+	return []string{filepath.Join(home, "OpenVPN", "config"), programFiles("OpenVPN", "config"), programFiles("OpenVPN", "config-auto")}
+}
+
+func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.exe") }
+
+// openvpnOn reads the end of the connection's log, because OpenVPN tells its
+// state to nobody else.
+func openvpnOn(name string) bool {
+	home, _ := os.UserHomeDir()
+	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	if err != nil {
+		return false
+	}
+	text := string(b)
+	up := strings.LastIndex(text, "Initialization Sequence Completed")
+	down := max(strings.LastIndex(text, "process exiting"), strings.LastIndex(text, "SIGTERM"), strings.LastIndex(text, "Exiting due to"))
+	return up > down
+}
+
+// Find lists the VPNs.
+func Find([]string) List {
+	var out List
+	if there, on := state(ztService); there {
+		out.VPNs = append(out.VPNs, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on})
+	}
+	if exists(programFiles("WireGuard", "wireguard.exe")) {
+		names, ok := scanned()
+		out.Hidden = !ok
+		for _, n := range names {
+			if nameRE.MatchString(n) {
+				_, on := state(wgService + n)
+				out.VPNs = append(out.VPNs, VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on})
+			}
+		}
+	}
+	if exists(openvpnGUI()) {
+		for _, dir := range openvpnFolders() {
+			// A configuration may have a folder of its own.
+			files, _ := filepath.Glob(filepath.Join(dir, "*.ovpn"))
+			inner, _ := filepath.Glob(filepath.Join(dir, "*", "*.ovpn"))
+			for _, f := range append(files, inner...) {
+				name := strings.TrimSuffix(filepath.Base(f), ".ovpn")
+				out.VPNs = append(out.VPNs, VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name)})
+			}
+		}
+	}
+	out.VPNs = sorted(out.VPNs)
+	return out
+}
+
+// Scan asks the administrator to find configurations in protected folders. They
+// stay in the registry.
+func Scan(exe string) ([]string, error) {
+	_, err := elevate.Run(exe, "helper", "vpn", "scan")
+	return nil, err
+}
+
+func run(name string, args ...string) error {
+	c := exec.Command(name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("%s: %w: %s", filepath.Base(name), err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// Set turns a VPN on or off.
+func Set(exe, id string, on bool) error {
+	word := map[bool]string{true: "up", false: "down"}[on]
+	m, name := split(id)
+	if m == "ovpn" {
+		for _, v := range Find(nil).VPNs {
+			if v.ID == id {
+				// OpenVPN's own window asks for secrets. It may have to start first,
+				// and then it stays, so do not wait for it.
+				c := exec.Command(openvpnGUI(), "--command", map[bool]string{true: "connect", false: "disconnect"}[on], name)
+				if err := c.Start(); err != nil {
+					return err
+				}
+				go c.Wait()
+				return nil
+			}
+		}
+		return errUnknown
+	}
+	_, err := elevate.Run(exe, "helper", "vpn", word, id)
+	return err
+}
+
+// Helper does the administrator's part.
+func Helper(args []string, _ io.Writer) error {
+	wireguard := programFiles("WireGuard", "wireguard.exe")
+	if len(args) == 1 && args[0] == "scan" {
+		names := []string{}
+		for _, suffix := range []string{".conf.dpapi", ".conf"} {
+			files, _ := filepath.Glob(filepath.Join(wireguardDir(), "*"+suffix))
+			for _, f := range files {
+				names = append(names, strings.TrimSuffix(filepath.Base(f), suffix))
+			}
+		}
+		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			return err
+		}
+		defer k.Close()
+		return k.SetStringsValue("WireGuard", names)
+	}
+	if len(args) != 2 || args[0] != "up" && args[0] != "down" {
+		return errors.New("bad request")
+	}
+	up := args[0] == "up"
+	m, name := split(args[1])
+	switch {
+	case m == "zt":
+		return run(filepath.Join(os.Getenv("SystemRoot"), "System32", "net.exe"), map[bool]string{true: "start", false: "stop"}[up], ztService)
+	case m == "wg" && nameRE.MatchString(name):
+		if !up {
+			return run(wireguard, "/uninstalltunnelservice", name)
+		}
+		for _, suffix := range []string{".conf.dpapi", ".conf"} {
+			if f := filepath.Join(wireguardDir(), name+suffix); exists(f) {
+				return run(wireguard, "/installtunnelservice", f)
+			}
+		}
+	}
+	return errUnknown
+}
