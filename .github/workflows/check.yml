@@ -241,9 +241,6 @@ jobs:
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
-      - name: A bridge opens nothing else
-        if: ${{ !cancelled() }}
-        run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
@@ -256,8 +253,12 @@ jobs:
           sleep 10
           sudo zerotier-cli listnetworks
           ./real.test -test.run '^TestRealZeroTier$' -test.v -test.timeout 8m
+      - name: A bridge opens nothing else
+        if: ${{ !cancelled() }}
+        run: ./real.test -test.run '^TestRealForwarding$' -test.v -test.timeout 8m
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |
           sudo apt-get remove -y network-mesh
           ! ip link show tsmany0
+          ! sudo iptables -S | grep tailscale-many

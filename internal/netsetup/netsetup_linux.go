@@ -23,6 +23,11 @@ const (
 	unitFile = "/etc/systemd/system/tailscale-many-net.service"
 	unitName = "tailscale-many-net.service"
 	tag      = "tailscale-many"
+
+	// systemd applies the settings in runForward to each new interface. A VPN
+	// makes a new one every time it connects.
+	runForward  = "/run/sysctl.d/90-tailscale-many.conf"
+	bootForward = "/etc/tailscale-many/forward.conf"
 )
 
 // Interface names become part of commands.
@@ -248,6 +253,7 @@ func down(p Plan) (out []command) {
 // undo is down for a running system. down alone leaves the interfaces as they
 // are, because the system may be routing for others too.
 func undo(p Plan) {
+	os.Remove(runForward)
 	if !routes() {
 		for _, f := range p.Forward {
 			run([]command{cmd("sysctl -qw net/ipv4/conf/%s/forwarding=0", f).tolerant()})
@@ -290,6 +296,9 @@ func unit(p Plan, uid int, guard bool) (string, error) {
 	}
 	start := append(up(p, uid, guard), cmd("cp %s %s", bootFile, runFile))
 	stop := down(p)
+	if guard && len(p.Forward) > 0 { // after the guards
+		start = append(start, cmd("mkdir -p %s", filepath.Dir(runForward)), cmd("cp %s %s", bootForward, runForward))
+	}
 	if guard {
 		// The interfaces keep forwarding until the next start of the system.
 		stop = slices.DeleteFunc(stop, func(c command) bool { return slices.Contains(c.args, "DROP") })
@@ -377,6 +386,7 @@ func apply(p Plan, uid int) error {
 		}
 		os.Remove(unitFile)
 		os.Remove(bootFile)
+		os.Remove(bootForward)
 		if systemd {
 			exec.Command("systemctl", "daemon-reload").Run()
 		}
@@ -386,6 +396,22 @@ func apply(p Plan, uid int) error {
 	if err := run(up(p, uid, guard)); err != nil {
 		undo(p)
 		return err
+	}
+	os.Remove(bootForward)
+	if guard && len(p.Forward) > 0 {
+		// A computer that routes turns this on for new interfaces itself.
+		text := ""
+		for _, f := range p.Forward {
+			text += fmt.Sprintf("net/ipv4/conf/%s/forwarding = 1\n", f)
+		}
+		if err := write(runForward, []byte(text)); err != nil {
+			return err
+		}
+		if systemd {
+			if err := write(bootForward, []byte(text)); err != nil {
+				return err
+			}
+		}
 	}
 	b, err := json.Marshal(applied{uid, p})
 	if err != nil {
