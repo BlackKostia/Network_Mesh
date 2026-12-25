@@ -46,7 +46,7 @@ jobs:
       - name: Try the package
         run: SHOTS="$RUNNER_TEMP/shots" packaging/macos/check.sh dist/*.pkg
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.os }}
