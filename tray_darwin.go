@@ -53,3 +53,9 @@ func macReopen() {
 		go w.show()
 	}
 }
+
+// showLook makes the icon show the state of the networks.
+func showLook(look string) {
+	b := pngLook(trayIcon, look, true)
+	systray.SetTemplateIcon(b, b)
+}

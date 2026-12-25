@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	goruntime "runtime"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ import (
 	"network-mesh/internal/autostart"
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/journal"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/sysproxy"
@@ -81,6 +83,10 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 	if err != nil {
 		return err
 	}
+	if err := journal.Open(dir, "window"); err != nil {
+		log.Printf("no log file: %v", err)
+	}
+	size := loadSize(dir)
 	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
 	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
 		Quit:    w.quit,
@@ -117,11 +123,12 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 	})
 	err = wails.Run(&options.App{
 		Title:             "Network_Mesh",
-		Width:             1120,
-		Height:            740,
+		Width:             size.Width,
+		Height:            size.Height,
 		MinWidth:          760,
 		MinHeight:         520,
 		StartHidden:       hidden,
+		WindowStartState:  size.state(),
 		HideWindowOnClose: closeHides,
 		BackgroundColour:  options.NewRGB(244, 245, 243),
 		SingleInstanceLock: &options.SingleInstanceLock{
@@ -403,10 +410,54 @@ func (w *window) show() {
 
 // beforeClose hides the window in the tray instead of closing it.
 func (w *window) beforeClose(ctx context.Context) bool {
+	w.saveSize()
 	var s engine.State
 	if closeHides || w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
 		return false
 	}
 	runtime.WindowHide(ctx)
 	return true
+}
+
+// windowSize is what the window had when it was last closed.
+type windowSize struct {
+	Width  int  `json:"width"`
+	Height int  `json:"height"`
+	Max    bool `json:"max"`
+}
+
+func sizeFile(dir string) string { return filepath.Join(dir, "window.json") }
+
+func loadSize(dir string) windowSize {
+	s := windowSize{Width: 1120, Height: 740}
+	if b, err := os.ReadFile(sizeFile(dir)); err == nil {
+		var old windowSize
+		if json.Unmarshal(b, &old) == nil && old.Width >= 760 && old.Height >= 520 && old.Width < 10000 && old.Height < 10000 {
+			s = old
+		}
+	}
+	return s
+}
+
+func (s windowSize) state() options.WindowStartState {
+	if s.Max {
+		return options.Maximised
+	}
+	return options.Normal
+}
+
+func (w *window) saveSize() {
+	s := loadSize(w.target.Dir)
+	switch {
+	case runtime.WindowIsMinimised(w.ctx), runtime.WindowIsFullscreen(w.ctx):
+		return
+	case runtime.WindowIsMaximised(w.ctx):
+		s.Max = true // and the size from before
+	default:
+		s.Max = false
+		s.Width, s.Height = runtime.WindowGetSize(w.ctx)
+	}
+	if b, err := json.Marshal(s); err == nil {
+		config.WriteFile(sizeFile(w.target.Dir), b)
+	}
 }

@@ -141,6 +141,8 @@ dialog form { padding: 20px 22px 0; display: grid; grid-template-columns: minmax
 .actions .err:empty { display: none; }
 .actions .left, .actions button.danger:not(.primary) { margin-right: auto; }
 details summary { cursor: pointer; color: var(--dim); }
+.note details > pre { margin-top: 8px; }
+.note details { margin-top: 6px; }
 details > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; }
 pre { margin: 0; background: var(--sunk); border-radius: 8px; padding: 12px; overflow: auto; max-height: 50vh; white-space: pre-wrap; overflow-wrap: anywhere; }
 

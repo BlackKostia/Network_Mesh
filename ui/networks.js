@@ -54,6 +54,9 @@ function sideOf(id) {
   if (n) return { ...n, id, name: n.vpn || n.official ? n.name : kind ? `${kind} (${id.slice(3)})` : n.name };
   return { id, name: state.vpnNames?.[id] || (!id.startsWith("if:") ? "?" : kind ? `${kind} (${id.slice(3)})` : id.slice(3)), state: "off", ips: [], subnets: [] };
 }
+// shown is the state for the eye. A connected network without a link to its
+// server is not as it should be, although its devices may still answer.
+const shown = (n) => n.state === "on" && n.p?.offline ? "offline" : n.state;
 const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
 
 // sideSelect chooses a network. what is "to" for any network or the whole
@@ -103,14 +106,14 @@ function networksPage() {
   selected = n.id;
   const line = (x) => {
     const count = devicesOf(x).length, parts = [];
-    if (x.state !== "on" && x.state !== "off") parts.push(status(x.state, stateText(x)));
+    if (shown(x) !== "on" && x.state !== "off") parts.push(status(shown(x), stateText(x)));
     else if (x.state === "off") parts.push(t("st_off"));
     else {
       if (x.computer && x.ips[0]) parts.push(x.ips[0]);
       if (count) parts.push(t("n_devices", count));
       if (!x.computer) parts.push("↓ " + speed(x.in || 0));
     }
-    return h("div", { className: "net " + look(x.state), ...choose(x.id) }, dot(x.state),
+    return h("div", { className: "net " + look(shown(x)), ...choose(x.id) }, dot(shown(x)),
       h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
       h("div", { className: "sub cut small dim" }, parts.flatMap((p, i) => i ? [" · ", p] : [p])));
   };
@@ -124,7 +127,7 @@ function networksPage() {
     networkDetails(n));
 }
 
-const stateText = (n) => t(n.p ? "st_" + n.state : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
 // netSwitch turns any network on and off. What another program holds has none.
 function netSwitch(n, prefix) {
   if (n.p) return toggle(prefix + n.id, n.p.enabled, (on) => act("profile/enable", { id: n.id, enabled: on }), n.name);
@@ -135,6 +138,24 @@ const fact = (k, v) => v && h("div", { className: "fact" }, h("span", { classNam
 
 // server is where a VPN leads to, without the port.
 const server = (s) => (s.remote || s.wireguard?.peers?.find((p) => p.endpoint)?.endpoint || "").split(",")[0].trim().replace(/(:\d+)?(:(udp|tcp)\d?)?$/i, "");
+
+// trouble explains why a network does not get to its server, in words that say
+// what to do. The library only gives the error of the system.
+function trouble(p) {
+  const raw = p.health.join(" "), to = p.controlURL.replace(/^https?:\/\//, "").replace(/\/$/, "") || "Tailscale";
+  const found = [
+    [/no such host|name resolution|server misbehaving|getaddrinfo/i, "n_no_name"], [/connection refused|actively refused/i, "n_refused"],
+    [/x509|certificate|tls:/i, "n_cert"], [/timeout|timed out|deadline|unreachable|no route/i, "n_silent"], [/control key: (4\d\d|5\d\d)|invalid character|unexpected/i, "n_other_server"],
+  ].find(([re]) => re.test(raw));
+  return found && t(found[1], to);
+}
+const lostLogin = (p) => /state file|unmarshal|migrate/i.test(p.error || "");
+const details = (text) => h("details", {}, h("summary", { className: "small" }, t("n_details")), h("pre", { className: "mono small" }, text));
+// signInAgain drops a saved sign-in that cannot be read any more.
+async function signInAgain(p) {
+  await api("profile/logout", { id: p.id });
+  await api("profile/enable", { id: p.id, enabled: true });
+}
 
 function networkDetails(n) {
   const p = n.p, x = n.vpn, o = n.official, who = p || o, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
@@ -149,7 +170,7 @@ function networkDetails(n) {
   return h("div", { className: "page", "data-scroll": "net" + n.id },
     h("div", { className: "head" },
       h("div", { className: "grow row wrap" }, h("h1", { className: "cut", title: n.name }, n.name), kindTag(n), about(TOPIC[n.kind] || (n.computer ? "local" : "networks")),
-        h("span", { className: "pill " + { on: "ok", wait: "warn", error: "bad" }[look(n.state)] }, stateText(n))),
+        h("span", { className: "pill " + { on: "ok", wait: "warn", error: "bad" }[look(shown(n))] }, stateText(n))),
       h("div", { className: "acts" },
         h("button", { onclick: () => on ? checkDialog(n.name, api("check/device", { profile: n.side || n.id, host: "", port: 0 })) : toast(t("d_disabled")) }, t("ping")),
         (p || x && !x.fixed && host.os !== "darwin") && h("button", { onclick: () => showLogs(n) }, t("logs")),
@@ -159,8 +180,10 @@ function networkDetails(n) {
     p?.state === "login" && note("warn", t("login_t"),
       h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
     p?.state === "approval" && note("warn", t("approval_t")),
-    p?.state === "error" && note("bad", p.error),
-    p?.state === "starting" && p.health.length > 0 && note("warn", p.health.map((q) => h("p", {}, q))),
+    p?.state === "error" && note("bad", h("p", {}, t(lostLogin(p) ? "n_lost_login" : "n_retry")), details(p.error),
+      h("div", { className: "row" }, lostLogin(p) && h("button", { onclick: () => confirmBox(t("n_relogin_t", p.name), t("n_relogin"), () => signInAgain(p)) }, t("n_relogin")), h("button", { onclick: showReport }, t("rp_make")))),
+    p?.state === "starting" && p.health.length > 0 && note("warn", h("p", {}, trouble(p) || t("n_wait_server")), details(p.health.join("\n"))),
+    p?.offline && note("warn", t("n_offline_t")),
     p?.state === "off" && note("", t("off_t")),
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
@@ -200,7 +223,7 @@ function contents(n) {
     list.slice(0, SHOWN).map((d) => row(deviceStatus(d)[0], d.name, d.name === d.address ? "" : d.address, () => deviceMenu(d))),
     nets.slice(0, SHOWN).map(([name, r, up]) => row(up ? "on" : "off", name ? t("nw_behind", name) : t("nw_subnet"), r, () => subnetMenu(n, r))),
     nets.length > SHOWN && h("p", { className: "dim small" }, t("map_more", nets.length - SHOWN)),
-    !list.length && h("p", { className: "dim small" }, t(n.p || n.official ? n.state === "on" ? "no_devices" : "nw_off_devices" : n.computer ? "nw_near" : n.kind === "WireGuard" ? "nw_wg" : "nw_silent")));
+    !list.length && h("p", { className: "dim small" }, t(n.p || n.official ? n.state === "on" ? "no_devices" : n.state === "off" ? "nw_off_devices" : "nw_later" : n.computer ? "nw_near" : n.kind === "WireGuard" ? "nw_wg" : "nw_silent")));
 }
 
 // traffic lists everything that goes through a network, whatever page it is on.

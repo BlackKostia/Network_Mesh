@@ -5,6 +5,7 @@ package main
 import (
 	_ "embed"
 
+	"fyne.io/systray"
 	"github.com/godbus/dbus/v5"
 )
 
@@ -22,3 +23,6 @@ func trayVisible() bool {
 	err = conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, "org.kde.StatusNotifierWatcher").Store(&has)
 	return err == nil && has
 }
+
+// showLook makes the icon show the state of the networks.
+func showLook(look string) { systray.SetIcon(pngLook(trayIcon, look, false)) }
