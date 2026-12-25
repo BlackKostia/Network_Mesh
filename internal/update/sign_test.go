@@ -41,6 +41,37 @@ func TestTrustedKeys(t *testing.T) {
 	}
 }
 
+// Without a key nobody asks for signatures.
+func TestNoKey(t *testing.T) {
+	old := trusted
+	trusted = nil
+	defer func() { trusted = old }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			w.Write([]byte("package"))
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"tag_name": "v9.1.0", "assets": []map[string]any{
+			{"name": installerName("9.1.0"), "browser_download_url": "http://" + r.Host + "/file", "digest": sumOf("package")}}})
+	}))
+	defer srv.Close()
+	oldURL := latestURL
+	latestURL = srv.URL
+	defer func() { latestURL = oldURL }()
+	r, err := Check(t.Context(), "9.0.0", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.CanInstall = true
+	path, err := r.Download(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takeOver(t.TempDir(), "x", path, proofArg(r.proof), "9.0.0"); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestSignature(t *testing.T) {
 	key := trust(t)
 	_, other, _ := ed25519.GenerateKey(nil)

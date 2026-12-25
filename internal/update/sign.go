@@ -19,8 +19,10 @@ import (
 // update the installed copies. packaging/sign makes the key and the signatures.
 
 // trusted holds the public keys, in base64. A release needs a signature by one
-// of them. While there is none, the digest that GitHub names has to do. To
-// replace a key, publish a version with both that is signed with the old one.
+// of them. While there is none, the digest that GitHub names has to do, and
+// nobody asks for a signature. To replace a key, publish a version with both
+// that is signed with the old one. The first key stands in the line of the
+// variable, because release.yml looks there.
 var trusted = []string{}
 
 // checkKey is one more such key. Only build.sh sets it, for builds that the
