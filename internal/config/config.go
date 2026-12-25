@@ -213,6 +213,96 @@ type Site struct {
 	Enabled bool `json:"enabled"`
 }
 
+// Invite lets somebody use one service for a while. The guest needs no program,
+// only the link.
+type Invite struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Token is the secret in the link.
+	Token string `json:"token"`
+	// Kind is web for a site, which this computer passes on, or tcp for any
+	// other service, which opens to the guest's address.
+	Kind string `json:"kind"`
+	Net  string `json:"net"` // where the service is: a profile ID or a system network
+	Host string `json:"host"`
+	Port uint16 `json:"port"`
+	TLS  bool   `json:"tls,omitempty"`  // the site itself uses HTTPS
+	Path string `json:"path,omitempty"` // the page to open first
+	// Via is where the guest comes from: a profile ID, a system network, or
+	// PublicPrefix and a profile ID for anybody on the internet.
+	Via        string `json:"via"`
+	ListenPort uint16 `json:"listenPort"` // for tcp, the service is on the next one
+	// Once means that only the first guest gets in.
+	Once    bool      `json:"once,omitempty"`
+	Expires time.Time `json:"expires"`
+	// Guests are the devices that a tcp invitation is open to, and who has used
+	// one that is for a single guest.
+	Guests []string `json:"guests,omitempty"`
+}
+
+// The kinds of Invite, and the prefix of Via for the whole internet.
+const (
+	InviteWeb    = "web"
+	InviteTCP    = "tcp"
+	PublicPrefix = "public:"
+)
+
+// PublicPorts are what Tailscale Funnel can use.
+var PublicPorts = []uint16{443, 8443, 10000}
+
+// MaxInvite is how long an invitation can last.
+const MaxInvite = 31 * 24 * time.Hour
+
+func (c *Config) validateInvites() error {
+	type place struct {
+		via  string
+		port uint16
+	}
+	places := map[place]bool{}
+	for i := range c.Invites {
+		v := &c.Invites[i]
+		v.Name, v.Host = strings.TrimSpace(v.Name), strings.ToLower(strings.TrimSuffix(strings.TrimSpace(v.Host), "."))
+		if v.Kind != InviteWeb && v.Kind != InviteTCP {
+			return bad("bad_kind")
+		}
+		if !validHost(v.Host) {
+			return bad("bad_target", v.Host)
+		}
+		if v.Port == 0 {
+			return bad("bad_port")
+		}
+		if len(v.Token) < 20 || !ValidLabel(v.ID) {
+			return bad("bad_id", v.ID)
+		}
+		if v.Path != "" && !strings.HasPrefix(v.Path, "/") {
+			v.Path = "/" + v.Path
+		}
+		if _, sys := SystemInterface(v.Net); !sys && c.Profile(v.Net) == nil {
+			return bad("unknown_network")
+		}
+		via, public := strings.CutPrefix(v.Via, PublicPrefix)
+		if name, sys := SystemInterface(via); sys && (public || name == "") || !sys && c.Profile(via) == nil {
+			return bad("unknown_network")
+		}
+		if public && v.Kind != InviteWeb {
+			return bad("public_web_only")
+		}
+		if public != (v.ListenPort < 1024 || slices.Contains(PublicPorts, v.ListenPort)) || v.ListenPort == 65535 {
+			return bad("bad_port")
+		}
+		for _, p := range []uint16{v.ListenPort, v.ListenPort + 1} {
+			if places[place{v.Via, p}] {
+				return bad("bad_port")
+			}
+			places[place{v.Via, p}] = true
+			if public {
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // Program is a program of this computer whose connections go into one network,
 // whatever the others do.
 type Program struct {
@@ -297,6 +387,7 @@ type Config struct {
 	Sites    []Site    `json:"sites"`
 	Reserves []Reserve `json:"reserves"`
 	Programs []Program `json:"programs"`
+	Invites  []Invite  `json:"invites"`
 	// Ignored are the conflicts of addresses that the user has seen.
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
@@ -314,6 +405,7 @@ func Default() Config {
 		Sites:    []Site{},
 		Reserves: []Reserve{},
 		Programs: []Program{},
+		Invites:  []Invite{},
 		Modes:    []Mode{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
@@ -333,6 +425,10 @@ func (c Config) Clone() Config {
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
+	c.Invites = append([]Invite{}, c.Invites...)
+	for i := range c.Invites {
+		c.Invites[i].Guests = slices.Clone(c.Invites[i].Guests)
+	}
 	c.Reserves = append([]Reserve{}, c.Reserves...)
 	for i := range c.Reserves {
 		c.Reserves[i].Ways = slices.Clone(c.Reserves[i].Ways)
@@ -631,6 +727,9 @@ func (c *Config) Validate() error {
 	if err := c.validateReserves(); err != nil {
 		return err
 	}
+	if err := c.validateInvites(); err != nil {
+		return err
+	}
 	for i := range c.Programs {
 		p := &c.Programs[i]
 		p.Name, p.Command = strings.TrimSpace(p.Name), strings.TrimSpace(p.Command)
@@ -723,6 +822,7 @@ func (c *Config) DropNetwork(id string) {
 	}
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
+	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 
 func (c *Config) validateReserves() error {

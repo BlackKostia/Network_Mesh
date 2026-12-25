@@ -414,3 +414,9 @@ dialog.medium { width: min(620px, 94vw); }
   .waylist select { flex-basis: 100%; }
   .routes li { flex-wrap: wrap; }
 }
+
+/* The link of an invitation */
+.share { display: grid; gap: 14px; justify-items: center; }
+.share img { border-radius: 12px; background: #fff; }
+.share .copy { width: 100%; box-sizing: border-box; }
+.warntext { color: var(--warn); }

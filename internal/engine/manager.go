@@ -201,6 +201,11 @@ func (m *Manager) reconcile() {
 		}
 	}
 	saved := false
+	if n := len(m.cfg.Invites); n > 0 {
+		// An ended one stays visible for a day, so that its end is no surprise.
+		m.cfg.Invites = slices.DeleteFunc(m.cfg.Invites, func(v config.Invite) bool { return time.Since(v.Expires) > 24*time.Hour })
+		saved = len(m.cfg.Invites) != n
+	}
 	for i := range m.cfg.Bridges {
 		if b := &m.cfg.Bridges[i]; b.Expires != nil && !time.Now().Before(*b.Expires) {
 			b.Enabled, b.Expires, saved = false, nil, true
@@ -393,6 +398,9 @@ func (m *Manager) reconcileLinksLocked() {
 		ensure("f:"+f.ID, sig, conns, func(ctx context.Context, l *link) error {
 			return startForward(ctx, l, f, target)
 		})
+	}
+	for _, v := range m.cfg.Invites {
+		m.ensureInviteLocked(v, ensure)
 	}
 	for k, l := range m.links {
 		if !want[k] {
@@ -864,6 +872,7 @@ type State struct {
 	// Conflicts are address ranges that several networks claim.
 	Conflicts []Conflict     `json:"conflicts"`
 	Programs  []ProgramState `json:"programs"`
+	Invites   []InviteState  `json:"invites"`
 	// Users are the remembered names for remote access.
 	Users    map[string]string `json:"users"`
 	AllApps  AllAppsState      `json:"allApps"`
@@ -886,7 +895,7 @@ func (m *Manager) State() State {
 	s := State{
 		Exe: exe, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
-		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
+		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
