@@ -108,7 +108,7 @@ hr { margin: 0; }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
 .search { width: 100%; max-width: 280px; }
-input[type=text], input[type=number], input[type=password], select, textarea {
+input[type=text], input[type=number], input[type=password], input[type=search], select, textarea {
   background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; width: 100%; min-width: 0;
 }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; }
@@ -490,6 +490,13 @@ dialog .body { display: contents; }
 .days { display: flex; flex-wrap: wrap; gap: 6px; }
 .days button { padding: 6px 0; width: 46px; }
 .days button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.field + .note { margin-top: 10px; }
+.pick { max-height: 230px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; margin-top: 6px; }
+.pick button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; }
+.pick button:hover, .pick button:focus-visible { background: var(--sunk); }
+.pick .head { padding: 8px 10px 3px; margin: 0; }
+.picked { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+.picked .grow { min-width: 0; }
 .who { max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; }
 .who label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 12px; }
 .devices.internet td:nth-child(3) { max-width: none; }

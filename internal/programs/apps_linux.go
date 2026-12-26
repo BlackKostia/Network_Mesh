@@ -30,7 +30,7 @@ func Installed(lang string) []App {
 				continue
 			}
 			seen[id] = true // the first one hides the others
-			if a, ok := parseEntry(f, lang); ok && !slices.ContainsFunc(out, func(o App) bool { return o == a }) {
+			if a, ok := parseEntry(f, lang); ok && !slices.ContainsFunc(out, func(o App) bool { return o.Name == a.Name && o.Command == a.Command }) {
 				out = append(out, a)
 			}
 		}
@@ -58,6 +58,8 @@ func parseEntry(file, lang string) (a App, ok bool) {
 		}
 	}
 	a = App{Name: cmp.Or(v["Name["+lang+"]"], v["Name"]), Command: cleanExec(v["Exec"])}
+	a.Find = strings.TrimSpace(strings.Join([]string{v["Name"], v["GenericName"], v["GenericName["+lang+"]"], v["Keywords"], v["Keywords["+lang+"]"]}, " "))
+	a.Browser = slices.Contains(strings.Split(v["Categories"], ";"), "WebBrowser")
 	// A program for the terminal has no window of its own to start in.
 	return a, a.Name != "" && a.Command != "" && v["Type"] == "Application" && v["NoDisplay"] != "true" && v["Hidden"] != "true" && v["Terminal"] != "true"
 }
