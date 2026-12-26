@@ -388,6 +388,7 @@ const MANUAL = {
       ]],
       ["auto", "Трей, автозапуск і служба", "Щоб мережі працювали завжди", [
         { list: ["**Згортати в трей**: після закриття вікна мережі й мости працюють далі.", "**Запускати під час входу**: програма стартує сама, згорнутою.", "**Працювати як служба**: мережі підключаються разом із системою, навіть якщо ніхто не увійшов.", "**Сповіщення**: програма скаже, коли щось перестало працювати."] },
+        "Кругла стрілка з годинником біля назви мережі означає, що мережа вмикається сама після перезавантаження. У самій мережі сказано, як це змінити.",
         { tip: "Для комп'ютера, який постійно тримає мости, виберіть службу." },
         "Це стосується мереж Tailscale і Headscale та мостів. WireGuard, OpenVPN і ZeroTier вмикає сама система:",
         { names: [["WireGuard", "Увімкніть **Підключатися автоматично** в його параметрах."], ["OpenVPN", "Після перезавантаження ввімкніть його перемикачем. У Linux є й інший спосіб: у системних параметрах вашого Wi-Fi або Ethernet, на вкладці «Загальне», увімкніть автоматичне підключення до VPN і виберіть його."], ["ZeroTier", "Стартує разом із системою сам."]], plain: true },
@@ -856,6 +857,7 @@ const MANUAL = {
       ]],
       ["auto", "Tray, automatic start and service", "So that networks always work", [
         { list: ["**Hide in the tray**: networks and bridges keep working after you close the window.", "**Start at login**: the program starts by itself, hidden.", "**Run as a service**: networks connect together with the system, even if nobody has logged in.", "**Notifications**: the program tells you when something stops working."] },
+        "The round arrow with a clock next to the name of a network means that it comes up by itself after a restart. The page of the network says how to change that.",
         { tip: "Choose the service for a computer that keeps bridges up all the time." },
         "This is about Tailscale and Headscale networks and bridges. The system itself starts WireGuard, OpenVPN and ZeroTier:",
         { names: [["WireGuard", "Turn on **Connect automatically** in its options."], ["OpenVPN", "After a restart, turn it on with its switch. Linux has another way: in the system's options of your Wi-Fi or Ethernet, on the General tab, turn on automatic connection to a VPN and choose it."], ["ZeroTier", "Starts together with the system by itself."]], plain: true },

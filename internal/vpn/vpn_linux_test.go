@@ -32,20 +32,22 @@ func TestFindAndHelper(t *testing.T) {
 	write("sys/class/net/tsmany0/tun_flags", "0x1001\n")
 	write("proc/77/comm", "openvpn\n")
 	var ran []string
-	address := ""
+	address, secondaries := "", ""
 	system = func(name string, args ...string) (string, error) {
 		line := name + " " + strings.Join(args, " ")
 		ran = append(ran, line)
 		switch {
 		case strings.HasPrefix(line, "nmcli -t"):
-			return `u1:vpn:yes:eth0:/run/NetworkManager/system-connections/netplan-NM-a.nmconnection:Work\: main
-u2:wireguard:no::/etc/NetworkManager/system-connections/b.nmconnection:wg-nm
-u3:wireguard:yes:hand:/run/NetworkManager/system-connections/hand.nmconnection:hand
-u4:802-3-ethernet:yes:eth0:/etc/x:Wired
-u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection:other
+			return `u1:vpn:yes:eth0:/run/NetworkManager/system-connections/netplan-NM-a.nmconnection:yes:Work\: main
+u2:wireguard:no::/etc/NetworkManager/system-connections/b.nmconnection:yes:wg-nm
+u3:wireguard:yes:hand:/run/NetworkManager/system-connections/hand.nmconnection:no:hand
+u4:802-3-ethernet:yes:eth0:/etc/x:yes:Wired
+u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection:no:other
 `, nil
 		case strings.HasPrefix(line, "nmcli -g IP4.ADDRESS"):
 			return address + "\n", nil
+		case line == "nmcli -g connection.secondaries connection show u4":
+			return secondaries + "\n", nil
 		case strings.HasPrefix(line, "nmcli -g"):
 			return "org.freedesktop.NetworkManager.openvpn\n", nil
 		case strings.HasPrefix(line, "systemctl list-units"):
@@ -56,13 +58,20 @@ u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection
 		return "", nil
 	}
 	want := []VPN{
-		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true, Devs: []string{"tun1"}}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Edit: true},
-		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true, Devs: []string{"hand"}}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true, Devs: []string{"office"}}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true, Devs: []string{"other"}},
-		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true},
+		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home", Auto: "no"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true, Devs: []string{"tun1"}}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Edit: true, Auto: "no"},
+		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true, Auto: "no", Devs: []string{"hand"}}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true, Auto: "no", Devs: []string{"office"}}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true, Devs: []string{"other"}},
+		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true, Auto: "yes"}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true, Auto: "yes"},
 	}
 	if got := Find([]string{"wg:office", "wg:../x", "nm:evil"}); !reflect.DeepEqual(got.VPNs, want) {
 		t.Errorf("got %+v", got.VPNs)
 	}
+	secondaries = "u0,u1" // the wired connection brings its VPN along
+	for _, v := range Find(nil).VPNs {
+		if v.ID == "nm:u1" && v.Auto != "yes" {
+			t.Errorf("got %+v", v)
+		}
+	}
+	secondaries = ""
 	// Two tunnels and one unknown connection: a guess could be wrong. With one
 	// tunnel, or with an address, it is clear.
 	os.RemoveAll(filepath.Join(root, "sys/class/net/tun1"))

@@ -118,7 +118,7 @@ function networksPage() {
       if (!x.computer) parts.push("↓ " + speed(x.in || 0));
     }
     return h("div", { className: "net " + look(shown(x)), ...choose(x.id) }, dot(shown(x)),
-      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
+      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), autoMark(x), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
       h("div", { className: "sub cut small dim" }, parts.flatMap((p, i) => i ? [" · ", p] : [p])));
   };
   const vpns = list.filter((x) => !x.computer), own = list.filter((x) => x.computer);
@@ -126,12 +126,37 @@ function networksPage() {
     h("div", { className: "side", "data-scroll": "side" },
       h("div", { className: "row top" }, h("span", { className: "row" }, h("h1", {}, t("networks")), about("networks")), primary(t("add"), addNetwork)),
       vpns.length ? byKind(vpns).map(([kind, l]) => [h("h3", {}, kind), l.map(line)]) : h("p", { className: "dim small under" }, t("no_networks_t")),
+      autoLegend(vpns),
       scan && h("div", { className: "under" }, scan),
       own.length > 0 && [h("h3", {}, t("nw_computer")), own.map(line)]),
     networkDetails(n));
 }
 
 const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+// startsAlone says whether a network comes up after a restart of the computer:
+// "yes", "login" once the user has signed in, "open" when this program is
+// opened, "no", or nothing if that is not known.
+function startsAlone(n) {
+  if (far || n.computer) return "";
+  if (n.p) return !n.p.enabled ? "no" : host.service ? "yes" : host.login ? "login" : host.window ? "open" : "";
+  return n.vpn?.auto || "";
+}
+const comesBack = (n) => ["yes", "login"].includes(startsAlone(n));
+const autoMark = (n) => comesBack(n) && h("span", { className: "automark", role: "img", title: t("au_" + startsAlone(n)), "aria-label": t("au_" + startsAlone(n)) }, icon("auto"));
+const autoLegend = (list) => list.some(comesBack) && h("p", { className: "autolegend dim small" }, icon("auto"), h("span", {}, t("au_legend")));
+
+// autoRow tells the same in words, with the way to change it.
+function autoRow(n) {
+  const how = startsAlone(n), x = n.vpn;
+  if (!how) return null;
+  const wg = x?.edit && x.kind === "WireGuard";
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
+    h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
+    n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
+      : wg && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
+}
+
 // netSwitch turns any network on and off. What another program holds has none.
 function netSwitch(n, prefix) {
   if (n.p) return toggle(prefix + n.id, n.p.enabled, (on) => act("profile/enable", { id: n.id, enabled: on }), n.name);
@@ -203,6 +228,7 @@ function networkDetails(n) {
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
       who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+    autoRow(n),
     contents(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),
     traffic(n),

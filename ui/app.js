@@ -185,6 +185,7 @@ const ICONS = {
   devices: "M4 5h16v10H4zM9 19h6M12 15v4",
   access: "M4 12h11M11 8l4 4-4 4M14 4h5v16h-5",
   bridges: "M3 18h18M6 18V7M18 18V7M6 8c3 6 9 6 12 0M2 12l4-4M22 12l-4-4",
+  auto: "M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5M12 8v4.2l2.8 1.8",
   stats: "M4 4v16h16M8 16v-5M12.5 16V7M17 16v-8",
   check: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5",

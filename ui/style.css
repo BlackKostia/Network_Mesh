@@ -532,3 +532,12 @@ dialog .body { display: contents; }
 .mykey code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .mykey .quiet { padding: 3px 0; color: var(--dim); }
 .mykey ~ .note .row { margin-top: 8px; }
+.automark { flex: none; display: grid; color: var(--accent); }
+.automark .icon, .autolegend .icon { width: 14px; height: 14px; stroke-width: 2; }
+.autolegend { display: flex; align-items: center; gap: 7px; padding: 6px 10px; }
+.autolegend .icon { color: var(--accent); }
+.quick .autolegend { padding: 4px 0; }
+.quick .called .link { flex: 0 1 auto; }
+.autorow { gap: 12px; }
+.autorow > .icon { color: var(--dim); width: 20px; height: 20px; }
+.autorow.yes > .icon { color: var(--accent); }
