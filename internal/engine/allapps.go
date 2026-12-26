@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"tailscale.com/ipn/ipnstate"
@@ -34,6 +36,11 @@ type AllAppsState struct {
 	// NoShort means that names without a dot, such as "nas", do not work while
 	// the others do. See checkNames.
 	NoShort bool `json:"noShort,omitempty"`
+	// ByFile means that the system does not ask the app, and finds the names
+	// that are known now in its hosts file instead.
+	ByFile bool `json:"byFile,omitempty"`
+	// Guards are programs that may keep the questions away, if names are blocked.
+	Guards []string `json:"guards,omitempty"`
 	// Other lists networks whose names another program answers for, usually
 	// the official client that is connected to the same network.
 	Other  []string `json:"other"`
@@ -48,6 +55,13 @@ type namesState struct {
 	since      time.Time // when it was turned on
 	last       time.Time // of the last look
 	busy       bool
+
+	// While the system does not ask, see mendNames.
+	failing time.Time         // since when
+	again   time.Time         // when the rules were last applied again
+	file    map[string]string // what the hosts file was told to have
+	byFile  bool
+	guards  []string
 }
 
 func nodeByID(st *ipnstate.Status, id string) *ipnstate.PeerStatus {
@@ -132,6 +146,9 @@ func (m *Manager) startAllApps(ctx context.Context, l *link) error {
 		}})
 	l.closers = append(l.closers, func() {
 		a.remove(id)
+		if m.names.file != nil {
+			a.order(netsetup.NamesOrder{})
+		}
 		b.save()
 		m.book = nil // links stop only while the manager is locked
 	})
@@ -229,6 +246,8 @@ func (m *Manager) reconcileBookLocked() {
 	pause := time.Minute
 	if m.names.code != "ok" {
 		pause = 4 * time.Second
+	} else if m.names.byFile {
+		pause = 15 * time.Second // new devices have to get into the file
 	} else if m.names.shortFails == 1 {
 		// Programs, this one too, may use an old /etc/resolv.conf for 5 seconds.
 		pause = 6 * time.Second
@@ -241,9 +260,12 @@ func (m *Manager) reconcileBookLocked() {
 
 // checkNames asks the system for names of the networks, as a program would.
 func (m *Manager) checkNames(b *book) {
-	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(m.ctx, 20*time.Second)
 	defer cancel()
 	ask := func(name string) netip.Addr {
+		// Windows waits long for an answer that never comes.
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
 		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", name)
 		if err != nil || len(ips) == 0 {
 			return netip.Addr{}
@@ -252,6 +274,11 @@ func (m *Manager) checkNames(b *book) {
 	}
 	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
 	ok := ask(fmt.Sprintf("%s%x.%s.", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
+	byFile := m.mendNames(ctx, ok, ask)
+	short := fmt.Sprintf("%s%x", probe, rand.Uint64())
+	if byFile {
+		ok, short = true, fileProbe
+	}
 	var other []string
 	for _, p := range m.Config().Profiles {
 		c := m.conn(p.ID)
@@ -279,7 +306,7 @@ func (m *Manager) checkNames(b *book) {
 	// The system itself completes a name without a dot. On Linux it learns the
 	// ending from /etc/resolv.conf, which systemd-resolved does not keep up to
 	// date everywhere: it can be a file of its own.
-	noShort := ok && ask(fmt.Sprintf("%s%x", probe, rand.Uint64())) != dnsAddr(vnet)
+	noShort := ok && ask(short) != dnsAddr(vnet)
 	late := ctx.Err() != nil // then it is not known
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -288,7 +315,7 @@ func (m *Manager) checkNames(b *book) {
 		return
 	}
 	n := &m.names
-	n.busy, n.last, n.other = false, time.Now(), other
+	n.busy, n.last, n.other, n.byFile = false, time.Now(), other, byFile
 	if !noShort {
 		n.shortFails = 0
 	} else if !late {
@@ -297,11 +324,117 @@ func (m *Manager) checkNames(b *book) {
 	switch {
 	case ok:
 		n.code = "ok"
-	case time.Since(n.since) > 15*time.Second:
+	case time.Since(n.since) > 15*time.Second && (n.again.IsZero() || time.Since(n.failing) > mendFor):
+		if n.code != "blocked" {
+			n.guards = netsetup.Guards()
+		}
 		n.code = "blocked"
 	default:
 		n.code = "wait"
 	}
+}
+
+const (
+	fileProbe  = probe + "file" // is only in the hosts file
+	againAfter = 5 * time.Second
+	fileAfter  = 15 * time.Second
+	mendFor    = 35 * time.Second
+)
+
+// mendNames helps when the system does not ask the app about names. First the
+// rules are applied again, which is enough if something has removed or hidden
+// them. If another program keeps the questions away, the names go into the
+// hosts file. It reports whether the system finds them there.
+func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip.Addr) (byFile bool) {
+	m.mu.Lock()
+	n, a := &m.names, m.adapter
+	if a == nil || m.book == nil {
+		m.mu.Unlock()
+		return false
+	}
+	if ok {
+		if n.file != nil && a.order(netsetup.NamesOrder{}) {
+			n.file = nil
+		}
+		n.failing = time.Time{}
+		m.mu.Unlock()
+		return false
+	}
+	if n.failing.IsZero() {
+		n.failing = time.Now()
+	}
+	failing, file := time.Since(n.failing), n.file
+	again := failing > againAfter && time.Since(n.again) > time.Minute
+	m.mu.Unlock()
+
+	order := netsetup.NamesOrder{Again: again, Hosts: file}
+	if failing > fileAfter || file != nil {
+		order.Hosts = m.fileNames(ctx)
+	}
+	if again || !maps.Equal(order.Hosts, file) {
+		if !a.order(order) {
+			return false
+		}
+		m.mu.Lock()
+		if m.names.file = order.Hosts; again {
+			m.names.again = time.Now()
+		}
+		m.mu.Unlock()
+		select { // the service and the system need a moment
+		case <-ctx.Done():
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+	if order.Hosts == nil {
+		return false
+	}
+	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
+	return ask(fileProbe+"."+AliasZone+".") == dnsAddr(vnet)
+}
+
+// fileNames lists the names that are known now with their addresses.
+func (m *Manager) fileNames(ctx context.Context) map[string]string {
+	const enough = 1000 // names; more do not fit into one order
+	cfg := m.Config()
+	vnet, _ := netip.ParsePrefix(cfg.Settings.VirtualNet)
+	out := map[string]string{fileProbe + "." + AliasZone: dnsAddr(vnet).String()}
+	add := func(name string) {
+		if name = normalizeHost(name); len(out) >= enough || out[name] != "" {
+			return
+		}
+		if ip, ours, err := m.lookupName(ctx, name); err == nil && ours && ip.IsValid() {
+			out[name] = ip.String()
+		}
+	}
+	for _, s := range cfg.Sites {
+		if s.AllApps {
+			add(s.Host)
+		}
+	}
+	for _, r := range cfg.Reserves {
+		if r.Enabled {
+			add(r.Name + "." + AliasZone)
+		}
+	}
+	for _, p := range cfg.Profiles {
+		c := m.conn(p.ID)
+		if c == nil {
+			continue
+		}
+		st, ok := c.running()
+		if !ok {
+			continue
+		}
+		for _, id := range st.Peers() {
+			if ps := st.Peer[id]; ps.DNSName != "" && len(ps.TailscaleIPs) > 0 {
+				short, _, _ := strings.Cut(ps.DNSName, ".")
+				add(ps.DNSName)
+				add(short + "." + p.Alias + "." + AliasZone)
+				add(short + "." + AliasZone)
+			}
+		}
+	}
+	return out
 }
 
 func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
@@ -320,6 +453,10 @@ func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
 	default:
 		s.State = "on"
 		s.Names, s.Other = m.names.code, append(s.Other, m.names.other...)
+		s.ByFile = s.Names == "ok" && m.names.byFile
+		if s.Names == "blocked" {
+			s.Guards = m.names.guards
+		}
 		s.NoShort = s.Names == "ok" && m.names.shortFails > 1
 		if s.Names == "" {
 			s.Names = "wait"

@@ -1,0 +1,232 @@
+package router
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// openwrt works over SSH, which is on by default. The rules are in a file that
+// the router's firewall (fw4, OpenWrt 22.03 and later) reads. They hold the
+// time when they end, so they work without this computer and after a restart
+// of the router.
+type openwrt struct {
+	c     *ssh.Client
+	model string
+}
+
+const wrtFile = "/usr/share/nftables.d/chain-pre/forward/90-network-mesh.nft"
+
+func detectOpenWrt(ctx context.Context, w *web, _ Login) bool {
+	for _, path := range []string{"/cgi-bin/luci/", "/"} {
+		if a, err := w.do(ctx, "GET", path, nil); err == nil && a.status != http.StatusNotFound && strings.Contains(string(a.body), "OpenWrt") {
+			return true
+		}
+	}
+	return false
+}
+
+func openOpenWrt(ctx context.Context, w *web, l *Login) (Router, error) {
+	w.close()
+	var d net.Dialer
+	addr := port(l.Host, "22")
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, &Error{Code: "rt_ssh"}
+	}
+	end, ok := ctx.Deadline()
+	if !ok {
+		end = time.Now().Add(time.Minute)
+	}
+	conn.SetDeadline(end)
+	changed := false
+	cc, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
+		User: l.User, Timeout: 10 * time.Second,
+		Auth: []ssh.AuthMethod{ssh.Password(l.Password)},
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			k := ssh.FingerprintSHA256(key)
+			if l.HostKey != "" && l.HostKey != k {
+				changed = true
+				return errHostKey
+			}
+			l.HostKey = k
+			return nil
+		},
+	})
+	if err != nil {
+		conn.Close()
+		if changed {
+			return nil, errHostKey
+		}
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			return nil, ErrPassword
+		}
+		return nil, &Error{Code: "rt_ssh"}
+	}
+	r := &openwrt{c: ssh.NewClient(cc, chans, reqs)}
+	s, err := r.run("command -v fw4 >/dev/null && echo fw4; cat /tmp/sysinfo/model 2>/dev/null; true", "")
+	if err == nil && !strings.HasPrefix(s, "fw4") {
+		err = &Error{Code: "rt_openwrt"}
+	}
+	if err != nil {
+		r.c.Close()
+		return nil, err
+	}
+	r.model = named(strings.TrimSpace(strings.TrimPrefix(s, "fw4")), "OpenWrt")
+	return r, nil
+}
+
+func (r *openwrt) run(command, in string) (string, error) {
+	s, err := r.c.NewSession()
+	if err != nil {
+		return "", &Error{Code: "rt_silent"}
+	}
+	defer s.Close()
+	var out, bad bytes.Buffer
+	s.Stdin, s.Stdout, s.Stderr = strings.NewReader(in), &out, &bad
+	if err := s.Run(command); err != nil {
+		var x *ssh.ExitError
+		if errors.As(err, &x) {
+			return "", odd(cut(strings.TrimSpace(bad.String()), 200))
+		}
+		return "", &Error{Code: "rt_silent"}
+	}
+	return out.String(), nil
+}
+
+func (r *openwrt) Model() string { return r.model }
+func (r *openwrt) Close()        { r.c.Close() }
+
+type wrtRule struct {
+	mac   string
+	until int64 // 0 is for ever
+}
+
+var wrtLine = regexp.MustCompile(`^ether saddr ([0-9a-f:]{17}) (?:meta time < (\d+) )?counter drop$`)
+
+func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
+	s, err := r.run("date +%s; cat "+wrtFile+" 2>/dev/null; true", "")
+	if err != nil {
+		return nil, 0, err
+	}
+	head, rest, _ := strings.Cut(s, "\n")
+	if now, err = strconv.ParseInt(strings.TrimSpace(head), 10, 64); err != nil {
+		return nil, 0, odd("clock")
+	}
+	for line := range strings.Lines(rest) {
+		if m := wrtLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			until, _ := strconv.ParseInt(m[2], 10, 64)
+			if until == 0 || until > now {
+				out = append(out, wrtRule{m[1], until})
+			}
+		}
+	}
+	return out, now, nil
+}
+
+// save writes the rules. If the firewall does not take them, the old file
+// comes back, or the router could be without a firewall after a restart.
+func (r *openwrt) save(rules []wrtRule) error {
+	if len(rules) == 0 {
+		_, err := r.run("rm -f "+wrtFile+" && fw4 reload", "")
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# Pauses set by Network_Mesh. Each ends by itself.\n")
+	for _, x := range rules {
+		b.WriteString("ether saddr " + x.mac + " ")
+		if x.until > 0 {
+			fmt.Fprintf(&b, "meta time < %d ", x.until)
+		}
+		b.WriteString("counter drop\n")
+	}
+	_, err := r.run(`set -e; f=`+wrtFile+`; mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
+cat > $f
+if ! fw4 check >/dev/null 2>/tmp/network-mesh.err; then
+	if [ -f $old ]; then mv $old $f; else rm -f $f; fi
+	cat /tmp/network-mesh.err >&2; exit 1
+fi
+rm -f $old; fw4 reload`, b.String())
+	return err
+}
+
+func (r *openwrt) Clients(context.Context) ([]Client, error) {
+	s, err := r.run("cat /tmp/dhcp.leases 2>/dev/null; echo ==; ip -4 neigh show 2>/dev/null; true", "")
+	if err != nil {
+		return nil, err
+	}
+	rules, _, err := r.rules()
+	if err != nil {
+		return nil, err
+	}
+	leases, neigh, _ := strings.Cut(s, "==\n")
+	var out []Client
+	for line := range strings.Lines(leases) { // expiry, MAC, IP, name, ID
+		if f := strings.Fields(line); len(f) >= 4 && MAC(f[1]) != "" {
+			out = append(out, Client{MAC: MAC(f[1]), IP: validIP(f[2]), Name: named(f[3])})
+		}
+	}
+	lan := r.lan()
+	for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
+		f := strings.Fields(line)
+		i := slices.Index(f, "lladdr")
+		if i < 3 || len(f) < i+3 {
+			continue
+		}
+		mac, live := MAC(f[i+1]), f[len(f)-1] != "FAILED" // a phone that sleeps is STALE
+		if j := slices.IndexFunc(out, func(c Client) bool { return c.MAC == mac }); j >= 0 {
+			out[j].Online = out[j].Online || live
+		} else if mac != "" && slices.Contains(lan, f[2]) {
+			out = append(out, Client{MAC: mac, IP: f[0], Online: live})
+		}
+	}
+	for _, x := range rules {
+		if i := slices.IndexFunc(out, func(c Client) bool { return c.MAC == x.mac }); i >= 0 {
+			out[i].Blocked = true
+		} else {
+			out = append(out, Client{MAC: x.mac, Blocked: true})
+		}
+	}
+	return out, nil
+}
+
+// lan lists the adapters of the home network, so that the provider's devices
+// stay out of the list.
+func (r *openwrt) lan() []string {
+	s, _ := r.run("uci -q get network.lan.device || uci -q get network.lan.ifname; true", "")
+	return append(strings.Fields(s), "br-lan")
+}
+
+func (r *openwrt) Block(_ context.Context, c Client, until time.Time) (string, error) {
+	if MAC(c.MAC) != c.MAC || c.MAC == "" {
+		return "", ErrUnknown
+	}
+	rules, now, err := r.rules()
+	if err != nil {
+		return "", err
+	}
+	x := wrtRule{mac: c.MAC}
+	if !until.IsZero() { // by the router's clock, which can differ from ours
+		x.until = now + int64(max(time.Until(until), time.Second)/time.Second)
+	}
+	rules = slices.DeleteFunc(rules, func(o wrtRule) bool { return o.mac == c.MAC })
+	return "", r.save(append(rules, x))
+}
+
+func (r *openwrt) Unblock(_ context.Context, c Client, _ string) error {
+	rules, _, err := r.rules()
+	if err != nil {
+		return err
+	}
+	return r.save(slices.DeleteFunc(rules, func(o wrtRule) bool { return o.mac == c.MAC }))
+}

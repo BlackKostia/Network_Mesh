@@ -61,16 +61,30 @@ const scenes = {
     await s.scroll("bridgesmap", 1.2);
     await s.wait(2);
   },
+  async pause(s) {
+    await s.page("devices");
+    await s.caption(T("Turn off the children's internet at night, through your router", "Вимкніть дітям інтернет на ніч через свій роутер"));
+    await s.wait(.6);
+    await s.click(".router button:not(.quiet)");
+    await s.wait(1.4);
+    await s.type("[name=password]", "example");
+    await s.click("#dialog .actions .primary");
+    await s.wait(1.8);
+    await s.click(`.devices.internet tr:has-text("192.168.1.41") button.quiet`);
+    await s.wait(.5);
+    await s.click(".times button:nth-child(4)");
+    await s.wait(.7);
+    await s.click("#dialog .actions .primary");
+    await s.caption(T("This phone has no internet until morning, the others do", "Цей телефон без інтернету до ранку, решта пристроїв з ним"));
+    await s.wait(2.8);
+  },
   async check(s) {
     await s.page("check");
     await s.caption(T("Something does not open? See where the connection breaks", "Щось не відкривається? Видно, де обривається шлях"));
     await s.wait(.8);
-    await s.click(".head button:not(.primary):not(.about)");
-    await s.zoom("#dialog", 1.2, .5);
-    await s.choose("[name=profile]", "work");
-    await s.type("[name=host]", "laptop-mark");
-    await s.type("[name=port]", "3389");
-    await s.click("#dialog .actions .primary");
+    await s.zoom(".why", 1.2, .5);
+    await s.type("#why-text", "laptop-mark:3389");
+    await s.click(".why form button");
     await s.wait(2.8);
   },
   async stats(s) {
@@ -81,7 +95,7 @@ const scenes = {
     await s.wait(2.4);
   },
   async end(s) {
-    await s.card(`<img src="/icon.svg"><p>${T("Free and open source", "Безкоштовна, з відкритим кодом")}</p><p class="small">${T("For Linux, Windows and macOS", "Для Linux, Windows і macOS")}</p><p>github.com/BlackKostia/Network_Mesh</p>`, 4);
+    await s.card(`<img src="/icon.svg"><p>${T("Free and open source", "Безкоштовна, з відкритим кодом")}</p><p class="small">${T("For Linux, Windows, macOS and Android", "Для Linux, Windows, macOS й Android")}</p><p>github.com/BlackKostia/Network_Mesh</p>`, 4);
   },
 };
 

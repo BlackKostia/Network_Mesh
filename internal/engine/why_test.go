@@ -70,6 +70,13 @@ func TestWhy(t *testing.T) {
 	if w := check("nas:5000", "", "h", "port", "fail", "closed"); !slices.Equal(w.Open, []uint16{80}) {
 		t.Errorf("open ports %v", w.Open)
 	}
+	// Tailscale begins through the relay and finds the direct way a little later.
+	eventually(t, "a direct way", func() error {
+		if w := why("server", ""); !hasStep(w, "path", "ok", "direct") {
+			return fmt.Errorf("%+v", w.Steps)
+		}
+		return nil
+	})
 	if w := check("server", "", "w", "path", "ok", "direct"); !slices.Equal(w.Open, []uint16{80}) {
 		t.Errorf("open ports %v", w.Open)
 	}

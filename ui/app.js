@@ -1218,7 +1218,10 @@ function appsSection() {
     a.state === "error" && h("div", { className: "note bad" }, t("a_error", a.error), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
     a.state === "on" && [
       a.names === "wait" && h("div", { className: "note" }, t("a_names_wait")),
-      a.names === "blocked" && h("div", { className: "note bad" }, t("a_names_blocked"), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
+      a.names === "ok" && a.byFile && h("div", { className: "note" }, t("a_names_file")),
+      a.names === "blocked" && h("div", { className: "note bad" }, t("a_names_blocked"),
+        a.guards?.length > 0 && [h("p", {}, t("a_names_guard", a.guards.join(", "))), h("div", { className: "copy" }, h("code", { className: "mono" }, state.exe), h("button", { onclick: () => copy(state.exe) }, t("copy")))],
+        host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
       a.names === "ok" && d && h("div", { className: "how" }, h("h3", {}, t("a_how")),
         h("table", { className: "names" }, h("tbody", {},
           d.dns && row(d.dns, t("a_full")),
@@ -1448,6 +1451,7 @@ function settingsPage() {
           },
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      desktopSettings(),
       computersSettings(),
       h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
         state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),
@@ -1462,6 +1466,8 @@ function settingsPage() {
       aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
 }
 
+// Here, not in their own files: a window can change its size while the scripts still load.
+addEventListener("resize", () => { drawMap(); drawChart(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 // Ctrl+F goes to the search of the page, or of the devices, and Ctrl with a
 // number to a page of the menu.

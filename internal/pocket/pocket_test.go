@@ -300,17 +300,28 @@ func newWireGuard(t *testing.T, addr, allowed, dns string) (*ustack, string, *de
 	u.setup(nil, []route{{dst: netip.MustParsePrefix("0.0.0.0/0")}})
 	dev := device.NewDevice(newWgTun(u, 1420), conn.NewDefaultBind(), &device.Logger{Verbosef: device.DiscardLogf, Errorf: device.DiscardLogf})
 	t.Cleanup(dev.Close)
-	free, err := net.ListenPacket("udp", labIP+":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := free.LocalAddr().(*net.UDPAddr).Port
-	free.Close()
-	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=%s/32\n", hex.EncodeToString(sk), port, hex.EncodeToString(cpk), addr)); err != nil {
+	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\npublic_key=%s\nallowed_ip=%s/32\n", hex.EncodeToString(sk), hex.EncodeToString(cpk), addr)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.Up(); err != nil {
 		t.Fatal(err)
+	}
+	// It tells no port of its own choice without IPv6, and one that is free for
+	// IPv4 may be taken for IPv6.
+	port := 0
+	for try := 0; ; try++ {
+		free, err := net.ListenPacket("udp", labIP+":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port = free.LocalAddr().(*net.UDPAddr).Port
+		free.Close()
+		if err = dev.IpcSet(fmt.Sprintf("listen_port=%d\n", port)); err == nil {
+			break
+		}
+		if try == 9 {
+			t.Fatal(err)
+		}
 	}
 	b64 := base64.StdEncoding.EncodeToString
 	return u, fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/24\nDNS = %s\n\n[Peer] # office\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = %s:%d\n", b64(csk), addr, dns, b64(pk), allowed, labIP, port), dev

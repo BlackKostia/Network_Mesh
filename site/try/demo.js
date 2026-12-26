@@ -22,9 +22,11 @@
   });
   const link = (state, total, bytes) => ({ state, total, bytes, active: state === "on" ? 1 : 0 });
   // Which adapter a VPN has while it is on.
-  const adapters = { "nm:office": "wg0", "nm:client": "tun0", "zt:": "ztexample1" };
+  const adapters = { "nm:office": "wg0", "nm:client": "tun0", "zt:": "ztexample1", "ts:": "tailscale0" };
   const systemNets = [
     { id: "if:docker0", name: "docker0", ips: ["172.17.0.1"], subnets: ["172.17.0.0/16"] },
+    { id: "if:tailscale0", name: "tailscale0", ips: ["100.64.9.1"], subnets: [], official: { controlURL: "https://controlplane.tailscale.com", tailnet: "family.example.com", user: "family@example.com", self: "my-laptop.family-example.ts.net", keyEnds: inDays(96), names: true, peers: [
+      device("family", "photos", "linux", "100.64.9.10"), device("family", "parents-pc", "windows", "100.64.9.11", { direct: false })] } },
     { id: "if:tun0", name: "tun0", ips: ["10.80.0.6"], subnets: ["10.80.0.0/16"] },
     { id: "if:wg0", name: "wg0", ips: ["10.20.0.2"], subnets: ["10.20.0.0/24"] },
     { id: "if:wlan0", name: "wlan0", ips: ["192.168.1.20"], subnets: ["192.168.1.0/24"], internet: true },
@@ -57,7 +59,7 @@
     system: systemNets,
     bridges: [
       { id: "b1", name: L("Office printer for home", "Офісний принтер для дому"), kind: "port", from: "home", to: "nm:office", proto: "tcp", listenPort: 9100, targetHost: "10.20.0.40", targetPort: 9100, enabled: true, ...link("on", 12, 48e6) },
-      { id: "b2", name: L("Lab sensors in Docker", "Датчики лабораторії в Docker"), kind: "device", from: "if:docker0", to: "lab", targetHost: "sensor-hub", virtualIP: "10.213.77.2", enabled: true, ...link("on", 341, 96e6) },
+      { id: "b2", name: L("Lab sensors in Docker", "Датчики в Docker"), kind: "device", from: "if:docker0", to: "lab", targetHost: "sensor-hub", virtualIP: "10.213.77.2", enabled: true, ...link("on", 341, 96e6) },
     ],
     forwards: [{ id: "f1", name: L("Work database", "Робоча база даних"), profile: "work", proto: "tcp", listenHost: "127.0.0.1", listenPort: 5432, targetHost: "database", targetPort: 5432, enabled: true, ...link("on", 57, 212e6) }],
     sites: [{ id: "s1", name: L("Team wiki", "Вікі команди"), url: "https://wiki.work-example.ts.net", host: "wiki.work-example.ts.net", profile: "work", enabled: true },
@@ -72,6 +74,7 @@
       { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link" },
       { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
     ],
+    routers: [],
     vpnNames: {},
     reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "nm:office", host: "10.20.0.11", state: "ok" }] }],
     conflicts: [],
@@ -92,6 +95,15 @@
     settings: { proxyEnabled: true, proxyPort: 11055, allowDirect: false, keepRunning: true, language: lang, notify: true, updates: true, allApps: true },
     net: { supported: true, pending: false, plan: {} },
   };
+  // The router, which the visitor can add with any password.
+  const homeRouter = {
+    id: "rt1", name: L("Home router", "Домашній роутер"), net: "if:wlan0", host: "192.168.1.1", kind: "tplink", user: "admin", model: "Archer AX53",
+    traits: { timer: false, whole: true, user: false }, state: "on", seen: inDays(0), inWindow: false,
+    group: { on: true, from: "22:00", to: "07:00", days: [0, 1, 2, 3, 4], devices: [], new: false },
+    clients: [["phone", 41, L("Emma's phone", "Телефон Марійки"), 1], ["tablet", 42, L("Emma's tablet", "Планшет Марійки"), 1], ["console", 50, "PlayStation", 1], ["phone", 20, L("My phone", "Мій телефон")], ["tv", 34, L("Living room TV", "Телевізор у вітальні")], ["", 77, "", 0, 1]]
+      .map(([kind, ip, name, group, isNew]) => ({ mac: "02:00:5e:00:53:" + ip, ip: "192.168.1." + ip, name, given: name, near: { ip: "192.168.1." + ip, kind, by: "name", hidden: !kind }, online: true, group: !!group, new: !!isNew })),
+  };
+  const kids = (r) => { r.group.devices = r.clients.filter((c) => c.group).map((c) => c.mac); };
   // Another computer, which the visitor can add with any code.
   const garage = { id: "c1", name: "garage-pc", net: "home", online: true };
   const farState = {
@@ -106,6 +118,7 @@
     { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
     { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
     { id: "zt:", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
+    { id: "ts:", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
   ];
   const host = {
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
@@ -126,7 +139,7 @@
     const k = seed(id), x = ms / 1000;
     return Math.max(0.05, 0.55 + 0.3 * Math.sin(x / (17 + k % 9) + k) + 0.2 * Math.sin(x / 5.3 + k * 2) + 0.12 * Math.sin(x / 2.1 + k * 3));
   };
-  const SIZE = { "n:home": [2.4e6, 6.1e5], "n:work": [8.2e5, 3.4e5], "n:lab": [4.6e4, 9e3], "i:wg0": [3.1e5, 1.2e5], "i:tun0": [1.4e5, 3e4], "i:ztexample1": [2.2e4, 1.6e4], "i:wlan0": [3.9e6, 1.1e6], "i:docker0": [8.4e4, 5e4], "b:b1": [2e3, 6.4e4], "b:b2": [9e3, 3.8e4], "f:f1": [1.6e5, 2.4e4] };
+  const SIZE = { "n:home": [2.4e6, 6.1e5], "n:work": [8.2e5, 3.4e5], "n:lab": [4.6e4, 9e3], "i:wg0": [3.1e5, 1.2e5], "i:tun0": [1.4e5, 3e4], "i:ztexample1": [2.2e4, 1.6e4], "i:tailscale0": [1.2e5, 3.6e4], "i:wlan0": [3.9e6, 1.1e6], "i:docker0": [8.4e4, 5e4], "b:b1": [2e3, 6.4e4], "b:b2": [9e3, 3.8e4], "f:f1": [1.6e5, 2.4e4] };
   const speedOf = (id, ms) => (SIZE[id] || [3e4, 1.4e4]).map((n, i) => Math.round(n * wave(id + i, ms)));
   const isOn = (id) => {
     const key = id.slice(2);
@@ -236,6 +249,14 @@
       ];
       state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
     },
+    "router/find": async () => { await later(900); return { host: homeRouter.host, kind: "tplink", traits: homeRouter.traits }; },
+    "router/save": async (r) => { await later(700); homeRouter.name = r.name; kids(homeRouter); state.routers = [homeRouter]; return { id: homeRouter.id }; },
+    "router/remove": () => { state.routers = []; },
+    "router/look": async () => { await later(400); },
+    "router/pause": async ({ macs, until }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: true, blocked: true, until, new: false }); },
+    "router/resume": async ({ macs }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: false, blocked: false, until: undefined }); },
+    "router/group": ({ group }) => { homeRouter.group = group; for (const c of homeRouter.clients) c.group = group.devices.includes(c.mac); },
+    "router/device": ({ mac, name, group }) => { Object.assign(homeRouter.clients.find((c) => c.mac === mac), { name, given: name, group, new: false }); kids(homeRouter); },
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
@@ -264,6 +285,18 @@
     "check/all": async () => {
       await later(700);
       return [["apps", ""], ...[["profile", "profiles"], ["bridge", "bridges"], ["forward", "forwards"], ["site", "sites"]].flatMap(([k, l]) => state[l].filter((x) => x.enabled).map((x) => [k, x.id])), ...vpns.filter((v) => v.on).map((v) => ["profile", "if:" + v.devs[0]])].map(([k, id]) => report(k, id));
+    },
+    why: async ({ address, net }) => {
+      const m = address.trim().match(/^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?/i), name = m?.[2].toLowerCase(), port = +(m?.[3] || { http: 80, https: 443 }[m?.[1]] || 0);
+      if (!m) sorry();
+      const has = (p) => p.peers.some((d) => [d.name, d.dns, d.ips[0], d.addr].includes(name));
+      const nets = [...state.profiles.filter(has).map((p) => p.id), ...state.devices.filter((d) => [d.host, d.name.toLowerCase()].includes(name)).map((d) => d.net)];
+      const at = nets.includes(net) ? net : nets[0], out = { host: name, port, url: m[1] ? address.trim() : "", net: at || "", nets, open: [], steps: [] };
+      if (!at) return { ...out, steps: [step("find", "missing", name, "fail")] };
+      const p = find(state.profiles, at);
+      if (p && p.state !== "on") return { ...out, steps: [step("net", "off", p.name, "fail")] };
+      const d = p?.peers.find((x) => [x.name, x.dns, x.ips[0], x.addr].includes(name));
+      return { ...out, ...await answers["check/device"]({ profile: at, host: d?.name || name, port }) };
     },
     "check/device": async ({ profile: p, host: name, port }) => {
       await later(400);

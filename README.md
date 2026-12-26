@@ -2,7 +2,7 @@
 
 **All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, one list of devices, and bridges, sites and ports through any of them. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
-[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (57 s)](site/pages/img/demo.en.mp4)
+[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (70 s)](site/pages/img/demo.en.mp4)
 
 ![Map of bridges between networks of different kinds and Docker](site/pages/img/map.en.webp)
 
@@ -17,6 +17,7 @@ The networks in the picture are invented.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
 - **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
+- **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable. The program does it through your router: TP-Link, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear or FRITZ!Box. Only OpenWrt has been checked on the real system so far; the others are marked as trial support.
 - **VPN settings in the same window.** On Linux you can add, edit and remove WireGuard and OpenVPN connections and manage ZeroTier. A change to a running VPN is undone unless you confirm it.
 
 It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
@@ -67,9 +68,28 @@ There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCom
 
 A bridge runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
+### Pauses of the internet
+
+1. **Devices** → **Add a router**. The program tries to recognise the make; you need the password of the router's settings page, not of the Wi-Fi.
+2. Press **Pause…** next to a device: 1, 2 or 3 hours, until morning, another time, or until you enable it.
+3. **Timetable** next to the router turns off the internet of the group “Children” on the days and hours you choose.
+
+| Router | What it needs | Who ends a pause | Home network during a pause |
+|---|---|---|---|
+| TP-Link, Mercusys* | A list of blocked devices on the router's page (Archer and similar) | The program | Not available |
+| Xiaomi, Redmi* | The standard system MiWiFi | The program | Works |
+| MikroTik* | RouterOS 7 with the service www-ssl or www | The router | Works |
+| ASUS, Keenetic, FRITZ!Box* | User name and password | The program | Works |
+| Netgear* | Access Control turned on | The program | Not available |
+| OpenWrt | 22.03 or later, SSH | The router | Works |
+
+\* Trial support: checked only on imitations of the router.
+
+If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. MikroTik, ASUS and Netgear get the password unencrypted, inside your network, unless HTTPS is on in the router. Tenda, Netis, Google, UniFi and most routers from internet providers are not supported yet.
+
 ## Your data
 
-Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
+Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords of routers that you add are there too (`routers.json`), but not in a backup. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
 Network_Mesh has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 

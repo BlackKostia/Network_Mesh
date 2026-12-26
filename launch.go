@@ -4,6 +4,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -17,6 +18,7 @@ import (
 
 	"network-mesh/internal/api"
 	"network-mesh/internal/config"
+	"network-mesh/internal/desktop"
 	"network-mesh/internal/programs"
 )
 
@@ -48,6 +50,11 @@ func (w *window) connectTo(in api.Remote) error {
 		return err
 	}
 	if in.Kind == "rdp" {
+		ctx, cancel := context.WithTimeout(w.ctx, 8*time.Second)
+		defer cancel()
+		if !in.Force && !desktop.Answers(ctx, out.Addr) {
+			return &config.Error{Code: "no_desktop", Detail: in.Host}
+		}
 		return openDesktop(out.Addr, in.User, in.Host)
 	}
 	host, local, err := net.SplitHostPort(out.Addr)
@@ -60,6 +67,14 @@ func (w *window) connectTo(in api.Remote) error {
 		args = append(args, "-l", in.User)
 	}
 	return inTerminal(append(args, host))
+}
+
+// desktopHost is for the access to the desktop of this computer.
+func (w *window) desktopHost() *api.DesktopHost {
+	if !desktop.Supported {
+		return nil
+	}
+	return &api.DesktopHost{Look: desktop.Look, Set: func(on bool) error { return declined(desktop.Set(w.target.Exe, on)) }}
 }
 
 func (w *window) saveFile(name, text string) (string, error) {
