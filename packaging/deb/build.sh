@@ -34,9 +34,9 @@ Conflicts: tailscale-many
 Replaces: tailscale-many
 Provides: tailscale-many
 Recommends: pkexec | policykit-1, iptables, libayatana-appindicator3-1
-Description: manager of Tailscale, WireGuard, OpenVPN and ZeroTier networks
+Description: manager of Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks
  Keeps several Tailscale or Headscale networks connected at the same time,
- turns WireGuard, OpenVPN and ZeroTier connections on and off and changes
+ turns WireGuard, OpenVPN, ZeroTier and NetBird connections on and off and changes
  them, and builds bridges between any networks of this computer.
 EOT
 (cd "$root" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)

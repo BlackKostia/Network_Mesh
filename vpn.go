@@ -195,3 +195,9 @@ func (w *window) zeroTier(args []string) ([]vpn.ZTNetwork, error) {
 	l, err := vpn.ZeroTier(w.target.Exe, args...)
 	return l, declined(err)
 }
+
+func (w *window) netBird(server, key string) error {
+	err := vpn.JoinNetBird(server, key)
+	w.findVPNs()
+	return err
+}

@@ -11,7 +11,7 @@ cat > "$top/network-mesh.spec" <<EOT
 Name: network-mesh
 Version: $2
 Release: 1
-Summary: Manager of Tailscale, WireGuard, OpenVPN and ZeroTier networks
+Summary: Manager of Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks
 License: GPL-3.0-only
 URL: https://github.com/BlackKostia/Network_Mesh
 Requires: (iproute or iproute2), /usr/bin/pkill
@@ -22,7 +22,7 @@ Recommends: polkit, pkexec, iptables, libayatana-appindicator-gtk3, libayatana-a
 
 %description
 Keeps several Tailscale or Headscale networks connected at the same time,
-turns WireGuard, OpenVPN and ZeroTier connections on and off and changes
+turns WireGuard, OpenVPN, ZeroTier and NetBird connections on and off and changes
 them, and builds bridges between any networks of this computer.
 
 %install
