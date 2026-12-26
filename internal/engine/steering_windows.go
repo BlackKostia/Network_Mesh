@@ -150,7 +150,8 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		if len(w) == 0 || !coversProgram(have.Programs, w[0]) {
 			continue
 		}
-		r := steerRule{id: p.ID, path: w[0].Path, net: p.Net, tree: steer.Tree(w[0].Path)}
+		file := steer.Real(w[0].Path)
+		r := steerRule{id: p.ID, path: file, net: p.Net, tree: steer.Tree(file)}
 		var iface string
 		if iface, r.system = config.SystemInterface(p.Net); r.system {
 			if i, err := net.InterfaceByName(iface); err == nil {

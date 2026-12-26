@@ -231,7 +231,12 @@ func (g *guards) sync() error {
 			w = steer.NewWatch(p.Path)
 			g.watch[p.Path] = w
 		}
-		x := steer.Guarded{Files: w.Files(), Adapters: []uint64{g.luid}}
+		x := steer.Guarded{Adapters: []uint64{g.luid}}
+		for _, f := range w.Files() {
+			if validProgram(f) { // a link may have been turned to something else
+				x.Files = append(x.Files, f)
+			}
+		}
 		if p.Devices && device != 0 {
 			x.Adapters = append(x.Adapters, uint64(device))
 		}

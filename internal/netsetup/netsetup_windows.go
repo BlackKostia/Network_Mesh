@@ -220,14 +220,19 @@ func HelperArg(arg string) error {
 	if err := s.Start(); err != nil {
 		return err
 	}
-	// The plan is in effect once the adapters are there.
+	// The plan is in effect once the adapter is there. That of programs is only
+	// open to the app after no guarded program can go past it.
 	there := func(name string, wanted bool) bool {
 		_, err := net.InterfaceByName(name)
 		return !wanted || err == nil
 	}
+	open := func() bool {
+		l, _ := os.ReadDir(`\\.\pipe\`)
+		return slices.ContainsFunc(l, func(f os.DirEntry) bool { return `\\.\pipe\`+f.Name() == programsPipe })
+	}
 	for range 80 {
 		time.Sleep(250 * time.Millisecond)
-		if there(Device, a.Plan.Addr != "") && there(ProgramsDevice, len(a.Plan.Programs) > 0) {
+		if there(Device, a.Plan.Addr != "") && (len(a.Plan.Programs) == 0 || open()) {
 			return nil
 		}
 	}

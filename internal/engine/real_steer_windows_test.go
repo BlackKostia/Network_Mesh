@@ -156,6 +156,11 @@ func TestRealSteer(t *testing.T) {
 	// A launcher that starts another file, as some programs have.
 	one, inner := put("Програма один", "Update.exe"), put("Програма один", "app-1.0", "one.exe")
 	two, three, other := put("two", "two.exe"), put("three", "three.exe"), put("other", "other.exe")
+	// Some installers make a link to the current version.
+	link := filepath.Join(dir, "link")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, filepath.Dir(two)).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
 	run := func(file, do string) string {
 		c := exec.Command(file)
 		c.Env = append(os.Environ(), "NM_REAL_DO="+do)
@@ -209,12 +214,13 @@ func TestRealSteer(t *testing.T) {
 	}
 
 	is("at first", one, internet, "direct direct")
-	first, second := rule("", one, "wg:nm-one", false), rule("", two, "wg:nm-two", false)
+	first, second := rule("", one, "wg:nm-one", false), rule("", filepath.Join(link, "two.exe"), "wg:nm-two", false)
 	state("before the administrator agreed", first, "permit")
 	is("before the administrator agreed", one, internet, "direct direct")
 	a.run("permit")
 	state("while the VPN is off", first, "waiting")
 	never("while the VPN is off", one)
+	never("while the VPN is off", two)
 	is("while the VPN is off", other, internet, "direct direct")
 
 	set := func(id string, on bool) {

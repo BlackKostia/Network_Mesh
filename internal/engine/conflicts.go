@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"runtime"
 	"slices"
 
 	"network-mesh/internal/config"
@@ -59,7 +60,14 @@ func sysRoutes() []netsetup.SysRoute {
 
 func tunnel(name string) bool {
 	i, err := net.InterfaceByName(name)
-	return err == nil && i.Flags&net.FlagPointToPoint != 0
+	if err != nil || i.Flags&net.FlagPointToPoint != 0 {
+		return err == nil
+	}
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	// Windows calls WireGuard and OpenVPN ordinary adapters.
+	return slices.ContainsFunc(netsetup.Counters([]string{name}), func(c netsetup.Counter) bool { return c.Tunnel })
 }
 
 // physical reports whether an adapter is a cable or Wi-Fi, going by its name.

@@ -56,11 +56,39 @@ func Under(dir, path string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, `\`)+`\`)
 }
 
+// Real returns the path under which Windows knows a running program: without
+// links and without short names such as RUNNER~1.
+func Real(path string) string {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return path
+	}
+	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		if dir := filepath.Dir(path); dir != path { // it may come again
+			return filepath.Join(Real(dir), filepath.Base(path))
+		}
+		return path
+	}
+	defer windows.CloseHandle(h)
+	b := make([]uint16, 1<<15)
+	n, err := windows.GetFinalPathNameByHandle(h, &b[0], uint32(len(b)), 0)
+	if err != nil || n >= uint32(len(b)) {
+		return path
+	}
+	real, ok := strings.CutPrefix(windows.UTF16ToString(b[:n]), `\\?\`)
+	if !ok || strings.HasPrefix(real, `UNC\`) {
+		return path
+	}
+	return real
+}
+
 // Watch knows the files of a program.
 type Watch struct {
-	path  string
-	dir   windows.Handle
+	path  string // as in the rule, may be a link
 	mu    sync.Mutex
+	real  string
+	end   func() // of the look at the folder
 	files []string
 	stale bool
 	at    time.Time
@@ -69,20 +97,40 @@ type Watch struct {
 const maxFiles = 2000
 
 // NewWatch looks for the files, and then for changes until Close.
-func NewWatch(path string) *Watch {
-	w := &Watch{path: path, stale: true, dir: windows.InvalidHandle}
-	if t := Tree(path); t != "" {
-		p, err := windows.UTF16PtrFromString(t)
-		if err != nil {
-			return w
-		}
-		h, err := windows.CreateFile(p, windows.FILE_LIST_DIRECTORY, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
-		if err == nil {
-			w.dir = h
-			go w.follow(h)
-		}
+func NewWatch(path string) *Watch { return &Watch{path: path} }
+
+// turn follows the path when it leads to another place than before.
+func (w *Watch) turn(real string) {
+	w.leave()
+	w.real, w.stale, w.at = real, true, time.Time{}
+	t := Tree(real)
+	if t == "" {
+		return
 	}
-	return w
+	p, err := windows.UTF16PtrFromString(t)
+	if err != nil {
+		return
+	}
+	h, err := windows.CreateFile(p, windows.FILE_LIST_DIRECTORY, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err == nil {
+		gone := make(chan struct{})
+		w.end = func() {
+			// Closing waits for a call that still runs, and that could be forever.
+			for {
+				windows.CancelIoEx(h, nil)
+				select {
+				case <-gone:
+					windows.CloseHandle(h)
+					return
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		}
+		go func() {
+			defer close(gone)
+			w.follow(h)
+		}()
+	}
 }
 
 func (w *Watch) follow(h windows.Handle) {
@@ -98,20 +146,30 @@ func (w *Watch) follow(h windows.Handle) {
 	}
 }
 
+func (w *Watch) leave() {
+	if w.end != nil {
+		go w.end()
+		w.end = nil
+	}
+}
+
 // Close ends the watch.
 func (w *Watch) Close() {
-	if w.dir != windows.InvalidHandle {
-		windows.CancelIoEx(w.dir, nil)
-		windows.CloseHandle(w.dir)
-	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.leave()
 }
 
 // Files lists the .exe files. A folder that changes all the time is read only
 // now and then.
 func (w *Watch) Files() []string {
+	real := Real(w.path)
 	w.mu.Lock()
+	if real != w.real {
+		w.turn(real)
+	}
 	old := w.files
-	look := w.stale && time.Since(w.at) > 5*time.Second || w.dir == windows.InvalidHandle && time.Since(w.at) > time.Minute
+	look := w.stale && time.Since(w.at) > 5*time.Second || w.end == nil && time.Since(w.at) > time.Minute
 	if look {
 		w.stale, w.at = false, time.Now()
 	}
@@ -119,13 +177,13 @@ func (w *Watch) Files() []string {
 	if !look {
 		return old
 	}
-	out := []string{w.path}
-	if t := Tree(w.path); t != "" {
+	out := []string{real}
+	if t := Tree(real); t != "" {
 		filepath.WalkDir(t, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
-			if d.Type().IsRegular() && strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(p, w.path) {
+			if d.Type().IsRegular() && strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(p, real) {
 				if out = append(out, p); len(out) >= maxFiles {
 					return filepath.SkipAll
 				}
