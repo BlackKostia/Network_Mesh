@@ -118,6 +118,8 @@ Network_Mesh has no account and collects nothing. It asks GitHub for new version
 
 Lead developer and software engineer: Kostiantyn Nedbailo. The code is written with the help of Claude, an AI assistant by Anthropic.
 
+Additional ideas and help with development: Oleksandr Syzko.
+
 Go, with a window made with [Wails](https://wails.io) and an interface in plain HTML, CSS and JavaScript.
 
     ./build.sh                    # everything, in dist/
