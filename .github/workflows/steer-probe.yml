@@ -37,3 +37,9 @@ jobs:
       - name: Try
         env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
         run: ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=7m'
+      - name: OpenVPN
+        if: ${{ !cancelled() && matrix.arch == 'amd64' }}
+        env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
+        run: |
+          choco install openvpn -y --no-progress | Select-Object -Last 5
+          ./real.test.exe '-test.run=^TestRealOpenVPN$' '-test.v' '-test.timeout=5m'
