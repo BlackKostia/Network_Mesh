@@ -1,0 +1,42 @@
+# Temporary: tries out ways for single programs on real Windows.
+name: Steer probe
+on:
+  push:
+    branches: [claude/project-thread-gcul8v]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: amd64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -c -o steer.exe ./internal/steer
+      - name: Drivers
+        run: |
+          $base = 'https://download.wireguard.com/windows-client/'
+          $msi = [regex]::Matches((Invoke-WebRequest $base).Content, 'wireguard-${{ matrix.arch }}-[0-9.]+\.msi') | ForEach-Object Value | Sort-Object -Unique | Select-Object -Last 1
+          $msi
+          Invoke-WebRequest "$base$msi" -OutFile wg.msi
+          Get-AuthenticodeSignature wg.msi | Format-List Status,SignerCertificate
+          Start-Process -Wait msiexec '/i','wg.msi','/qn','DO_NOT_LAUNCH=1'
+          Invoke-WebRequest https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile w.zip
+          if ((Get-FileHash w.zip).Hash -ne '07C256185D6EE3652E09FA55C0B673E2624B565E02C4B9091C79CA7D2F24EF51') { throw 'wrong file' }
+          Expand-Archive w.zip w
+          Copy-Item w/wintun/bin/${{ matrix.arch }}/wintun.dll .
+          Get-ComputerInfo OsName,OsVersion | Format-List
+      - name: Try
+        env: { NM_REAL_STEER: 1 }
+        run: ./steer.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=15m'
