@@ -1,0 +1,97 @@
+package netsetup
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+)
+
+// NamesOrder is what the app tells the service that holds the adapter when the
+// system does not ask it about names. It travels between the packets.
+type NamesOrder struct {
+	// Again applies the rules for names once more.
+	Again bool `json:"again,omitempty"`
+	// Hosts are names with their addresses for the hosts file of the system,
+	// where Windows also finds them when another program keeps the questions
+	// from arriving. None removes those of before.
+	Hosts map[string]string `json:"hosts,omitempty"`
+}
+
+// orderMark starts an order. A packet starts with the version of IP, 4 or 6.
+const orderMark = 1
+
+// maxOrder is what fits into one message.
+const maxOrder = 60000
+
+const (
+	hostsBegin = "\r\n# Network_Mesh begin (removed when its mode for all programs is off)\r\n"
+	hostsEnd   = "# Network_Mesh end\r\n"
+)
+
+var errHostsEncoding = errors.New("the hosts file is not a plain text file")
+
+// allowedHosts keeps only names and addresses that the administrator has
+// agreed to: names in the domains of the plan, and addresses in its networks.
+func allowedHosts(p Plan, hosts map[string]string) map[string]string {
+	var nets []netip.Prefix
+	for _, s := range append([]string{p.Addr}, p.Routes...) {
+		if n, err := netip.ParsePrefix(s); err == nil {
+			nets = append(nets, n.Masked())
+		}
+	}
+	out := map[string]string{}
+	for name, addr := range hosts {
+		ip, err := netip.ParseAddr(addr)
+		if err != nil || !ip.Is4() || len(name) > 253 || !domainRE.MatchString(name) ||
+			!slices.ContainsFunc(nets, func(n netip.Prefix) bool { return n.Contains(ip) }) ||
+			!slices.ContainsFunc(p.Domains, func(d string) bool {
+				return name == d && strings.Contains(d, ".") || strings.HasSuffix(name, "."+d)
+			}) {
+			continue
+		}
+		out[name] = ip.String()
+	}
+	return out
+}
+
+// withHosts replaces our part of the hosts file and leaves every other byte as
+// it is. Names that the file already has stay with their owner.
+func withHosts(file []byte, hosts map[string]string) ([]byte, error) {
+	if bytes.HasPrefix(file, []byte{0xff, 0xfe}) || bytes.HasPrefix(file, []byte{0xfe, 0xff}) || bytes.IndexByte(file, 0) >= 0 {
+		return nil, errHostsEncoding
+	}
+	for {
+		i := bytes.Index(file, []byte(hostsBegin))
+		if i < 0 {
+			break
+		}
+		n := bytes.Index(file[i:], []byte(hostsEnd))
+		if n < 0 { // somebody has cut it; only the mark is surely ours
+			n = len(hostsBegin) - len(hostsEnd)
+		}
+		file = slices.Concat(file[:i], file[i+n+len(hostsEnd):])
+	}
+	theirs := map[string]bool{}
+	for line := range strings.Lines(string(file)) {
+		line, _, _ = strings.Cut(line, "#")
+		if f := strings.Fields(line); len(f) > 1 {
+			for _, name := range f[1:] {
+				theirs[strings.ToLower(name)] = true
+			}
+		}
+	}
+	var lines []string
+	for name, ip := range hosts {
+		if !theirs[name] {
+			lines = append(lines, fmt.Sprintf("%s %s\r\n", ip, name))
+		}
+	}
+	if len(lines) == 0 {
+		return file, nil
+	}
+	slices.Sort(lines)
+	return slices.Concat(file, []byte(hostsBegin), []byte(strings.Join(lines, "")), []byte(hostsEnd)), nil
+}

@@ -143,6 +143,9 @@ jobs:
       - name: All programs, bridges and the service
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealAllApps$' '-test.v' '-test.timeout=15m'
+      - name: Names that something keeps away
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealNames$' '-test.v' '-test.timeout=8m'
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: |

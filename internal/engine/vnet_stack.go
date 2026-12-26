@@ -53,6 +53,9 @@ type adapter struct {
 	pick func(dst netip.AddrPort) *vroute
 }
 
+// order tells the holder of the adapter what to do about names.
+func (a *adapter) order(o netsetup.NamesOrder) bool { return netsetup.OrderNames(a.tun, o) }
+
 // adapterLocked opens the adapter on first use.
 func (m *Manager) adapterLocked() (*adapter, error) {
 	if m.adapter != nil && !m.adapter.dead() {

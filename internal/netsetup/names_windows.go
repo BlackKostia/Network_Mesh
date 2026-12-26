@@ -1,0 +1,161 @@
+package netsetup
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+)
+
+// OrderNames passes an order to the service. It is false if that is not
+// possible.
+func OrderNames(adapter io.Writer, o NamesOrder) bool {
+	b, err := json.Marshal(o)
+	if err != nil || len(b) > maxOrder {
+		return false
+	}
+	_, err = adapter.Write(append([]byte{orderMark}, b...))
+	return err == nil
+}
+
+// obey carries out orders until there are no more.
+func obey(orders <-chan []byte, luid winipcfg.LUID, plan Plan) {
+	refused := false
+	for b := range orders {
+		var o NamesOrder
+		if json.Unmarshal(b, &o) != nil {
+			continue
+		}
+		if o.Again {
+			setNames(luid, plan)
+		}
+		if refused { // a program protects the file, and that is final
+			continue
+		}
+		refused = errors.Is(setHosts(allowedHosts(plan, o.Hosts)), os.ErrPermission)
+	}
+}
+
+func hostsFile() (string, error) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\Tcpip\Parameters`, registry.QUERY_VALUE)
+	if err == nil {
+		defer k.Close()
+		if dir, _, err := k.GetStringValue("DataBasePath"); err == nil {
+			if dir, err = registry.ExpandString(dir); err == nil && filepath.IsAbs(dir) {
+				return filepath.Join(dir, "hosts"), nil
+			}
+		}
+	}
+	dir, err := windows.GetSystemDirectory()
+	return filepath.Join(dir, "drivers", "etc", "hosts"), err
+}
+
+// setHosts writes our part of the hosts file. If somebody protects the file,
+// it stays as it is: that is for the user to decide.
+func setHosts(hosts map[string]string) error {
+	path, err := hostsFile()
+	if err != nil {
+		return err
+	}
+	old, err := os.ReadFile(path)
+	if err != nil && (!errors.Is(err, os.ErrNotExist) || len(hosts) == 0) {
+		return err
+	}
+	b, err := withHosts(old, hosts)
+	if err != nil || string(b) == string(old) {
+		return err
+	}
+	for range 10 {
+		// The DNS client reads the file at times.
+		if err = overwrite(path, old, b); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	flushNames()
+	return err
+}
+
+// overwrite keeps the file itself, with the rights that it has. If it fails,
+// the file gets its old text back.
+func overwrite(path string, old, b []byte) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	put := func(b []byte) error {
+		_, err := f.WriteAt(b, 0)
+		return errors.Join(err, f.Truncate(int64(len(b))))
+	}
+	if err := put(b); err != nil {
+		put(old)
+		return err
+	}
+	return nil
+}
+
+func flushNames() {
+	windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache").Call()
+}
+
+// dropEmptyPolicy removes the policy key for name rules if nothing is in it.
+// Its mere presence makes Windows ignore all rules but those of an
+// organization, and programs leave it behind.
+func dropEmptyPolicy() (dropped bool) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, rulesPolicy, registry.READ)
+	if err != nil {
+		return false
+	}
+	i, err := k.Stat()
+	k.Close()
+	return err == nil && i.SubKeyCount == 0 && i.ValueCount == 0 && registry.DeleteKey(registry.LOCAL_MACHINE, rulesPolicy) == nil
+}
+
+// rereadNames tells the DNS client that its parameters have changed.
+func rereadNames() {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return
+	}
+	defer windows.CloseServiceHandle(m)
+	s, err := windows.OpenService(m, windows.StringToUTF16Ptr("Dnscache"), windows.SERVICE_PAUSE_CONTINUE)
+	if err != nil {
+		return
+	}
+	defer windows.CloseServiceHandle(s)
+	var st windows.SERVICE_STATUS
+	windows.ControlService(s, windows.SERVICE_CONTROL_PARAMCHANGE, &st)
+}
+
+// Guards lists programs that protect the computer and may keep names away.
+// Windows' own does not.
+func Guards() (out []string) {
+	const base = `SOFTWARE\Microsoft\Security Center\Provider\Av`
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, base, registry.READ|registry.WOW64_64KEY)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	ids, _ := k.ReadSubKeyNames(0)
+	for _, id := range ids {
+		p, err := registry.OpenKey(registry.LOCAL_MACHINE, base+`\`+id, registry.QUERY_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			continue
+		}
+		name, _, _ := p.GetStringValue("DISPLAYNAME")
+		p.Close()
+		if name != "" && !strings.Contains(name, "Defender") && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}

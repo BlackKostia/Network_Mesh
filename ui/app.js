@@ -1218,7 +1218,10 @@ function appsSection() {
     a.state === "error" && h("div", { className: "note bad" }, t("a_error", a.error), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
     a.state === "on" && [
       a.names === "wait" && h("div", { className: "note" }, t("a_names_wait")),
-      a.names === "blocked" && h("div", { className: "note bad" }, t("a_names_blocked"), host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
+      a.names === "ok" && a.byFile && h("div", { className: "note" }, t("a_names_file")),
+      a.names === "blocked" && h("div", { className: "note bad" }, t("a_names_blocked"),
+        a.guards?.length > 0 && [h("p", {}, t("a_names_guard", a.guards.join(", "))), h("div", { className: "copy" }, h("code", { className: "mono" }, state.exe), h("button", { onclick: () => copy(state.exe) }, t("copy")))],
+        host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
       a.names === "ok" && d && h("div", { className: "how" }, h("h3", {}, t("a_how")),
         h("table", { className: "names" }, h("tbody", {},
           d.dns && row(d.dns, t("a_full")),
