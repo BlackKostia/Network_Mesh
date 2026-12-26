@@ -32,6 +32,7 @@ const (
 	byMaker  = "maker"
 	byPorts  = "ports" // the services that it offers
 	byHiding = "hiding"
+	byRouter = "router" // it is behind another router, see through
 )
 
 // sure is the weight of a clue that leaves no doubt.
@@ -128,6 +129,10 @@ func describe(d *Nearby, k *known) {
 	if k.asked && d.Hidden && len(clues) == 0 && !virtualMAC(k.mac) {
 		clues = append(clues, clue{kPhone, 1, byHiding})
 	}
+	// The televisions and gadgets of these makers tell what they are.
+	if k.asked && len(clues) == 0 && phoneMakers.MatchString(by) {
+		clues = append(clues, clue{kPhone, 1, byMaker})
+	}
 	d.Kind, d.Sure, d.By = judge(clues)
 }
 
@@ -160,6 +165,8 @@ func judge(clues []clue) (kind string, isSure bool, by string) {
 
 // chips are makers whose adapters are inside the devices of others.
 var chips = regexp.MustCompile(`(?i)^(Intel|InPro Comm|Espressif|Realtek|Murata|AzureWave|Lite-?on|Hon Hai|Broadcom|MediaTek|Qualcomm|Universal Global|Chongqing Fugui|Cloud Network|Texas Instruments|Wistron|Quanta|Compal|Pegatron|Bilian|Shenzhen Bilian|Fn-Link|Hui Zhou Gaoshengda|AMPAK|Sichuan AI-Link|Rivet|Silicon Lab)`)
+
+var phoneMakers = regexp.MustCompile(`^(Xiaomi|Samsung)$`)
 
 var makerKinds = []struct {
 	is     *regexp.Regexp

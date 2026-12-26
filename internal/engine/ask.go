@@ -110,6 +110,7 @@ func (q *asker) one(ip netip.Addr) {
 		q.send(netip.AddrPortFrom(ip, 3702), b)
 	}
 	q.send(netip.AddrPortFrom(ip, 137), netbiosQuestion)
+	q.send(netip.AddrPortFrom(ip, 54321), miioHello)
 }
 
 // ports looks for a few services that only some kinds of devices offer. No
@@ -186,6 +187,10 @@ func (q *asker) listen() {
 			}
 		case bytes.Contains(b, []byte("Envelope")):
 			q.note(ip, func(t *told) { wsdAnswer(b, t) })
+		case at.Port() == 54321:
+			if len(b) >= 32 && b[0] == 0x21 && b[1] == 0x31 {
+				q.note(ip, func(t *told) { t.add(kHome, sure, byItself) })
+			}
 		case at.Port() == 137:
 			q.note(ip, func(t *told) { netbiosAnswer(b, t) })
 		default:
@@ -525,6 +530,11 @@ func wsdAnswer(b []byte, t *told) {
 		}
 	}
 }
+
+/* The smart home of Xiaomi */
+
+// miioHello asks for the number of a device. Phones do not know it.
+var miioHello = append([]byte{0x21, 0x31, 0, 0x20}, bytes.Repeat([]byte{0xff}, 28)...)
 
 /* NetBIOS */
 

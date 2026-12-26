@@ -5,6 +5,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,14 +22,15 @@ type Nearby struct {
 	IP      string `json:"ip"`
 	Name    string `json:"name,omitempty"`
 	Gateway bool   `json:"gateway,omitempty"`
-	Kind    string `json:"kind,omitempty"`   // such as phone; see the kinds in clues.go
-	Sure    bool   `json:"sure,omitempty"`   // the device itself said what it is
-	By      string `json:"by,omitempty"`     // what the kind was taken from
-	Maker   string `json:"maker,omitempty"`  // of the device
-	Chip    string `json:"chip,omitempty"`   // the maker of only its network adapter
-	Model   string `json:"model,omitempty"`  // as the device tells it
-	Hidden  bool   `json:"hidden,omitempty"` // its hardware address is made up
-	Last    int64  `json:"last,omitempty"`   // when it was seen, if it is not now: milliseconds
+	Kind    string `json:"kind,omitempty"`    // such as phone; see the kinds in clues.go
+	Sure    bool   `json:"sure,omitempty"`    // the device itself said what it is
+	By      string `json:"by,omitempty"`      // what the kind was taken from
+	Maker   string `json:"maker,omitempty"`   // of the device
+	Chip    string `json:"chip,omitempty"`    // the maker of only its network adapter
+	Model   string `json:"model,omitempty"`   // as the device tells it
+	Hidden  bool   `json:"hidden,omitempty"`  // its hardware address is made up
+	Through bool   `json:"through,omitempty"` // another router or a Wi-Fi repeater, which shows its own hardware address
+	Last    int64  `json:"last,omitempty"`    // when it was seen, if it is not now: milliseconds
 }
 
 type neighbor struct {
@@ -45,6 +47,7 @@ type nearby struct {
 	gates []netip.Addr
 	known map[netip.Addr]*known
 	kept  map[netip.Addr]kept
+	many  map[[6]byte]bool // hardware addresses that several devices had at once
 }
 
 // kept is a device that was seen. The system soon forgets quiet ones, such as
@@ -84,6 +87,15 @@ func (x neighbor) ours() bool {
 	return physical(x.iface, tunnel) && x.ip.Is4() && !x.ip.IsMulticast() && !x.ip.IsLinkLocalUnicast() && x.ip.As4()[3] != 255
 }
 
+// lanVPN are programs that make a network like a cable one. Its router is only
+// an address that the program itself made up.
+var lanVPN = regexp.MustCompile(`(?i)^(radmin|hamachi|logmein)`)
+
+// device reports whether a neighbour belongs into the list.
+func (n *nearby) device(x neighbor) bool {
+	return x.ours() && !(lanVPN.MatchString(x.iface) && slices.Contains(n.gates, x.ip))
+}
+
 // keep remembers who is there now, and returns those who were there before.
 func (n *nearby) keep(now time.Time) (gone []kept) {
 	routers, here := map[string][6]byte{}, map[[6]byte]bool{}
@@ -93,11 +105,14 @@ func (n *nearby) keep(now time.Time) (gone []kept) {
 		}
 	}
 	if n.kept == nil {
-		n.kept = map[netip.Addr]kept{}
+		n.kept, n.many = map[netip.Addr]kept{}, map[[6]byte]bool{}
 	}
 	for _, x := range n.seen {
-		if x.ours() {
+		if n.device(x) {
 			n.kept[x.ip] = kept{x, n.at, routers[x.iface]}
+			if here[x.mac] {
+				n.many[x.mac] = true
+			}
 			here[x.mac] = x.mac != [6]byte{}
 		}
 	}
@@ -106,13 +121,51 @@ func (n *nearby) keep(now time.Time) (gone []kept) {
 			continue
 		}
 		router, ok := routers[k.iface]
-		if here[k.mac] || now.Sub(k.at) > keepFor || ok && router != k.router {
+		if here[k.mac] && !n.many[k.mac] || now.Sub(k.at) > keepFor || ok && router != k.router {
 			delete(n.kept, ip)
 		} else {
 			gone = append(gone, k)
 		}
 	}
 	return gone
+}
+
+// through finds devices behind a second router or a Wi-Fi repeater. Many of
+// those answer for their devices with their own hardware address, so that its
+// maker says nothing about the device.
+func (n *nearby) through(list []Nearby) {
+	mac := func(d *Nearby) (*known, [6]byte) {
+		k := n.known[netip.MustParseAddr(d.IP)]
+		if k == nil {
+			return &known{}, [6]byte{}
+		}
+		return k, k.mac
+	}
+	for i := range list {
+		d := &list[i]
+		k, m := mac(d)
+		if m == [6]byte{} || d.Gateway || d.Name != "" || d.Model != "" || len(k.told.clues) > 0 {
+			continue
+		}
+		d.Through = n.many[m] || slices.ContainsFunc(list, func(r Nearby) bool {
+			_, o := mac(&r)
+			return r.Kind == kRouter && r.Net == d.Net && r.IP != d.IP && sameBox(m, o)
+		})
+		if d.Through {
+			d.Maker, d.Chip, d.Hidden, d.Kind, d.Sure, d.By = "", "", false, "", false, ""
+			if k.asked {
+				d.Kind, d.By = kPhone, byRouter
+			}
+		}
+	}
+}
+
+// sameBox reports whether two hardware addresses are of one router: they
+// follow each other, or differ only in the mark of a made up address.
+func sameBox(a, b [6]byte) bool {
+	a[0], b[0] = a[0]&^2, b[0]&^2
+	diff := int(a[5]) - int(b[5])
+	return [5]byte(a[:5]) == [5]byte(b[:5]) && diff >= -4 && diff <= 4
 }
 
 // list returns what was seen, and looks up new names for the next time.
@@ -126,7 +179,7 @@ func (n *nearby) list() []Nearby {
 	out := []Nearby{}
 	var ask []neighbor
 	for _, x := range n.seen {
-		if !x.ours() {
+		if !n.device(x) {
 			continue
 		}
 		k := n.known[x.ip]
@@ -154,6 +207,7 @@ func (n *nearby) list() []Nearby {
 			out = append(out, d)
 		}
 	}
+	n.through(out)
 	slices.SortFunc(out, func(a, b Nearby) int {
 		return cmp.Or(cmp.Compare(a.Net, b.Net), netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))
 	})

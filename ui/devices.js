@@ -5,8 +5,8 @@
 let inNetwork = "", query = "";
 const pings = {}; // by device: { text, look, at }
 
-// nearName calls a device without a name by its maker or by what it is.
-const nearName = (d) => [d.sure && t("dk_" + d.kind), d.maker].filter(Boolean).join(" ") || (d.kind ? kindWords(d.kind, d.sure) : d.ip);
+// nearName calls a device without a name by what it is and its maker.
+const nearName = (d) => d.maker && !d.sure ? t("dk_of", d.maker) : [d.sure && t("dk_" + d.kind), d.maker].filter(Boolean).join(" ") || (d.kind ? kindWords(d.kind, d.sure) : d.ip);
 // kindOf says what a device is, if anything tells it: [kind, sure].
 function kindOf(d) {
   if (d.near?.kind) return [d.near.kind, d.near.sure];
@@ -20,9 +20,9 @@ function aboutNear(d) {
   if (!x) return [];
   const by = !x.sure && x.by === "itself" ? "hint" : x.by;
   return [
-    x.kind && !(d.from === "near" && !x.name && (x.sure || !x.maker)) && h("span", { title: t("dk_" + by) }, kindWords(x.kind, x.sure)),
+    x.kind && !(d.from === "near" && !x.name && (x.sure || !x.maker)) && h("span", { title: t(by === "router" ? "dk_by_router" : "dk_" + by) }, kindWords(x.kind, x.sure)),
     d.name !== nearName(x) && x.maker, x.model,
-    !x.maker && x.chip && t("dk_chip", x.chip), !x.maker && x.hidden && h("span", { title: t("dk_hidden_h") }, t("dk_hidden")),
+    x.through && t("dk_through"), !x.maker && x.chip && t("dk_chip", x.chip), !x.maker && x.hidden && h("span", { title: t("dk_hidden_h") }, t("dk_hidden")),
   ].filter(Boolean);
 }
 
