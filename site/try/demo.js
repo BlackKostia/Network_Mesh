@@ -261,7 +261,7 @@
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
-    "host/apps": () => [["Firefox", "firefox"], ["Thunderbird", "thunderbird"], ["DBeaver", "dbeaver"]].map(([name, command]) => ({ name, command })),
+    "host/apps": () => [["Firefox", "firefox", true], ["Thunderbird", "thunderbird"], ["DBeaver", "dbeaver"]].map(([name, command, browser]) => ({ name, command, browser })),
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
     "invite/save": (v) => {

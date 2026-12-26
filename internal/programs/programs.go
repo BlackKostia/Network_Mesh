@@ -25,6 +25,10 @@ import (
 type App struct {
 	Name    string `json:"name"`
 	Command string `json:"command"`
+	// Find has other words that people may look for, such as the name in
+	// English.
+	Find    string `json:"find,omitempty"`
+	Browser bool   `json:"browser,omitempty"`
 }
 
 // Options say how to start.

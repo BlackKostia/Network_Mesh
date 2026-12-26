@@ -45,8 +45,8 @@ func TestLook(t *testing.T) {
 
 func TestEntry(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a.desktop")
-	os.WriteFile(file, []byte("[Desktop Entry]\nType=Application\nName=Files\nName[uk]=Файли\nExec=nautilus --new-window %U\n[Desktop Action x]\nExec=no\n"), 0o644)
-	if a, ok := parseEntry(file, "uk"); !ok || a != (App{"Файли", "nautilus --new-window"}) {
+	os.WriteFile(file, []byte("[Desktop Entry]\nType=Application\nName=Files\nName[uk]=Файли\nKeywords=folder;\nCategories=GNOME;WebBrowser;\nExec=nautilus --new-window %U\n[Desktop Action x]\nExec=no\n"), 0o644)
+	if a, ok := parseEntry(file, "uk"); !ok || a != (App{"Файли", "nautilus --new-window", "Files   folder;", true}) {
 		t.Errorf("%+v %v", a, ok)
 	}
 }

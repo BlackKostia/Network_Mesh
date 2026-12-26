@@ -41,7 +41,7 @@ func Installed(string) []App {
 			if nice := browserNames[strings.ToLower(name)]; nice != "" {
 				name = nice
 			}
-			a := App{Name: name, Command: `"` + path + `"`}
+			a := App{Name: name, Command: `"` + path + `"`, Browser: familyOf(path) != other}
 			if _, err := os.Stat(path); err == nil && !slices.ContainsFunc(out, func(o App) bool { return strings.EqualFold(o.Command, a.Command) }) {
 				out = append(out, a)
 			}
