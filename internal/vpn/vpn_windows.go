@@ -467,22 +467,30 @@ func Import(path string) (string, error) {
 	// A folder of its own, as OpenVPN makes it, because files such as ca.crt often
 	// have the same name.
 	dir := filepath.Join(openvpnFolders()[0], name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
+	// Everything is read first, so that no keys stay behind if a file is missing.
+	parts := map[string][]byte{name + ".ovpn": b}
 	for _, f := range openvpnParts(string(b)) {
 		part, err := os.ReadFile(filepath.Join(filepath.Dir(path), f))
 		if errors.Is(err, os.ErrNotExist) {
 			return "", &config.Error{Code: "vpn_part", Detail: f}
+		} else if err != nil {
+			return "", err
 		}
-		if err == nil {
-			err = os.WriteFile(filepath.Join(dir, f), part, 0o600)
-		}
-		if err != nil {
+		parts[f] = part
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	for f, part := range parts {
+		if err := os.WriteFile(filepath.Join(dir, f), part, 0o600); err != nil {
+			for f := range parts {
+				os.Remove(filepath.Join(dir, f))
+			}
+			os.Remove(dir)
 			return "", err
 		}
 	}
-	return "ovpn:" + name, os.WriteFile(filepath.Join(dir, name+".ovpn"), b, 0o600)
+	return "ovpn:" + name, nil
 }
 
 // openvpnParts lists the files next to a configuration that it needs.

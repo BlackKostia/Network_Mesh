@@ -333,7 +333,13 @@ func Remove(id string) error {
 	if m != "nm" || !uuidRE.MatchString(uuid) {
 		return errUnknown
 	}
+	files := keyFiles(uuid)
 	_, err := system("nmcli", "connection", "delete", "uuid", uuid)
+	if err == nil {
+		for _, f := range files {
+			os.Remove(f)
+		}
+	}
 	return err
 }
 
