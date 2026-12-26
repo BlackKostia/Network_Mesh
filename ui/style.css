@@ -526,3 +526,9 @@ dialog .body { display: contents; }
   .times { grid-template-columns: 1fr 1fr; }
   .devices.internet td:nth-child(4) { grid-area: 1 / 2 / 3 / 3; }
 }
+.mykey { display: grid; gap: 6px; justify-items: start; }
+.mykey[hidden] { display: none; }
+.mykey > .row { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 8px 8px 12px; }
+.mykey code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.mykey .quiet { padding: 3px 0; color: var(--dim); }
+.mykey ~ .note .row { margin-top: 8px; }

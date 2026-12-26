@@ -13,7 +13,7 @@ const MANUAL = {
         "На сторінці **Мережі** натисніть **Додати** й виберіть, що вам дали:",
         { names: [
           ["Tailscale або Headscale", "Виберіть **Обліковий запис Tailscale** або **Адресу сервера Headscale** та увійдіть. Потім увімкніть **Для всіх програм** на сторінці **Програми й сайти**."],
-          ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard**. Увімкніть перемикач."],
+          ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard** і надішліть показаний ключ тому, хто керує сервером. Увімкніть перемикач."],
           ["OpenVPN", "Так само, але файл .ovpn. Якщо потрібні ім'я та пароль, програма їх запитає."],
           ["ZeroTier", "Встановіть програму ZeroTier, а тут виберіть **Код мережі ZeroTier** і впишіть 16 символів."],
           ["Wi-Fi, Ethernet, Docker", "Додавати не треба. Програма бачить їх сама, вони є у списках мостів і в статистиці."]], plain: true },
@@ -70,7 +70,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "Файл .conf, ключі та мережі через сервер", [
-        ["На сторінці **Мережі** натисніть **Додати**. Якщо є файл .conf, виберіть **Файл налаштувань**, а якщо лише ключі й адреси, **Параметри WireGuard**.", "Увімкніть перемикач.", "Звертайтеся до пристроїв за адресою."],
+        ["На сторінці **Мережі** натисніть **Додати**. Якщо є файл .conf, виберіть **Файл налаштувань**, а якщо його немає, **Параметри WireGuard**.", "Без файлу: скопіюйте показаний публічний ключ і надішліть його тому, хто керує сервером. У відповідь отримаєте адреси й ключ сервера. Вікно тим часом можна закрити.", "Увімкніть перемикач.", "Звертайтеся до пристроїв за адресою."],
         { code: "ssh user@10.9.0.5" },
         "**Особливості**",
         { list: [
@@ -477,7 +477,7 @@ const MANUAL = {
         "Press **Add** on the **Networks** page and choose what you got:",
         { names: [
           ["Tailscale or Headscale", "Choose **A Tailscale account** or **The address of a Headscale server** and sign in. Then turn on **For all programs** on the **Apps and sites** page."],
-          ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings**. Turn on the switch."],
+          ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings** and send the key shown there to whoever runs the server. Turn on the switch."],
           ["OpenVPN", "The same, with an .ovpn file. If it needs a name and password, the program asks for them."],
           ["ZeroTier", "Install the ZeroTier program, then choose **A ZeroTier network ID** here and enter the 16 characters."],
           ["Wi-Fi, Ethernet, Docker", "Nothing to add. The program sees them by itself and lists them for bridges and in the statistics."]], plain: true },
@@ -534,7 +534,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "The .conf file, keys and networks through the server", [
-        ["Press **Add** on the **Networks** page. With a .conf file choose **A settings file**, with just keys and addresses **WireGuard settings**.", "Turn on the switch.", "Use the addresses of the devices."],
+        ["Press **Add** on the **Networks** page. With a .conf file choose **A settings file**, without one **WireGuard settings**.", "Without a file: copy the public key shown and send it to whoever runs the server. You get the addresses and the key of the server back. You can close the window meanwhile.", "Turn on the switch.", "Use the addresses of the devices."],
         { code: "ssh user@10.9.0.5" },
         "**What is special**",
         { list: [

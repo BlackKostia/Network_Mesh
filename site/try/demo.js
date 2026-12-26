@@ -318,6 +318,7 @@
       settingsOf[id] = { id, kind: "WireGuard", name, auto: false, dns: [], routes: [], search: [], metric: -1, wireguard: { interface: name, addresses: [get("Address")], peerRoutes: true, peers: [{ publicKey: get("PublicKey"), endpoint: get("Endpoint"), allowedIPs: get("AllowedIPs").split(", "), keepAlive: 25 }] } };
       return { id };
     },
+    "host/vpnnewkey": ({ fresh }) => ({ public: fresh ? "Vh4zN2sYqk0bTj8uWm3cRx7eLp1aGd5oKf9iQn6tXwE=" : "k3Jd8sLq2vYx5bNc7mTf0pRz4gHw6uEa9iOe1rXyWkM=" }),
     "host/vpnremove": ({ id }) => {
       vpns.splice(vpns.findIndex((v) => v.id === id), 1);
       state.bridges = state.bridges.filter((b) => b.from !== id && b.to !== id);

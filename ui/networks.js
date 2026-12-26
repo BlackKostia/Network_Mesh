@@ -330,11 +330,32 @@ async function imported({ id }) {
   else toast(t("ad_ready", x.name));
 }
 
-function wireguardForm() {
+async function wireguardForm() {
+  let key = ""; // the public part; the private one stays in the program
+  try { key = (await api("host/vpnnewkey", {})).public; } catch (e) { toast(e.message); }
   const mono = { className: "mono" }, area = h("textarea", { name: "whole", className: "mono", rows: 7, spellcheck: false, placeholder: "[Interface]\nPrivateKey = …" });
+  const shown = h("code", { className: "mono" }, key);
+  const priv = h("input", { type: "password", name: "private", className: "mono", autocomplete: "off", required: true, disabled: !!key });
+  const mine = h("div", { className: "mykey" }, h("div", { className: "row" }, shown, h("button", { type: "button", onclick: () => copy(key) }, t("copy"))),
+    h("p", { className: "dim small" }, t("ad_key_h")),
+    h("button", { type: "button", className: "quiet", onclick: () => { fresh.hidden = false; } }, t("ad_key_fresh")));
+  // A second click, because the other side may have the old key already.
+  const fresh = h("div", { className: "note", hidden: true }, t("ad_key_fresh_q"), h("div", { className: "row" },
+    h("button", { type: "button", onclick: async () => {
+      try { key = (await api("host/vpnnewkey", { fresh: true })).public; } catch (e) { return toast(e.message); }
+      shown.textContent = key;
+      fresh.hidden = true;
+    } }, t("ad_key_fresh_yes")), h("button", { type: "button", onclick: () => { fresh.hidden = true; } }, t("cancel"))));
+  const own = h("details", { open: !key, ontoggle: () => {
+    priv.disabled = !own.open || paste.open;
+    mine.hidden = own.open || !key;
+    fresh.hidden = true;
+  } }, h("summary", {}, t("ad_key_own")), h("div", {}, field(t("v_private"), priv)));
+  mine.hidden = !key;
   const parts = h("div", { style: "display:grid;gap:14px" },
+    h("div", { className: "field" }, h("span", {}, t("ad_key")), mine, fresh, own),
+    h("p", { className: "dim small" }, t("ad_from_server")),
     field(t("v_addresses"), text("address", "", { ...mono, required: true, placeholder: "10.9.0.2/24" })),
-    field(t("v_private"), h("input", { type: "password", name: "private", className: "mono", autocomplete: "off", required: true })),
     field(t("v_public") + " " + t("ad_of_server"), text("public", "", { ...mono, required: true })),
     field(t("v_endpoint"), text("endpoint", "", { ...mono, required: true, placeholder: "vpn.example.com:51820" })),
     field(t("v_allowed"), text("allowed", "", { ...mono, required: true, placeholder: "10.9.0.0/24" }), t("ad_allowed_h")),
@@ -343,7 +364,7 @@ function wireguardForm() {
       field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")))));
   const paste = h("details", { ontoggle: () => {
     parts.hidden = paste.open;
-    for (const e of parts.querySelectorAll("input")) e.disabled = paste.open;
+    for (const e of parts.querySelectorAll("input")) e.disabled = paste.open || e === priv && !own.open;
   } }, h("summary", {}, t("ad_paste")), h("div", {}, area));
   dialog(addTitle("WireGuard"), [field(t("f_name"), text("name", "", { required: true, placeholder: "office", maxLength: 15 }), t("ad_name_h")), parts, paste], async (d) => {
     const v = (k) => (d.get(k) || "").trim(), line = (k, x) => x ? `${k} = ${x}\n` : "";
@@ -351,12 +372,13 @@ function wireguardForm() {
     let conf = paste.open ? v("whole") + "\n" : "";
     if (paste.open && !/\[Interface\]/i.test(conf)) throw new Error(t("ad_no_conf"));
     if (!paste.open) {
-      const key = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
+      const valid = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
       for (const a of [...words(v("address")), ...words(v("allowed")), ...words(v("dns"))]) if (!isAddress(a)) throw new Error(t("e_vpn_address", a));
       if (!/^\S+:\d+$/.test(v("endpoint"))) throw new Error(t("e_vpn_endpoint", v("endpoint")));
-      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", key("private")) + line("DNS", words(v("dns")).join(", "))
-        + "\n[Peer]\n" + line("PublicKey", key("public")) + line("PresharedKey", key("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
+      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", valid("private")) + line("DNS", words(v("dns")).join(", "))
+        + "\n[Peer]\n" + line("PublicKey", valid("public")) + line("PresharedKey", valid("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
     }
-    await imported(await api("host/vpnimport", { name: v("name"), text: conf }));
+    await imported(await api("host/vpnimport", { name: v("name"), text: conf, key: paste.open || own.open ? "" : key }));
   });
+  $("dialog").classList.add("medium");
 }
