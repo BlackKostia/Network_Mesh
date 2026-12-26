@@ -86,6 +86,7 @@ func (t *tsNet) run(ctx context.Context) {
 		return
 	}
 	t.started.Store(true)
+	t.moved() // the connection may have changed while it started
 	// A phone in a network is no way in: whoever connects to it gets refused.
 	defer t.srv.RegisterFallbackTCPHandler(func(_, _ netip.AddrPort) (func(net.Conn), bool) { return nil, true })()
 	lc, err := t.srv.LocalClient()
@@ -98,6 +99,7 @@ func (t *tsNet) run(ctx context.Context) {
 	// next to it would register the phone twice.
 	lastLogin := time.Now().Add(loginGrace - loginRetry)
 	pause := time.Second
+	stuck := time.Now()
 	for {
 		t.mu.Lock()
 		want := t.want
@@ -137,6 +139,14 @@ func (t *tsNet) run(ctx context.Context) {
 			}
 			// A connected network changes rarely, and each look costs battery.
 			pause = time.Second
+			if st.BackendState != ipn.Starting.String() && st.BackendState != ipn.NoState.String() {
+				stuck = time.Now()
+			} else if time.Since(stuck) > 15*time.Second && awake() {
+				// Between two tries of its own can be minutes.
+				t.logf("still starting, tries again")
+				t.moved()
+				stuck = time.Now()
+			}
 			if st.BackendState == ipn.Running.String() {
 				pause = 5 * time.Second
 				if !awake() {
@@ -343,8 +353,7 @@ func (t *tsNet) domains() []string {
 }
 
 func (t *tsNet) moved() {
-	// Before Start is done the server has no parts yet, and sees the new
-	// connection anyway.
+	// Before Start is done the server has no parts yet; run looks again then.
 	if t.started.Load() {
 		if m, ok := t.srv.Sys().NetMon.GetOK(); ok {
 			m.InjectEvent()
