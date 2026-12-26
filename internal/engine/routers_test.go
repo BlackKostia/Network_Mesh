@@ -249,6 +249,9 @@ func TestRouterTrouble(t *testing.T) {
 	if _, err := l.m.SaveRouter(t.Context(), RouterInput{ID: l.id, Host: "192.168.7.7", Kind: "tplink"}); code(err) != "rt_password_new" {
 		t.Error("the saved password would go elsewhere:", err)
 	}
+	if _, err := l.m.SaveRouter(t.Context(), RouterInput{Host: "192.168.1.1", Kind: "tpcgi", Password: "a\nb"}); code(err) != "rt_characters" {
+		t.Error(err)
+	}
 	if _, err := l.m.SaveRouter(t.Context(), RouterInput{Host: "8.8.8.8", Kind: "tplink"}); code(err) != "rt_host" {
 		t.Error(err)
 	}

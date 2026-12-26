@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/router"
@@ -322,6 +323,9 @@ func (m *Manager) SaveRouter(ctx context.Context, in RouterInput) (string, error
 	}
 	if _, ok := router.TraitsOf(in.Kind); !ok {
 		return "", &config.Error{Code: "rt_kind"}
+	}
+	if strings.ContainsFunc(in.User+in.Password, unicode.IsControl) { // some routers get them as lines
+		return "", &config.Error{Code: "rt_characters"}
 	}
 	login := router.Login{Kind: in.Kind, Host: in.Host, User: strings.TrimSpace(in.User), Password: in.Password}
 	x, near := r.here(in.Host)

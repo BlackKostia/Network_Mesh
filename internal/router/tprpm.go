@@ -177,7 +177,7 @@ func (r *tpRpm) lists(ctx context.Context, page, name string, fields int) (lines
 		}
 		count, _ := strconv.Atoi(of[2])
 		size, _ := strconv.Atoi(of[3])
-		if size < fields || count < 0 || count*size > len(data) {
+		if size < fields || count < 0 || count > len(data)/size {
 			return nil, nil, odd("a bad list of " + name)
 		}
 		for i := range count {
@@ -266,7 +266,7 @@ func (r *tpRpm) Clients(ctx context.Context) ([]Client, error) {
 	}
 	count, _ := strconv.Atoi(of[0])
 	size, _ := strconv.Atoi(of[1])
-	if size < 3 || count < 0 || count*size > len(list) {
+	if size < 3 || count < 0 || count > len(list)/size {
 		return nil, odd("a bad DHCPDynList")
 	}
 	v, err := r.access(ctx)

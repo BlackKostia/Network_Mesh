@@ -184,6 +184,24 @@ func TestTPRpmRules(t *testing.T) {
 	}
 }
 
+func TestTPRpmCounts(t *testing.T) {
+	for _, n := range []string{"2305843009213693952", "2", "-1", "x"} {
+		h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			io.WriteString(w, "var hosts_lists_data_param = new Array(1,2,3,4,5,6,7,8 );var hosts_lists_page_param = new Array(1,0,"+n+",8,1 );"+
+				"var DHCPDynList = new Array(1,2,3,4,5,6,7,8 );var DHCPDynPara = new Array("+n+",8 );")
+		})
+		_, host := serveBoth(t, h)
+		r := &tpRpm{w: newWeb(host), variant: "basic"}
+		if rows, _, err := r.lists(t.Context(), "x", "hosts_lists", 5); n != "x" && err == nil || len(rows) > 0 {
+			t.Errorf("%s: %v %v", n, rows, err)
+		}
+		if list, err := r.Clients(t.Context()); err == nil {
+			t.Errorf("%s: %v", n, list)
+		}
+		r.Close()
+	}
+}
+
 func TestJSArray(t *testing.T) {
 	for in, want := range map[string]string{
 		"var a = new Array(\n1, \"x, \\\"y)\", 0,0 );": `1|x, "y)|0|0`, "var a = new Array(0,0 );": "0|0",
@@ -209,7 +227,21 @@ func TestLinksysOwnRule(t *testing.T) {
 	if err := r.Unblock(t.Context(), c, undo); err != nil || len(f.rules) != 1 || string(f.rules[0]) != own {
 		t.Fatal(err, f.rules)
 	}
-	f.on = false
+	f.on = false // then the last of two pauses turns it off again
+	other := Client{MAC: tablet}
+	undo, err = r.Block(t.Context(), c, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Block(t.Context(), other, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Unblock(t.Context(), c, undo); err != nil || !f.on {
+		t.Fatal(err, f.on)
+	}
+	if err := r.Unblock(t.Context(), other, ""); err != nil || f.on || len(f.rules) != 1 || string(f.rules[0]) != own {
+		t.Fatal(err, f.on, f.rules)
+	}
 	if _, err := r.Block(t.Context(), Client{MAC: tablet}, time.Time{}); err != ErrRules { // it would wake the rule
 		t.Error(err)
 	}
