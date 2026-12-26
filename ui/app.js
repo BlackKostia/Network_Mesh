@@ -1462,6 +1462,8 @@ function settingsPage() {
       aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
 }
 
+// Here, not in their own files: a window can change its size while the scripts still load.
+addEventListener("resize", () => { drawMap(); drawChart(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 // Ctrl+F goes to the search of the page, or of the devices, and Ctrl with a
 // number to a page of the menu.

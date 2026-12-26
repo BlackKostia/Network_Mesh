@@ -550,6 +550,7 @@ func Engine(m *engine.Manager) http.Handler {
 		m.LookNearby(r.Context())
 		return nil, nil
 	})
+	routers(mux, m)
 	post(mux, "network/forget", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.ForgetNetwork(in.ID)
 	})
