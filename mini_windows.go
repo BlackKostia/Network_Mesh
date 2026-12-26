@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -123,9 +124,16 @@ func dwm(hwnd windows.HWND, attribute uint32, v int32) {
 	windows.DwmSetWindowAttribute(hwnd, attribute, unsafe.Pointer(&v), uint32(unsafe.Sizeof(v)))
 }
 
-func ownWindow() (hwnd windows.HWND) {
-	windows.EnumWindows(findOwnWindowProc, unsafe.Pointer(&hwnd))
-	return hwnd
+// foundWindow is the only window of the program, which lives as long as it.
+// Windows calls findOwnWindow in the middle of EnumWindows, when the stack of
+// the caller can move, so the result must not be on the stack.
+var foundWindow atomic.Uintptr
+
+func ownWindow() windows.HWND {
+	if foundWindow.Load() == 0 {
+		windows.EnumWindows(findOwnWindowProc, nil)
+	}
+	return windows.HWND(foundWindow.Load())
 }
 
 // clockCorner is the place for a window of the given size at the corner with
@@ -142,13 +150,13 @@ func clockCorner(area windows.Rect, width, height, gap int32) (x, y int32) {
 	return max(area.Left, x), max(area.Top, y)
 }
 
-func findOwnWindow(hwnd windows.HWND, found *windows.HWND) uintptr {
+func findOwnWindow(hwnd windows.HWND, _ uintptr) uintptr {
 	var pid uint32
 	windows.GetWindowThreadProcessId(hwnd, &pid)
 	var class [64]uint16
 	if pid == windows.GetCurrentProcessId() {
 		if n, err := windows.GetClassName(hwnd, &class[0], int32(len(class))); err == nil && windows.UTF16ToString(class[:n]) == "wailsWindow" {
-			*found = hwnd
+			foundWindow.Store(uintptr(hwnd))
 			return 0
 		}
 	}
