@@ -32,7 +32,7 @@
     <a class="button plain" href="try/?lang=en">Try it in your browser</a>
   </div>
   <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
-  <video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 57 seconds, no sound"></video>
+  <video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 70 seconds, no sound"></video>
 </div></div>
 
 <main class="wrap">
@@ -60,7 +60,7 @@
           <li>Join any kinds of networks, including Wi-Fi, Ethernet and Docker.</li>
         </ul>
       </div>
-      <img src="img/map.en.webp" width="2200" height="1760" loading="lazy" alt="Map of bridges: six networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
+      <img src="img/map.en.webp" width="2200" height="1760" loading="lazy" alt="Map of bridges: seven networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
     </div>
     <div class="show turned">
       <div class="side">
@@ -70,6 +70,39 @@
         <p>Two networks may both have a device called <code>nas</code>, or the same addresses. Each Tailscale or Headscale device gets its own lasting address on your computer, so they do not collide.</p>
       </div>
       <img src="img/devices.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices from three networks with their addresses and connection state">
+    </div>
+    <div class="show">
+      <div class="side">
+        <h2>Your usual Tailscale, in the same list</h2>
+        <p>If Tailscale's own app runs on this computer too, its network and devices appear here, marked “System”. One switch turns it on and off for the whole computer, also in the quick window and in modes.</p>
+        <p>The account and the settings stay in Tailscale's own app.</p>
+      </div>
+      <img src="img/official.en.webp" width="2200" height="1380" loading="lazy" alt="The network of Tailscale's own app, marked System, next to networks of other kinds">
+    </div>
+  </section>
+
+  <section id="pause">
+    <div class="show turned">
+      <div class="side">
+        <h2>Turn off the children's internet at night</h2>
+        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: Network_Mesh on your computer asks your router to do it.</p>
+        <ul>
+          <li>One device, or the whole group “Children”.</li>
+          <li>The list shows who has internet and who has not.</li>
+          <li>The router's password is kept only on your computer.</li>
+        </ul>
+      </div>
+      <img src="img/pause.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices in the home Wi-Fi: two of them have no internet, one until 07:00">
+    </div>
+    <div class="how">
+      <h3>How a pause works</h3>
+      <ol>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="Network_Mesh on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="An arrow from the computer to the router"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>The program tells your router</h4><p>It signs in with the password of the router's settings page.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="The router stops the phone and lets the laptop through"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>The router stops that device</h4><p>The others stay online. When the time is up, the internet comes back.</p></li>
+      </ol>
+      <p><strong>Which routers.</strong> TP-Link and Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear and FRITZ!Box. So far only OpenWrt has been checked on the real system. The others were tried on imitations, so the program marks them “Trial support”. Most routers that internet providers hand out do not work with it yet.</p>
+      <p><strong>What to expect.</strong> Only OpenWrt and MikroTik end a pause by themselves. With the others, the computer must be on when a pause begins and ends. A router can't turn off mobile internet.</p>
     </div>
   </section>
 
@@ -132,7 +165,7 @@
       <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once.</td></tr>
       <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
       <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps.</td></tr>
-      <tr><th>Android</th><td>New. It keeps networks of all these kinds on at the same time. Bridges need a computer.</td></tr>
+      <tr><th>Android</th><td>New. It keeps networks of all these kinds on at the same time. Bridges and pauses of the internet need a computer.</td></tr>
     </table>
   </section>
 </main>

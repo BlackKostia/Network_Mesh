@@ -477,3 +477,24 @@ body.mini #main { flex: 1; min-height: 0; }
 .quick .modes { display: flex; flex-wrap: wrap; gap: 6px; }
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .page > h2 { margin: 18px 0 8px; }
+
+/* Routers and pauses of the internet */
+.router { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 4px 0 8px; }
+.router .grow { min-width: 160px; flex-basis: 160px; overflow-wrap: anywhere; }
+.router .why-not { flex-basis: 100%; margin: 4px 0 0; color: var(--bad); }
+dialog .body { display: contents; }
+.own:empty { display: none; }
+.times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.times button { padding: 12px 6px; white-space: normal; }
+.times button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.days button { padding: 6px 0; width: 46px; }
+.days button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.who { max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; }
+.who label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 12px; }
+.devices.internet td:nth-child(3) { max-width: none; }
+.devices.internet th:nth-child(1) { width: 34%; }
+@media (max-width: 640px) {
+  .times { grid-template-columns: 1fr 1fr; }
+  .devices.internet td:nth-child(4) { grid-area: 1 / 2 / 3 / 3; }
+}
