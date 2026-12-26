@@ -137,7 +137,8 @@ const place = () => { // of the program's window: left, top, right, bottom, or n
   return out && out.split(" ").map(Number);
 };
 const screen = ps("Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; \"$($a.Width) $($a.Height)\"").split(" ").map(Number);
-const title = () => ps(win + "[W]::GetWindowLong([W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'), -16) -band 0xC00000") !== "0";
+const style = () => Number(ps(win + "[W]::GetWindowLong([W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'), -16)"));
+const title = () => { const v = style(); console.log("style", (v >>> 0).toString(16)); return (v & 0xC00000) === 0xC00000; };
 const watch = () => ps(win + `[W]::Watch(${icon[0]}, ${icon[1]})`);
 // Between the old place and the new one the window is not seen anywhere else.
 const jumps = seen => { const at = seen.split("; ").filter(Boolean).map(s => s.replace(/^\d+: /, "")).filter(s => s !== "hidden"); return new Set(at).size; };
@@ -159,6 +160,7 @@ if (small) {
   check("it stays while it is used", !!place());
   ps(win + "[W]::Click(20, 300)");
   await until("it hides after a click elsewhere", () => !place());
+  check("the hidden window has its title bar again", title());
   const again = watch();
   check("it opens at once when the window was hidden", jumps(again) === 1, again);
   await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
@@ -169,13 +171,15 @@ if (small) {
   tap();
   await sleep(2000);
   check("a click on the icon hides it", !place());
+  check("the title bar is there again", title());
   tap();
   await sleep(2000);
   await connect();
 }
 await call("host/mini", { full: true });
 await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
-check("and its title bar", title());
+check("and its title bar", title(), JSON.stringify(place()));
+console.log(`::group::usual.jpg\n${ps(shot)}\n::endgroup::`);
 
 // Windows' own dialog for a file, and the link that the file gets.
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");
