@@ -150,12 +150,25 @@ func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.ex
 
 var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
 
+// readLog reads the log of an OpenVPN connection. OpenVPN or a virus scanner may
+// hold the file for a moment.
+func readLog(name string) (b []byte, err error) {
+	home, _ := os.UserHomeDir()
+	for range 5 {
+		b, err = os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return b, err
+}
+
 // openvpnOn reads the end of the connection's log, because OpenVPN tells its
 // state to nobody else. After a crash or a power cut the log still says that the
 // connection is on, so its adapter has to be up too.
 func openvpnOn(name string) (dev string, on bool) {
-	home, _ := os.UserHomeDir()
-	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	b, err := readLog(name)
 	if err != nil {
 		return "", false
 	}
@@ -588,8 +601,7 @@ func Log(id string) ([]string, error) {
 	if m != "ovpn" || filepath.Base(name) != name {
 		return nil, nil
 	}
-	home, _ := os.UserHomeDir()
-	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	b, err := readLog(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
