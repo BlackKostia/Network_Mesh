@@ -124,6 +124,7 @@
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
     vpn: { vpns, hidden: false, canImport: true }, programs: { full: true, menu: true, shortcuts: ["p1"] }, update: { version: "VERSION", new: null, busy: false },
   };
+  window.demoStart?.({ state, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
     "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
       wireguard: { interface: "wg0", addresses: ["10.20.0.2/24"], peerRoutes: true,
