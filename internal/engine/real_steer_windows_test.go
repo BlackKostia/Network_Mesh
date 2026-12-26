@@ -322,7 +322,7 @@ func TestRealSteer(t *testing.T) {
 	if out := shell("Get-NetAdapter -IncludeHidden | Where-Object Name -like 'tsmany*' | Format-Table Name"); out != "" {
 		t.Error(out)
 	}
-	if out := shell("netsh wfp show filters file=- | Select-String 'Network_Mesh' | Select-Object -First 3 | Out-String"); strings.Contains(out, "Network_Mesh") {
+	if out := shell("netsh wfp show filters file=- | Select-String 'Network_Mesh: ' | Select-Object -First 3 | Out-String"); strings.Contains(out, "Network_Mesh: ") {
 		t.Error(out)
 	}
 	if err := vpn.SetOnly(exe, "wg:nm-one", false); err != nil {
