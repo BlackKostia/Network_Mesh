@@ -38,6 +38,10 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await shot("official");
     await page.click("#nav-devices");
     await shot("devices");
+    await page.evaluate(() => { deviceView = "files"; render(); });
+    if (await page.locator(".list .item progress").count() !== 1) throw new Error("No files");
+    await shot("files");
+    await page.evaluate(() => { deviceView = "list"; render(); });
     // Pauses of the internet through the router.
     await page.evaluate(() => routerForm(null, "192.168.1.1"));
     await page.clock.runFor(1200);
@@ -74,10 +78,25 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.click(".choices button:nth-child(4)");
     await shot("statistics");
     await page.click("#nav-check");
-    await page.fill("#why-text", "nas:5000");
+    await page.fill("#why-text", "photos:5000");
     await page.click(".why form button");
     await page.clock.runFor(1000);
     if (!await page.locator(".why .steps li").count()) throw new Error("No answer to why something does not work");
+    await page.fill("#why-text", "laptop-mark:3389"); // it is off
+    await page.click(".why form button");
+    await page.clock.runFor(1000);
+    await shot("why");
+    // A program with a network of its own.
+    await page.click("#nav-access");
+    await page.evaluate(() => programForm());
+    await page.clock.runFor(500);
+    if (await page.locator(".apptiles img").count() < 5) throw new Error("No programs to choose from");
+    await shot("programs");
+    await page.click('.apptiles button:has-text("Firefox")');
+    await page.click('.netcard:has([value="nm:office"])');
+    await shot("program");
+    await page.click("#dialog .actions .primary");
+    await page.clock.runFor(4000);
     // Another computer in the same window.
     await page.click("#nav-settings");
     await page.evaluate(() => addComputer());

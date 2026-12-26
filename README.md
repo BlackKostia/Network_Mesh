@@ -1,8 +1,8 @@
 # Network_Mesh
 
-**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, one list of devices, and bridges, sites and ports through any of them. For Linux, Windows, macOS and Android, in English and Ukrainian.
+**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
-[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (70 s)](site/pages/img/demo.en.mp4)
+[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
 
 ![Map of bridges between networks of different kinds and Docker](site/pages/img/map.en.webp)
 
@@ -10,17 +10,16 @@ The networks in the picture are invented.
 
 ## What it is for
 
-- **Home and work at once.** Stay in several networks without switching between them: Tailscale networks (tailnets) under different accounts, WireGuard, OpenVPN and ZeroTier. Each has one switch and shows its address, speed, devices and what goes through it.
-- **Devices by name in every program.** SSH, remote desktop, databases and browsers open `nas.your-net.ts.net` as usual. If two networks have a device with the same name or address, both stay reachable.
-- **Bridges.** Let colleagues in the work network use one port of your home NAS, without letting them into the home network. A bridge opens a port, a whole device or a subnet, and also works with WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. You can limit it to chosen devices or to a few hours, and see who used it.
-- **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
+- **Home, work and friends at once.** Stay in several networks without switching between them: Tailscale networks under different accounts, Headscale, WireGuard, OpenVPN and ZeroTier. Each has one switch and shows its speed, its devices and what goes through it. The network of Tailscale's own app is in the list too.
+- **All devices in one list.** Open the computer at home or the printer at work by its name, in any program. “Find nearby” shows the phones, televisions, printers and cameras in your Wi-Fi.
+- **Files without a cloud.** Send photos straight to your phone or another computer in a Tailscale or Headscale network. For everybody else there is a link or a QR code. The file comes from your computer, not from somebody's server.
+- **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
-- **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
-- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
-- **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable. The program does it through your router: TP-Link, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys or UniFi. OpenWrt has been checked on the real system; the others are marked as trial support.
-- **VPN settings in the same window.** On Linux you can add, edit and remove WireGuard and OpenVPN connections and manage ZeroTier. A change to a running VPN is undone unless you confirm it.
+- **One program through a VPN, the rest as usual.** Choose a program and a network, and start it. On Linux this holds for nearly every program, and nothing of it gets past the rule. On Windows and macOS it works for browsers; other programs obey only if they use a proxy.
+- **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
+- **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
 
-It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
+There are also a quick window near the clock, modes that switch several networks and bridges with one click, spare ways when a network stops answering, remote desktop and SSH from the list of devices, management of your other computers, statistics for up to 30 days, a map, backup of settings, and help for every kind of network.
 
 ## Install
 
@@ -44,7 +43,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 |---|---|
 | Linux | Tested on real networks. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
-| macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
+| macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. |
 | Android | New. Every change is [tested](.github/workflows/android.yml) on emulated Android 11, 14, 15 and 16 against real servers of every kind, but few people have used it on their phones so far. How it works: [android](android). |
 | Security | No independent audit yet. |
 
@@ -53,6 +52,8 @@ Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).
 ## How it works
 
 Every Tailscale network gets its own node inside the program (the `tsnet` library), so the networks do not disturb each other or the official client. Each network sees this computer as a separate device called `network-mesh`. Connecting needs no administrator rights.
+
+Two networks may have a device with the same name or address. Both stay reachable, because each device gets an address of its own on this computer.
 
 There are three ways for programs to reach the devices:
 
@@ -66,7 +67,19 @@ There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCom
 
 “For all programs” carries IPv4 only: TCP, UDP and ping. On Linux, names need systemd-resolved; without it the addresses still work.
 
-A bridge runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
+A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
+
+### Settings of other VPNs
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| Turn on and off | Yes | Yes | Yes, except Tunnelblick |
+| Add and remove WireGuard | Yes | Yes | In its own app |
+| Add and remove OpenVPN | Yes | Yes | In its own app |
+| Join and leave ZeroTier networks | Yes | Yes | Yes |
+| Change the settings of WireGuard and OpenVPN | Yes | In their own apps | In their own apps |
+
+The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier everywhere. On Linux, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 
