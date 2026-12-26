@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -245,7 +246,12 @@ func RemoveService(t Target) error {
 }
 
 func icacls(path string, args ...string) error {
-	c := exec.Command("icacls", append([]string{path}, args...)...)
+	// This part works as administrator, so the program must be Windows' own.
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	c := exec.Command(filepath.Join(dir, "icacls.exe"), append([]string{path}, args...)...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if out, err := c.CombinedOutput(); err != nil {
 		return fmt.Errorf("icacls %s: %w: %s", path, err, strings.TrimSpace(string(out)))

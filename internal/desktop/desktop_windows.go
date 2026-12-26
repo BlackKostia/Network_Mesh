@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -325,9 +324,13 @@ func netsh(args ...string) error {
 func openFirewall() error {
 	netsh("delete", "rule", "name="+ruleName)
 	from := "remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
 	for _, proto := range []string{"TCP", "UDP"} {
 		if err := netsh("add", "rule", "name="+ruleName, "dir=in", "action=allow", "protocol="+proto,
-			"localport="+strconv.Itoa(int(port())), "program="+filepath.Join(os.Getenv("SystemRoot"), "System32", "svchost.exe"), "service="+service, from); err != nil {
+			"localport="+strconv.Itoa(int(port())), "program="+filepath.Join(dir, "svchost.exe"), "service="+service, from); err != nil {
 			return err
 		}
 	}

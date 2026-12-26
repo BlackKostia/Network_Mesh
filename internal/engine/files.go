@@ -278,6 +278,9 @@ func receive(h ipnlocal.PeerAPIHandler, w http.ResponseWriter, r *http.Request) 
 	if err != nil && ctx.Err() != nil {
 		err = &config.Error{Code: "file_stopped"}
 	}
+	if err == nil {
+		markForeign(path)
+	}
 	m.files.end(t, path, err)
 	if err != nil {
 		log.Printf("a file did not arrive: %v", err)
