@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"network-mesh/internal/command"
 	"network-mesh/internal/config"
@@ -143,8 +145,10 @@ type link32 struct{ link, file *ole.IUnknown }
 
 // Places of the methods in the tables of the two interfaces.
 const (
+	linkGetPath      = 3
 	linkGetArguments = 10
 	linkSetArguments = 11
+	linkGetIcon      = 16
 	linkSetIcon      = 17
 	linkSetPath      = 20
 	fileLoad         = 5
@@ -215,17 +219,51 @@ func (l *link32) save(path string) error {
 	return invoke(l.file, fileSave, uintptr(unsafe.Pointer(p)), 1)
 }
 
-func (l *link32) arguments(path string) (string, error) {
+func (l *link32) load(path string) error {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer runtime.KeepAlive(p)
-	if err := invoke(l.file, fileLoad, uintptr(unsafe.Pointer(p)), 0); err != nil {
-		return "", err
-	}
+	return invoke(l.file, fileLoad, uintptr(unsafe.Pointer(p)), 0)
+}
+
+func (l *link32) get(what int, more ...uintptr) (string, error) {
 	buf := make([]uint16, 4096)
-	err = invoke(l.link, linkGetArguments, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	err := invoke(l.link, what, append([]uintptr{uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))}, more...)...)
 	runtime.KeepAlive(buf)
 	return windows.UTF16ToString(buf), err
+}
+
+func (l *link32) arguments(path string) (string, error) {
+	if err := l.load(path); err != nil {
+		return "", err
+	}
+	return l.get(linkGetArguments)
+}
+
+// target is what a shortcut starts. Its icon is a file and a number in it.
+type target struct{ path, args, icon string }
+
+func (l *link32) read(file string) (t target, err error) {
+	if err = l.load(file); err != nil {
+		return t, err
+	}
+	if t.path, err = l.get(linkGetPath, 0, 0); err != nil {
+		return t, err
+	}
+	if t.args, err = l.get(linkGetArguments); err != nil {
+		return t, err
+	}
+	t.icon = t.path + ",0"
+	n := new(int32)
+	if icon, err := l.get(linkGetIcon, uintptr(unsafe.Pointer(n))); err == nil && icon != "" {
+		if full, err := registry.ExpandString(icon); err == nil {
+			icon = full
+		}
+		if _, err := os.Stat(icon); err == nil {
+			t.icon = icon + "," + strconv.Itoa(int(*n))
+		}
+	}
+	return t, nil
 }

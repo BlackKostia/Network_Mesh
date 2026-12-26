@@ -1,6 +1,10 @@
 package programs
 
-import "testing"
+import (
+	"testing"
+
+	"network-mesh/internal/command"
+)
 
 func TestApps(t *testing.T) {
 	// Every Mac has this one.
@@ -14,4 +18,8 @@ func TestApps(t *testing.T) {
 		}
 	}
 	t.Log(Installed(""))
+	if kind, b := iconReader()("/System/Applications/Utilities/Terminal.app"); kind != "image/png" || len(b) == 0 {
+		t.Errorf("no icon of Terminal")
+	}
+	t.Log(len(Icons("")), "icons")
 }

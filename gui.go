@@ -129,7 +129,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier,
 		},
 		Programs: &api.ProgramsHost{
-			Start: func(id string, force bool) error { return programs.Start(exe, dir, id, force) }, List: programs.Installed,
+			Start: func(id string, force bool) error { return programs.Start(exe, dir, id, force) }, List: programs.Installed, Icons: programs.Icons,
 			Shortcut: func(id, name string, on bool) error { return programs.Shortcut(exe, dir, id, name, on) },
 			Forget: func(id string) error {
 				programs.Shortcut(exe, dir, id, "", false)
