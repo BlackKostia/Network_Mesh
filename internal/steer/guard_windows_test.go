@@ -59,7 +59,7 @@ func TestGuard(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := as(file); got != "closed" {
-				t.Errorf("%s with a guard: %s, files %q", file, got, w.Files())
+				t.Errorf("%s with a guard: %s, %d files", file, got, len(w.Files()))
 			}
 			w.Close()
 			if err := Guard(nil); err != nil {

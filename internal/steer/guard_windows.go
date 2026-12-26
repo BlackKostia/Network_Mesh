@@ -3,6 +3,7 @@ package steer
 import (
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/tailscale/wf"
 	"golang.org/x/sys/windows"
@@ -55,7 +56,11 @@ func Guard(programs []Guarded) error {
 		var apps []*wf.Match // any of them
 		for _, f := range p.Files {
 			if id, err := wf.AppID(f); err == nil { // else the file is gone
-				apps = append(apps, &wf.Match{Field: wf.FieldALEAppID, Op: wf.MatchTypeEqual, Value: id})
+				// Windows compares small letters, but this function of its own
+				// makes only Latin letters small.
+				for _, id := range slices.Compact([]string{id, strings.ToLower(id)}) {
+					apps = append(apps, &wf.Match{Field: wf.FieldALEAppID, Op: wf.MatchTypeEqual, Value: id})
+				}
 			}
 		}
 		for some := range slices.Chunk(apps, perRule) {

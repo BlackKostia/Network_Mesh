@@ -230,11 +230,11 @@ func TestRealSteer(t *testing.T) {
 		}
 	}
 	set("wg:nm-one", true)
-	defer set("wg:nm-one", false)
+	defer vpn.Set(exe, "wg:nm-one", false) // may be off already
 	state("while a VPN takes everything", first, "greedy")
 	is("while a VPN takes everything", other, internet, "nm-one nm-one")
 	set("wg:nm-two", true)
-	defer set("wg:nm-two", false)
+	defer vpn.Set(exe, "wg:nm-two", false) // may be off already
 	eventually(t, "the app sees two that want everything", func() error {
 		c := a.state().Conflicts
 		if !slices.ContainsFunc(c, func(c Conflict) bool { return c.Kind == "default" }) {
@@ -262,9 +262,12 @@ func TestRealSteer(t *testing.T) {
 		is(when, other, internet, "direct direct")
 	}
 	all("with two VPNs")
-	if c := a.state().Conflicts; len(c) > 0 {
-		t.Errorf("conflicts: %+v", c)
-	}
+	eventually(t, "the conflict is over", func() error {
+		if c := a.state().Conflicts; len(c) > 0 {
+			return fmt.Errorf("%+v", c)
+		}
+		return nil
+	})
 	if _, err := net.LookupHost("github.com"); err != nil {
 		t.Error("names: ", err)
 	}
@@ -278,6 +281,7 @@ func TestRealSteer(t *testing.T) {
 
 	a.kill()
 	never("without the app", one)
+	never("without the app", two)
 	is("without the app", other, internet, "direct direct")
 	// The program updates itself meanwhile.
 	newer := put("Програма один", "app-1.1", "one.exe")
