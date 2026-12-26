@@ -83,7 +83,13 @@ object Updates {
         notify(c, c.getString(R.string.update_new, v), c.getString(R.string.update_new_more), MainActivity.UPDATE)
     }
 
-    fun tellDone(c: Context) = notify(c, c.getString(R.string.update_done, BuildConfig.VERSION_NAME), "", null)
+    /** At every start of the program: says so if it is another version than before. */
+    fun tellDone(c: Context) {
+        val before = prefs(c).getString("version", null)
+        if (before == BuildConfig.VERSION_NAME) return
+        prefs(c).edit().putString("version", BuildConfig.VERSION_NAME).apply()
+        if (before != null) notify(c, c.getString(R.string.update_done, BuildConfig.VERSION_NAME), "", null)
+    }
 
     private fun notify(c: Context, title: String, text: String, action: String?) {
         val m = c.getSystemService(NotificationManager::class.java)

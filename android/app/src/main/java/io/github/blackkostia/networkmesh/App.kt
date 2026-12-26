@@ -1,6 +1,8 @@
 package io.github.blackkostia.networkmesh
 
+import android.app.AlarmManager
 import android.app.Application
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,6 +17,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +43,7 @@ class App : Application() {
         watchNetworks()
         watchScreen()
         Updates.plan(this)
+        Updates.tellDone(this)
         // Android 11 starts the program again after its end, and then stops its
         // services at once, before they hear of it.
         resume()
@@ -74,7 +79,7 @@ class App : Application() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
-        connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+        val changes = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {
                 val old = networks.put(network, c)
                 if (old == null || rank(old) != rank(c)) soon()
@@ -90,7 +95,33 @@ class App : Application() {
                 links.remove(network)
                 soon()
             }
-        }, worker)
+        }
+        try {
+            connectivity.registerNetworkCallback(request, changes, worker)
+        } catch (e: SecurityException) {
+            startOver(e)
+        }
+    }
+
+    /**
+     * Right after an update Android 11 sometimes starts the program in a state
+     * where it does not recognise it: "Package android does not belong to…". That
+     * lasts as long as the process, so a new one has to take over.
+     */
+    private fun startOver(why: Exception) {
+        Log.w("NetworkMesh", "starting over", why)
+        val prefs = Updates.prefs(this)
+        if (System.currentTimeMillis() - prefs.getLong("over", 0) in 0..60_000) { // it did not help
+            worker.postDelayed({ watchNetworks() }, 5000)
+            return
+        }
+        prefs.edit().putLong("over", System.currentTimeMillis()).commit()
+        val again = PendingIntent.getBroadcast(this, 0, Intent(this, Again::class.java).setAction(Again.OVER), PendingIntent.FLAG_IMMUTABLE)
+        val alarms = getSystemService(AlarmManager::class.java)
+        val soon = SystemClock.elapsedRealtime() + 1000
+        if (Build.VERSION.SDK_INT < 31) alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, soon, again)
+        else alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, soon, again)
+        Process.killProcess(Process.myPid())
     }
 
     private val tell = Runnable { tell() }

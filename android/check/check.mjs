@@ -113,15 +113,18 @@ async function why() {
 }
 // Presses the button of a question that Android asks.
 async function press(what, picture, button = /resource-id="android:id\/button1"/, done = () => false) {
-  return await until(what, () => {
+  let pressed = 0;
+  return await until(what, async () => {
     if (done()) return true;
     sh("uiautomator dump /sdcard/ui.xml");
     const nodes = sh("cat /sdcard/ui.xml").match(/<node [^>]*>/g) || [];
     const m = nodes.find(n => button.test(n))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (!m && pressed) { if (pressed > 1) console.log("pressed", pressed, "times"); return true; }
     if (!m) return "no question: " + nodes.map(n => n.match(/ text="([^"]+)"/)?.[1]).filter(Boolean).join(" | ").slice(0, 500);
-    shot(picture);
+    if (!pressed++) shot(picture);
     sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
-    return true;
+    await sleep(1000);
+    return "still there";
   }, 60);
 }
 const agree = () => press("Android asks about the VPN", "question");
@@ -172,7 +175,7 @@ await until("the icon is on the home screen", () => {
   const [w, h] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
   sh(`input swipe ${w * 0.9 | 0} ${h >> 1} ${w * 0.1 | 0} ${h >> 1} 200`);
   return "not there: " + sh("dumpsys shortcut").split("\n").filter(l => /Launcher:|inned|networkmesh|flags=/.test(l)).join("\n").slice(0, 900);
-}, 30);
+}, 30) || console.log(sh("logcat -d -t 8000").split("\n").filter(l => /hortcut|auncher|PinItem|AddItem/.test(l)).slice(-60).map(l => l.slice(0, 250)).join("\n"));
 shot("home");
 sh("input keyevent KEYCODE_HOME");
 
