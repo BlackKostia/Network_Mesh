@@ -129,7 +129,10 @@ static void miniStart(MiniArgs a) { g_idle_add(miniApply, g_memdup2(&a, sizeof(a
 */
 import "C"
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 var miniApplied = make(chan struct{}, 8)
 
@@ -144,12 +147,12 @@ func miniDone() {
 // openMini shows the small window at the corner of the panel, without a title
 // bar. Wails would show it at the old place first, and does not know where the
 // panel is.
-func openMini() bool {
+func openMini(context.Context) bool {
 	return changeMini(C.MiniArgs{1, miniWidth, miniHeight, miniWidth, miniHeight - 200, miniEdge, 0, 0, 0})
 }
 
 // closeMini makes the window the usual one, in the middle.
-func closeMini(size windowSize) bool {
+func closeMini(_ context.Context, size windowSize) bool {
 	return changeMini(C.MiniArgs{0, C.int(size.Width), C.int(size.Height), minWidth, minHeight, 0, 0, 0, 0})
 }
 

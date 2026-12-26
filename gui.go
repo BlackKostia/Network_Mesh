@@ -419,7 +419,9 @@ func (w *window) quit() {
 func (w *window) show() {
 	if w.ctx != nil {
 		w.leaveMini()
-		runtime.WindowUnminimise(w.ctx)
+		if goruntime.GOOS != "windows" { // there WindowShow does it, and this would also undo maximising
+			runtime.WindowUnminimise(w.ctx)
+		}
 		runtime.Show(w.ctx)
 		runtime.WindowShow(w.ctx)
 		if w.maximise.Swap(false) {
