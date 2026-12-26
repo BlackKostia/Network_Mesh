@@ -789,3 +789,168 @@ func (f *fakeFritz) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	io.WriteString(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:`+method+`Response xmlns:u="urn:x">`+out+`</u:`+method+`Response></s:Body></s:Envelope>`)
 }
+
+// fakeTPCGI is an older router that answers at /cgi. It is like the software
+// of TL-WR845N V4: plain as 3.16, gdpr as 3.19.
+type fakeTPCGI struct {
+	fake
+	variant string
+	key     private
+	aes     aesKey
+	in      bool
+	conn    string // the connection that has asked for the page once
+	enable  string
+	deny    string
+	next    int
+	rules   []tpItem
+	hosts   []tpItem
+}
+
+func newTPCGI(variant string) *fakeTPCGI {
+	f := &fakeTPCGI{variant: variant, key: newPrivate(512), enable: "0", deny: "0", next: 1}
+	// The parental control, which is off, is there from the start.
+	f.rules = []tpItem{{"100,0,0,0,0,0", map[string]string{"ruleName": "parentCtrl1", "internalHostRef": "childMac1", "enable": "1", "action": "0", "isParentCtrl": "1"}}}
+	f.hosts = []tpItem{{"100,0,0,0,0,0", map[string]string{"entryName": "childMac1", "type": "1", "mac": "", "isParentCtrl": "1"}}}
+	return f
+}
+
+func (f *fakeTPCGI) sign(s string) map[string]string {
+	if f.variant != "raw" {
+		return parts(f.key.open(s, false))
+	}
+	b, _ := hex.DecodeString(s)
+	out := ""
+	for c := range slices.Chunk(b, f.key.size) {
+		m := new(big.Int).Exp(new(big.Int).SetBytes(c), f.key.d, f.key.n)
+		out += strings.TrimRight(string(m.FillBytes(make([]byte, f.key.size))), "\x00")
+	}
+	return parts(out)
+}
+
+func (f *fakeTPCGI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.Lock()
+	defer f.Unlock()
+	const seq = 777123
+	text := body(r)
+	if r.URL.Path != "/" && r.Header.Get("Referer") == "" {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	plain := f.variant == "plain"
+	switch {
+	case r.URL.Path == "/":
+		// 3.19 lets in whoever asks for the page twice on one connection.
+		f.in, f.conn = f.in || f.conn == r.RemoteAddr, r.RemoteAddr
+		io.WriteString(w, `<script src="../js/oid_str.js" type="text/javascript"></script>`)
+	case r.URL.Path == "/js/tpEncrypt.js" && !plain:
+		n := "1"
+		if f.variant == "raw" {
+			n = "0"
+		}
+		io.WriteString(w, `return rsaEncrypt(plaintText,this.nn||nn,this.ee||ee,512,`+n+`)};`)
+	case r.URL.Path == "/cgi/getParm" && !plain:
+		p := f.key.pair()
+		fmt.Fprintf(w, "[cgi]0\nvar ee=\"%s\";\nvar nn=\"%s\";\nvar seq=\"%d\";\n$.ret=0;\n[error]0\n", p[1], p[0], seq)
+	case r.URL.Path == "/cgi" && plain:
+		if r.Header.Get("Cookie") != "Authorization=Basic "+base64.StdEncoding.EncodeToString([]byte(fakeUser+":"+fakePass)) {
+			f.wrong++
+			io.WriteString(w, "[0,0,0,0,0,0]0\nmodelName=TL-WR845N\n[error]71111") // 3.16 tells its model to anybody
+			return
+		}
+		io.WriteString(w, f.act(r.URL.RawQuery, text))
+	case r.URL.Path == "/cgi_gdpr" && !plain:
+		sign, data, _ := strings.Cut(strings.TrimSuffix(text, "\r\n"), "\r\ndata=")
+		s := f.sign(strings.TrimPrefix(sign, "sign="))
+		h := md5.Sum([]byte(fakeUser + fakePass))
+		key := f.aes
+		if s["key"] != "" {
+			key = aesKey{s["key"], s["iv"]}
+		}
+		open, err := key.open(data)
+		kinds, rest, _ := strings.Cut(string(open), "\r\n")
+		if err != nil || s["s"] != strconv.Itoa(seq+len(data)) {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if s["key"] != "" {
+			if s["h"] != hex.EncodeToString(h[:]) || !strings.Contains(rest, "password="+fakePass+"\r\n") {
+				f.wrong++
+				c, _, _ := w.(http.Hijacker).Hijack() // without a header, as 3.19 does
+				b := key.seal("$.ret=71233;\n[error]0\n")
+				fmt.Fprintf(c, "%x\r\n%s\r\n0\r\n\r\n", len(b), b)
+				c.Close()
+				return
+			}
+			f.aes, f.in, f.conn = key, false, ""
+			io.WriteString(w, key.seal("[cgi]0\n$.ret=0;\n[error]0"))
+			return
+		}
+		if !f.in || s["h"] != hex.EncodeToString(h[:]) {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		io.WriteString(w, key.seal(f.act(kinds, rest)))
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (f *fakeTPCGI) act(kinds, text string) string {
+	var out strings.Builder
+	lines := strings.Split(text, "\r\n")
+	for i, k := range strings.Split(kinds, "&") {
+		var attrs []string
+		head, tail, ok := strings.Cut(lines[0], "]")
+		_, count, _ := strings.Cut(tail, ",")
+		n, _ := strconv.Atoi(count)
+		if !ok || len(lines) < n+1 {
+			return "[error]71014"
+		}
+		attrs, lines = lines[1:n+1], lines[n+1:]
+		p := strings.Split(head[1:], "#")
+		set := map[string]string{}
+		for _, a := range attrs {
+			k, v, _ := strings.Cut(a, "=")
+			set[k] = v
+		}
+		show := func(at string, attr map[string]string) {
+			fmt.Fprintf(&out, "[%s]%d\n", at, i)
+			for k, v := range attr {
+				out.WriteString(k + "=" + v + "\n")
+			}
+		}
+		list := &f.rules
+		if p[0] == "INTERNAL_HOST" {
+			list = &f.hosts
+		}
+		switch k + p[0] {
+		case "1IGD_DEV_INFO":
+			show(tpTop, map[string]string{"modelName": "TL-WR845N"})
+		case "5LAN_HOST_ENTRY":
+			show("1,1,0,0,0,0", map[string]string{"MACAddress": strings.ToUpper(phone), "IPAddress": "192.168.0.100", "hostName": "Phone"})
+			show("1,2,0,0,0,0", map[string]string{"MACAddress": strings.ToUpper(tablet), "IPAddress": "192.168.0.101", "hostName": ""})
+		case "1FIREWALL":
+			show(tpTop, map[string]string{"enable": f.enable, "defaultAction": f.deny})
+		case "2FIREWALL":
+			f.enable = set["enable"]
+		case "5RULE", "5INTERNAL_HOST":
+			for _, x := range *list {
+				show(x.at, x.attr)
+			}
+		case "3RULE", "3INTERNAL_HOST":
+			set["isParentCtrl"] = "0"
+			at := strconv.Itoa(f.next) + ",0,0,0,0,0"
+			f.next++
+			*list = append(*list, tpItem{at, set})
+			fmt.Fprintf(&out, "[%s]%d\n", at, i)
+		case "4RULE", "4INTERNAL_HOST":
+			*list = slices.DeleteFunc(*list, func(x tpItem) bool { return x.at == p[1] })
+		case "8/cgi/logout":
+			f.in = false
+			out.WriteString("[cgi]" + strconv.Itoa(i) + "\n$.ret=0;\n")
+		default:
+			return "[error]71015"
+		}
+	}
+	return out.String() + "[error]0"
+}

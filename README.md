@@ -17,7 +17,7 @@ The networks in the picture are invented.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
 - **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
-- **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable. The program does it through your router: TP-Link, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear or FRITZ!Box. Only OpenWrt has been checked on the real system so far; the others are marked as trial support.
+- **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable. The program does it through your router: TP-Link, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys or UniFi. OpenWrt has been checked on the real system; the others are marked as trial support.
 - **VPN settings in the same window.** On Linux you can add, edit and remove WireGuard and OpenVPN connections and manage ZeroTier. A change to a running VPN is undone unless you confirm it.
 
 It also has diagnostics that show where a connection breaks, warnings about networks with the same addresses, traffic statistics for up to 30 days, a map, modes that switch several networks and bridges with one click, notifications, backup of settings, and help for every kind of network.
@@ -77,15 +77,19 @@ A bridge runs through this computer while the program is running, and works in o
 | Router | What it needs | Who ends a pause | Home network during a pause |
 |---|---|---|---|
 | TP-Link, Mercusys* | A list of blocked devices on the router's page (Archer and similar) | The program | Not available |
+| Older TP-Link: TL-WR740N, 840N, 841N, 845N, 940N, Archer C20, C50** | Access Control on the router's page | The program | Works |
 | Xiaomi, Redmi* | The standard system MiWiFi | The program | Works |
 | MikroTik* | RouterOS 7 with the service www-ssl or www | The router | Works |
 | ASUS, Keenetic, FRITZ!Box* | User name and password | The program | Works |
+| Linksys* | Velop and models with Smart Wi-Fi (EA, WRT AC) | The program | Works |
+| UniFi* | UniFi OS, a local user without two-step sign-in | The program | Not available |
 | Netgear* | Access Control turned on | The program | Not available |
 | OpenWrt | 22.03 or later, SSH | The router | Works |
 
 \* Trial support: checked only on imitations of the router.
+\** Trial support: checked on the real firmware of TL-WR740N, TL-WR841N and TL-WR845N in a virtual router, not on a real device.
 
-If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. MikroTik, ASUS and Netgear get the password unencrypted, inside your network, unless HTTPS is on in the router. Tenda, Netis, Google, UniFi and most routers from internet providers are not supported yet.
+If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. MikroTik, ASUS, Netgear and Linksys get the password unencrypted, inside your network, unless HTTPS is on in the router; many older TP-Link models can't encrypt it at all. Tenda, Netis, Google and most routers from internet providers are not supported yet.
 
 ## Your data
 

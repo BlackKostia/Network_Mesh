@@ -2,9 +2,12 @@
 /* The user's own routers: which devices they have, and pauses of the internet
    for single ones. The router does the blocking. */
 
-const RT_KINDS = [["tplink", "TP-Link, Mercusys"], ["xiaomi", "Xiaomi, Redmi"], ["mikrotik", "MikroTik (RouterOS 7)"], ["asus", "ASUS"], ["keenetic", "Keenetic"],
+const RT_KINDS = [["tplink", "TP-Link, Mercusys"],
+  ["tpcgi", "TP-Link (TL-WR840N, 841N, 845N, Archer C20, C50)"], ["tprpm", "TP-Link (TL-WR740N, 741ND, 841ND, 940N)"],
+  ["linksys", "Linksys (Velop, EA, WRT AC)"], ["unifi", "UniFi (Dream Machine, Dream Router, Cloud Gateway)"],
+  ["xiaomi", "Xiaomi, Redmi"], ["mikrotik", "MikroTik (RouterOS 7)"], ["asus", "ASUS"], ["keenetic", "Keenetic"],
   ["openwrt", "OpenWrt (22.03+)"], ["netgear", "Netgear"], ["fritzbox", "FRITZ!Box"]];
-const RT_TESTED = ["openwrt"]; // the others were tried only on imitations
+const RT_TESTED = ["openwrt"]; // the older TP-Links only on their real software in a virtual router, the others on imitations
 const rtKind = (id) => RT_KINDS.find(([k]) => k === id)?.[1] ?? id;
 
 const routersIn = (n) => (state.routers || []).filter((r) => isNet(n, r.net));
@@ -107,7 +110,7 @@ async function routerForm(r, host, waits) {
   const draw = () => {
     const old = Object.fromEntries(new FormData(form)), kind = old.kind || found.kind || "";
     const card = !manual && found.kind;
-    const usual = { openwrt: "root", fritzbox: "" }[kind] ?? "admin";
+    const usual = { openwrt: "root", fritzbox: "", unifi: "" }[kind] ?? "admin";
     box.replaceChildren(...[
       waits && h("p", { className: "dim" }, t("rt_first", waits.name)),
       card && h("div", { className: "router" }, h("span", { className: "what" }, icon("k_router")),
@@ -118,11 +121,12 @@ async function routerForm(r, host, waits) {
       !card && h("div", { className: "two" },
         field(t("rt_kind"), select("kind", kind, [...kind ? [] : [["", t("rt_choose")]], ...RT_KINDS], draw)),
         field(t("rt_host"), text("host", old.host ?? found.host, { required: true, className: "mono", placeholder: "192.168.1.1" }))),
-      !["tplink", "xiaomi"].includes(kind) && field(t("rt_user"), text("user", old.user ?? r?.user ?? usual, { placeholder: usual, autocapitalize: "off" }), kind === "fritzbox" && t("rt_user_fritz")),
+      !["tplink", "xiaomi"].includes(kind) && field(t("rt_user"), text("user", old.user ?? r?.user ?? usual, { placeholder: usual, autocapitalize: "off" }), ["fritzbox", "unifi", "linksys"].includes(kind) && t("rt_user_" + kind)),
       field(t("rt_password"), h("input", { type: "password", name: "password", value: old.password ?? "", required: !r, autocomplete: "off" }), t(r ? "rt_password_keep" : "rt_password_h")),
       field(t("f_name"), text("name", old.name ?? r?.name ?? t("rt_home"))),
       ["mikrotik", "openwrt", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_need_" + kind)),
-      ["mikrotik", "asus", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
+      ["mikrotik", "asus", "netgear", "linksys"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
+      ["tpcgi", "tprpm"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain_old")),
       !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
     ].filter(Boolean));
   };
