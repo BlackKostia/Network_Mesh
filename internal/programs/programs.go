@@ -29,6 +29,7 @@ type App struct {
 	// English.
 	Find    string `json:"find,omitempty"`
 	Browser bool   `json:"browser,omitempty"`
+	icon    string // as the system names it, see Icons
 }
 
 // Options say how to start.

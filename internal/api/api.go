@@ -53,6 +53,7 @@ type Programs struct {
 type ProgramsHost struct {
 	Start    func(id string, force bool) error
 	List     func(lang string) []programs.App
+	Icons    func(lang string) map[string]string // by command
 	Shortcut func(id, name string, on bool) error
 	Forget   func(id string) error
 }
@@ -258,6 +259,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		post(mux, "host/program", func(r *http.Request, in input) (any, error) { return nil, p.Start(in.ID, in.Force) })
 		post(mux, "host/apps", func(r *http.Request, in input) (any, error) { return p.List(in.Name), nil })
+		post(mux, "host/appicons", func(r *http.Request, in input) (any, error) { return p.Icons(in.Name), nil })
 		post(mux, "host/shortcut", func(r *http.Request, in input) (any, error) { return nil, p.Shortcut(in.ID, in.Name, in.Enabled) })
 		post(mux, "host/forget", func(r *http.Request, in input) (any, error) { return nil, p.Forget(in.ID) })
 	}
