@@ -343,14 +343,19 @@ func byPipe(t *testing.T, tun io.ReadWriteCloser) io.ReadWriteCloser {
 	if err != nil {
 		t.Fatal(err)
 	}
+	came := make(chan net.Conn, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			t.Error(err)
+		}
+		came <- c
+	}()
 	c, err := winio.DialPipe(name, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	far, err := ln.Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
+	far := <-came
 	ln.Close()
 	carry := func(w io.Writer, r io.Reader) {
 		b := make([]byte, 1<<16)
@@ -632,6 +637,18 @@ func TestRealSteer(t *testing.T) {
 	down("vpnB")
 	up(t, far(t, "vpnA", "10.66.0", "", whole), false)
 	check("A takes the whole internet, no rules", "other", all, "any any any any")
+	up(t, far(t, "vpnB", "10.67.0", "", whole), false)
+	check("A and B take the whole internet, no rules", "other", tcp4+";"+udp4, "any any")
+	for _, n := range []string{"vpnA", "vpnB"} {
+		c, err := through(n).Dial(context.Background(), netip.MustParseAddrPort("1.1.1.1:80"))
+		if err == nil {
+			t.Log("bound to", n, ask(c, "tcp"))
+			c.Close()
+		} else {
+			t.Log("bound to", n, err)
+		}
+	}
+	down("vpnB")
 	stop = start()
 	check("A takes the whole internet", "a", all, "any any any any")
 	check("A takes the whole internet", "other", tcp4+";"+udp4, "any any")
