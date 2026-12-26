@@ -57,7 +57,7 @@ function appPicker(apps, pick) {
   const list = h("div", { className: "apps", role: "group", "aria-label": t("g_program") });
   const search = h("input", { type: "search", placeholder: t("g_find"), "aria-label": t("g_find"), autocomplete: "off", spellcheck: false, oninput: () => { fill(); list.scrollTop = 0; } });
   const tile = (a, big) => h("button", { type: "button", className: big ? "big" : "", title: a ? a.command : t("g_command_h"), onclick: () => pick(a) }, appIcon(a), h("span", {}, a ? a.name : t("g_other")));
-  const part = (title, l, big, ...more) => l.length + more.length > 0 && [h("h3", {}, title), h("div", { className: "tiles" + (big ? " browsers" : "") }, l.map((a) => tile(a, big)), more)];
+  const part = (title, l, big, ...more) => l.length + more.length > 0 && [h("h3", {}, title), h("div", { className: "apptiles" + (big ? " browsers" : "") }, l.map((a) => tile(a, big)), more)];
   const fill = () => {
     const q = words(search.value);
     const hits = sorted.filter((a) => { const all = `${a.name} ${a.find || ""} ${a.command}`.toLowerCase(); return q.every((w) => all.includes(w)); });
@@ -103,17 +103,18 @@ function leads(n) {
 
 // netCards chooses a network and shows what each of them is good for.
 function netCards(value, onchange) {
-  const list = networks().filter((n) => n.side), now = list.find((n) => isNet(n, value));
+  // Those that are on come first.
+  const list = networks().filter((n) => n.side).sort((a, b) => (a.state === "off") - (b.state === "off")), now = list.find((n) => isNet(n, value));
   const card = (n) => {
     const chosen = n === now;
-    return h("label", { className: "choice" }, h("input", { type: "radio", name: "net", value: chosen ? value : n.side, checked: chosen, onchange }),
+    return h("label", { className: "netcard" }, h("input", { type: "radio", name: "net", value: chosen ? value : n.side, checked: chosen, onchange }),
       h("span", { className: "grow" }, h("span", { className: "row" }, dot(shown(n)), h("strong", { className: "cut", title: n.name }, n.name), kindTag(n)),
         h("span", { className: "dim small" }, leads(n), n.state === "off" && ` · ${t("st_off").toLowerCase()}`)));
   };
   const vpns = list.filter((n) => !n.computer).map(card), own = list.filter((n) => n.computer).map(card);
   if (value && !now) vpns.push(card({ ...sideOf(value), side: value, gone: true }));
-  return h("div", { className: "field", role: "radiogroup", "aria-label": t("g_net") }, h("span", {}, t("g_net")), h("div", { className: "choices" }, vpns),
-    own.length > 0 && h("details", { open: !vpns.length || !!now?.computer }, h("summary", {}, t("nw_computer")), h("div", { className: "choices" }, own)));
+  return h("div", { className: "field", role: "radiogroup", "aria-label": t("g_net") }, h("span", {}, t("g_net")), h("div", { className: "netcards" }, vpns),
+    own.length > 0 && h("details", { open: !vpns.length || !!now?.computer }, h("summary", {}, t("nw_computer")), h("div", { className: "netcards" }, own)));
 }
 
 async function programForm(p) {
