@@ -3,10 +3,12 @@
 
 // The program says at once when the window changes; the rest comes with the
 // next look at the host.
-let miniNow = null;
+let miniNow = null, miniHeld = false; // whether it has had the focus since it opened
 const mini = () => miniNow ?? !!host.mini;
 function setMini(on) {
   miniNow = on;
+  miniHeld = false;
+  setTimeout(() => { miniHeld ||= document.hasFocus(); }, 400);
   if ($("dialog").open) $("dialog").close();
   if (state) render();
   refresh(true);
@@ -40,7 +42,8 @@ function miniPage() {
 }
 
 // The small window goes away as soon as the user does something else.
+addEventListener("focus", () => { miniHeld = true; });
 addEventListener("blur", () => {
-  if (mini()) setTimeout(() => { if (mini() && !document.hasFocus()) api("host/mini", {}).catch(() => {}); }, 150);
+  if (mini()) setTimeout(() => { if (mini() && miniHeld && !document.hasFocus()) api("host/mini", {}).catch(() => {}); }, 150);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && mini() && !$("dialog").open) api("host/mini", {}).catch(() => {}); });

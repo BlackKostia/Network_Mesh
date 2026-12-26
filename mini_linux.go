@@ -1,0 +1,163 @@
+//go:build !headless
+
+package main
+
+/*
+#cgo pkg-config: gtk+-3.0 gdk-x11-3.0
+#include <gtk/gtk.h>
+#include <gdk/gdkx.h>
+
+extern void miniDone(void);
+
+typedef struct { int mini, width, height, min_width, min_height, gap, x, y, again; } MiniArgs;
+
+// miniMonitor is the screen whose panel was clicked, otherwise the main one.
+static GdkMonitor *miniMonitor(GdkDisplay *d) {
+	GdkRectangle area;
+	int x, y;
+	gdk_device_get_position(gdk_seat_get_pointer(gdk_display_get_default_seat(d)), NULL, &x, &y);
+	GdkMonitor *m = gdk_display_get_monitor_at_point(d, x, y);
+	if (m) {
+		gdk_monitor_get_workarea(m, &area);
+		if (x < area.x || y < area.y || x >= area.x + area.width || y >= area.y + area.height) return m;
+	}
+	GdkMonitor *main = gdk_display_get_primary_monitor(d);
+	return main ? main : m;
+}
+
+static void miniChange(GtkWindow *w, MiniArgs *a) {
+	GdkGeometry least = {.min_width = a->min_width, .min_height = a->min_height};
+	GdkRectangle whole, area;
+	gtk_window_deiconify(w);
+	gtk_window_unmaximize(w);
+	// Without a title bar nobody drags it away or maximises it.
+	gtk_window_set_decorated(w, !a->mini);
+	gtk_window_set_skip_taskbar_hint(w, a->mini);
+	gtk_window_set_skip_pager_hint(w, a->mini);
+	gtk_window_set_keep_above(w, a->mini);
+	gtk_window_set_geometry_hints(w, NULL, &least, GDK_HINT_MIN_SIZE);
+	GdkMonitor *m = miniMonitor(gtk_widget_get_display(GTK_WIDGET(w)));
+	if (m) {
+		gdk_monitor_get_geometry(m, &whole);
+		gdk_monitor_get_workarea(m, &area);
+		int width = MIN(a->width, area.width), height = MIN(a->height, area.height - 2 * a->gap);
+		int x = area.x + (area.width - width) / 2, y = area.y + (area.height - height) / 2;
+		if (a->mini) {
+			x = area.x + area.width - width - a->gap;
+			y = area.y + area.height - height - a->gap;
+			if (area.x > whole.x && area.x + area.width == whole.x + whole.width) x = area.x + a->gap; // the panel is on the left
+			if (area.y > whole.y && area.y + area.height == whole.y + whole.height) y = area.y + a->gap; // at the top
+		}
+		gtk_window_resize(w, width, height);
+		a->x = MAX(x, area.x);
+		a->y = MAX(y, area.y);
+		gtk_window_move(w, a->x, a->y);
+	}
+}
+
+static void miniPresent(GtkWindow *w) {
+	// With the time of now the window gets the keyboard.
+	GdkWindow *g = gtk_widget_get_window(GTK_WIDGET(w));
+	gtk_window_present_with_time(w, g && GDK_IS_X11_WINDOW(g) ? gdk_x11_get_server_time(g) : GDK_CURRENT_TIME);
+}
+
+// miniWindow is the only window of the program. The others are menus and dialogs.
+static GtkWindow *miniWindow(void) {
+	GtkWindow *found = NULL;
+	GList *all = gtk_window_list_toplevels();
+	for (GList *l = all; l && !found; l = l->next) {
+		GtkWindow *w = GTK_WINDOW(l->data);
+		if (gtk_window_get_window_type(w) == GTK_WINDOW_TOPLEVEL && !GTK_IS_DIALOG(w) && gtk_bin_get_child(GTK_BIN(w))) found = w;
+	}
+	g_list_free(all);
+	return found;
+}
+
+static gboolean miniEnd(MiniArgs *a) {
+	g_free(a);
+	miniDone();
+	return G_SOURCE_REMOVE;
+}
+
+// miniSettle moves the shown window if the desktop has put it elsewhere, and
+// lets it be seen only then.
+static gboolean miniSettle(gpointer data) {
+	MiniArgs *a = data;
+	GtkWindow *w = miniWindow();
+	GdkWindow *g = w ? gtk_widget_get_window(GTK_WIDGET(w)) : NULL;
+	int x, y;
+	if (g) {
+		gdk_window_get_root_origin(g, &x, &y);
+		if ((x != a->x || y != a->y) && a->again-- > 0) {
+			gdk_window_move(g, a->x, a->y);
+			return G_SOURCE_CONTINUE;
+		}
+		gtk_widget_set_opacity(GTK_WIDGET(w), 1);
+		if (!gtk_window_is_active(w)) miniPresent(w); // some desktops give the keyboard only on a second request
+	}
+	return miniEnd(a);
+}
+
+static gboolean miniOpen(gpointer data) {
+	MiniArgs *a = data;
+	GtkWindow *w = miniWindow();
+	if (!w) return miniEnd(a);
+	miniChange(w, a);
+	miniPresent(w);
+	g_timeout_add(40, miniSettle, a);
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean miniApply(gpointer data) {
+	MiniArgs *a = data;
+	GtkWindow *w = miniWindow();
+	if (!w) return miniEnd(a);
+	if (!a->mini) {
+		miniChange(w, a);
+		return miniEnd(a);
+	}
+	a->again = 5;
+	gtk_widget_set_opacity(GTK_WIDGET(w), 0);
+	if (!gtk_widget_get_visible(GTK_WIDGET(w))) return miniOpen(a);
+	// The desktop needs a moment to forget that the window was maximised.
+	gtk_widget_hide(GTK_WIDGET(w));
+	g_timeout_add(100, miniOpen, a);
+	return G_SOURCE_REMOVE;
+}
+
+static void miniStart(MiniArgs a) { g_idle_add(miniApply, g_memdup2(&a, sizeof(a))); }
+*/
+import "C"
+
+import "time"
+
+var miniApplied = make(chan struct{}, 8)
+
+//export miniDone
+func miniDone() {
+	select {
+	case miniApplied <- struct{}{}:
+	default:
+	}
+}
+
+// openMini shows the small window at the corner of the panel, without a title
+// bar. Wails would show it at the old place first, and does not know where the
+// panel is.
+func openMini() bool {
+	return changeMini(C.MiniArgs{1, miniWidth, miniHeight, miniWidth, miniHeight - 200, miniEdge, 0, 0, 0})
+}
+
+// closeMini makes the window the usual one, in the middle.
+func closeMini(size windowSize) bool {
+	return changeMini(C.MiniArgs{0, C.int(size.Width), C.int(size.Height), minWidth, minHeight, 0, 0, 0, 0})
+}
+
+func changeMini(a C.MiniArgs) bool {
+	C.miniStart(a)
+	select {
+	case <-miniApplied:
+	case <-time.After(time.Second): // the window is closing
+	}
+	return true
+}

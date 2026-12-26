@@ -34,6 +34,9 @@ func (w *window) toggleMini() {
 	w.saveSize()
 	w.mini.Store(true)
 	w.tellMini()
+	if openMini() {
+		return
+	}
 	runtime.WindowHide(w.ctx)
 	runtime.WindowUnminimise(w.ctx)
 	runtime.WindowUnmaximise(w.ctx)
@@ -81,11 +84,14 @@ func (w *window) leaveMini() {
 	}
 	size := loadSize(w.target.Dir)
 	w.tellMini()
+	w.maximise.Store(size.Max)
+	if closeMini(size) {
+		return
+	}
 	runtime.WindowSetAlwaysOnTop(w.ctx, false)
 	runtime.WindowSetSize(w.ctx, size.Width, size.Height)
 	runtime.WindowSetMinSize(w.ctx, minWidth, minHeight)
 	runtime.WindowCenter(w.ctx)
-	w.maximise.Store(size.Max)
 }
 
 func (w *window) tellMini() {
