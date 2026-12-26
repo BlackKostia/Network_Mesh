@@ -2,7 +2,10 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"net"
+	"net/netip"
+	"runtime"
 	"time"
 
 	"network-mesh/internal/config"
@@ -10,6 +13,17 @@ import (
 )
 
 const sessionIdle = 2 * time.Minute
+
+// sessionAddr is an address of this computer that always stands for the same
+// device. Programs remember passwords and certificates by address, and must not
+// use those of one device for another.
+func sessionAddr(profile, host string) netip.Addr {
+	if runtime.GOOS == "darwin" { // which has only 127.0.0.1
+		return netip.AddrFrom4([4]byte{127, 0, 0, 1})
+	}
+	h := sha256.Sum256([]byte(profile + "\n" + normalizeHost(host)))
+	return netip.AddrFrom4([4]byte{127, 64 + h[0]%64, h[1], 1 + h[2]%254})
+}
 
 // OpenSession opens a temporary local port that leads to a port of a device,
 // for a remote access program. It closes once nobody has used it for a while.
@@ -36,7 +50,7 @@ func (m *Manager) OpenSession(profile, host string, port uint16) (string, error)
 			}
 		}
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", netip.AddrPortFrom(sessionAddr(profile, host), 0).String())
 	if err != nil {
 		return "", err
 	}

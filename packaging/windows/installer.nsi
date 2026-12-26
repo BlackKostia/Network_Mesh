@@ -201,6 +201,10 @@ Section "Uninstall"
     DeleteRegValue HKCU "${INET}" "AutoConfigURL"
   ${EndIf}
   Delete "$SMPROGRAMS\${NAME}.lnk"
+  ; Shortcuts of programs with a network of their own belong to the user.
+  SetShellVarContext current
+  RMDir /r "$SMPROGRAMS\${NAME}"
+  SetShellVarContext all
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\wintun.dll"

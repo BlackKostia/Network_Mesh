@@ -176,7 +176,8 @@ function networkDetails(n) {
         (p || x && !x.fixed && host.os !== "darwin") && h("button", { onclick: () => showLogs(n) }, t("logs")),
         p ? h("button", { onclick: () => networkForm(p) }, t("edit"))
           : form ? h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
-            : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")))),
+            : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
+        x?.remove && removeVPN(x))),
     p?.state === "login" && note("warn", t("login_t"),
       h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
     p?.state === "approval" && note("warn", t("approval_t")),

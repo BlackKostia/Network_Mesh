@@ -48,6 +48,8 @@ type window struct {
 	// when it was hidden, in milliseconds.
 	mini     atomic.Bool
 	miniLeft atomic.Int64
+	// maximise is set while the hidden window has to be maximised when shown.
+	maximise atomic.Bool
 	target   autostart.Target
 	ctx      context.Context
 	shell    http.Handler
@@ -420,6 +422,9 @@ func (w *window) show() {
 		runtime.WindowUnminimise(w.ctx)
 		runtime.Show(w.ctx)
 		runtime.WindowShow(w.ctx)
+		if w.maximise.Swap(false) {
+			runtime.WindowMaximise(w.ctx)
+		}
 	}
 }
 
@@ -466,7 +471,7 @@ func (s windowSize) state() options.WindowStartState {
 }
 
 func (w *window) saveSize() {
-	if w.mini.Load() {
+	if w.mini.Load() || w.maximise.Load() {
 		return
 	}
 	s := loadSize(w.target.Dir)

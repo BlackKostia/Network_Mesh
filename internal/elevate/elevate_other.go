@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -34,3 +35,6 @@ func Run(exe string, args ...string) (string, error) {
 
 // Report is not needed: Run reads what the program prints.
 func Report(error) {}
+
+// Output takes what the administrator's part has for Run.
+var Output = os.Stdout

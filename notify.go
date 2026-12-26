@@ -172,6 +172,11 @@ func (w *window) notifications() {
 	if _, err := runtime.RequestNotificationAuthorization(w.ctx); err != nil {
 		log.Printf("notifications: %v", err)
 	}
+	runtime.OnNotificationResponse(w.ctx, func(r runtime.NotificationResult) {
+		if r.Error == nil && r.Response.ActionIdentifier == "DEFAULT_ACTION" { // a click on the notification itself
+			w.show()
+		}
+	})
 	watch := newWatcher()
 	for ; ; time.Sleep(2 * time.Second) {
 		var s engine.State

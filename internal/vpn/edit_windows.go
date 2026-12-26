@@ -9,14 +9,13 @@ import (
 // On Windows the settings stay in the programs' own windows: WireGuard encrypts
 // its files, and OpenVPN has only text files.
 
-func Get(string) (Settings, error)                    { return Settings{}, errUnknown }
-func Secrets(string) (Keys, error)                    { return Keys{}, errUnknown }
-func Save(Settings) error                             { return errUnknown }
-func Trial(string) int                                { return 0 }
-func Keep(string)                                     {}
-func Undo(string) error                               { return nil }
-func UndoAll()                                        {}
-func ZeroTier(string, ...string) ([]ZTNetwork, error) { return nil, errUnknown }
+func Get(string) (Settings, error) { return Settings{}, errUnknown }
+func Secrets(string) (Keys, error) { return Keys{}, errUnknown }
+func Save(Settings) error          { return errUnknown }
+func Trial(string) int             { return 0 }
+func Keep(string)                  {}
+func Undo(string) error            { return nil }
+func UndoAll()                     {}
 
 // Open shows the settings of a connection in another window.
 func Open(id string) error {
