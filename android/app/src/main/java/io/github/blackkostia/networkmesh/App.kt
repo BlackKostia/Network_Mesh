@@ -38,6 +38,9 @@ class App : Application() {
         tell()
         watchNetworks()
         watchScreen()
+        // Android 11 starts the program again after its end, and then stops its
+        // services at once, before they hear of it.
+        resume()
     }
 
     /** Turns the VPN on if it should be on and is not, then calls [done]. */
