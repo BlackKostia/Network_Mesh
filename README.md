@@ -68,6 +68,25 @@ There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCom
 
 A bridge runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
+### Pauses of the internet
+
+1. **Devices** → **Add a router**. The program tries to recognise the make; you need the password of the router's settings page, not of the Wi-Fi.
+2. Press **Pause…** next to a device: 1, 2 or 3 hours, until morning, another time, or until you enable it.
+3. **Timetable** next to the router turns off the internet of the group “Children” on the days and hours you choose.
+
+| Router | What it needs | Who ends a pause | Home network during a pause |
+|---|---|---|---|
+| TP-Link, Mercusys* | A list of blocked devices on the router's page (Archer and similar) | The program | Not available |
+| Xiaomi, Redmi* | The standard system MiWiFi | The program | Works |
+| MikroTik* | RouterOS 7 with the service www-ssl or www | The router | Works |
+| ASUS, Keenetic, FRITZ!Box* | User name and password | The program | Works |
+| Netgear* | Access Control turned on | The program | Not available |
+| OpenWrt | 22.03 or later, SSH | The router | Works |
+
+\* Trial support: checked only on imitations of the router.
+
+If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. Tenda, Netis, Google, UniFi and most routers from internet providers are not supported yet.
+
 ## Your data
 
 Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords of routers that you add are there too (`routers.json`), but not in a backup. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
