@@ -75,8 +75,11 @@ func (g *gateway) read(t *tunDevice) {
 	for {
 		n, err := t.Read(buf)
 		if err != nil {
-			g.tun.CompareAndSwap(t, nil)
+			lost := g.tun.CompareAndSwap(t, nil)
 			t.Close()
+			if lost {
+				g.m.lostTUN()
+			}
 			return
 		}
 		if n < header.IPv4MinimumSize {

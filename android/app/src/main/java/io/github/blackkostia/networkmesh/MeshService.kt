@@ -58,7 +58,13 @@ class MeshService : VpnService() {
         } catch (e: IllegalStateException) { // not in the foreground yet; the VPN works without it
             Log.w("NetworkMesh", e)
         }
-        planner = Thread({ follow() }, "planner").apply { start() }
+        // Behind the last press, else an "off" just before could get lost.
+        val p = Thread({ follow() }, "planner")
+        planner = p
+        (application as App).worker.post {
+            Core.power(true)
+            p.start()
+        }
         main.removeCallbacks(watch)
         main.post(watch)
     }
@@ -88,7 +94,6 @@ class MeshService : VpnService() {
     }
 
     private fun follow() {
-        Core.power(true)
         var gen = 0
         while (alive) {
             val plan = Core.next(gen)

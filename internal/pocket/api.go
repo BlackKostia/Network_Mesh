@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -242,6 +243,9 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 	switch method {
 	case "state":
 		return m.State(), nil
+	case "stacks": // what everything waits for, when a check on a phone gets stuck
+		b := make([]byte, 1<<20)
+		return string(b[:runtime.Stack(b, true)]), nil
 	case "power":
 		return nil, m.Update(func(c *Config) error { c.On = a.On; return nil })
 	case "system":

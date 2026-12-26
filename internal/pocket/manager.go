@@ -221,6 +221,9 @@ func (m *Manager) reconcile() time.Duration {
 			jobs = append(jobs, job{n, m.keys[n.ID]})
 		}
 	}
+	if m.plan.On != m.cfg.On {
+		m.planLocked() // the switch does not wait for the networks
+	}
 	m.mu.Unlock()
 
 	var wg sync.WaitGroup
@@ -383,6 +386,23 @@ func (m *Manager) WaitPlan(gen int) (Plan, bool) {
 		case <-m.ctx.Done():
 			return p, false
 		}
+	}
+}
+
+// lostTUN asks for a new device after the system has taken the last one away. If
+// it was for another VPN, the phone refuses, and the switch goes off.
+func (m *Manager) lostTUN() {
+	select {
+	case <-m.ctx.Done():
+		return
+	case <-time.After(time.Second): // not a hundred times a second
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cfg.On && m.plan.On && m.gate.tun.Load() == nil {
+		m.plan.Gen++
+		close(m.planned)
+		m.planned = make(chan struct{})
 	}
 }
 

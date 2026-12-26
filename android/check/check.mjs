@@ -92,6 +92,22 @@ const allOn = async ids => {
   const s = await ask("state"), bad = s.nets.filter(n => ids.includes(n.id) && n.state !== "on");
   return bad.length === 0 || bad.map(n => [n.name, n.state, n.code, n.error]);
 };
+// All there is to know about a phone that does not work. Going on makes no sense.
+async function why() {
+  shot("why");
+  console.log("::group::why");
+  console.log(sh("logcat -d -t 20000").split("\n").filter(l => /networkmesh|NetworkMesh|GoLog|[EFWI] Go +:|libc    :|AndroidRuntime|Vpn|tun\d/.test(l) && !/Interruption|TileServ|NotificationServ|avc:|NetworkRequest/.test(l)).slice(-110).join("\n"));
+  console.log(sh(`dumpsys activity services ${app}`).slice(0, 4000));
+  console.log(sh("ip -o addr; dumpsys vpn_management | cut -c1-300 | head -40; dumpsys connectivity | grep 'type: VPN' | cut -c1-600 | head -3"));
+  try {
+    await openApp();
+    const s = await ask("state");
+    console.log(JSON.stringify({ on: s.on, vpn: s.vpn, offline: s.offline, nets: s.nets.map(n => [n.name, n.on, n.state, n.code, n.error]) }));
+    console.log((await ask("stacks")).split("\n\n").filter(g => /network-mesh/.test(g)).map(g => g.split("\n").filter(l => !/^\t/.test(l)).map(l => l.slice(0, 130)).slice(0, 9).join("\n")).join("\n\n"));
+  } catch (e) { console.log(e.message); }
+  console.log("::endgroup::");
+  process.exit(1);
+}
 const memory = () => { const m = sh(`dumpsys meminfo ${app}`).match(/TOTAL(?: PSS)?:?\s+(\d+)/); return m ? Math.round(m[1] / 1024) : "?"; };
 
 console.log("Android", sh("getprop ro.build.version.release"), "SDK", sh("getprop ro.build.version.sdk"));
@@ -208,14 +224,7 @@ for (let i = 1; i <= 3; i++) {
   await until("the program starts again after it was killed", () => { const p = sh(`pidof ${app}`); return p !== "" && p !== old || p; }, 60);
   if (i < 3) await reach("after that", "nas.zavod.tsm", 80, "openvpn");
   else await everything("after that: ");
-  if (failed > before) {
-    console.log("::group::why");
-    console.log(sh("logcat -d").split("\n").filter(l => /networkmesh|NetworkMesh|GoLog|AndroidRuntime|Vpn|tun\d/.test(l)).slice(-90).join("\n"));
-    console.log(sh(`dumpsys activity services ${app}`).slice(0, 5000));
-    console.log(sh("ip -o addr; dumpsys connectivity | grep -i vpn | cut -c1-400"));
-    console.log("::endgroup::");
-    break;
-  }
+  if (failed > before) await why();
 }
 await openApp();
 sh("cmd statusbar expand-notifications");
@@ -226,7 +235,7 @@ sh("cmd statusbar collapse");
 // After a restart of the phone: by itself on some, as the always-on VPN with
 // everything else blocked on others.
 const always = sdk === 35;
-{
+for (let times = always ? 1 : 3; times > 0; times--) {
   if (always) sh(`settings put secure always_on_vpn_app ${app}; settings put secure always_on_vpn_lockdown 1`);
   adb("reboot");
   await sleep(5000);
@@ -234,7 +243,9 @@ const always = sdk === 35;
   await until("the phone starts", () => sh("getprop sys.boot_completed") === "1", 240);
   sh("settings put global hide_error_dialogs 1; wm dismiss-keyguard; input keyevent 82");
   await until("the VPN starts with the phone", () => sh(`pidof ${app}`) !== "", 90);
+  const before = failed;
   await everything("after a restart: ");
+  if (failed > before) await why();
   await reach("the internet after a restart", outHost, outPort, "outside");
   await openApp();
   if (always) {
@@ -247,12 +258,22 @@ const always = sdk === 35;
   }
 }
 
-for (let i = 0; i < 2; i++) { // off and on, also quickly
-  await js("turn(false)");
-  if (i) await sleep(3000);
-  await js("turn(true)");
+for (let i = 0; i < 8; i++) { // off and on, also quickly
+  const before = failed;
+  for (let k = 0; k < 1 + i % 3; k++) {
+    await js("turn(false)");
+    await sleep(Math.random() * [100, 1000, 4000][i % 3]);
+    await js("turn(true)");
+    await sleep(Math.random() * 300);
+  }
+  if (i < 7) await reach("after quick presses", "nas.zavod.tsm", 80, "openvpn", 30);
+  else await everything("after quick presses: ");
+  if (failed > before) await why();
 }
-await everything("after quick presses: ");
+await js("turn(false)");
+await sleep(100);
+await js("turn(true)");
+await sleep(100);
 await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
 await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
