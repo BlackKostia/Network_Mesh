@@ -70,8 +70,7 @@ async function js(expression) {
   // comes up over the app as late as a minute after the start.
   if (ready && !front()) {
     console.log("the app was not on the screen");
-    sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
-    await sleep(1000);
+    await openApp();
   }
   const id = ++last;
   const m = await new Promise((ok, fail) => {
