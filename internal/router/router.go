@@ -77,6 +77,10 @@ type kind struct {
 
 var kinds = map[string]kind{
 	"tplink":   {Traits{Whole: true}, "admin", detectTPLink, openTPLink},
+	"tpcgi":    {Traits{}, "admin", detectTPCGI, openTPCGI},
+	"tprpm":    {Traits{User: true}, "admin", detectTPRpm, openTPRpm},
+	"unifi":    {Traits{Whole: true, User: true}, "", detectUniFi, openUniFi},
+	"linksys":  {Traits{}, "admin", detectLinksys, openLinksys},
 	"xiaomi":   {Traits{}, "admin", detectXiaomi, openXiaomi},
 	"mikrotik": {Traits{Timer: true, User: true}, "admin", detectMikroTik, openMikroTik},
 	"asus":     {Traits{User: true}, "admin", detectASUS, openASUS},
@@ -87,7 +91,7 @@ var kinds = map[string]kind{
 }
 
 // Those that recognise a router for certain come before the vague ones.
-var order = []string{"keenetic", "xiaomi", "tplink", "asus", "fritzbox", "openwrt", "mikrotik", "netgear"}
+var order = []string{"keenetic", "xiaomi", "tplink", "tpcgi", "tprpm", "linksys", "unifi", "asus", "fritzbox", "openwrt", "mikrotik", "netgear"}
 
 // Kinds lists the routers that can be controlled.
 func Kinds() []string { return slices.Clone(order) }
@@ -115,10 +119,11 @@ var (
 	// ErrIgnored is a router that said yes but did not do it.
 	ErrIgnored = &Error{Code: "rt_ignored"}
 	// ErrUnknown is a device that the router does not know now.
-	ErrUnknown = &Error{Code: "rt_no_device"}
-	errFull    = &Error{Code: "rt_full"}
-	errKind    = &Error{Code: "rt_kind"}
-	errHostKey = &Error{Code: "rt_changed"}
+	ErrUnknown  = &Error{Code: "rt_no_device"}
+	errFull     = &Error{Code: "rt_full"}
+	errKind     = &Error{Code: "rt_kind"}
+	errHostKey  = &Error{Code: "rt_changed"}
+	errNoHeader = &Error{Code: "rt_answer", Detail: "no header"}
 )
 
 func odd(what string) error { return &Error{Code: "rt_answer", Detail: what} }
@@ -198,10 +203,18 @@ func validIP(s string) string {
 func named(names ...string) string {
 	for _, n := range names {
 		if n = strings.TrimSpace(n); n != "" && !strings.EqualFold(n, "unknown") && n != "*" {
-			return n
+			return short(n)
 		}
 	}
 	return ""
+}
+
+// short keeps a wrong or hostile answer from filling the window.
+func short(s string) string {
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:80])
+	}
+	return s
 }
 
 func find(list []Client, mac string) (Client, bool) {
@@ -335,6 +348,9 @@ func (w *web) once(ctx context.Context, method, url string, body []byte, headers
 		// the session.
 		if errors.Is(err, errHostKey) {
 			return nil, errHostKey
+		}
+		if strings.Contains(err.Error(), "malformed HTTP response") {
+			return nil, errNoHeader
 		}
 		return nil, &Error{Code: "rt_silent"}
 	}

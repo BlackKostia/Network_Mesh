@@ -2,9 +2,12 @@
 /* The user's own routers: which devices they have, and pauses of the internet
    for single ones. The router does the blocking. */
 
-const RT_KINDS = [["tplink", "TP-Link, Mercusys"], ["xiaomi", "Xiaomi, Redmi"], ["mikrotik", "MikroTik (RouterOS 7)"], ["asus", "ASUS"], ["keenetic", "Keenetic"],
+const RT_KINDS = [["tplink", "TP-Link, Mercusys"],
+  ["tpcgi", "TP-Link (TL-WR840N, 841N, 845N, Archer C20, C50)"], ["tprpm", "TP-Link (TL-WR740N, 741ND, 841ND, 940N)"],
+  ["linksys", "Linksys (Velop, EA, WRT AC)"], ["unifi", "UniFi (Dream Machine, Dream Router, Cloud Gateway)"],
+  ["xiaomi", "Xiaomi, Redmi"], ["mikrotik", "MikroTik (RouterOS 7)"], ["asus", "ASUS"], ["keenetic", "Keenetic"],
   ["openwrt", "OpenWrt (22.03+)"], ["netgear", "Netgear"], ["fritzbox", "FRITZ!Box"]];
-const RT_TESTED = ["openwrt"]; // the others were tried only on imitations
+const RT_TESTED = ["openwrt"]; // the older TP-Links only on their real software in a virtual router, the others on imitations
 const rtKind = (id) => RT_KINDS.find(([k]) => k === id)?.[1] ?? id;
 
 const routersIn = (n) => (state.routers || []).filter((r) => isNet(n, r.net));
@@ -89,8 +92,9 @@ function removeRouter(r, force) {
   $("dialog").querySelector(".primary").classList.add("danger");
 }
 
-// routerForm adds a router, or changes how to get in.
-async function routerForm(r, host) {
+// routerForm adds a router, or changes how to get in. A device that waits for
+// its pause comes next.
+async function routerForm(r, host, waits) {
   let found = r ? { host: r.host, kind: r.kind } : null, manual = !!r;
   const form = dialog(t(r ? "rt_edit" : "rt_add"), [h("div", { className: "body" }, h("p", { className: "dim" }, t("rt_finding")))], async (f) => {
     if (!found) return;
@@ -99,14 +103,16 @@ async function routerForm(r, host) {
     toast(t("rt_ready"));
     await refresh(true);
     inNetwork = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? inNetwork; // where the pauses are
+    if (waits) pauseFound(waits);
   });
   const go = form.querySelector(".actions .primary"), box = form.querySelector(".body");
   go.textContent = t(r ? "save" : "rt_connect");
   const draw = () => {
     const old = Object.fromEntries(new FormData(form)), kind = old.kind || found.kind || "";
     const card = !manual && found.kind;
-    const usual = { openwrt: "root", fritzbox: "" }[kind] ?? "admin";
+    const usual = { openwrt: "root", fritzbox: "", unifi: "" }[kind] ?? "admin";
     box.replaceChildren(...[
+      waits && h("p", { className: "dim" }, t("rt_first", waits.name)),
       card && h("div", { className: "router" }, h("span", { className: "what" }, icon("k_router")),
         h("div", { className: "grow" }, h("strong", {}, rtKind(kind)), h("div", { className: "dim small" }, t("rt_found", found.host), " ", h("button", { type: "button", className: "link", onclick: () => { manual = true; draw(); } }, t("rt_other")))),
         !RT_TESTED.includes(kind) && h("span", { className: "pill warn" }, t("rt_trial")),
@@ -115,11 +121,12 @@ async function routerForm(r, host) {
       !card && h("div", { className: "two" },
         field(t("rt_kind"), select("kind", kind, [...kind ? [] : [["", t("rt_choose")]], ...RT_KINDS], draw)),
         field(t("rt_host"), text("host", old.host ?? found.host, { required: true, className: "mono", placeholder: "192.168.1.1" }))),
-      !["tplink", "xiaomi"].includes(kind) && field(t("rt_user"), text("user", old.user ?? r?.user ?? usual, { placeholder: usual, autocapitalize: "off" }), kind === "fritzbox" && t("rt_user_fritz")),
+      !["tplink", "xiaomi"].includes(kind) && field(t("rt_user"), text("user", old.user ?? r?.user ?? usual, { placeholder: usual, autocapitalize: "off" }), ["fritzbox", "unifi", "linksys"].includes(kind) && t("rt_user_" + kind)),
       field(t("rt_password"), h("input", { type: "password", name: "password", value: old.password ?? "", required: !r, autocomplete: "off" }), t(r ? "rt_password_keep" : "rt_password_h")),
       field(t("f_name"), text("name", old.name ?? r?.name ?? t("rt_home"))),
       ["mikrotik", "openwrt", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_need_" + kind)),
-      ["mikrotik", "asus", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
+      ["mikrotik", "asus", "netgear", "linksys"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
+      ["tpcgi", "tprpm"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain_old")),
       !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
     ].filter(Boolean));
   };
@@ -156,6 +163,7 @@ function pauseForm(d) {
   const name = (k) => k === "morning" ? t("rt_morning", morning) : t("rt_for_" + k);
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
     c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => x.name || x.mac).join(", ")),
+    kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
@@ -220,11 +228,32 @@ function routerDeviceForm(d) {
   ], (f) => api("router/device", { id: d.router.id, mac: c.mac, name: f.get("name").trim(), group: !!f.get("group") }));
 }
 
-const routerItems = (d) => d.client ? [
-  d.client.paused || d.client.blocked ? [t("rt_enable_m"), t("rt_enable_t"), () => resume(d)] : null,
-  [t("rt_pause"), t("rt_pause_m"), () => pauseForm(d)],
-  [t("rt_device"), t("rt_device_t"), () => routerDeviceForm(d)],
-] : !far && d.near?.gateway && !(state.routers || []).some((r) => r.host === d.host) ? [[t("rt_offer"), t("rt_offer_t"), () => routerForm(null, d.host)]] : [];
+function routerItems(d) {
+  if (d.client) return [
+    d.client.paused || d.client.blocked ? [t("rt_enable_m"), t("rt_enable_t"), () => resume(d)] : null,
+    [t("rt_off_m"), t("rt_pause_m"), () => pauseForm(d)],
+    [t("rt_device"), t("rt_device_t"), () => routerDeviceForm(d)],
+  ];
+  if (far || !d.net.computer) return []; // in a VPN no router of the user stands between
+  const gate = (state.nearby || []).find((x) => x.gateway && isNet(d.net, x.net)), r = routersIn(d.net)[0];
+  if (d.host === gate?.ip || r?.host === d.host) return r ? [] : [[t("rt_offer"), t("rt_offer_t"), () => routerForm(null, d.host)]];
+  if (r) return [[t("rt_off_m"), t("rt_off_unlisted"), () => pauseUnlisted(d, r)]];
+  return gate || d.net.internet ? [[t("rt_off_m"), t("rt_off_first"), () => routerForm(null, gate?.ip, d)]] : [];
+}
+// pauseFound goes on with the pause of a device once its router knows it.
+function pauseFound(d) {
+  const now = allDevices().find((x) => x.client && x.host === d.host && isNet(x.net, d.net.side));
+  if (now) pauseForm(now); else toast(t("rt_unlisted_t"));
+  return !!now;
+}
+async function pauseUnlisted(d, r) {
+  $("dialog").close();
+  toast(t("rt_looking"));
+  lookedAt[r.id] = Date.now();
+  try { await api("router/look", { id: r.id }); } catch (e) { return toast(e.message); }
+  await refresh(true);
+  pauseFound(d);
+}
 
 // internetRow is a row of the list of one network whose router is known.
 function internetRow(d) {

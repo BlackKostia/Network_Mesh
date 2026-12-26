@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,8 +31,9 @@ func fakes() map[string]http.Handler {
 	netgear.on = true
 	return map[string]http.Handler{
 		"tplink/plain": newTPLink("plain"), "tplink/classic": newTPLink("classic"), "tplink/sg": newTPLink("sg"), "tplink/ax72": newTPLink("ax72"),
-		"tplink/c80": newC80(), "xiaomi/new": &fakeXiaomi{}, "xiaomi/old": &fakeXiaomi{old: true}, "asus/": newASUS(), "keenetic/": &fakeKeenetic{},
+		"tplink/c80": newC80(), "tpcgi/plain": newTPCGI("plain"), "tpcgi/gdpr": newTPCGI("gdpr"), "tpcgi/raw": newTPCGI("raw"), "xiaomi/new": &fakeXiaomi{}, "xiaomi/old": &fakeXiaomi{old: true}, "asus/": newASUS(), "keenetic/": &fakeKeenetic{},
 		"mikrotik/": newMikroTik(), "netgear/": netgear, "fritzbox/": &fakeFritz{},
+		"tprpm/md5": newTPRpm("md5"), "tprpm/cookie": newTPRpm("cookie"), "tprpm/basic": newTPRpm("basic"), "linksys/": &fakeLinksys{}, "unifi/": &fakeUniFi{},
 	}
 }
 
@@ -39,9 +42,7 @@ func TestRouters(t *testing.T) {
 	for name, h := range fakes() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s := httptest.NewServer(h)
-			defer s.Close()
-			host := strings.TrimPrefix(s.URL, "http://")
+			_, host := serveBoth(t, h)
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			kind, variant, _ := strings.Cut(name, "/")
@@ -57,7 +58,7 @@ func TestRouters(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { r.Close() }()
-			if kind == "tplink" {
+			if variant != "" && kind != "xiaomi" {
 				if l.Variant != variant {
 					t.Errorf("variant %q", l.Variant)
 				}
@@ -149,6 +150,114 @@ func TestForeignRules(t *testing.T) {
 	}
 }
 
+func TestTPRpmRules(t *testing.T) {
+	f := newTPRpm("md5")
+	for i := range 9 { // more than a page
+		n := strconv.Itoa(i)
+		f.hosts = append(f.hosts, []string{"1", "pc" + n, "192.168.0." + n, "192.168.0." + n, ""})
+		f.rules = append(f.rules, []string{"homework" + n, n, "255", "0", "pc" + n, "NA", "evening", "1"})
+	}
+	r := openFake(t, "tprpm", f)
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules { // it would wake the rules
+		t.Error(err)
+	}
+	f.on, f.only = true, true
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules { // allowed devices only
+		t.Error(err)
+	}
+	f.only = false
+	for _, m := range []string{phone, tablet} {
+		if _, err := r.Block(t.Context(), Client{MAC: m}, time.Time{}); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, m := range []string{phone, tablet} {
+		if err := r.Unblock(t.Context(), Client{MAC: m}, ""); err != nil {
+			t.Error(err)
+		}
+	}
+	if !f.on || len(f.rules) != 9 || len(f.hosts) != 9 || f.rules[8][1] != "8" {
+		t.Error(f.on, f.rules, f.hosts)
+	}
+	if r.Close(); f.session != "" {
+		t.Error("still signed in")
+	}
+}
+
+func TestJSArray(t *testing.T) {
+	for in, want := range map[string]string{
+		"var a = new Array(\n1, \"x, \\\"y)\", 0,0 );": `1|x, "y)|0|0`, "var a = new Array(0,0 );": "0|0",
+		"var a = new Array(": "-", `var a = new Array("x`: "-", "var a = new Array(1": "-", "var b = new Array(1 );": "-", `var a = new Array("x\\`: "-",
+	} {
+		got, ok := jsArray(in, "a")
+		if s := strings.Join(got, "|"); ok != (want != "-") || ok && s != want {
+			t.Errorf("%s: %q %v", in, s, ok)
+		}
+	}
+}
+
+// The rule that a device had comes back after the pause.
+func TestLinksysOwnRule(t *testing.T) {
+	own := `{"isEnabled":true,"description":"school","macAddresses":["` + strings.ToUpper(phone) + `"],"wanSchedule":{"monday":"` + strings.Repeat("1", 48) + `"},"blockedURLs":["a.example"],"extra":7}`
+	f := &fakeLinksys{rules: []json.RawMessage{json.RawMessage(own)}}
+	f.on = true
+	r, c := openFake(t, "linksys", f), Client{MAC: phone}
+	undo, err := r.Block(t.Context(), c, time.Time{})
+	if err != nil || !strings.Contains(string(f.rules[0]), "a.example") {
+		t.Fatal(err, f.rules)
+	}
+	if err := r.Unblock(t.Context(), c, undo); err != nil || len(f.rules) != 1 || string(f.rules[0]) != own {
+		t.Fatal(err, f.rules)
+	}
+	f.on = false
+	if _, err := r.Block(t.Context(), Client{MAC: tablet}, time.Time{}); err != ErrRules { // it would wake the rule
+		t.Error(err)
+	}
+}
+
+func TestUniFiSignIn(t *testing.T) {
+	f := &fakeUniFi{code: true}
+	l, host := serveBoth(t, f)
+	login := &Login{Kind: "unifi", Host: host, User: fakeUser, Password: fakePass}
+	var e *Error
+	if _, err := Open(t.Context(), login); !errors.As(err, &e) || e.Code != "rt_two_factor" {
+		t.Error(err)
+	}
+	f.code = false
+	r, err := Open(t.Context(), login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Close(); f.in {
+		t.Error("still signed in")
+	}
+	l.only.Store(true) // a new address must not get the password without HTTPS either
+	if _, err := Open(t.Context(), &Login{Kind: "unifi", Host: host, User: fakeUser, Password: fakePass}); err == nil || f.in {
+		t.Error(err)
+	}
+}
+
+func TestTPCGIRules(t *testing.T) {
+	own := map[string]string{"ruleName": "homework", "enable": "1", "action": "1", "internalHostRef": "pc"}
+	f := newTPCGI("gdpr")
+	f.rules = append(f.rules, tpItem{"9,0,0,0,0,0", own})
+	r := openFake(t, "tpcgi", f)
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules { // it would wake the rule
+		t.Error(err)
+	}
+	f.enable, f.deny = "1", "1"
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules { // allowed devices only
+		t.Error(err)
+	}
+	f.deny = "0"
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != nil {
+		t.Error(err)
+	}
+	if err := r.Unblock(t.Context(), Client{MAC: phone}, ""); err != nil || f.enable != "1" || len(f.rules) != 2 || len(f.hosts) != 1 {
+		t.Error(err, f.enable, f.rules, f.hosts)
+	}
+}
+
 // Newer TP-Links send to HTTPS and take another form there.
 func TestHTTPSOnly(t *testing.T) {
 	s := httptest.NewTLSServer(newTPLink("form"))
@@ -225,10 +334,26 @@ func testCert(t *testing.T) tls.Certificate {
 	return tls.Certificate{Certificate: [][]byte{b}, PrivateKey: key}
 }
 
+// serveBoth runs a router over HTTP and, if it is one that needs that, HTTPS.
+func serveBoth(t *testing.T, h http.Handler) (*both, string) {
+	base, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &both{Listener: base, tls: &tls.Config{Certificates: []tls.Certificate{testCert(t)}}}
+	_, unifi := h.(*fakeUniFi)
+	l.only.Store(!unifi)
+	s := &http.Server{Handler: h, ErrorLog: log.New(io.Discard, "", 0)}
+	go s.Serve(l)
+	t.Cleanup(func() { s.Close() })
+	return l, base.Addr().String()
+}
+
 // A password that the protocol does not hide goes over HTTPS if the router has
 // it, and from then on never without, nor to another key.
 func TestNoWayBackToHTTP(t *testing.T) {
-	for kind, h := range map[string]http.Handler{"mikrotik": newMikroTik(), "asus": newASUS(), "netgear": &fakeNetgear{}} {
+	for kind, h := range map[string]http.Handler{"mikrotik": newMikroTik(), "asus": newASUS(), "netgear": &fakeNetgear{}, "linksys": &fakeLinksys{}, "unifi": &fakeUniFi{},
+		"tpcgi": newTPCGI("plain"), "tprpm": newTPRpm("cookie")} {
 		t.Run(kind, func(t *testing.T) {
 			base, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -333,13 +458,13 @@ func TestFewTries(t *testing.T) {
 	for name, h := range map[string]interface {
 		http.Handler
 		tries() int
-	}{"tplink": newTPLink("sg"), "xiaomi": &fakeXiaomi{}, "asus": newASUS(), "keenetic": &fakeKeenetic{}, "netgear": &fakeNetgear{}, "fritzbox": &fakeFritz{}} {
-		s := httptest.NewServer(h)
-		Open(t.Context(), &Login{Kind: name, Host: strings.TrimPrefix(s.URL, "http://"), User: fakeUser, Password: "wrong"})
+	}{"tplink": newTPLink("sg"), "tpcgi": newTPCGI("gdpr"), "xiaomi": &fakeXiaomi{}, "asus": newASUS(), "keenetic": &fakeKeenetic{}, "netgear": &fakeNetgear{}, "fritzbox": &fakeFritz{},
+		"tprpm": newTPRpm("md5"), "linksys": &fakeLinksys{}, "unifi": &fakeUniFi{}} {
+		_, host := serveBoth(t, h)
+		Open(t.Context(), &Login{Kind: name, Host: host, User: fakeUser, Password: "wrong"})
 		if n := h.tries(); n != 1 {
 			t.Errorf("%s: %d tries", name, n)
 		}
-		s.Close()
 	}
 }
 
