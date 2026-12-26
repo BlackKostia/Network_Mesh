@@ -118,7 +118,8 @@ function devicesPage() {
       h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("p_net")), h("th", {}, t("connection")), h("th", {}))),
       h("tbody", {}, found.map(deviceRow)))
       : q || all.length && !inNetwork ? h("p", { className: "dim", style: "padding:26px 0" }, t("nothing"))
-        : empty(t("dv_none"), t("dv_none_t"), !nets.length && primary(t("add_network"), addNetwork)));
+        : empty(t("dv_none"), t("dv_none_t"), !nets.length && primary(t("add_network"), addNetwork)),
+    near && !q && h("p", { className: "dim small", style: "padding:14px 0" }, t("sk_ask"), " ", h("button", { className: "link", onclick: seekForm }, t("sk_open"))));
 }
 
 let looking = false;
@@ -129,8 +130,29 @@ async function lookNearby() {
   try { await api("device/look", {}); } catch (e) { failed = true; toast(e.message); }
   looking = false;
   await refresh(true);
-  const n = (state.nearby || []).length;
-  if (!failed) toast(n ? t("dv_found", n) : t("dv_found_none"));
+  const n = (state.nearby || []).length, phones = (state.nearby || []).filter((d) => d.kind === "phone").length;
+  if (!failed) toast(n ? t("dv_found", n) + (phones ? t("dv_found_phones", phones) : "") : t("dv_found_none"));
+}
+
+// seekForm looks for one device by its address, and says why it can't be seen.
+function seekForm() {
+  const answer = h("div", { role: "status" });
+  const form = dialog(t("sk_t"), [h("p", {}, t("sk_how")), field(t("sk_ip"), text("ip", "", { placeholder: "192.168.1.57", required: true, inputMode: "decimal" })), answer], async (f) => {
+    const ip = f.get("ip").trim();
+    answer.replaceChildren(h("p", { className: "dim" }, t("sk_wait")));
+    let r;
+    try { r = await api("device/seek", { ip }); } catch (e) { answer.replaceChildren(); throw e; }
+    if (r.state === "found") {
+      inNetwork = query = "";
+      await refresh(true);
+      return toast(t("sk_found", ip));
+    }
+    const list = { self: [], silent: ["sk_awake", "sk_guest", "sk_second"], other: ["sk_same", "sk_ap", "sk_vpn"] }[r.state];
+    answer.replaceChildren(h("div", { className: "note warn" }, h("strong", {}, t("sk_" + r.state, ip, (r.nets || []).join(", "))),
+      list.length > 0 && h("ul", { className: "plain" }, list.map((k) => h("li", {}, t(k))))));
+    throw new Error(""); // the dialog stays open
+  });
+  form.querySelector(".actions .primary").textContent = t("sk_do");
 }
 
 function deviceRow(d) {

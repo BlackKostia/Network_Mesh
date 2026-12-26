@@ -73,8 +73,11 @@ func (q *asker) send(to netip.AddrPort, b []byte) {
 
 // wake sends an empty packet to every address of the network. The system then
 // has to ask who is there, and remembers the answers.
-func (q *asker) wake() {
+func (q *asker) wake(except map[netip.Addr]bool) {
 	for ip := q.prefix.Masked().Addr().Next(); q.prefix.Contains(ip); ip = ip.Next() {
+		if except[ip] {
+			continue
+		}
 		q.send(netip.AddrPortFrom(ip, 9), nil)
 		if ip.As4()[3]%32 == 0 {
 			time.Sleep(20 * time.Millisecond) // the system keeps few questions at once

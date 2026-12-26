@@ -2,6 +2,7 @@ package engine
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,5 +22,10 @@ func TestRealNearby(t *testing.T) {
 	t.Logf("neighbours %v, gateways %v", seen, gates)
 	for _, d := range m.nearby.list() {
 		t.Logf("%+v", d)
+	}
+	for ip := range strings.FieldsSeq(os.Getenv("NEARBY_SEEK")) {
+		start := time.Now()
+		s, err := m.SeekNearby(t.Context(), ip)
+		t.Logf("%s: %+v %v after %v", ip, s, err, time.Since(start).Round(time.Second/10))
 	}
 }

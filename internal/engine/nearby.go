@@ -47,9 +47,10 @@ type nearby struct {
 
 // known is what was learned about the device at an address.
 type known struct {
-	mac  [6]byte
-	name string // from the name server of the network
-	told told
+	mac   [6]byte
+	name  string // from the name server of the network
+	told  told
+	asked bool // what it is
 }
 
 // of returns what is known about a device. An address may get a new owner.
@@ -103,23 +104,64 @@ func (n *nearby) list() []Nearby {
 	})
 	out = slices.Compact(out)
 	if len(ask) > 0 {
-		go n.name(ask)
+		go n.name(ask, n.gates)
 	}
 	return out
 }
 
-func (n *nearby) name(list []neighbor) {
+func (n *nearby) name(list []neighbor, gates []netip.Addr) {
 	for _, x := range list {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		names, _ := net.DefaultResolver.LookupAddr(ctx, x.ip.String())
-		cancel()
-		if len(names) == 0 {
+		name := nameOf(x, gates)
+		if name == "" {
 			continue
 		}
 		n.mu.Lock()
-		n.of(x).name = clean(strings.TrimSuffix(names[0], "."))
+		n.of(x).name = name
 		n.mu.Unlock()
 	}
+}
+
+// nameOf asks who is at an address: first the router of the network, which
+// knows the names that phones gave when they connected, then the name server of
+// the system, which is often somewhere else.
+func nameOf(x neighbor, gates []netip.Addr) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	system := make(chan string, 1)
+	go func() { system <- firstName(net.DefaultResolver.LookupAddr(ctx, x.ip.String())) }()
+	for _, a := range systemAddrs() {
+		if a.iface != x.iface || !a.prefix.Contains(x.ip) {
+			continue
+		}
+		if i := slices.IndexFunc(gates, a.prefix.Contains); i >= 0 {
+			if name := askName(ctx, netip.AddrPortFrom(gates[i], 53), x.ip); name != "" {
+				return name
+			}
+			break
+		}
+	}
+	return <-system
+}
+
+func askName(ctx context.Context, server netip.AddrPort, ip netip.Addr) string {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	r := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, server.String())
+	}}
+	return firstName(r.LookupAddr(ctx, ip.String()))
+}
+
+func firstName(names []string, _ error) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return clean(strings.TrimSuffix(names[0], "."))
+}
+
+// smallNet reports whether the devices of a network can be asked one by one.
+func smallNet(a sysAddr) bool {
+	return a.prefix.Addr().Is4() && a.prefix.Addr().IsPrivate() && a.prefix.Bits() >= 22 && a.prefix.Bits() <= 30 && physical(a.iface, tunnel)
 }
 
 // LookNearby finds the devices in the computer's own small networks and asks
@@ -130,7 +172,7 @@ func (m *Manager) LookNearby(ctx context.Context) {
 	defer n.look.Unlock()
 	var asks []*asker
 	for _, a := range systemAddrs() {
-		if !a.prefix.Addr().Is4() || !a.prefix.Addr().IsPrivate() || a.prefix.Bits() < 22 || a.prefix.Bits() > 30 || !physical(a.iface, tunnel) {
+		if !smallNet(a) {
 			continue
 		}
 		q, err := newAsker(a)
@@ -140,26 +182,30 @@ func (m *Manager) LookNearby(ctx context.Context) {
 		defer q.close()
 		asks = append(asks, q)
 		q.all()
-		q.wake()
+		q.wake(nil)
 	}
 	var seen []neighbor
 	var gates []netip.Addr
 	var ports sync.WaitGroup
 	asked := map[netip.Addr]bool{}
-	for i := range 2 { // a phone that saves power can miss the first question
+	// A phone with a dark screen can miss several questions.
+	for i, start := 0, time.Now(); i == 0 || time.Since(start) < 6*time.Second && ctx.Err() == nil; i++ {
 		if i > 0 {
 			for _, q := range asks {
-				q.wake()
+				q.wake(asked)
 			}
 		}
 		wait(ctx, 1500*time.Millisecond)
-		seen, gates = neighbors()
+		var near []netip.Addr // the goroutines keep it
+		seen, near = neighbors()
+		gates = near
 		for _, x := range seen {
 			for _, q := range asks {
 				if x.ours() && x.iface == q.iface && q.prefix.Contains(x.ip) && !asked[x.ip] {
 					asked[x.ip] = true
 					q.one(x.ip)
 					ports.Go(func() { q.ports(ctx, x.ip) })
+					ports.Go(func() { n.name([]neighbor{x}, near) })
 				}
 			}
 		}
@@ -176,11 +222,77 @@ func (m *Manager) LookNearby(ctx context.Context) {
 	for _, q := range asks {
 		for _, x := range seen {
 			// A device that sleeps now keeps what it told before.
-			if t := q.told[x.ip]; t != nil && x.iface == q.iface {
-				n.of(x).told = *t
+			if x.iface != q.iface || !asked[x.ip] {
+				continue
+			}
+			k := n.of(x)
+			k.asked = true
+			if t := q.told[x.ip]; t != nil {
+				k.told = *t
 			}
 		}
 	}
+}
+
+// Seek is the answer about one address that the user expects a device at.
+type Seek struct {
+	State string   `json:"state"`          // found, silent, other (network) or self
+	Nets  []string `json:"nets,omitempty"` // the computer's own, if it is another one
+}
+
+// SeekNearby looks for one device longer than LookNearby does, and tells why
+// it can't be seen.
+func (m *Manager) SeekNearby(ctx context.Context, address string) (Seek, error) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(address))
+	if err != nil || !ip.Is4() || !ip.IsPrivate() {
+		return Seek{}, &config.Error{Code: "bad_near"}
+	}
+	n := &m.nearby
+	n.look.Lock()
+	defer n.look.Unlock()
+	var nets []string
+	for _, a := range systemAddrs() {
+		if !a.prefix.Addr().Is4() || !physical(a.iface, tunnel) {
+			continue
+		}
+		nets = append(nets, a.prefix.Masked().String())
+		if a.prefix.Addr() == ip {
+			return Seek{State: "self"}, nil
+		}
+		if !a.prefix.Contains(ip) {
+			continue
+		}
+		q, err := newAsker(a)
+		if err != nil {
+			return Seek{}, err
+		}
+		defer q.close()
+		for range 10 {
+			q.send(netip.AddrPortFrom(ip, 9), nil)
+			wait(ctx, time.Second)
+			seen, gates := neighbors()
+			i := slices.IndexFunc(seen, func(x neighbor) bool { return x.ip == ip && x.iface == a.iface && x.ours() })
+			if i < 0 {
+				continue
+			}
+			q.one(ip)
+			q.ports(ctx, ip)
+			n.name(seen[i:i+1], gates)
+			wait(ctx, time.Second)
+			q.close()
+			n.mu.Lock()
+			defer n.mu.Unlock()
+			n.at, n.seen, n.gates = time.Now(), seen, gates
+			k := n.of(seen[i])
+			k.asked = true
+			if t := q.told[ip]; t != nil {
+				k.told = *t
+			}
+			return Seek{State: "found"}, nil
+		}
+		return Seek{State: "silent"}, ctx.Err()
+	}
+	return Seek{State: "other", Nets: nets}, nil
 }
 
 func wait(ctx context.Context, d time.Duration) {

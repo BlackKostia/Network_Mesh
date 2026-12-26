@@ -31,6 +31,7 @@ const (
 	byName   = "name"
 	byMaker  = "maker"
 	byPorts  = "ports" // the services that it offers
+	byHiding = "hiding"
 )
 
 // sure is the weight of a clue that leaves no doubt.
@@ -123,7 +124,17 @@ func describe(d *Nearby, k *known) {
 			break
 		}
 	}
+	// Phones make up their address and answer to nothing. So do few others.
+	if k.asked && d.Hidden && len(clues) == 0 && !virtualMAC(k.mac) {
+		clues = append(clues, clue{kPhone, 1, byHiding})
+	}
 	d.Kind, d.Sure, d.By = judge(clues)
+}
+
+// virtualMAC reports whether an address is of the kind that QEMU or Docker
+// give to virtual computers.
+func virtualMAC(mac [6]byte) bool {
+	return mac[0] == 0x52 && mac[1] == 0x54 || mac[0] == 0x02 && mac[1] == 0x42
 }
 
 // judge weighs the clues. It is sure only if a device told its kind and
@@ -171,8 +182,8 @@ var nameKinds = []struct {
 	is   *regexp.Regexp
 	kind string
 }{
-	{word(`iphone\d*|android|pixel|redmi|poco|oneplus|galaxy|smartphone|phone|honor|телефон|смартфон|айфон`), kPhone},
-	{word(`ipad\d*|tablet|tab|планшет|айпад`), kTablet},
+	{word(`iphone\d*|android|pixel|redmi|poco|oneplus|galaxy|smartphone|phone|honor|moto|motorola|realme|rmx\d{4}|cph\d{4}|sm-[aefgmns]\d{3}\w*|телефон|смартфон|айфон`), kPhone},
+	{word(`ipad\d*|tablet|tab|sm-[tx]\d{3}\w*|планшет|айпад`), kTablet},
 	{word(`macbook(pro|air)?|imac|macmini|mac|desktop|laptop|notebook|thinkpad|ideapad|pc|workstation|raspberrypi|ubuntu|debian|ноутбук|ноут|комп|комп['’]ютер`), kComputer},
 	{word(`printer|laserjet|officejet|deskjet|envy|ecotank|pixma|mfp|npi[0-9a-f]{6}|brn[0-9a-f]{12}|brw[0-9a-f]{12}|epson[0-9a-f]{6}|принтер`), kPrinter},
 	{word(`camera|cam\d*|ipcam|ipc|webcam|doorbell|nvr|dvr|камера`), kCamera},

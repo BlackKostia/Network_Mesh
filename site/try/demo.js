@@ -238,6 +238,7 @@
     "profile/order": (ids) => { state.profiles.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); },
     "device/save": (d) => { save(state.devices, { ...d, name: d.name || d.host }); },
     "device/remove": ({ id }) => { state.devices = state.devices.filter((d) => d.id !== id); },
+    "device/seek": async ({ ip }) => { await later(1500); return ip.startsWith("192.168.1.") ? { state: "silent" } : { state: "other", nets: ["192.168.1.0/24"] }; },
     "device/look": async () => {
       await later(1800);
       const seen = [
