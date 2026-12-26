@@ -39,7 +39,7 @@ type savedRouter struct {
 	ID    string       `json:"id"`
 	Name  string       `json:"name"`
 	Net   string       `json:"net"`           // the computer's network in which it is
-	MAC   string       `json:"mac,omitempty"` // of the router
+	MAC   string       `json:"mac,omitempty"` // of the router; without it, nothing signs in
 	Model string       `json:"model,omitempty"`
 	Login router.Login `json:"login"`
 	Group RouterGroup  `json:"group"`
@@ -108,8 +108,10 @@ func (m *Manager) loadRouters() error {
 		return err
 	}
 	if json.Unmarshal(b, &r.saved) != nil || slices.Contains(r.saved, nil) {
+		// No copy: the file has passwords.
 		r.saved = nil
-		return os.Rename(routersFile(m.dir), filepath.Join(m.dir, "routers.broken.json"))
+		log.Print("router: the list was damaged, so it is gone")
+		return os.Remove(routersFile(m.dir))
 	}
 	for _, s := range r.saved {
 		s.fill()
@@ -333,21 +335,29 @@ func (m *Manager) SaveRouter(ctx context.Context, in RouterInput) (string, error
 		}
 		live = l
 		if login.Password == "" {
-			// The saved password goes only to the router that it is for.
-			if in.Host != s.Login.Host {
+			// The saved password goes only to the router that it is for, and as
+			// before: another kind may send it without encryption.
+			if in.Host != s.Login.Host || in.Kind != s.Login.Kind {
 				r.mu.Unlock()
 				return "", &config.Error{Code: "rt_password_new"}
 			}
-			login.Password = s.Login.Password
+			if !near || x.hardware() != s.MAC {
+				r.mu.Unlock()
+				return "", &config.Error{Code: "rt_away"}
+			}
+			login.Password, login.HostKey, login.Base = s.Login.Password, s.Login.HostKey, s.Login.Base
 		}
 		if s.Login.Kind == in.Kind {
 			login.Variant = s.Login.Variant
 		}
-	} else if slices.ContainsFunc(r.saved, func(s *savedRouter) bool { return s.Login.Host == in.Host && (!near || s.MAC == x.hardware()) }) {
+	} else if near && slices.ContainsFunc(r.saved, func(s *savedRouter) bool { return s.Login.Host == in.Host && s.MAC == x.hardware() }) {
 		r.mu.Unlock()
 		return "", &config.Error{Code: "rt_twice"}
 	}
 	r.mu.Unlock()
+	if !near { // without its hardware address it could not be told from another one later
+		return "", &config.Error{Code: "rt_away"}
+	}
 	if live == nil {
 		live = &liveRouter{}
 	}
@@ -378,13 +388,8 @@ func (m *Manager) SaveRouter(ctx context.Context, in RouterInput) (string, error
 	} else if s, _, err = r.getLocked(in.ID); err != nil {
 		return "", err
 	}
-	if s.Login.Host != in.Host {
-		s.MAC, s.Net = "", ""
-	}
 	s.Name, s.Login, s.Model = cmp.Or(in.Name, model, in.Host), login, model
-	if near {
-		s.MAC, s.Net = x.hardware(), config.SystemPrefix+x.iface
-	}
+	s.MAC, s.Net = x.hardware(), config.SystemPrefix+x.iface
 	live.clients, live.seen, live.state, live.err, live.detail = clients, r.now(), "on", "", ""
 	live.fails, live.next, live.stopped = 0, time.Time{}, false
 	r.live[s.ID] = live
@@ -706,7 +711,7 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 
 	ctx, cancel := context.WithTimeout(ctx, routerTime)
 	defer cancel()
-	if x, ok := r.here(login.Host); mac != "" && (!ok || x.hardware() != mac) {
+	if x, ok := r.here(login.Host); !ok || mac == "" || x.hardware() != mac {
 		return &config.Error{Code: "rt_away"}
 	}
 	c, err := r.open(ctx, &login)
@@ -717,7 +722,13 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 
 	r.mu.Lock()
 	if s.Login.Host == login.Host && s.Login.Password == login.Password {
-		s.Login.Variant, s.Login.HostKey = login.Variant, login.HostKey
+		old := s.Login
+		s.Login.Variant, s.Login.HostKey, s.Login.Base = login.Variant, login.HostKey, login.Base
+		if s.Login != old {
+			if e := m.saveRoutersLocked(); e != nil {
+				log.Printf("router: %v", e)
+			}
+		}
 	}
 	r.mu.Unlock()
 	clients, err := c.Clients(ctx)

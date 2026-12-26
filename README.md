@@ -85,7 +85,7 @@ A bridge runs through this computer while the program is running, and works in o
 
 \* Trial support: checked only on imitations of the router.
 
-If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. Tenda, Netis, Google, UniFi and most routers from internet providers are not supported yet.
+If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. MikroTik, ASUS and Netgear get the password unencrypted, inside your network, unless HTTPS is on in the router. Tenda, Netis, Google, UniFi and most routers from internet providers are not supported yet.
 
 ## Your data
 

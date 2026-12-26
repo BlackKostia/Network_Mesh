@@ -31,6 +31,10 @@ func detectASUS(ctx context.Context, w *web, _ Login) bool {
 
 func openASUS(ctx context.Context, w *web, l *Login) (Router, error) {
 	r := &asus{w: w}
+	w.prefer(ctx, func(base string) bool {
+		a, err := w.do(ctx, "GET", base+"/Main_Login.asp", nil)
+		return err == nil && a.status == http.StatusOK && strings.Contains(strings.ToLower(string(a.body)), "asus")
+	}, "https://"+port(w.host, "8443"), "https://"+w.host)
 	body := "login_authorization=" + base64.StdEncoding.EncodeToString([]byte(l.User+":"+l.Password))
 	a, err := w.do(ctx, "POST", "/login.cgi", []byte(quote(body)), "User-Agent", asusAgent, "Content-Type", formType)
 	if err != nil {

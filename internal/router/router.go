@@ -6,10 +6,11 @@ package router
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	neturl "net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,8 +31,12 @@ type Login struct {
 	Host     string `json:"host"` // an address, with a port if it is unusual
 	User     string `json:"user,omitempty"`
 	Password string `json:"password"`
-	// HostKey is the SSH key that an OpenWrt router showed the first time.
+	// HostKey is the key that the router showed the first time, for SSH or for
+	// HTTPS. Nobody signs the certificates of routers.
 	HostKey string `json:"hostKey,omitempty"`
+	// Base is where HTTPS worked. Then the password never goes over HTTP again,
+	// because anybody in the network could make HTTPS fail.
+	Base string `json:"base,omitempty"`
 }
 
 // Client is a device that the router knows.
@@ -144,12 +150,30 @@ func Open(ctx context.Context, l *Login) (Router, error) {
 		l.User = k.user
 	}
 	w := newWeb(l.Host)
+	if l.Base != "" {
+		w.base, w.secure, w.pin = l.Base, true, l.HostKey
+	}
 	r, err := k.open(ctx, w, l)
 	if err != nil {
 		w.close()
+		var e *Error
+		if w.secure && errors.As(err, &e) && e.Code == "rt_silent" && answers(ctx, port(l.Host, "80")) {
+			return nil, &Error{Code: "rt_secure"}
+		}
 		return nil, err
 	}
+	if strings.HasPrefix(w.base, "https://") {
+		l.Base, l.HostKey = w.base, w.keep()
+	}
 	return r, nil
+}
+
+func answers(ctx context.Context, addr string) bool {
+	c, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", addr)
+	if err == nil {
+		c.Close()
+	}
+	return err == nil
 }
 
 // MAC brings an address to the form aa:bb:cc:dd:ee:ff, or returns "".
@@ -190,24 +214,75 @@ func find(list []Client, mac string) (Client, bool) {
 
 // web talks to the pages of one router and to nothing else.
 type web struct {
-	host string
-	base string
-	c    *http.Client
+	host   string
+	base   string
+	secure bool // nothing goes over HTTP
+	c      *http.Client
+
+	mu   sync.Mutex
+	pin  string // the only key to accept, if there is one
+	seen string // the key of the last connection
+}
+
+// keep makes the key that the router showed the only one, and returns it.
+func (w *web) keep() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.pin == "" {
+		w.pin = w.seen
+	}
+	return w.pin
+}
+
+// tlsConfig takes any certificate, but only the same key as before.
+func (w *web) tlsConfig() *tls.Config {
+	c := &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS10, // what old routers can do is still better than HTTP
+		VerifyConnection: func(s tls.ConnectionState) error {
+			h := sha256.Sum256(s.PeerCertificates[0].RawSubjectPublicKeyInfo)
+			k := "SHA256:" + base64.RawStdEncoding.EncodeToString(h[:])
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if w.seen = k; w.pin != "" && w.pin != k {
+				return errHostKey
+			}
+			return nil
+		},
+	}
+	for _, x := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
+		c.CipherSuites = append(c.CipherSuites, x.ID)
+	}
+	return c
+}
+
+// prefer moves to the first of the addresses that answers as the router does,
+// so that a password that is not encrypted goes over HTTPS if there is any.
+func (w *web) prefer(ctx context.Context, detect func(base string) bool, bases ...string) {
+	if w.secure {
+		return
+	}
+	for _, b := range bases {
+		if u, err := neturl.Parse(b); err == nil && answers(ctx, port(u.Host, "443")) && detect(b) {
+			w.base, w.secure = b, true
+			return
+		}
+	}
 }
 
 func newWeb(host string) *web {
 	jar, _ := cookiejar.New(nil)
-	return &web{host: host, base: "http://" + host, c: &http.Client{
+	w := &web{host: host, base: "http://" + host}
+	w.c = &http.Client{
 		Timeout: 25 * time.Second, Jar: jar,
 		Transport: &http.Transport{
-			Proxy:       nil, // a password for the router must not leave the network
-			DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
-			// Routers have certificates that nobody signed. HTTPS still hides the
-			// password from others in the network who only listen.
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			Proxy:           nil, // a password for the router must not leave the network
+			DialContext:     (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+			TLSClientConfig: w.tlsConfig(),
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	}
+	return w
 }
 
 func (w *web) close() { w.c.CloseIdleConnections() }
@@ -244,20 +319,24 @@ func (w *web) once(ctx context.Context, method, url string, body []byte, headers
 	if !strings.HasPrefix(url, "http") {
 		url = w.base + url
 	}
+	if w.secure && !strings.HasPrefix(url, "https://") {
+		return nil, &Error{Code: "rt_secure"}
+	}
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, odd("a bad address")
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
 	res, err := w.c.Do(req)
 	if err != nil {
-		var ne net.Error
-		if errors.As(err, &ne) || errors.Is(err, io.EOF) {
-			return nil, &Error{Code: "rt_silent"}
+		// Only the code: the error names the address, which can hold the key of
+		// the session.
+		if errors.Is(err, errHostKey) {
+			return nil, errHostKey
 		}
-		return nil, fmt.Errorf("router: %w", err)
+		return nil, &Error{Code: "rt_silent"}
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
