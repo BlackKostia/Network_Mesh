@@ -28,6 +28,7 @@ type Nearby struct {
 	Chip    string `json:"chip,omitempty"`   // the maker of only its network adapter
 	Model   string `json:"model,omitempty"`  // as the device tells it
 	Hidden  bool   `json:"hidden,omitempty"` // its hardware address is made up
+	Last    int64  `json:"last,omitempty"`   // when it was seen, if it is not now: milliseconds
 }
 
 type neighbor struct {
@@ -43,7 +44,18 @@ type nearby struct {
 	seen  []neighbor
 	gates []netip.Addr
 	known map[netip.Addr]*known
+	kept  map[netip.Addr]kept
 }
+
+// kept is a device that was seen. The system soon forgets quiet ones, such as
+// a phone with a dark screen, but the user still looks for them in the list.
+type kept struct {
+	neighbor
+	at     time.Time
+	router [6]byte // of the network, which can change behind the same adapter
+}
+
+const keepFor = 12 * time.Hour
 
 // known is what was learned about the device at an address.
 type known struct {
@@ -72,6 +84,37 @@ func (x neighbor) ours() bool {
 	return physical(x.iface, tunnel) && x.ip.Is4() && !x.ip.IsMulticast() && !x.ip.IsLinkLocalUnicast() && x.ip.As4()[3] != 255
 }
 
+// keep remembers who is there now, and returns those who were there before.
+func (n *nearby) keep(now time.Time) (gone []kept) {
+	routers, here := map[string][6]byte{}, map[[6]byte]bool{}
+	for _, x := range n.seen {
+		if slices.Contains(n.gates, x.ip) {
+			routers[x.iface] = x.mac
+		}
+	}
+	if n.kept == nil {
+		n.kept = map[netip.Addr]kept{}
+	}
+	for _, x := range n.seen {
+		if x.ours() {
+			n.kept[x.ip] = kept{x, n.at, routers[x.iface]}
+			here[x.mac] = x.mac != [6]byte{}
+		}
+	}
+	for ip, k := range n.kept {
+		if k.at.Equal(n.at) {
+			continue
+		}
+		router, ok := routers[k.iface]
+		if here[k.mac] || now.Sub(k.at) > keepFor || ok && router != k.router {
+			delete(n.kept, ip)
+		} else {
+			gone = append(gone, k)
+		}
+	}
+	return gone
+}
+
 // list returns what was seen, and looks up new names for the next time.
 func (n *nearby) list() []Nearby {
 	n.mu.Lock()
@@ -98,6 +141,18 @@ func (n *nearby) list() []Nearby {
 		d := Nearby{Net: config.SystemPrefix + x.iface, IP: x.ip.String(), Gateway: slices.Contains(n.gates, x.ip)}
 		describe(&d, k)
 		out = append(out, d)
+	}
+	gone := n.keep(time.Now())
+	if len(gone) > 0 {
+		addrs := systemAddrs()
+		for _, k := range gone {
+			if !slices.ContainsFunc(addrs, func(a sysAddr) bool { return a.iface == k.iface && a.prefix.Contains(k.ip) }) {
+				continue // the computer is in another network
+			}
+			d := Nearby{Net: config.SystemPrefix + k.iface, IP: k.ip.String(), Last: k.at.UnixMilli()}
+			describe(&d, n.of(k.neighbor))
+			out = append(out, d)
+		}
 	}
 	slices.SortFunc(out, func(a, b Nearby) int {
 		return cmp.Or(cmp.Compare(a.Net, b.Net), netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))

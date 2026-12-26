@@ -159,7 +159,7 @@ func judge(clues []clue) (kind string, isSure bool, by string) {
 }
 
 // chips are makers whose adapters are inside the devices of others.
-var chips = regexp.MustCompile(`(?i)^(Intel|Espressif|Realtek|Murata|AzureWave|Lite-?on|Hon Hai|Broadcom|MediaTek|Qualcomm|Universal Global|Chongqing Fugui|Cloud Network|Texas Instruments|Wistron|Quanta|Compal|Pegatron|Bilian|Shenzhen Bilian|Fn-Link|Hui Zhou Gaoshengda|AMPAK|Sichuan AI-Link|Rivet|Silicon Lab)`)
+var chips = regexp.MustCompile(`(?i)^(Intel|InPro Comm|Espressif|Realtek|Murata|AzureWave|Lite-?on|Hon Hai|Broadcom|MediaTek|Qualcomm|Universal Global|Chongqing Fugui|Cloud Network|Texas Instruments|Wistron|Quanta|Compal|Pegatron|Bilian|Shenzhen Bilian|Fn-Link|Hui Zhou Gaoshengda|AMPAK|Sichuan AI-Link|Rivet|Silicon Lab)`)
 
 var makerKinds = []struct {
 	is     *regexp.Regexp
@@ -174,6 +174,7 @@ var makerKinds = []struct {
 	{regexp.MustCompile(`^Roku`), kTV, 5},
 	{regexp.MustCompile(`(?i)^(Espressif|Tuya|Shelly|Philips Hue|Yeelight|Beijing Roborock|iRobot|Nuki|Sonoff|ITEAD)`), kHome, 4},
 	{regexp.MustCompile(`(?i)^(Huawei Device|OnePlus|vivo Mobile|Guangdong Oppo|Motorola Mobility|HMD Global|Honor Device|Realme|Fairphone)`), kPhone, 4},
+	{regexp.MustCompile(`^InPro Comm`), kPhone, 4}, // now MediaTek; its number is in many cheaper phones
 	{regexp.MustCompile(`^(Raspberry Pi|Intel|Dell|Giga-Byte|Micro-Star|ASRock|Framework|LCFC|Elitegroup|PC Engines)`), kComputer, 3},
 }
 

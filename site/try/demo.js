@@ -246,7 +246,7 @@
         { ip: "192.168.1.41", name: "HP LaserJet M28w", kind: "printer", sure: true, by: "itself", maker: "HP" },
         { ip: "192.168.1.52", name: L("Front door", "Вхідні двері"), kind: "camera", sure: true, by: "itself", maker: "Hikvision", model: "DS-2CD2043" },
         { ip: "192.168.1.63", name: "Galaxy-S21.lan", kind: "phone", by: "name", hidden: true },
-        { ip: "192.168.1.77", name: "", hidden: true },
+        { ip: "192.168.1.77", name: "", kind: "phone", by: "hiding", hidden: true },
       ];
       state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
     },

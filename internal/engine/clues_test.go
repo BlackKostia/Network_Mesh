@@ -21,6 +21,7 @@ func TestDescribe(t *testing.T) {
 		{"a phone by its name only", known{mac: mac("da:a1:19:0:0:1"), name: "Galaxy-S21.lan"}, false, Nearby{Name: "Galaxy-S21.lan", Kind: kPhone, By: byName, Hidden: true}},
 		{"hides everything, not asked yet", known{mac: mac("da:a1:19:0:0:1")}, false, Nearby{Hidden: true}},
 		{"a phone that hides everything", known{mac: mac("da:a1:19:0:0:1"), asked: true}, false, Nearby{Hidden: true, Kind: kPhone, By: byHiding}},
+		{"a phone with the number of its chip", known{mac: mac("00:08:22:0:0:1")}, false, Nearby{Kind: kPhone, By: byMaker, Chip: "InPro Comm"}},
 		{"a virtual computer", known{mac: mac("52:54:0:0:0:1"), asked: true}, false, Nearby{Hidden: true}},
 		{"a phone by its model", known{mac: mac("da:a1:19:0:0:1"), name: "SM-A525F"}, false, Nearby{Name: "SM-A525F", Kind: kPhone, By: byName, Hidden: true}},
 		{"a storage by its maker", known{mac: mac("00:11:32:1:2:3"), told: told{host: "files", clues: []clue{{kComputer, sure, byItself}, {kComputer, 3, byPorts}}}}, false, Nearby{Name: "files", Kind: kStorage, Sure: true, By: byMaker, Maker: "Synology"}},

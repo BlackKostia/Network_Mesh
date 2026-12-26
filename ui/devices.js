@@ -5,8 +5,8 @@
 let inNetwork = "", query = "";
 const pings = {}; // by device: { text, look, at }
 
-// nearName calls a device without a name by what is certain about it.
-const nearName = (d) => [d.sure && t("dk_" + d.kind), d.maker].filter(Boolean).join(" ") || d.ip;
+// nearName calls a device without a name by its maker or by what it is.
+const nearName = (d) => [d.sure && t("dk_" + d.kind), d.maker].filter(Boolean).join(" ") || (d.kind ? kindWords(d.kind, d.sure) : d.ip);
 // kindOf says what a device is, if anything tells it: [kind, sure].
 function kindOf(d) {
   if (d.near?.kind) return [d.near.kind, d.near.sure];
@@ -20,7 +20,7 @@ function aboutNear(d) {
   if (!x) return [];
   const by = !x.sure && x.by === "itself" ? "hint" : x.by;
   return [
-    x.kind && !(d.from === "near" && !x.name && x.sure) && h("span", { title: t("dk_" + by) }, kindWords(x.kind, x.sure)),
+    x.kind && !(d.from === "near" && !x.name && (x.sure || !x.maker)) && h("span", { title: t("dk_" + by) }, kindWords(x.kind, x.sure)),
     d.name !== nearName(x) && x.maker, x.model,
     !x.maker && x.chip && t("dk_chip", x.chip), !x.maker && x.hidden && h("span", { title: t("dk_hidden_h") }, t("dk_hidden")),
   ].filter(Boolean);
@@ -49,7 +49,7 @@ function devicesOf(n) {
     const x = near.find((d) => d.ip === c.ip && d.kind) || c.near;
     add({ near: x, name: c.given || x?.name || c.name || x && nearName(x) || c.ip || c.mac, host: c.ip || c.mac, from: "router", online: c.online, router: r, client: c });
   }
-  for (const d of near) add({ name: d.name || nearName(d), host: d.ip, from: "near" });
+  for (const d of near) add({ name: d.name || nearName(d), host: d.ip, from: "near", ...d.last && { online: false } });
   return out;
 }
 function allDevices() {
@@ -83,6 +83,7 @@ function deviceStatus(d) {
   if (p) return [p.look, p.text];
   if (d.peer) return [d.online ? "on" : "off", t(!d.online ? "offline" : d.peer.direct ? "direct" : "online")];
   if (d.client && !d.client.online) return ["off", t("rt_gone")];
+  if (d.from === "near" && d.near.last) return ["off", t("dv_was", when(d.near.last))];
   return d.from === "near" || d.client ? ["on", t("dv_near")] : ["off", t("dv_unknown")];
 }
 
@@ -130,7 +131,7 @@ async function lookNearby() {
   try { await api("device/look", {}); } catch (e) { failed = true; toast(e.message); }
   looking = false;
   await refresh(true);
-  const n = (state.nearby || []).length, phones = (state.nearby || []).filter((d) => d.kind === "phone").length;
+  const seen = (state.nearby || []).filter((d) => !d.last), n = seen.length, phones = seen.filter((d) => d.kind === "phone").length;
   if (!failed) toast(n ? t("dv_found", n) + (phones ? t("dv_found_phones", phones) : "") : t("dv_found_none"));
 }
 
