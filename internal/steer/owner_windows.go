@@ -3,6 +3,7 @@ package steer
 import (
 	"encoding/binary"
 	"net/netip"
+	"runtime"
 	"strings"
 	"unsafe"
 
@@ -111,17 +112,32 @@ func ownerOfBoth(port uint16) uint32 {
 	return 0
 }
 
-// Path returns the file of a process.
+// Path returns the .exe file of a process as Real does.
 func Path(pid uint32) string {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
+	if h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid); err == nil {
+		defer windows.CloseHandle(h)
+		b := make([]uint16, 1<<15)
+		n := uint32(len(b))
+		if windows.QueryFullProcessImageName(h, 0, &b[0], &n) == nil {
+			return Real(windows.UTF16ToString(b[:n]))
+		}
+	}
+	return pathOfOther(pid)
+}
+
+// pathOfOther also knows programs of the administrator and of other accounts,
+// which this one may not open.
+func pathOfOther(pid uint32) string {
+	b := make([]uint16, 1<<15-1)
+	var pin runtime.Pinner
+	defer pin.Unpin()
+	pin.Pin(&b[0])
+	q := struct {
+		pid  uintptr
+		name windows.NTUnicodeString
+	}{uintptr(pid), windows.NTUnicodeString{MaximumLength: uint16(len(b) * 2), Buffer: &b[0]}}
+	if windows.NtQuerySystemInformation(windows.SystemProcessIdInformation, unsafe.Pointer(&q), uint32(unsafe.Sizeof(q)), nil) != nil || q.name.Length == 0 {
 		return ""
 	}
-	defer windows.CloseHandle(h)
-	b := make([]uint16, 1<<15)
-	n := uint32(len(b))
-	if windows.QueryFullProcessImageName(h, 0, &b[0], &n) != nil {
-		return ""
-	}
-	return windows.UTF16ToString(b[:n])
+	return Real(`\\?\GLOBALROOT` + windows.UTF16ToString(b[:q.name.Length/2]))
 }

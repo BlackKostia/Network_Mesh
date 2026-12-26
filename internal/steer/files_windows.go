@@ -83,6 +83,37 @@ func Real(path string) string {
 	return real
 }
 
+// spellings lists the ways to write an existing path with short names in it.
+// The filter of Windows compares a program's path as it was started.
+func spellings(path string) []string {
+	parts := strings.Split(path, `\`)
+	out, long := []string{parts[0]}, parts[0]
+	for _, part := range parts[1:] {
+		long += `\` + part
+		names := []string{part}
+		if p, err := windows.UTF16PtrFromString(long); err == nil {
+			b := make([]uint16, 1<<15)
+			if n, err := windows.GetShortPathName(p, &b[0], uint32(len(b))); err == nil && n > 0 && n < uint32(len(b)) {
+				if s := filepath.Base(windows.UTF16ToString(b[:n])); !strings.EqualFold(s, part) {
+					names = append(names, s)
+				}
+			}
+		}
+		var next []string
+		for _, o := range out {
+			for _, n := range names {
+				if len(next) < maxSpellings {
+					next = append(next, o+`\`+n)
+				}
+			}
+		}
+		out = next
+	}
+	return out
+}
+
+const maxSpellings = 32
+
 // Watch knows the files of a program.
 type Watch struct {
 	path  string // as in the rule, may be a link
@@ -94,7 +125,7 @@ type Watch struct {
 	at    time.Time
 }
 
-const maxFiles = 2000
+const maxFiles = 4000
 
 // NewWatch looks for the files, and then for changes until Close.
 func NewWatch(path string) *Watch { return &Watch{path: path} }
@@ -160,7 +191,7 @@ func (w *Watch) Close() {
 	w.leave()
 }
 
-// Files lists the .exe files. A folder that changes all the time is read only
+// Files lists the .exe files in all spellings. A folder that changes all the time is read only
 // now and then.
 func (w *Watch) Files() []string {
 	real := Real(w.path)
@@ -177,14 +208,18 @@ func (w *Watch) Files() []string {
 	if !look {
 		return old
 	}
-	out := []string{real}
+	out := spellings(real)
 	if t := Tree(real); t != "" {
+		folders := spellings(t)
 		filepath.WalkDir(t, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
 			if d.Type().IsRegular() && strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(p, real) {
-				if out = append(out, p); len(out) >= maxFiles {
+				for _, f := range folders {
+					out = append(out, f+p[len(t):])
+				}
+				if len(out) >= maxFiles {
 					return filepath.SkipAll
 				}
 			}

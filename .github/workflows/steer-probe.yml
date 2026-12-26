@@ -27,6 +27,8 @@ jobs:
           $dir = New-Item -Force -ItemType Directory 'C:\Program Files\Network_Mesh'
           go build -tags headless -o "$dir\network-mesh.exe" .
           go test -c -tags headless -o real.test.exe ./internal/engine
+      - name: Paths
+        run: go test -v -run '^TestPaths$' ./internal/steer
       - name: WireGuard
         run: |
           $base = 'https://download.wireguard.com/windows-client/'
@@ -35,6 +37,7 @@ jobs:
           Start-Process -Wait msiexec '/i','wg.msi','/qn','DO_NOT_LAUNCH=1'
           Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
       - name: Try
+        if: ${{ !cancelled() }}
         env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
         run: ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=7m'
       - name: OpenVPN
