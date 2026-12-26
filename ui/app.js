@@ -167,7 +167,7 @@ const look = (st) => LOOK[st] || "wait";
 const dot = (st) => h("span", { className: "dot " + look(st) });
 const status = (st, ...text) => h("span", { className: "status small " + look(st) }, ...text);
 const sysKind = (name) => [
-  [/^tailscale/i, "Tailscale"], [/^(wg|wireguard)/i, "WireGuard"], [/^zt/i, "ZeroTier"], [/^(tun|tap|ppp|openvpn|utun)/i, "VPN"],
+  [/^tailscale/i, "Tailscale"], [/^(wg|wireguard)/i, "WireGuard"], [/^zt/i, "ZeroTier"], [/^wt\d/i, "NetBird"], [/^(tun|tap|ppp|openvpn|utun)/i, "VPN"],
   [/^(docker|br-)/i, "Docker"], [/^(virbr|vmnet|vboxnet|vEthernet|bridge\d)/i, t("sys_vm")], [/^wl/i, "Wi-Fi"], [/^(en|eth)[a-z]*\d/i, "Ethernet"],
 ].find(([re]) => re.test(name))?.[1];
 const bytes = (n) => {

@@ -1,5 +1,5 @@
-// Package vpn turns other VPNs of the computer on and off: WireGuard, OpenVPN
-// and ZeroTier. It also changes the settings of those that exist.
+// Package vpn turns other VPNs of the computer on and off: WireGuard, OpenVPN,
+// ZeroTier and NetBird. It also changes the settings of those that exist.
 package vpn
 
 import (
@@ -18,9 +18,11 @@ type VPN struct {
 	// Fixed means that another program holds the connection, so that it can only
 	// be shown.
 	Fixed bool `json:"fixed,omitempty"`
-	// System means that it belongs to another program, here Tailscale's own,
-	// which keeps its settings. It is only turned on and off here.
+	// System means that it belongs to another program, Tailscale's own or
+	// NetBird, which keeps its settings. It is only turned on and off here.
 	System bool `json:"system,omitempty"`
+	// Login means that somebody has to sign in before it can be turned on.
+	Login bool `json:"login,omitempty"`
 	// Edit means that the settings can be changed here, and Open that another
 	// window for them can be opened.
 	Edit bool `json:"edit,omitempty"`
