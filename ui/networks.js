@@ -4,11 +4,13 @@
 
 // A side is what the settings store: the ID of a profile, of a VPN ("nm:…"), or
 // an adapter of this computer ("if:eth0").
-const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc):/.test(id);
+const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc|ts):/.test(id);
 const ANY = "if:*"; // all networks of this computer
 const KINDS = ["Tailscale", "Headscale", "WireGuard", "OpenVPN", "ZeroTier", "VPN"]; // in this order
 const TOPIC = { Tailscale: "tailscale", Headscale: "headscale", WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" };
 const profileKind = (p) => p.controlURL && !/^https:\/\/([\w-]+\.)*tailscale\.com(\/|$)/i.test(p.controlURL) ? "Headscale" : "Tailscale";
+// What leads through these is saved with the adapter, because their program has one for all.
+const byAdapter = (x) => x.id === "zt:" || x.id === "ts:";
 const vpnOf = (id) => host.vpn?.vpns?.find((x) => x.id === id || x.devs?.some((d) => "if:" + d === id));
 
 // networks lists them by kind and name, whatever their state is. The
@@ -22,7 +24,7 @@ function networks() {
     devs.forEach((d) => taken.add(d));
     const allowed = (vpnInfo[x.id]?.wireguard?.peers || []).flatMap((p) => p.allowedIPs || []).filter((n) => !/\/(0|1|32|128)$/.test(n));
     list.push({
-      id: x.id, side: x.id === "zt:" ? devs[0] || "" : x.id, name: x.name, kind: x.kind, state: vpnState(x), vpn: x, devs,
+      id: x.id, side: byAdapter(x) ? devs[0] || "" : x.id, name: x.name, kind: x.kind, state: vpnState(x), vpn: x, devs, official: x.on && own.find((n) => n.official)?.official || undefined,
       ips: own.flatMap((n) => n.ips), subnets: [...new Set([...own.flatMap((n) => n.subnets), ...allowed])], in: sum(own, "in"), out: sum(own, "out"), internet: own.some((n) => n.internet),
     });
   }
@@ -44,6 +46,8 @@ function byKind(list) {
   return [...out];
 }
 const kindTag = (n) => n.kind && n.kind !== n.name && h("span", { className: "kind" }, n.kind);
+// ofSystem marks a network that Network_Mesh has not set up and only uses.
+const ofSystem = (n) => (n.vpn ? n.vpn.system || n.vpn.fixed : !n.p && !n.computer) && h("span", { className: "kind", title: t("nw_of_system_h") }, t("nw_of_system"));
 const showNetwork = (id) => go("networks", () => { selected = netFor(id)?.id || id; });
 
 function sideOf(id) {
@@ -74,7 +78,7 @@ function sideSelect(name, value, what, onchange, none) {
   const line = (n) => {
     const off = n.state === "off" ? ` (${t("st_off").toLowerCase()})` : "";
     const label = n.name + (n.computer && n.kind && n.kind !== n.name ? ` · ${n.kind}` : "") + off;
-    if (n.vpn && (what === "from" || what === "guests" || n.id === "zt:")) {
+    if (n.vpn && (what === "from" || what === "guests" || byAdapter(n.vpn))) {
       if (!n.devs.length) return option("", label, true);
       return n.devs.map((d) => option(d, n.devs.length > 1 ? `${n.name} · ${d.slice(3)}` : label));
     }
@@ -105,7 +109,7 @@ function networksPage() {
     return h("div", { className: "page" }, empty(t("no_networks"), t("no_networks_t"), h("div", { className: "row middle" }, primary(t("add_network"), addNetwork), scan)));
   selected = n.id;
   const line = (x) => {
-    const count = devicesOf(x).length, parts = [];
+    const count = devicesOf(x).length, parts = ofSystem(x) ? [t("nw_of_system")] : [];
     if (shown(x) !== "on" && x.state !== "off") parts.push(status(shown(x), stateText(x)));
     else if (x.state === "off") parts.push(t("st_off"));
     else {
@@ -169,11 +173,11 @@ function networkDetails(n) {
   const note = (cls, ...kids) => h("div", { className: "note " + cls }, kids);
   return h("div", { className: "page", "data-scroll": "net" + n.id },
     h("div", { className: "head" },
-      h("div", { className: "grow row wrap" }, h("h1", { className: "cut", title: n.name }, n.name), kindTag(n), about(TOPIC[n.kind] || (n.computer ? "local" : "networks")),
+      h("div", { className: "grow row wrap" }, h("h1", { className: "cut", title: n.name }, n.name), kindTag(n), ofSystem(n), about(TOPIC[n.kind] || (n.computer ? "local" : "networks")),
         h("span", { className: "pill " + { on: "ok", wait: "warn", error: "bad" }[look(shown(n))] }, stateText(n))),
       h("div", { className: "acts" },
         h("button", { onclick: () => on ? checkDialog(n.name, api("check/device", { profile: n.side || n.id, host: "", port: 0 })) : toast(t("d_disabled")) }, t("ping")),
-        (p || x && !x.fixed && host.os !== "darwin") && h("button", { onclick: () => showLogs(n) }, t("logs")),
+        (p || x && !x.fixed && host.os !== "darwin" && (!x.system || host.os === "linux")) && h("button", { onclick: () => showLogs(n) }, t("logs")),
         p ? h("button", { onclick: () => networkForm(p) }, t("edit"))
           : form ? h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
             : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
@@ -190,7 +194,8 @@ function networkDetails(n) {
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
     s.error && note("bad", s.error),
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o ? "nw_official_t" : "v_fixed_t")),
-    x && !x.fixed && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
+    x?.system && note("", t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
+    x && !x.fixed && !x.system && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
       who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")

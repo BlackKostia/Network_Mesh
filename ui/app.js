@@ -335,7 +335,7 @@ function homePage() {
     h("div", { className: "tiles" },
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: addNetwork }, t("add"))),
         list.map((n) => h("div", { className: "line" }, dot(shown(n)),
-          h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), h("span", { className: "grow" }),
+          h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), ofSystem(n), h("span", { className: "grow" }),
           shown(n) !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
           netSwitch(n, "home-") || h("span", { className: "dim small" }, t("v_fixed"))))),
       !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
@@ -1100,8 +1100,11 @@ const LABEL = { profile: "networks", bridge: "bridges", site: "sites", forward: 
 // The part of a mode for VPNs of the system. Older modes have none and leave
 // them alone.
 const modeVPNs = () => (host.vpn?.vpns || []).filter((x) => !x.fixed);
+// Modes from before the switch of Tailscale's own program say nothing about it
+// and leave it alone. A newer one tells with a minus that it has to be off.
+const inMode = (m, x) => m.vpns.includes(x.id) || x.system && !m.vpns.includes("-" + x.id) && x.on;
 const modeActive = (m) => PARTS.every(([, list]) => state[list].every((x) => x.enabled === (m[list] || []).includes(x.id)))
-  && (!m.vpns || modeVPNs().every((x) => x.on === m.vpns.includes(x.id)));
+  && (!m.vpns || modeVPNs().every((x) => x.on === inMode(m, x)));
 
 async function applyMode(m) {
   await act(host.vpn ? "host/mode" : "mode/apply", { id: m.id }, t("m_on", m.name));
@@ -1120,7 +1123,7 @@ function modeForm(m) {
   const part = (label, picks) => picks.length > 0 && h("div", { className: "field" }, h("span", {}, t(label)), h("div", { className: "picks" }, picks));
   const parts = PARTS.map(([kind, list]) => [LABEL[kind], state[list].map((x) => [x, pick(list, x, TITLES[kind](x), m ? !!m[list]?.includes(x.id) : x.enabled)])]);
   // All networks together, whoever runs them.
-  parts[0][1].push(...modeVPNs().map((x) => [x, pick("vpns", x, x.name, m?.vpns ? m.vpns.includes(x.id) : x.on)]));
+  parts[0][1].push(...modeVPNs().map((x) => [x, pick("vpns", x, x.name, m?.vpns ? inMode(m, x) : x.on)]));
   parts[0][1].sort(([a], [b]) => (a.name || "").localeCompare(b.name || ""));
   dialog(t(m ? "m_title" : "m_title_new"), [
     field(t("f_name"), text("name", m?.name, { required: true, placeholder: t("f_name_ph") })),
@@ -1128,8 +1131,9 @@ function modeForm(m) {
     parts.map(([label, list]) => part(label, list.map(([, e]) => e))),
   ], (d) => {
     // What is not there right now stays in the mode.
-    const away = (m?.vpns || []).filter((id) => !modeVPNs().some((x) => x.id === id));
-    return api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])), vpns: host.vpn ? [...d.getAll("vpns"), ...away] : m?.vpns ?? null });
+    const away = (m?.vpns || []).filter((id) => !modeVPNs().some((x) => x.id === id.replace(/^-/, "")));
+    const chosen = d.getAll("vpns"), without = modeVPNs().filter((x) => x.system && !chosen.includes(x.id)).map((x) => "-" + x.id);
+    return api("mode/save", { id: m?.id ?? "", name: d.get("name"), ...Object.fromEntries(PARTS.map(([, list]) => [list, d.getAll(list)])), vpns: host.vpn ? [...chosen, ...without, ...away] : m?.vpns ?? null });
   }, m && removeButton(m.name, "mode/remove", m.id));
 }
 

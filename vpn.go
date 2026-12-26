@@ -109,6 +109,9 @@ func (w *window) applyMode(id string) error {
 		w.findVPNs()
 		for _, on := range []bool{false, true} {
 			for _, v := range w.vpns.Load().VPNs {
+				if v.System && !slices.Contains(m.VPNs, v.ID) && !slices.Contains(m.VPNs, "-"+v.ID) {
+					continue // the mode is older than this switch and says nothing
+				}
 				if v.Fixed || v.On == on || slices.Contains(m.VPNs, v.ID) != on || errors.Is(failed, elevate.ErrDeclined) {
 					continue
 				}

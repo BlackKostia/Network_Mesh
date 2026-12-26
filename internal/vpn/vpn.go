@@ -18,6 +18,9 @@ type VPN struct {
 	// Fixed means that another program holds the connection, so that it can only
 	// be shown.
 	Fixed bool `json:"fixed,omitempty"`
+	// System means that it belongs to another program, here Tailscale's own,
+	// which keeps its settings. It is only turned on and off here.
+	System bool `json:"system,omitempty"`
 	// Edit means that the settings can be changed here, and Open that another
 	// window for them can be opened.
 	Edit bool `json:"edit,omitempty"`

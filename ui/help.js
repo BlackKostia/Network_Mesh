@@ -307,7 +307,7 @@ const MANUAL = {
         "Кнопка **Відкрити доступ** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
         { tip: "Після зміни параметрів увімкненого WireGuard чи OpenVPN натисніть **Залишити нові**. Якщо за хвилину цього не зробити, повернуться попередні, тож помилка не відріже вас від мережі." },
         { names: [
-          ["Tailscale, встановлений окремо", "Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа теж є у списку разом із пристроями. Вмикається вона лише у своїй програмі."],
+          ["Tailscale, встановлений окремо", "Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа теж є у списку разом із пристроями й позначкою **Системна**. Перемикач вмикає й вимикає її для всього комп'ютера, а обліковий запис і налаштування лишаються в програмі Tailscale."],
           ["Tailscale, Headscale", "**Коротке ім'я** стає частиною адрес: nas.robota.tsm. **Вихідний вузол** відкриває сайти поза мережею. **Користуватися підмережами** дає доступ до адрес за маршрутизаторами."],
           ["WireGuard", "Адреси, ключі та мережі через сервер. Може підключатися автоматично разом із системою."],
           ["OpenVPN", "Сервер, користувач, пароль, маршрути й DNS."],
@@ -707,7 +707,7 @@ const MANUAL = {
         "**Open access** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
         { tip: "After changing a WireGuard or OpenVPN network that is on, press **Keep the new ones**. If you don't within a minute, the old settings return, so a mistake does not cut you off." },
         { names: [
-          ["Tailscale installed separately", "If Tailscale's own program runs on this computer too, its network is in the list with its devices. It is turned on and off only in that program."],
+          ["Tailscale installed separately", "If Tailscale's own program runs on this computer too, its network is in the list with its devices. It is marked **System**. The switch turns it on and off for the whole computer, while the account and the settings stay in Tailscale's program."],
           ["Tailscale, Headscale", "**Short name** becomes part of addresses: nas.work.tsm. **Exit node** opens sites outside the network. **Use subnets** gives access to addresses behind routers."],
           ["WireGuard", "Addresses, keys and the networks through the server. Can connect automatically together with the system."],
           ["OpenVPN", "Server, user, password, routes and DNS."],

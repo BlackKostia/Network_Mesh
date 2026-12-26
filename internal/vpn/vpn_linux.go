@@ -173,6 +173,7 @@ func configs() (ids []string, hidden bool) {
 func Find(known []string) List {
 	out, devices := networkManager()
 	out = append(out, services()...)
+	out = append(out, tailscale()...)
 	ids, hidden := configs()
 	if known != nil {
 		hidden = false
@@ -215,7 +216,7 @@ func others(known []VPN, devices map[string]bool) (out []VPN) {
 		m, name := split(v.ID)
 		if m == "wg" {
 			devices[name] = true
-		} else if v.On && m != "zt" && v.Kind != "WireGuard" && len(v.Devs) == 0 {
+		} else if v.On && m != "zt" && m != "ts" && v.Kind != "WireGuard" && len(v.Devs) == 0 {
 			tunnels++
 			owner = &known[i]
 		}
@@ -344,6 +345,8 @@ func Log(id string) ([]string, error) {
 		args = append(args, "-u", u.unit+name)
 	} else if m == "zt" {
 		args = append(args, "-u", ztUnit)
+	} else if m == "ts" {
+		args = append(args, "-u", "tailscaled.service")
 	} else if m == "nm" {
 		args = append(args, "_SYSTEMD_UNIT=NetworkManager.service", "+", "SYSLOG_IDENTIFIER=nm-openvpn")
 	} else {
@@ -404,6 +407,9 @@ func Set(exe, id string, on bool) error {
 		_, err := system("nmcli", "--wait", "40", "connection", word, "uuid", name)
 		return err
 	}
+	if id == tsID {
+		return setTailscale(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
 	return err
 }
@@ -430,6 +436,9 @@ func Helper(args []string, out io.Writer) error {
 	if m == "zt" {
 		_, err := system("systemctl", verb, ztUnit)
 		return err
+	}
+	if m == "ts" {
+		return wantTailscale(up)
 	}
 	u, ok := units[m]
 	if !ok || !nameRE.MatchString(name) {

@@ -121,7 +121,7 @@ func wireguardNames() (out []string, hidden bool) {
 // Find lists the VPNs. known are the configurations that an earlier Scan has
 // found.
 func Find(known []string) List {
-	var out []VPN
+	out := tailscale()
 	for _, s := range systemServices() {
 		if !strings.Contains(strings.ToLower(s.program), "tailscale") {
 			out = append(out, s.vpn())
@@ -188,7 +188,7 @@ func others(known []VPN, tunnels []string) (out []VPN) {
 		for _, d := range v.Devs {
 			have[d] = true
 		}
-		if v.On && len(v.Devs) == 0 && v.Kind != "ZeroTier" {
+		if v.On && len(v.Devs) == 0 && v.Kind != "ZeroTier" && v.ID != tsID {
 			unknown++
 		}
 	}
@@ -237,6 +237,9 @@ func Set(exe, id string, on bool) error {
 		}
 		return errUnknown
 	}
+	if id == tsID {
+		return setTailscale(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "up", false: "down"}[on], id)
 	return err
 }
@@ -260,6 +263,8 @@ func Helper(args []string, out io.Writer) error {
 	}
 	up := args[0] == "up"
 	switch m, name := split(args[1]); {
+	case m == "ts":
+		return wantTailscale(up)
 	case m == "zt" && up:
 		return launchd.Start(ztJob)
 	case m == "zt":

@@ -1,6 +1,8 @@
 "use strict";
 const STRINGS = {
   uk: {
+    nw_of_system: "Системна", nw_of_system_h: "Цю мережу налаштовано в іншій програмі комп'ютера, а не в Network_Mesh",
+    nw_system_t: "Це мережа вашої системи: її тримає офіційна програма Tailscale, а не Network_Mesh. Перемикач вмикає й вимикає її для всього комп'ютера. Обліковий запис і налаштування змінюються в програмі Tailscale.", nw_system_linux: "Це мережа вашої системи: її тримає офіційна програма Tailscale, а не Network_Mesh. Перемикач вмикає й вимикає її для всього комп'ютера, система може попросити пароль адміністратора. Обліковий запис і налаштування змінюються командою tailscale.",
     nw_official_t: "Цю мережу тримає офіційна програма Tailscale, встановлена на комп'ютері. Вмикається й вимикається вона там, а користуватися мережею тут можна повністю.", nw_adapter: "Адаптер",
     nw_computer: "Підключення комп'ютера", nw_mine: "Моя адреса", nw_server: "Сервер", nw_router: "Роутер", nw_until: "Вхід діє до", nw_forever: "Без строку",
     nw_internet: "Інтернет через неї", nw_unknown: "Невідомо", nw_all: "Усі параметри", nw_inside: "Що є в цій мережі", nw_access: "Відкрити доступ ▾",
@@ -376,6 +378,8 @@ const STRINGS = {
     help_t: "Що ви хочете зробити?", help_find: "Пошук у довідці", hp_back: "Уся довідка", hp_next: "Далі", hp_go: "Відкрити сторінку «{0}»", hp_tip: "Порада", hp_warn: "Зверніть увагу",
   },
   en: {
+    nw_of_system: "System", nw_of_system_h: "Another program of the computer has set this network up, not Network_Mesh",
+    nw_system_t: "This network belongs to your system: Tailscale's own program holds it, not Network_Mesh. The switch turns it on and off for the whole computer. The account and the settings are changed in Tailscale's program.", nw_system_linux: "This network belongs to your system: Tailscale's own program holds it, not Network_Mesh. The switch turns it on and off for the whole computer, and the system may ask for the administrator's password. The account and the settings are changed with the command tailscale.",
     nw_official_t: "Tailscale's own program on this computer holds this network. Turn it on and off there. You can use the network here in full.", nw_adapter: "Adapter",
     nw_computer: "Connections of the computer", nw_mine: "My address", nw_server: "Server", nw_router: "Router", nw_until: "Sign-in valid until", nw_forever: "No end",
     nw_internet: "Internet through it", nw_unknown: "Unknown", nw_all: "All settings", nw_inside: "What is in this network", nw_access: "Open access ▾",

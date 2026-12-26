@@ -151,7 +151,7 @@ func openvpnOn(name string) (dev string, on bool) {
 
 // Find lists the VPNs.
 func Find([]string) List {
-	out := List{CanImport: true} // or it says which program is missing
+	out := List{CanImport: true, VPNs: tailscale()} // or it says which program is missing
 	if there, on := state(ztService); there {
 		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true}
 		if on {
@@ -227,6 +227,9 @@ func Set(exe, id string, on bool) error {
 		}
 		return errUnknown
 	}
+	if id == tsID {
+		return setTailscale(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
 	return err
 }
@@ -290,6 +293,8 @@ func Helper(args []string, out io.Writer) error {
 	switch {
 	case m == "zt":
 		return switchService(ztService, up)
+	case m == "ts":
+		return wantTailscale(up)
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
 			return stopWireGuard(name)

@@ -6,10 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+
+	"network-mesh/internal/vpn"
 )
 
 func TestOfficial(t *testing.T) {
@@ -92,5 +96,34 @@ func TestRealOfficial(t *testing.T) {
 				t.Errorf("ping: %v", err)
 			}
 		}
+	}
+	// Its switch, as on the page of networks.
+	exe := realExe(t)
+	find := func() vpn.VPN {
+		for _, v := range vpn.Find([]string{}).VPNs {
+			if v.ID == "ts:" {
+				return v
+			}
+		}
+		return vpn.VPN{}
+	}
+	before := find()
+	if !before.On || !before.System || before.Fixed || !slices.Equal(before.Devs, []string{"tailscale0"}) {
+		t.Fatalf("on: %+v", before)
+	}
+	for _, on := range []bool{false, true} {
+		if err := vpn.Set(exe, "ts:", on); err != nil {
+			t.Fatal(err)
+		}
+		if v := find(); v.On != on || v.Name != before.Name || !slices.Equal(v.Devs, before.Devs) {
+			t.Errorf("after the switch to %v: %+v", on, v)
+		}
+	}
+	// Another user has to ask the administrator.
+	if out, err := exec.Command("setpriv", "--reuid=65534", "--clear-groups", exe, "helper", "vpn", "down", "ts:").CombinedOutput(); err == nil || !strings.Contains(string(out), "ccess denied") || !find().On {
+		t.Errorf("as another user: %v %s", err, out)
+	}
+	if out, err := exec.Command(exe, "helper", "vpn", "down", "ts:").CombinedOutput(); err != nil || find().On {
+		t.Errorf("helper: %v %s", err, out)
 	}
 }

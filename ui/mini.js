@@ -28,7 +28,7 @@ function miniPage() {
       h("button", { className: "quiet row all", onclick: () => full(() => go("home")) }, dot(look), h("strong", { className: "grow cut" }, t(todo.length ? "h_attention" : on.length ? "h_good" : "h_off")), todo.length > 0 && h("span", { className: "count" }, String(todo.length))),
       nets.map((n) => h("div", { className: "line" }, dot(shown(n)),
         h("div", { className: "grow", style: "min-width:0" }, h("button", { className: "link cut", title: n.name, onclick: () => full(() => showNetwork(n.id)) }, n.name),
-          h("div", { className: "dim small cut" }, [n.kind !== n.name && n.kind, shown(n) === "on" ? (n.in || n.out) && `↓ ${speed(n.in || 0)} ↑ ${speed(n.out || 0)}` : stateText(n)].filter(Boolean).join(" · "))),
+          h("div", { className: "dim small cut" }, [n.kind !== n.name && n.kind, ofSystem(n) && t("nw_of_system").toLowerCase(), shown(n) === "on" ? (n.in || n.out) && `↓ ${speed(n.in || 0)} ↑ ${speed(n.out || 0)}` : stateText(n)].filter(Boolean).join(" · "))),
         netSwitch(n, "mini-"))),
       !nets.length && primary(t("add_network"), () => full(addNetwork)),
       modes.length > 0 && [h("h2", {}, t("mi_modes")), h("div", { className: "modes" }, modes.map((m) => h("button", { className: "choice", "aria-pressed": String(modeActive(m)), onclick: () => applyMode(m) }, m.name)))],
