@@ -256,7 +256,8 @@ func TestRouterTrouble(t *testing.T) {
 	if err := l.m.PauseDevices(t.Context(), l.id, []string{"02:00:00:00:00:01"}, time.Time{}); code(err) != "rt_own" {
 		t.Error("paused the router:", err)
 	}
-	if st, _ := os.Stat(routersFile(l.m.dir)); st.Mode().Perm() != 0o600 {
+	// Windows has no such bits: there the folder of the user guards the file, as it does the settings.
+	if st, _ := os.Stat(routersFile(l.m.dir)); st.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
 		t.Error(st.Mode())
 	}
 	os.WriteFile(routersFile(l.m.dir), []byte("{"), 0o600)
