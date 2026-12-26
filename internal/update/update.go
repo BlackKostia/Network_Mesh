@@ -21,7 +21,8 @@ import (
 	"network-mesh/internal/config"
 )
 
-// Tests replace it.
+// Tests replace it, and so do builds of the Android app that its checks throw
+// away. No release does.
 var latestURL = "https://api.github.com/repos/BlackKostia/Network_Mesh/releases/latest"
 
 const maxSize = 300 << 20
@@ -36,6 +37,9 @@ type Release struct {
 	CanInstall bool `json:"canInstall"`
 
 	asset asset
+	// Got is called with every downloaded piece, if it is set.
+	Got func(n int) `json:"-"`
+
 	// proof is what the administrator's part checks the installer against, see
 	// digestOf.
 	proof []byte
@@ -92,6 +96,16 @@ func newer(a, b string) bool {
 
 // Check returns the latest release if it is newer than current, else nil.
 func Check(ctx context.Context, current, exe string) (*Release, error) {
+	r, err := find(ctx, current, installerName)
+	if r != nil {
+		r.CanInstall = r.CanInstall && installed(exe)
+	}
+	return r, err
+}
+
+// find looks for a newer version. CanInstall says that it has the file that name
+// returns, and that this file is signed.
+func find(ctx context.Context, current string, name func(version string) string) (*Release, error) {
 	r, err := get(ctx, latestURL)
 	var se *statusError
 	if errors.As(err, &se) && se.code == http.StatusNotFound {
@@ -121,10 +135,10 @@ func Check(ctx context.Context, current, exe string) (*Release, error) {
 		if err != nil {
 			return nil, err
 		}
-		sum, out.proof = s.Sums[installerName(v)], proof
+		sum, out.proof = s.Sums[name(v)], proof
 	}
 	for _, a := range in.Assets {
-		if a.Name != installerName(v) {
+		if a.Name != name(v) {
 			continue
 		}
 		if len(trusted) == 0 {
@@ -132,7 +146,7 @@ func Check(ctx context.Context, current, exe string) (*Release, error) {
 		}
 		if digestRE.MatchString(sum) {
 			a.Digest = sum
-			out.asset, out.CanInstall = a, installed(exe)
+			out.asset, out.CanInstall = a, true
 		}
 	}
 	return out, nil
@@ -179,8 +193,21 @@ func (r *Release) Download(ctx context.Context, dir string) (string, error) {
 		return "", err
 	}
 	defer res.Body.Close()
-	path := filepath.Join(dir, installerName(r.Version))
-	return path, saveChecked(path, res.Body, r.asset.Digest)
+	path := filepath.Join(dir, r.asset.Name)
+	return path, saveChecked(path, &counted{res.Body, r.Got}, r.asset.Digest)
+}
+
+type counted struct {
+	io.Reader
+	got func(n int)
+}
+
+func (c *counted) Read(b []byte) (int, error) {
+	n, err := c.Reader.Read(b)
+	if c.got != nil {
+		c.got(n)
+	}
+	return n, err
 }
 
 // saveChecked writes a new file and keeps it only if it has the digest.

@@ -4,6 +4,8 @@
 //	release sign VERSION SIG FILE...  sign files with $SIGNING_KEY; if SIG is
 //	                                  there already, what it says stays in it
 //	release public KEY.asc            print a public key for internal/update
+//	release android DIR               write key.pk8 and cert.pem for apksigner,
+//	                                  from $SIGNING_KEY
 package main
 
 import (
@@ -34,6 +36,8 @@ func main() {
 		if b, err = os.ReadFile(a[1]); err == nil {
 			err = printPublic(string(b))
 		}
+	case len(a) == 2 && a[0] == "android":
+		err = android(os.Getenv("SIGNING_KEY"), a[1])
 	case len(a) > 3 && a[0] == "sign":
 		err = sign(os.Getenv("SIGNING_KEY"), a[1], a[2], a[3:])
 	default:

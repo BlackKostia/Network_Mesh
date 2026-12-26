@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">Стан VPN</string>
+    <string name="starting">Підключення…</string>
+    <string name="connected">Підключено: %1$s</string>
+    <string name="attention">Потребує уваги: %1$s</string>
+    <string name="offline">Немає зв\'язку</string>
+    <string name="turn_off">Вимкнути</string>
+    <string name="scan">Наведіть камеру на QR-код</string>
+    <string name="channel_ask">Запитання до вас</string>
+    <string name="ask">VPN вимкнено</string>
+    <string name="ask_more">Android знову просить дозволу. Відкрийте програму й увімкніть VPN.</string>
+    <string name="channel_update">Нові версії</string>
+    <string name="update_new">Є нова версія %1$s</string>
+    <string name="update_new_more">Натисніть, щоб побачити зміни й оновити</string>
+    <string name="update_done">Оновлено до версії %1$s</string>
+</resources>

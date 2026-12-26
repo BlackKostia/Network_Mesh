@@ -131,7 +131,9 @@ const icons = ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'Shell_TrayWnd' } | ForEach-Object { $_.FindAll('Descendants', $c) } | ForEach-Object { $r = $_.Current.BoundingRectangle; "$([int]($r.X + $r.Width / 2)) $([int]($r.Y + $r.Height / 2)) $($_.Current.Name)" }`).split(/\r?\n/);
 const icon = icons.find(i => i.includes("Network_Mesh"))?.split(" ").map(Number);
 check("the icon is by the clock", icon, JSON.stringify(icons));
-const tap = () => icon && ps(win + `[W]::Click(${icon[0]}, ${icon[1]})`);
+// A click right after the window has hidden is the one that took its focus away,
+// so the program ignores it for half a second.
+const tap = () => icon && ps("Start-Sleep -Milliseconds 700; " + win + `[W]::Click(${icon[0]}, ${icon[1]})`);
 const place = () => { // of the program's window: left, top, right, bottom, or nothing if it is hidden
   const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
   return out && out.split(" ").map(Number);

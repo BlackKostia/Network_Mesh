@@ -61,6 +61,28 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     }
     await page.close();
   }
+  // "Try it" on a phone: every page fits, and Back leads from a network to the list.
+  const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  phone.on("pageerror", (e) => { console.error("phone", e.message); process.exitCode = 1; });
+  await phone.goto(`http://127.0.0.1:${server.address().port}/try/?lang=uk`);
+  const fits = async (what) => {
+    await phone.waitForTimeout(300);
+    const wide = await phone.evaluate(() => [...document.querySelectorAll(".page, .side")].some((e) => e.scrollWidth > e.clientWidth + 1));
+    if (wide) throw new Error("Too wide for a phone: " + what);
+  };
+  await phone.waitForSelector("#tabs button");
+  for (const id of await phone.evaluate(() => MENU.filter(Boolean))) {
+    await phone.tap("#tabs button:last-child");
+    if (await phone.locator("#nav-" + id).isVisible()) await phone.tap("#nav-" + id);
+    else await phone.evaluate((p) => go(p), id);
+    await fits(id);
+  }
+  await phone.tap("#tabs button:nth-child(2)");
+  await phone.tap("#net-home");
+  await fits("a network");
+  if (!await phone.locator("#back").isVisible()) throw new Error("The phone shows no details of a network");
+  await phone.goBack();
+  await phone.waitForSelector("#net-home", { state: "visible" });
   await browser.close();
   server.close();
 })().catch((e) => { console.error(e); process.exit(1); });

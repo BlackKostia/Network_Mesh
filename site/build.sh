@@ -1,6 +1,7 @@
 #!/bin/sh
 # Puts the site together: build.sh <output folder>. "Try it" is the program's
-# own interface from ui/, answered by try/demo.js instead of the program.
+# own interface from ui/, answered by try/demo.js instead of the program;
+# try/phone.* make it fit a phone.
 set -eu
 mkdir -p "$1"
 out=$(realpath "$1") # before cd, or a relative path would end up in site/
@@ -10,7 +11,10 @@ mkdir -p "$out/try"
 cp -r pages/. "$out/"
 cp ../icons/app.svg "$out/icon.svg"
 cp ../icons/app.png "$out/icon.png"
-cp ../ui/*.js ../ui/*.css ../ui/icon.png try/demo.js "$out/try/"
-sed 's|<script src="i18n.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|' ../ui/index.html > "$out/try/index.html"
-grep -q demo.js "$out/try/index.html" || { echo "ui/index.html has changed: demo.js was not added" >&2; exit 1; }
+cp ../ui/*.js ../ui/*.css ../ui/icon.png try/*.js try/*.css "$out/try/"
+sed 's|<script src="i18n.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|
+  s|<link rel="stylesheet" href="style.css">|&\n<link rel="stylesheet" href="phone.css">|; s|<script src="app.js"></script>|&\n<script src="phone.js"></script>|' ../ui/index.html > "$out/try/index.html"
+for f in demo.js phone.css phone.js; do
+  grep -q "$f" "$out/try/index.html" || { echo "ui/index.html has changed: $f was not added" >&2; exit 1; }
+done
 sed -i "s/\"VERSION\"/\"$version\"/" "$out/try/demo.js"
