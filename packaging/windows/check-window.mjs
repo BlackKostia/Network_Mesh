@@ -134,6 +134,8 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
@@ -211,6 +213,41 @@ await call("host/mini", { full: true });
 await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
 check("and its title bar", title(), JSON.stringify(place()));
 console.log(`::group::usual.jpg\n${ps(shot)}\n::endgroup::`);
+
+// A maximised window stays so, however it is opened again.
+const its = line => ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); " + line);
+const big = () => its("[W]::IsWindowVisible($h) -and [W]::IsZoomed($h)") === "True";
+const exe = "Start-Process 'C:\\Program Files\\Network_Mesh\\network-mesh.exe'";
+its("[void][W]::ShowWindow($h, 3)");
+await until("the window is maximised", big);
+its("[void][W]::PostMessage($h, 0x10, 0, 0)");
+await until("closing hides it", () => !place());
+ps(exe);
+await until("it is maximised when the program is started again", big);
+its("[void][W]::PostMessage($h, 0x10, 0, 0)");
+await until("closing hides it again", () => !place());
+tap();
+await until("the quick window opens", () => { const p = place(); return p && p[2] - p[0] < 420; });
+await sleep(1500);
+const foot = await page.$$eval(".quick .foot button", l => l.map(b => b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth + 1));
+check("its buttons fit", foot.length === 2 && foot.every(Boolean), JSON.stringify(foot));
+await call("host/mini", { full: true });
+await until("the window is maximised after the quick one", big);
+await call("quit", {}).catch(() => {});
+await browser.close().catch(() => {});
+await until("the program ends", () => !ps("(Get-Process network-mesh -ErrorAction SilentlyContinue).Id"));
+ps(exe);
+await connect();
+await page.waitForSelector("nav button");
+await until("it is maximised after a restart", big);
+its("[void][W]::ShowWindow($h, 1)");
+
+// A notification: the time of a bridge is up.
+await call("bridge/save", { id: "", name: "nm-notice", kind: "port", from: "if:nm-window", to: "if:*", proto: "tcp", listenPort: 4567, targetHost: "127.0.0.1", targetPort: 4568, enabled: true, expires: new Date(Date.now() + 15e3).toISOString() });
+const notices = () => ps(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('network-mesh.exe') | ForEach-Object { $_.Content.InnerText }`);
+await until("a notification appears", () => notices().includes("nm-notice"));
+console.log(`::group::notice.jpg\n${ps(shot)}\n::endgroup::`);
 
 // Windows' own dialog for a file, and the link that the file gets.
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");

@@ -142,14 +142,25 @@ func (m *Manager) LookNearby(ctx context.Context) {
 		q.all()
 		q.wake()
 	}
-	wait(ctx, 1500*time.Millisecond)
-	seen, gates := neighbors()
+	var seen []neighbor
+	var gates []netip.Addr
 	var ports sync.WaitGroup
-	for _, x := range seen {
-		for _, q := range asks {
-			if x.ours() && x.iface == q.iface && q.prefix.Contains(x.ip) {
-				q.one(x.ip)
-				ports.Go(func() { q.ports(ctx, x.ip) })
+	asked := map[netip.Addr]bool{}
+	for i := range 2 { // a phone that saves power can miss the first question
+		if i > 0 {
+			for _, q := range asks {
+				q.wake()
+			}
+		}
+		wait(ctx, 1500*time.Millisecond)
+		seen, gates = neighbors()
+		for _, x := range seen {
+			for _, q := range asks {
+				if x.ours() && x.iface == q.iface && q.prefix.Contains(x.ip) && !asked[x.ip] {
+					asked[x.ip] = true
+					q.one(x.ip)
+					ports.Go(func() { q.ports(ctx, x.ip) })
+				}
 			}
 		}
 	}
