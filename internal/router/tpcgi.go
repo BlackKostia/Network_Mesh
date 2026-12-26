@@ -159,6 +159,7 @@ func (r *tpCGI) signIn(ctx context.Context, l *Login, parm map[string]string) (e
 	// of the same connection, so the page is asked for twice without closing it.
 	for range 2 {
 		if _, err = r.w.do(ctx, "GET", "/", nil, "Referer", r.w.base+"/"); err != nil {
+			r.Close()
 			return err
 		}
 	}

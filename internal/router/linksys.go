@@ -112,6 +112,17 @@ func (r *linksys) rules(ctx context.Context) (v linksysRules, err error) {
 	return v, r.ask(ctx, "", "parentalcontrol/GetParentalControlSettings", struct{}{}, &v)
 }
 
+// The description of our rules. The second one also remembers that the control
+// was off before, so that the last pause to end turns it off again.
+const linksysMark, linksysWasOff = "Network_Mesh", "Network_Mesh (off)"
+
+func (v linksysRules) wasOff() bool {
+	return slices.ContainsFunc(v.Rules, func(raw json.RawMessage) bool {
+		var x linksysRule
+		return json.Unmarshal(raw, &x) == nil && x.Description == linksysWasOff
+	})
+}
+
 func linksysNever() map[string]string {
 	h := map[string]string{}
 	for d := time.Sunday; d <= time.Saturday; d++ {
@@ -230,7 +241,11 @@ func (r *linksys) Block(ctx context.Context, c Client, _ time.Time) (string, err
 			}
 		}
 	}
-	undo, x := "", linksysRule{Blocked: []string{}, Description: "Network_Mesh", On: true, MACs: []string{strings.ToUpper(c.MAC)}, Hours: linksysNever()}
+	mark := linksysMark
+	if !v.On || v.wasOff() {
+		mark = linksysWasOff
+	}
+	undo, x := "", linksysRule{Blocked: []string{}, Description: mark, On: true, MACs: []string{strings.ToUpper(c.MAC)}, Hours: linksysNever()}
 	if i >= 0 {
 		undo = string(v.Rules[i])
 		if old.Blocked != nil {
@@ -266,7 +281,7 @@ func (r *linksys) Unblock(ctx context.Context, c Client, undo string) error {
 	if undo != "" && json.Valid([]byte(undo)) {
 		v.Rules = append(v.Rules, json.RawMessage(undo))
 	}
-	v.On = len(v.Rules) > 0
+	v.On = x.Description != linksysWasOff || v.wasOff()
 	if err := r.save(ctx, v); err != nil {
 		return err
 	}
