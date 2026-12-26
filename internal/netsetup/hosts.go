@@ -57,6 +57,31 @@ func allowedHosts(p Plan, hosts map[string]string) map[string]string {
 	return out
 }
 
+// freeNames turns domains into the names of rules, and leaves out domains that
+// others have a rule for.
+func freeNames(domains, others []string) (out []string) {
+	for _, d := range domains {
+		if slices.Contains(others, d) || slices.Contains(others, "."+d) {
+			continue
+		}
+		out = append(out, "."+d)
+		if strings.Contains(d, ".") {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// ruleGroups divides names into rules. Each has a rule of its own, so that
+// losing one does not take the others with it, unless there are too many.
+func ruleGroups(names []string) (out [][]string) {
+	const single = 200
+	for _, n := range names[:min(single, len(names))] {
+		out = append(out, []string{n})
+	}
+	return append(out, slices.Collect(slices.Chunk(names[min(single, len(names)):], 50))...)
+}
+
 // withHosts replaces our part of the hosts file and leaves every other byte as
 // it is. Names that the file already has stay with their owner.
 func withHosts(file []byte, hosts map[string]string) ([]byte, error) {

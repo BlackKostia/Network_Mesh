@@ -28,16 +28,33 @@ func OrderNames(adapter io.Writer, o NamesOrder) bool {
 	return err == nil
 }
 
-// obey carries out orders until there are no more.
+// obey sets up names, carries out orders until there are no more, and makes
+// room when another program gets rules for the same names.
 func obey(orders <-chan []byte, luid winipcfg.LUID, plan Plan) {
 	refused := false
-	for b := range orders {
+	others := setNames(luid, plan)
+	tick := time.NewTicker(3 * time.Second)
+	defer tick.Stop()
+	for {
+		var b []byte
+		select {
+		case <-tick.C:
+			if len(plan.Domains) > 0 && !slices.Equal(others, othersNames()) {
+				others = setNames(luid, plan)
+			}
+			continue
+		case order, ok := <-orders:
+			if !ok {
+				return
+			}
+			b = order
+		}
 		var o NamesOrder
 		if json.Unmarshal(b, &o) != nil {
 			continue
 		}
 		if o.Again {
-			setNames(luid, plan)
+			others = setNames(luid, plan)
 			// As the official client of Tailscale does: only this makes Windows
 			// notice everything that has changed in the settings of adapters.
 			if dir, err := windows.GetSystemDirectory(); err == nil {
@@ -111,6 +128,34 @@ func overwrite(path string, old, b []byte) error {
 		return err
 	}
 	return nil
+}
+
+// othersNames lists the names that rules of other programs are about, sorted.
+func othersNames() (out []string) {
+	for _, base := range []string{rulesLocal, rulesPolicy} {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, base, registry.READ)
+		if err != nil {
+			continue
+		}
+		ids, _ := k.ReadSubKeyNames(0)
+		k.Close()
+		for _, id := range ids {
+			if strings.HasPrefix(strings.ToLower(id), ruleID[:len(ruleID)-len("%02x}")]) {
+				continue
+			}
+			r, err := registry.OpenKey(registry.LOCAL_MACHINE, base+`\`+id, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			names, _, _ := r.GetStringsValue("Name")
+			r.Close()
+			for _, n := range names {
+				out = append(out, strings.ToLower(n))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func flushNames() {

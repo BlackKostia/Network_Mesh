@@ -424,7 +424,11 @@ func TestRealNames(t *testing.T) {
 		t.Logf("%s: names are there after %v", when, time.Since(start).Round(time.Second))
 		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.example.net:80"))
 		expect(t, "name with the network "+when, "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
-		expect(t, "short name "+when, "work-server hi", osDial("tcp", "server:80"))
+		short := "server"
+		if byFile { // Windows does not complete names from the file
+			short += ".tsm"
+		}
+		expect(t, "short name "+when, "work-server hi", osDial("tcp", short+":80"))
 		eventually(t, "other names "+when, func() error { _, err := net.LookupHost("github.com"); return err })
 	}
 	names("with an empty policy from before", false)
@@ -486,8 +490,10 @@ func TestRealNamesOfficial(t *testing.T) {
 		return nil
 	})
 	// What it has for a tailnet: the same domain as one of ours.
-	shell("Add-DnsClientNrptRule -Namespace '.ts.net','.100.100.in-addr.arpa' -NameServers 100.100.100.100,fd7a:115c:a1e0::53 -Comment nm-test")
-	defer shell("Get-DnsClientNrptRule | Where-Object Comment -eq nm-test | Remove-DnsClientNrptRule -Force")
+	const conflict = "Add-DnsClientNrptRule -Namespace '.ts.net','.100.100.in-addr.arpa' -NameServers 100.100.100.100,fd7a:115c:a1e0::53 -Comment nm-test"
+	const noConflict = "Get-DnsClientNrptRule | Where-Object Comment -eq nm-test | Remove-DnsClientNrptRule -Force"
+	shell(conflict)
+	defer shell(noConflict)
 	const theirs = "Get-DnsClientNrptRule | Where-Object { $_.NameServers -contains '100.100.100.100' } | ForEach-Object { \"$($_.Name) $($_.Namespace -join ' ') $($_.NameServers -join ' ')\" } | Sort-Object"
 	before := shell(theirs)
 	t.Logf("rules of the others:\n%s", before)
@@ -511,7 +517,7 @@ func TestRealNamesOfficial(t *testing.T) {
 	start := time.Now()
 	for {
 		s := a.state().AllApps
-		if s.State == "on" && s.Names == "ok" {
+		if s.State == "on" && s.Names == "ok" && !s.ByFile {
 			t.Logf("names are there after %v: %+v", time.Since(start).Round(time.Second), s)
 			break
 		}
@@ -521,10 +527,26 @@ func TestRealNamesOfficial(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	}
-	t.Logf("rules in effect:\n%s", shell("Get-DnsClientNrptPolicy | ForEach-Object { \"$($_.Namespace) $($_.NameServers -join ' ')\" }"))
+	inEffect := func(when, server string) {
+		t.Helper()
+		eventually(t, "the rules in effect "+when, func() error {
+			out := shell("Get-DnsClientNrptPolicy | Where-Object Namespace -notlike '*.arpa' | ForEach-Object { \"$($_.Namespace) $($_.NameServers -join ' ')\" }")
+			if !strings.Contains(out, ".ts.net "+server) || !strings.Contains(out, ".tsm 10.213.77.254") || !strings.Contains(out, ".home-net.example.net 100.100.100.100") {
+				return errors.New(out)
+			}
+			return nil
+		})
+	}
+	inEffect("when the others were first", "100.100.100.100")
 	expect(t, "a name of a network that only the app has", "work-server hi", osDial("tcp", "server.work.tsm:80"))
 	expect(t, "a name of the network that both have", "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
 	official("next to the app")
+	shell(noConflict)
+	inEffect("without the others", "10.213.77.254")
+	shell(conflict)
+	inEffect("when the others came later", "100.100.100.100")
+	expect(t, "a name of a network that only the app has, later", "work-server hi", osDial("tcp", "server.work.tsm:80"))
+	before = shell(theirs) // the rule has a new ID
 	a.must("allapps", map[string]bool{"Remove": true}, nil)
 	a.run("permit")
 	official("after the app")

@@ -634,7 +634,6 @@ func (h *hub) serve(c net.Conn, luid winipcfg.LUID, routes []netip.Prefix, plan 
 	for _, r := range routes {
 		luid.AddRoute(r, netip.IPv4Unspecified(), 0)
 	}
-	setNames(luid, plan)
 	orders := make(chan []byte, 4)
 	var obeyed sync.WaitGroup
 	obeyed.Go(func() { obey(orders, luid, plan) })
@@ -683,12 +682,12 @@ const (
 	rulesLocal  = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`
 	rulesPolicy = `SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
 	ruleID      = `{6f1d4a52-90c3-4b7e-a15c-2e770b93d8%02x}`
-	perRule     = 50 // more names in one rule do not work
+	maxRules    = 256 // that ruleID has room for
 )
 
 func removeRules() (policy bool) {
 	for _, base := range []string{rulesLocal, rulesPolicy} {
-		for i := range 256 {
+		for i := range maxRules {
 			if registry.DeleteKey(registry.LOCAL_MACHINE, base+`\`+fmt.Sprintf(ruleID, i)) != nil {
 				break
 			}
@@ -698,8 +697,11 @@ func removeRules() (policy bool) {
 	return dropEmptyPolicy() || policy
 }
 
-// setNames sends the domains of the plan to its name server.
-func setNames(luid winipcfg.LUID, p Plan) {
+// setNames sends the domains of the plan to its name server, except those that
+// another program has rules for: when two rules share a name, Windows drops one
+// of them with all of its names. Tailscale's own program has one for ts.net. It
+// returns the names of the others.
+func setNames(luid winipcfg.LUID, p Plan) (others []string) {
 	policy := removeRules()
 	bases := []string{rulesLocal}
 	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, rulesPolicy, registry.READ); err == nil {
@@ -708,21 +710,16 @@ func setNames(luid winipcfg.LUID, p Plan) {
 		}
 		k.Close()
 	}
-	var names []string
-	for _, d := range p.Domains {
-		names = append(names, "."+d)
-		if strings.Contains(d, ".") {
-			names = append(names, d)
-		}
-	}
-	for i := 0; i*perRule < len(names); i++ {
+	others = othersNames()
+	names := freeNames(p.Domains, others)
+	for i, group := range ruleGroups(names) {
 		for _, base := range bases {
 			k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, base+`\`+fmt.Sprintf(ruleID, i), registry.SET_VALUE)
 			if err != nil {
 				continue
 			}
 			k.SetDWordValue("Version", 1)
-			k.SetStringsValue("Name", names[i*perRule:min(len(names), (i+1)*perRule)])
+			k.SetStringsValue("Name", group)
 			k.SetStringValue("GenericDNSServers", p.DNS)
 			k.SetDWordValue("ConfigOptions", 8) // use GenericDNSServers
 			k.Close()
@@ -739,6 +736,7 @@ func setNames(luid winipcfg.LUID, p Plan) {
 	}
 	rereadNames()
 	flushNames()
+	return others
 }
 
 // Routes lists the networks that the system can reach, without default routes.

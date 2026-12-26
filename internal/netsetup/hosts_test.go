@@ -2,6 +2,7 @@ package netsetup
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,5 +43,22 @@ func TestAllowedHosts(t *testing.T) {
 	})
 	if want := map[string]string{"nas.home.tsm": "198.18.0.1", "git.example.com": "198.18.0.2", "check.tsm": "10.213.77.254"}; !maps.Equal(got, want) {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestRules(t *testing.T) {
+	got := freeNames([]string{"18.198.in-addr.arpa", "tail1.ts.net", "ts.net", "tsm"}, []string{".tail2.ts.net", ".ts.net"})
+	if want := []string{".18.198.in-addr.arpa", "18.198.in-addr.arpa", ".tail1.ts.net", "tail1.ts.net", ".tsm"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	names := make([]string, 555)
+	n := 0
+	for _, g := range ruleGroups(names) {
+		if n += len(g); len(g) > 50 {
+			t.Errorf("%d names in one rule", len(g))
+		}
+	}
+	if n != len(names) || len(ruleGroups(got)) != len(got) || len(ruleGroups(nil)) != 0 {
+		t.Error(n)
 	}
 }
