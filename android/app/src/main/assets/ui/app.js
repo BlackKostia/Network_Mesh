@@ -263,6 +263,7 @@ function networks() {
     return h('.empty', {}, h('h3', {}, t('no_nets')), h('p', {}, t('no_nets_text')), h('.buttons', {}, button(t('add_title'), () => push(addPage()), 'first')));
   }
   return [
+    newVersion(),
     mainSwitch(),
     state.on && state.privateDNS && note('warn', t('private_dns'), t('private_dns_text', { a: state.privateDNS }), button(t('to_settings'), () => ask('phone.settings', {}).catch(oops))),
     conflicts(),
@@ -577,9 +578,57 @@ function more() {
     h('.card', {},
       link(t('help'), '', () => push({ title: () => t('help'), draw: () => HELP.map((x) => h('.card', {}, h('.pad.text', {}, h('h3', {}, x[LANG]), x[2 + LANG].map((p) => h('p', {}, p))))) })),
       link(t('always'), t('always_sub'), () => ask('phone.settings', { page: 'vpn' }).catch(oops)),
+      link(t('icon_add'), t('icon_sub'), async () => { if (await ask('phone.icon').catch(oops) === false) toast(t('icon_no')); }),
+      link(t('updates'), up && (up.found ? t('up_new', { a: up.found.version }) : t('up_yours') + ': ' + up.version), openUpdates),
       link(t('about'), '', openAbout)),
   ];
 }
+
+let up = null; // what is known about new versions
+async function readUpdate(args) {
+  const before = JSON.stringify(up);
+  up = await ask('phone.update', args);
+  if (up.show && !pages.some((p) => p.updates)) openUpdates();
+  else if (JSON.stringify(up) !== before && (!pages.length || pages[pages.length - 1].updates)) draw();
+}
+const newVersion = () => up && up.found && h('.card.alert', {}, link(t('up_new', { a: up.found.version }), t('up_open'), openUpdates));
+function openUpdates() {
+  let said = null;
+  const doIt = async (args) => {
+    said = null;
+    try {
+      await readUpdate(args);
+      if (args.act === 'look' && !up.found) said = note('', '', t('up_last'));
+    } catch (e) { said = note('bad', '', explain(e.code, e.detail)); }
+    draw();
+  };
+  const page = {
+    updates: true,
+    title: () => t('updates'),
+    draw() {
+      if (!up) return [];
+      const f = up.found;
+      return [
+        h('.card', {}, h('.row', {}, h('.grow', {}, h('.small', {}, t('up_yours')), up.version))),
+        f && h('.card', {}, h('.pad', {}, h('h3', {}, t('up_new', { a: f.version })), h('p.small', {}, t(up.test ? 'up_test' : 'up_keep')),
+          up.busy ? [h('progress', { max: f.size, value: f.got }), h('p.small', { role: 'status' }, t('up_getting', { a: size(f.got), b: size(f.size) }))]
+            : h('.buttons', {}, button(t('up_now'), () => doIt({ act: 'install' }), 'first')))),
+        up.problem && note('bad', '', explain(up.problem.code, up.problem.detail)),
+        said,
+        !f && h('.buttons', {}, button(t('up_look'), () => doIt({ act: 'look' }), 'first')),
+        h('.card', {}, h('.row', {}, h('.grow', {}, h('.name', {}, t('up_auto')), h('.small', {}, t('up_auto_sub'))), toggle(up.auto, t('up_auto'), (on) => doIt({ act: 'auto', on })))),
+        f && f.notes && [h('h2', {}, t('up_what')), h('.card', {}, h('.pad.notes', {}, f.notes.trim()))],
+      ];
+    },
+  };
+  push(page);
+  const watch = () => {
+    if (!pages.includes(page)) return;
+    readUpdate({}).catch(() => {}).finally(() => setTimeout(watch, up && up.busy ? 500 : 2000));
+  };
+  watch();
+}
+
 async function openAbout() {
   let a;
   try { a = await ask('phone.about'); } catch (e) { return oops(e); }
@@ -594,11 +643,12 @@ async function openAbout() {
 
 // ---- start
 
-let timer;
+let timer, ticks = 0;
 function tick() {
   clearTimeout(timer);
   if (document.hidden) return;
   refresh().finally(() => { timer = setTimeout(tick, 1500); });
+  if (++ticks % 8 === 1) readUpdate({}).catch(() => {});
 }
 document.addEventListener('visibilitychange', tick);
 tick();

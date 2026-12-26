@@ -10,4 +10,8 @@
     <string name="channel_ask">Запитання до вас</string>
     <string name="ask">VPN вимкнено</string>
     <string name="ask_more">Android знову просить дозволу. Відкрийте програму й увімкніть VPN.</string>
+    <string name="channel_update">Нові версії</string>
+    <string name="update_new">Є нова версія %1$s</string>
+    <string name="update_new_more">Натисніть, щоб побачити зміни й оновити</string>
+    <string name="update_done">Оновлено до версії %1$s</string>
 </resources>

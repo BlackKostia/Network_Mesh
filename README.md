@@ -33,6 +33,8 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 
 **macOS 13 or later** (Apple silicon and Intel): open `network-mesh-*-macos.pkg` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest). It is not signed by Apple, so macOS stops it the first time. Open System Settings → Privacy & Security, press “Open Anyway” at the bottom and enter your password. When macOS asks about devices on your local network, allow it, or bridges to your home network will not work. To remove the program: `sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh`
 
+**Android 8 or later**: open `network-mesh-*-android-arm64.apk` from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest) on the phone (`arm32` is for old phones). It is not in Google Play, so Android asks whether your browser may install apps. After that the app finds new versions by itself.
+
 **Without a window** (servers, also ARM64): `network-mesh-cli-linux-* serve` prints an address that opens the same interface in a browser. `… service install` keeps it running.
 
 ## State of the project
@@ -42,7 +44,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 | Linux | Tested on real networks. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
 | macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
-| Android | Not released yet. The app and its build are in [android](android). |
+| Android | New. Every change is [tested](.github/workflows/android.yml) on emulated Android 11, 14, 15 and 16 against real servers of every kind, but few people have used it on their phones so far. How it works: [android](android). |
 | Security | No independent audit yet. |
 
 Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).

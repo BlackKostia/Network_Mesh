@@ -20,6 +20,12 @@ ANDROID_NDK_HOME=… ./build-core.sh        # the engine, for all processors
 
 `check/check.sh APK` runs real servers of every kind on the computer and drives the app on the Android that `adb` reaches. `.github/workflows/android.yml` does it on emulated phones.
 
+## Releases
+
+`.github/workflows/release.yml` builds the app with the PC versions and puts it into the same release. `release.sh` signs it: the key is `SIGNING_KEY`, and the certificate is made from it, the same each time, because Android takes an update only with the certificate of the installed app. The version is the one in `wails.json`.
+
+The app looks for a new version once a day, checks the signature of the release (`internal/update`) and gives the file to Android, which asks the user. Google Play does not allow this, so a version for it has to go without.
+
 ## Not done yet
 
 - AmneziaWG, OpenVPN with TAP, a proxy or PKCS#12 keys, ZeroTier with browser sign-in.

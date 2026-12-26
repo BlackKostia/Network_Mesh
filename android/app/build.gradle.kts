@@ -11,22 +11,15 @@ android {
         applicationId = "io.github.blackkostia.networkmesh"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
-    }
-    signingConfigs {
-        // The key is not in the repository. Without it a release stays unsigned.
-        System.getenv("ANDROID_KEYSTORE")?.let { path ->
-            create("release") {
-                storeFile = file(path)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = "network-mesh"
-                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            }
-        }
+        // The same as for computers. The check of updates needs a newer one.
+        val version = providers.gradleProperty("appVersion").orNull
+            ?: Regex("\"productVersion\": \"([0-9.]+)\"").find(rootDir.parentFile.resolve("wails.json").readText())!!.groupValues[1]
+        val (major, minor, patch) = version.split('.').map { it.toInt() }
+        versionCode = major * 1_000_000 + minor * 1000 + patch
+        versionName = version
     }
     buildTypes {
-        release { signingConfig = signingConfigs.findByName("release") }
+        // A release comes out unsigned, release.sh signs it.
         debug { applicationIdSuffix = ".test" }
     }
     buildFeatures { buildConfig = true }

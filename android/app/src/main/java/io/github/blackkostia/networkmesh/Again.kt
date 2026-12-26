@@ -9,6 +9,7 @@ class Again : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val wait = goAsync()
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updates.tellDone(context)
         (context.applicationContext as App).resume { wait.finish() }
     }
 }

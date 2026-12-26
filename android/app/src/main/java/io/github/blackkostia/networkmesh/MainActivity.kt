@@ -6,8 +6,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -25,6 +28,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
@@ -38,6 +42,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private val pool = Executors.newFixedThreadPool(4)
+    private var showUpdate = false // the page of the new version, from the notification
     private var waiting: Int? = null // the question of the page that a system window answers
 
     private val permit = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -81,15 +86,63 @@ class MainActivity : ComponentActivity() {
             }
         })
         web.loadUrl("$HOME/index.html")
+        if (saved == null) opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    private fun opened(i: Intent?) {
+        if (i?.action == UPDATE) showUpdate = true
+    }
+
+    /**
+     * Android puts an icon on the home screen by itself only for apps from a store,
+     * and lets an app add one only through a question of the system.
+     */
+    private fun addIcon(): Boolean {
+        val m = getSystemService(ShortcutManager::class.java)
+        if (!m.isRequestPinShortcutSupported) return false
+        val open = Intent(Intent.ACTION_MAIN).setClass(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return m.requestPinShortcut(
+            ShortcutInfo.Builder(this, "open").setShortLabel(getString(R.string.app_name))
+                .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher)).setIntent(open).build(), null
+        )
+    }
+
+    /** Android asks once whether this app may install, on a page of the settings. */
+    private fun mayInstall(): Boolean {
+        if (packageManager.canRequestPackageInstalls()) return true
+        Updates.prefs(this).edit().putLong("install", System.currentTimeMillis()).apply()
+        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        return false
     }
 
     override fun onStart() {
         super.onStart()
         web.onResume()
         (application as App).resume()
+        Updates.lookSometimes(applicationContext)
+        Updates.visible = true
+        Updates.askNow(this)
+        val prefs = Updates.prefs(this)
+        // Android may restart the program when the user allows it to install.
+        val since = System.currentTimeMillis() - prefs.getLong("install", 0)
+        if (since in 0..600_000 && packageManager.canRequestPackageInstalls()) Updates.install(applicationContext)
+        prefs.edit().remove("install").apply()
+        // The first time, once the pages are there.
+        if (!prefs.getBoolean("icon", false)) web.postDelayed({
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !prefs.getBoolean("icon", false)) {
+                prefs.edit().putBoolean("icon", true).apply()
+                addIcon()
+            }
+        }, 1000)
     }
 
     override fun onStop() {
+        Updates.visible = false
         web.onPause() // stops the page's timers
         super.onStop()
     }
@@ -207,6 +260,18 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent.createChooser(i, null))
                 done()
             }
+            "icon" -> answer(id, JSONObject().put("ok", addIcon()).toString())
+            "update" -> {
+                val act = args.optString("act")
+                if (act == "auto") Updates.setAuto(this, args.getBoolean("on"))
+                if (act == "install" && mayInstall()) Updates.install(applicationContext)
+                val show = showUpdate
+                showUpdate = false
+                pool.execute {
+                    val error = if (act == "look") Updates.look(applicationContext) else null
+                    answer(id, (if (error != null) JSONObject().put("error", error) else JSONObject().put("ok", Updates.state(applicationContext).put("show", show))).toString())
+                }
+            }
             "apps" -> pool.execute { answer(id, JSONObject().put("ok", apps()).toString()) }
             "about" -> answer(
                 id, JSONObject().put(
@@ -267,8 +332,9 @@ class MainActivity : ComponentActivity() {
         null
     }
 
-    private companion object {
-        const val HOME = "https://network-mesh.invalid"
-        const val MAX_FILE = 256 * 1024
+    companion object {
+        const val UPDATE = "update"
+        private const val HOME = "https://network-mesh.invalid"
+        private const val MAX_FILE = 256 * 1024
     }
 }

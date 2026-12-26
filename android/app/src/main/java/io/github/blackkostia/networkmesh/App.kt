@@ -38,6 +38,7 @@ class App : Application() {
         tell()
         watchNetworks()
         watchScreen()
+        Updates.plan(this)
         // Android 11 starts the program again after its end, and then stops its
         // services at once, before they hear of it.
         resume()

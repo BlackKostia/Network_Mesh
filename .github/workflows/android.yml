@@ -5,7 +5,7 @@ name: Android
 on:
   workflow_dispatch:
   pull_request:
-    paths: [android/**, internal/pocket/**, internal/zt/**, go.mod, .github/workflows/android.yml]
+    paths: [android/**, internal/pocket/**, internal/zt/**, internal/update/**, packaging/sign/**, go.mod, .github/workflows/android.yml]
 
 permissions:
   contents: read
@@ -46,21 +46,36 @@ jobs:
       - uses: actions/cache@v4
         id: engine
         with:
-          path: android/app/src/main/jniLibs
-          key: engine-${{ hashFiles('go.mod', 'go.sum', 'internal/pocket/*.go', 'internal/zt/*', 'android/core/*', 'android/*.sh') }}
+          path: |
+            android/app/src/main/jniLibs
+            check-key
+          key: engine-${{ hashFiles('go.mod', 'go.sum', 'internal/pocket/*.go', 'internal/zt/*', 'internal/update/*.go', 'android/core/*', 'android/*.sh') }}
       - name: Build the engine
         if: steps.engine.outputs.cache-hit != 'true'
-        run: ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} android/build-core.sh
+        run: |
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+          CHECK_KEY=$(go run ./packaging/sign/check key check-key) CHECK_URL=http://172.29.0.1:18080/latest android/build-core.sh
       - name: Build the app
         run: |
           cd android
           ./gradlew --version | grep Gradle
           ./gradlew --no-daemon -q lintDebug assembleDebug
-          ls -l app/build/outputs/apk/debug
+          mkdir -p ../apk
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk ../apk/app.apk
+          ./gradlew --no-daemon -q assembleDebug -PappVersion=999.0.0
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk ../apk/new.apk
+          cp ../check-key ../apk/key
+      - name: Build it as for a release, with a key for once
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --passphrase '' --quick-gen-key check rsa4096 sign never
+          SIGNING_KEY=$(gpg --armor --export-secret-keys) android/release.sh dist
+          cp dist/*-android-amd64.apk apk/release.apk
+          ls -l apk dist
       - uses: actions/upload-artifact@v7
         with:
           name: apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: apk
 
   phone:
     needs: build
@@ -104,7 +119,7 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 emulator.log; exit 1; }
       - name: Try the app
-        run: android/check/check.sh apk/*x86_64*.apk
+        run: android/check/check.sh apk/app.apk apk
       - name: Show the screens
         if: always()
         run: |

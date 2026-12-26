@@ -21,15 +21,16 @@ import (
 // Manager owns the settings and everything that runs because of them. All
 // changes go through the settings; reconcile then makes reality match.
 type Manager struct {
-	dir    string
-	ctx    context.Context
-	cancel context.CancelFunc
-	kick   chan struct{}
-	done   chan struct{}
-	book   *book
-	gate   *gateway
-	hub    *ztHub
-	system *system
+	dir     string
+	ctx     context.Context
+	cancel  context.CancelFunc
+	kick    chan struct{}
+	done    chan struct{}
+	book    *book
+	gate    *gateway
+	hub     *ztHub
+	system  *system
+	updates updates
 
 	mu      sync.Mutex
 	cfg     Config

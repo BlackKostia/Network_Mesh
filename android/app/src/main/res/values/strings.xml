@@ -11,4 +11,8 @@
     <string name="channel_ask">Questions to you</string>
     <string name="ask">The VPN is off</string>
     <string name="ask_more">Android wants your permission again. Open the app and turn it on.</string>
+    <string name="channel_update">New versions</string>
+    <string name="update_new">Version %1$s is out</string>
+    <string name="update_new_more">Tap to see what is new and update</string>
+    <string name="update_done">Updated to version %1$s</string>
 </resources>

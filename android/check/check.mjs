@@ -1,10 +1,11 @@
 // Drives the app on an Android that adb reaches, against the servers of
-// internal/pocket/lab_test.go: check.mjs LAB APK. The package is the debug one.
+// internal/pocket/lab_test.go: check.mjs LAB APK [NEWER]. The package is the debug one.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import net from "node:net";
 
-const [folder, apk] = process.argv.slice(2);
+const [folder, apk, newer] = process.argv.slice(2);
 const app = "io.github.blackkostia.networkmesh.test";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 180000 }).trim();
@@ -41,14 +42,15 @@ let socket, last = 0;
 const answers = new Map();
 const trouble = () => sh("logcat -d -t 6000").split("\n").filter(l => /networkmesh|NetworkMesh|libmesh|GoLog|AndroidRuntime|DEBUG  /.test(l)).slice(-80).join("\n");
 const front = () => (sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes(app));
+const start = `am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`;
 let ready = false;
 async function openApp() {
   ready = false;
-  let start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`);
+  let started = sh(start);
   for (let i = 0; ; i++) {
     try {
       const pid = sh(`pidof ${app}`).split(" ")[0];
-      if (!pid) throw new Error(`the app does not run: ${start}\n` + trouble());
+      if (!pid) throw new Error(`the app does not run: ${started}\n` + trouble());
       adb("forward", "tcp:9333", "localabstract:webview_devtools_remote_" + pid);
       const page = (await (await fetch("http://127.0.0.1:9333/json")).json()).find(p => p.type === "page");
       socket?.close();
@@ -61,7 +63,7 @@ async function openApp() {
       if (!front()) throw new Error("not on the screen");
       ready = true;
       return;
-    } catch (e) { if (i > 20) throw e; start = sh(`am start -W -n ${app}/io.github.blackkostia.networkmesh.MainActivity`); }
+    } catch (e) { if (i > 20) throw e; started = sh(start); }
     await sleep(500);
   }
 }
@@ -109,16 +111,19 @@ async function why() {
   console.log("::endgroup::");
   process.exit(1);
 }
-async function agree() {
-  return await until("Android asks about the VPN", () => {
+// Presses the button of a question that Android asks.
+async function press(what, picture, button = /resource-id="android:id\/button1"/) {
+  return await until(what, () => {
     sh("uiautomator dump /sdcard/ui.xml");
-    const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (!m) return "no question";
-    shot("question");
+    const nodes = sh("cat /sdcard/ui.xml").match(/<node [^>]*>/g) || [];
+    const m = nodes.find(n => button.test(n))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (!m) return "no question: " + nodes.map(n => n.match(/ text="([^"]+)"/)?.[1]).filter(Boolean).join(" | ").slice(0, 500);
+    shot(picture);
     sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
     return true;
-  });
+  }, 60);
 }
+const agree = () => press("Android asks about the VPN", "question");
 const memory = () => { const m = sh(`dumpsys meminfo ${app}`).match(/TOTAL(?: PSS)?:?\s+(\d+)/); return m ? Math.round(m[1] / 1024) : "?"; };
 
 console.log("Android", sh("getprop ro.build.version.release"), "SDK", sh("getprop ro.build.version.sdk"));
@@ -152,6 +157,17 @@ sh("svc wifi enable");
 await sleep(5000);
 if (!mobile) console.log("SKIPPED: this emulator has no mobile connection, so moving to it is not tried");
 await reach("without the VPN", outHost, outPort, "outside");
+
+// The first start offers an icon for the home screen.
+sh(start);
+await press("Android offers the icon", "icon", /text="(Add automatically|Add to home screen|Додати автоматично|Додати на головний екран)"/i);
+await until("the icon is on the home screen", () => {
+  const lines = sh("dumpsys shortcut").split("\n").filter(l => /Pinned: open/.test(l));
+  return lines.length > 0 || sh("dumpsys shortcut").split("\n").filter(l => /inned|networkmesh/.test(l)).join("\n").slice(0, 600);
+});
+sh("input keyevent KEYCODE_HOME");
+await sleep(2000);
+shot("home");
 
 await openApp();
 await sleep(1500);
@@ -312,6 +328,48 @@ for (let i = 0; i < 8; i++) { // off and on, also quickly
   else await everything("after quick presses: ");
   if (failed > before) await why();
 }
+// A new version, with the VPN on.
+if (newer) {
+  const name = "network-mesh-999.0.0-android-amd64.apk";
+  let real = true;
+  http.createServer((q, a) => {
+    const at = "http://" + q.headers.host + "/";
+    if (q.url === "/sig") a.end(Buffer.from(readFileSync(folder + "/sig", "utf8").trim(), "hex"));
+    else if (q.url === "/apk") a.end(readFileSync(folder + "/" + name));
+    else if (real) a.writeHead(302, { location: "https://api.github.com/repos/BlackKostia/Network_Mesh/releases/latest" }).end();
+    else a.end(JSON.stringify({ tag_name: "v999.0.0", body: "- Перша зміна\n- Друга зміна", assets: [
+      { name: "network-mesh-999.0.0.sig", browser_download_url: at + "sig" }, { name, browser_download_url: at + "apk", size: statSync(folder + "/" + name).size }] }));
+  }).listen(18080, "172.29.0.1");
+  await openApp();
+  // GitHub answers only so many questions from one address, and others ask from here too.
+  const answer = await js("ask('phone.update', {act: 'look'}).then(r => 'ok ' + JSON.stringify(r.found), e => JSON.stringify(e))");
+  check("asks the real GitHub", /^ok|server says (403|429)/.test(answer), answer);
+  console.log("GitHub:", answer.slice(0, 200));
+  real = false;
+  check("finds the new version", (await ask("phone.update", { act: "look" })).found?.version === "999.0.0");
+  await js("tab = 'networks'; readUpdate({}).then(() => draw())");
+  await sleep(500);
+  shot("update-card");
+  await js("openUpdates()");
+  await sleep(1000);
+  shot("update");
+  await js("void [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t('up_now')).click()");
+  await until("Android wants the user to allow installing", () => (sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes("settings")));
+  shot("allow");
+  // As the switch on that page does it, and then back.
+  sh(`appops set ${app} REQUEST_INSTALL_PACKAGES allow`);
+  sh("input keyevent KEYCODE_BACK");
+  await sleep(3000);
+  if (!front() && !sh("dumpsys activity activities | grep ResumedActivity").includes("packageinstaller")) sh(start);
+  await press("Android asks about the update", "update-question");
+  await until("the new version is installed", () => sh(`dumpsys package ${app}`).includes("versionName=999.0.0"), 120);
+  await everything("after the update: ");
+  await until("the app says so", () => /Оновлено до версії 999|Updated to version 999/.test(sh("dumpsys notification --noredact")), 20);
+  await openApp();
+  check("the networks are still there", (await ask("state")).nets.length === 6);
+  check("no more updates", (await ask("phone.update", { act: "look" })).found === null);
+}
+
 await js("turn(false)");
 await sleep(100);
 await js("turn(true)");
@@ -320,6 +378,15 @@ await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
 await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
 if (sdk !== 35) await reach("the phone works as before", outHost, outPort, "outside");
+if (newer) {
+  const id = app.replace(".test", "");
+  adb("install", newer + "/release.apk");
+  sh("logcat -c");
+  sh(`am start -W -n ${id}/.MainActivity`);
+  await sleep(5000);
+  shot("release");
+  check("the released app starts", sh(`pidof ${id}`) !== "" && !sh("logcat -d").includes("FATAL EXCEPTION"), sh("logcat -d -t 400 | grep AndroidRuntime"));
+}
 console.log("::group::logcat\n" + trouble() + "\n::endgroup::");
 console.log(failed ? `${failed} checks failed` : "all checks passed");
 process.exit(failed ? 1 : 0);
