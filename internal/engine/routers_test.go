@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -262,7 +261,56 @@ func TestRouterTrouble(t *testing.T) {
 	}
 	os.WriteFile(routersFile(l.m.dir), []byte("{"), 0o600)
 	l.start()
-	if _, err := os.Stat(filepath.Join(l.m.dir, "routers.broken.json")); err != nil || len(l.m.routers.states()) != 0 {
-		t.Error(err)
+	if list, err := os.ReadDir(l.m.dir); err != nil || len(list) != 0 || len(l.m.routers.states()) != 0 {
+		t.Error("a damaged file with passwords stays:", list, err)
+	}
+}
+
+// The saved password goes only to the same router in the same way.
+func TestRouterPassword(t *testing.T) {
+	l := newRouterLab(t)
+	save := func(in RouterInput) string {
+		t.Helper()
+		in.Host = "192.168.1.1"
+		n := l.r.opened
+		_, err := l.m.SaveRouter(t.Context(), in)
+		if err != nil && l.r.opened != n {
+			t.Error("signed in all the same")
+		}
+		return code(err)
+	}
+	var got router.Login
+	open := l.m.routers.open
+	l.m.routers.open = func(ctx context.Context, x *router.Login) (router.Router, error) {
+		got = *x
+		x.HostKey, x.Base, x.Variant = "key", "https://192.168.1.1", "v"
+		return open(ctx, x)
+	}
+	if c := save(RouterInput{ID: l.id, Kind: "tplink", Password: "typed"}); c != "" {
+		t.Fatal(c)
+	}
+	if c := save(RouterInput{ID: l.id, Kind: "tplink", Name: "Home"}); c != "" || got.Password != "typed" || got.HostKey != "key" || got.Base == "" || got.Variant != "v" {
+		t.Error("the key is forgotten:", c, got.HostKey, got.Base)
+	}
+	if c := save(RouterInput{ID: l.id, Kind: "tplink", Password: "typed"}); c != "" || got.HostKey != "" || got.Base != "" {
+		t.Error("a typed password does not take a new key:", c)
+	}
+	if c := save(RouterInput{ID: l.id, Kind: "asus"}); c != "rt_password_new" {
+		t.Error("another kind:", c)
+	}
+	l.mac = 2
+	if c := save(RouterInput{ID: l.id, Kind: "tplink"}); c != "rt_away" || l.m.routers.saved[0].MAC != "02:00:00:00:00:01" {
+		t.Error("another router with this address:", c)
+	}
+	l.m.routers.macs = func() (map[netip.Addr]neighbor, []netip.Addr) { return nil, nil }
+	if c := save(RouterInput{ID: l.id, Kind: "tplink", Password: "typed"}); c != "rt_away" {
+		t.Error("a router that is not among the neighbours:", c)
+	}
+	// One without a known hardware address, as an old file could have it.
+	l.start()
+	l.mac, l.m.routers.saved[0].MAC = 1, ""
+	n := l.r.opened
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{kid}, time.Time{}); code(err) != "rt_away" || l.r.opened != n {
+		t.Error("signed in to an unknown router:", err)
 	}
 }

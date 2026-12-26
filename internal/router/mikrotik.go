@@ -38,12 +38,11 @@ func openMikroTik(ctx context.Context, w *web, l *Login) (Router, error) {
 		Board string `json:"board-name"`
 	}
 	// HTTPS works only on routers that have a certificate.
-	w.base = "https://" + w.host
+	w.prefer(ctx, func(base string) bool {
+		a, err := w.do(ctx, "GET", base+"/rest/system/resource", nil)
+		return err == nil && a.status == http.StatusUnauthorized
+	}, "https://"+w.host)
 	err := r.call(ctx, "GET", "system/resource", nil, &v)
-	if err != nil && err != ErrPassword {
-		w.base = "http://" + w.host
-		err = r.call(ctx, "GET", "system/resource", nil, &v)
-	}
 	if e, ok := err.(*Error); ok && e.Code == "rt_answer" {
 		return nil, &Error{Code: "rt_mikrotik"} // RouterOS 6, or the service is off
 	}

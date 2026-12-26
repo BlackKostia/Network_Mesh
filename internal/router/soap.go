@@ -102,8 +102,16 @@ func netgearPorts(host string) []string {
 
 func openNetgear(ctx context.Context, w *web, l *Login) (Router, error) {
 	r := &netgear{w: w}
+	w.prefer(ctx, func(base string) bool {
+		a, err := w.do(ctx, "GET", base+"/currentsetting.htm", nil)
+		return err == nil && a.status == http.StatusOK && strings.Contains(string(a.body), "Firmware=")
+	}, "https://"+port(l.Host, "5555"), "https://"+l.Host)
+	bases := []string{"http://" + l.Host, "http://" + port(l.Host, "5000")}
+	if w.secure {
+		bases = []string{w.base}
+	}
 	var err error
-	for _, base := range netgearPorts(l.Host) {
+	for _, base := range bases {
 		w.base = base
 		if _, err = r.call(ctx, "DeviceConfig", "SOAPLogin", "Username", l.User, "Password", l.Password); err == nil || err == ErrPassword {
 			break

@@ -119,6 +119,7 @@ async function routerForm(r, host) {
       field(t("rt_password"), h("input", { type: "password", name: "password", value: old.password ?? "", required: !r, autocomplete: "off" }), t(r ? "rt_password_keep" : "rt_password_h")),
       field(t("f_name"), text("name", old.name ?? r?.name ?? t("rt_home"))),
       ["mikrotik", "openwrt", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_need_" + kind)),
+      ["mikrotik", "asus", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
       !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
     ].filter(Boolean));
   };

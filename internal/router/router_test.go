@@ -1,13 +1,25 @@
 package router
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -158,6 +170,120 @@ func TestHTTPSOnly(t *testing.T) {
 			t.Fatal(err, list)
 		}
 		r.Close()
+	}
+}
+
+// both answers over HTTP and HTTPS at one port, as a router does at two.
+type both struct {
+	net.Listener
+	plain atomic.Bool // the last connection was not encrypted
+	only  atomic.Bool // HTTPS is broken
+	tls   *tls.Config
+}
+
+type peeked struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c peeked) Read(b []byte) (int, error) { return c.r.Read(b) }
+
+func (l *both) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		var b [1]byte
+		if _, err := io.ReadFull(c, b[:]); err != nil { // somebody only looks if the port is open
+			c.Close()
+			continue
+		}
+		p := peeked{c, io.MultiReader(bytes.NewReader(b[:]), c)}
+		if b[0] != 0x16 {
+			l.plain.Store(true)
+			return p, nil
+		}
+		if l.only.Load() {
+			c.Close()
+			continue
+		}
+		return tls.Server(p, l.tls), nil
+	}
+}
+
+func testCert(t *testing.T) tls.Certificate {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := &x509.Certificate{SerialNumber: big.NewInt(1)}
+	b, err := x509.CreateCertificate(rand.Reader, x, x, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{b}, PrivateKey: key}
+}
+
+// A password that the protocol does not hide goes over HTTPS if the router has
+// it, and from then on never without, nor to another key.
+func TestNoWayBackToHTTP(t *testing.T) {
+	for kind, h := range map[string]http.Handler{"mikrotik": newMikroTik(), "asus": newASUS(), "netgear": &fakeNetgear{}} {
+		t.Run(kind, func(t *testing.T) {
+			base, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := &both{Listener: base, tls: &tls.Config{Certificates: []tls.Certificate{testCert(t)}}}
+			s := &http.Server{Handler: h, ErrorLog: log.New(io.Discard, "", 0)}
+			go s.Serve(l)
+			defer s.Close()
+			login := &Login{Kind: kind, Host: base.Addr().String(), User: fakeUser, Password: fakePass}
+			open := func() error {
+				r, err := Open(t.Context(), login)
+				if err == nil {
+					r.Close()
+				}
+				return err
+			}
+			for range 2 {
+				if err := open(); err != nil || l.plain.Load() || login.Base != "https://"+login.Host || login.HostKey == "" {
+					t.Fatal(err, l.plain.Load(), login.Base, login.HostKey)
+				}
+			}
+			l.only.Store(true)
+			var e *Error
+			if err := open(); !errors.As(err, &e) || e.Code != "rt_secure" || l.plain.Load() {
+				t.Error("HTTPS fails:", err, l.plain.Load())
+			}
+			l.only.Store(false)
+			old := login.HostKey
+			login.HostKey = "SHA256:other"
+			if err := open(); err != errHostKey || l.plain.Load() {
+				t.Error("another key:", err)
+			}
+			login.HostKey = old
+			if err := open(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// Errors reach the log, and addresses hold the key of the session.
+func TestErrorsWithoutAddress(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, _, _ := w.(http.Hijacker).Hijack()
+		io.WriteString(c, "no HTTP\r\n\r\n")
+		c.Close()
+	}))
+	defer s.Close()
+	w := newWeb(strings.TrimPrefix(s.URL, "http://"))
+	defer w.close()
+	for _, url := range []string{"/;stok=secret/admin", "/%zz;stok=secret"} {
+		if _, err := w.do(t.Context(), "GET", url, nil); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Error(err)
+		}
 	}
 }
 
