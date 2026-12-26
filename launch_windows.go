@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"network-mesh/internal/config"
 )
 
 // inTerminal runs ssh in a window of its own, which stays open if ssh could not
@@ -42,6 +44,11 @@ func inTerminal(args []string) error {
 // openDesktop shows the Windows desktop at addr. The program asks for the
 // password.
 func openDesktop(addr, user, _ string) error {
+	// Since Windows 11 23H2 the user can uninstall it.
+	exe := findProgram("mstsc.exe")
+	if exe == "" {
+		return &config.Error{Code: "no_mstsc"}
+	}
 	if host, _, err := net.SplitHostPort(addr); err == nil && user != "" {
 		// The program takes a name only from here or from a file, and it warns of
 		// files that are not signed.
@@ -51,7 +58,7 @@ func openDesktop(addr, user, _ string) error {
 			k.Close()
 		}
 	}
-	c := exec.Command("mstsc.exe", "/v:"+addr)
+	c := exec.Command(exe, "/v:"+addr)
 	if err := c.Start(); err != nil {
 		return err
 	}
