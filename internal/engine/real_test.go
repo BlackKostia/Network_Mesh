@@ -467,6 +467,69 @@ func TestRealNames(t *testing.T) {
 	clean("when nothing blocks any more")
 }
 
+// TestRealNamesOfficial is about a computer where Tailscale's own program
+// runs too and has rules for names of its own.
+func TestRealNamesOfficial(t *testing.T) {
+	realExe(t)
+	if !onWindows {
+		t.Skip("only Windows has rules for names")
+	}
+	l := realLab(t)
+	const cli = `C:\Program Files\Tailscale\tailscale.exe`
+	eventually(t, "tailscale up", func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, cli, "up", "--login-server="+l.home.url, "--unattended").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%s: %w", out, err)
+		}
+		return nil
+	})
+	// What it has for a tailnet: the same domain as one of ours.
+	shell("Add-DnsClientNrptRule -Namespace '.ts.net','.100.100.in-addr.arpa' -NameServers 100.100.100.100,fd7a:115c:a1e0::53 -Comment nm-test")
+	defer shell("Get-DnsClientNrptRule | Where-Object Comment -eq nm-test | Remove-DnsClientNrptRule -Force")
+	const theirs = "Get-DnsClientNrptRule | Where-Object { $_.NameServers -contains '100.100.100.100' } | ForEach-Object { \"$($_.Name) $($_.Namespace -join ' ') $($_.NameServers -join ' ')\" } | Sort-Object"
+	before := shell(theirs)
+	t.Logf("rules of the others:\n%s", before)
+	official := func(when string) {
+		t.Helper()
+		expect(t, "through the official client "+when, "home-nas hi", func() (string, error) {
+			out, err := exec.Command(cli, "ip", "-4", "nas").Output()
+			if err != nil {
+				return "", err
+			}
+			return osDial("tcp", strings.TrimSpace(string(out))+":80")()
+		})
+		if now := shell(theirs); now != before {
+			t.Errorf("its rules changed %s:\n%s", when, now)
+		}
+	}
+	official("alone")
+	a := newApp(t, l)
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	start := time.Now()
+	for {
+		s := a.state().AllApps
+		if s.State == "on" && s.Names == "ok" {
+			t.Logf("names are there after %v: %+v", time.Since(start).Round(time.Second), s)
+			break
+		}
+		if time.Since(start) > 2*time.Minute {
+			t.Log(shell("Get-DnsClientNrptRule | Format-List Name,Namespace,NameServers; Get-DnsClientNrptPolicy | Format-List Namespace,NameServers; Resolve-DnsName check-1.tsm; Resolve-DnsName check-1.tsm -Server 10.213.77.254"))
+			t.Fatalf("%+v", s)
+		}
+		time.Sleep(time.Second)
+	}
+	t.Logf("rules in effect:\n%s", shell("Get-DnsClientNrptPolicy | ForEach-Object { \"$($_.Namespace) $($_.NameServers -join ' ')\" }"))
+	expect(t, "a name of a network that only the app has", "work-server hi", osDial("tcp", "server.work.tsm:80"))
+	expect(t, "a name of the network that both have", "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
+	official("next to the app")
+	a.must("allapps", map[string]bool{"Remove": true}, nil)
+	a.run("permit")
+	official("after the app")
+}
+
 // TestRealInterruptions is about what happens to a computer all the time: it
 // sleeps, its network goes away and comes back, and a part of the program dies.
 func TestRealInterruptions(t *testing.T) {

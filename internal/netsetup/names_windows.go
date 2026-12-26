@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -36,6 +38,14 @@ func obey(orders <-chan []byte, luid winipcfg.LUID, plan Plan) {
 		}
 		if o.Again {
 			setNames(luid, plan)
+			// As the official client of Tailscale does: only this makes Windows
+			// notice everything that has changed in the settings of adapters.
+			if dir, err := windows.GetSystemDirectory(); err == nil {
+				c := exec.Command(filepath.Join(dir, "ipconfig.exe"), "/registerdns")
+				c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+				c.Run()
+			}
+			flushNames()
 		}
 		if refused { // a program protects the file, and that is final
 			continue
