@@ -26,40 +26,40 @@
   const systemNets = [
     { id: "if:docker0", name: "docker0", ips: ["172.17.0.1"], subnets: ["172.17.0.0/16"] },
     { id: "if:tailscale0", name: "tailscale0", ips: ["100.64.9.1"], subnets: [], official: { controlURL: "https://controlplane.tailscale.com", tailnet: "family.example.com", user: "family@example.com", self: "my-laptop.family-example.ts.net", keyEnds: inDays(96), names: true, peers: [
-      device("family", "photos", "linux", "100.64.9.10"), device("family", "parents-pc", "windows", "100.64.9.11", { direct: false })] } },
+      device("family", "grandma-pc", "windows", "100.64.9.10"), device("family", "parents-pc", "windows", "100.64.9.11", { direct: false })] } },
     { id: "if:tun0", name: "tun0", ips: ["10.80.0.6"], subnets: ["10.80.0.0/16"] },
     { id: "if:wg0", name: "wg0", ips: ["10.20.0.2"], subnets: ["10.20.0.0/24"] },
     { id: "if:wlan0", name: "wlan0", ips: ["192.168.1.20"], subnets: ["192.168.1.0/24"], internet: true },
     { id: "if:ztexample1", name: "ztexample1", ips: ["10.147.20.5"], subnets: ["10.147.20.0/24"] },
   ];
-  const kinds = { nas: "linux", tv: "android", phone: "iOS" };
 
   let state = {
     profiles: [
       profile("home", L("Home", "Дім"), "100.64.1.1", [
-        device("home", "nas", kinds.nas, "100.64.1.10", { routes: ["192.168.50.0/24"] }),
-        device("home", "desktop", "windows", "100.64.1.11"),
-        device("home", "media", "linux", "100.64.1.12"),
-        device("home", "phone", kinds.phone, "100.64.1.13", { direct: false }),
-        device("home", "tv", kinds.tv, "100.64.1.14", { online: false, direct: false }),
+        device("home", "photos", "linux", "100.64.1.10", { routes: ["192.168.50.0/24"] }),
+        device("home", "home-pc", "windows", "100.64.1.11", { files: true }),
+        device("home", "films", "linux", "100.64.1.12"),
+        device("home", "printer", "linux", "100.64.1.16"),
+        device("home", "my-phone", "android", "100.64.1.13", { direct: false, files: true }),
+        device("home", "tv", "android", "100.64.1.14", { online: false, direct: false }),
       ]),
       profile("work", L("Work", "Робота"), "100.64.2.1", [
         device("work", "build-server", "linux", "100.64.2.10"),
         device("work", "database", "linux", "100.64.2.11"),
         device("work", "wiki", "linux", "100.64.2.12"),
-        device("work", "nas", "linux", "100.64.2.13", { direct: false }),
+        device("work", "printer", "linux", "100.64.2.13", { direct: false }),
         device("work", "laptop-olena", "macOS", "100.64.2.14"),
         device("work", "laptop-mark", "windows", "100.64.2.15", { online: false, direct: false }),
       ]),
-      profile("lab", L("Lab", "Лабораторія"), "100.64.3.1", [
-        device("lab", "sensor-hub", "linux", "100.64.3.10"),
-        device("lab", "printer-3d", "linux", "100.64.3.11"),
+      profile("lab", L("Friends", "Друзі"), "100.64.3.1", [
+        device("lab", "game-server", "linux", "100.64.3.10"),
+        device("lab", "max-pc", "windows", "100.64.3.11"),
       ], { controlURL: "https://headscale.example.com" }),
     ],
     system: systemNets,
     bridges: [
       { id: "b1", name: L("Office printer for home", "Офісний принтер для дому"), kind: "port", from: "home", to: "nm:office", proto: "tcp", listenPort: 9100, targetHost: "10.20.0.40", targetPort: 9100, enabled: true, ...link("on", 12, 48e6) },
-      { id: "b2", name: L("Lab sensors in Docker", "Датчики в Docker"), kind: "device", from: "if:docker0", to: "lab", targetHost: "sensor-hub", virtualIP: "10.213.77.2", enabled: true, ...link("on", 341, 96e6) },
+      { id: "b2", name: L("Photos for friends", "Фото для друзів"), kind: "port", from: "lab", to: "home", proto: "tcp", listenPort: 8000, targetHost: "photos", targetPort: 5000, enabled: true, ...link("on", 341, 96e6) },
     ],
     forwards: [{ id: "f1", name: L("Work database", "Робоча база даних"), profile: "work", proto: "tcp", listenHost: "127.0.0.1", listenPort: 5432, targetHost: "database", targetPort: 5432, enabled: true, ...link("on", 57, 212e6) }],
     sites: [{ id: "s1", name: L("Team wiki", "Вікі команди"), url: "https://wiki.work-example.ts.net", host: "wiki.work-example.ts.net", profile: "work", enabled: true },
@@ -75,6 +75,12 @@
       { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
     ],
     routers: [],
+    files: [
+      { id: "s2", net: "home", device: "my-phone", name: L("birthday-video.mp4", "день-народження.mp4"), size: 412e6, done: 263e6, state: "going", time: inDays(0) },
+      { id: "s1", net: "home", device: "home-pc", name: L("holiday-photos.zip", "фото-з-відпустки.zip"), size: 86e6, done: 86e6, state: "done", time: inDays(-.02) },
+      { id: "s0", net: "home", device: "my-phone", name: L("recipe.pdf", "рецепт.pdf"), size: 1.2e6, done: 1.2e6, state: "done", in: true, time: inDays(-.1) },
+    ],
+    filesDir: L("Downloads", "Завантаження"),
     vpnNames: {},
     reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "nm:office", host: "10.20.0.11", state: "ok" }] }],
     conflicts: [],
@@ -82,7 +88,7 @@
       { id: "p1", name: L("Firefox for work", "Firefox для роботи"), command: "firefox", net: "work", direct: false, state: "on", running: 1, active: 4, bytes: 184e6 },
       { id: "p2", name: L("Office mail", "Пошта офісу"), command: "thunderbird", net: "nm:office", direct: true, state: "on", running: 0, active: 0, bytes: 0 },
     ],
-    invites: [{ id: "v1", name: L("Family photos", "Сімейні фото"), kind: "web", net: "home", via: "home", host: "nas", port: 5000, path: "/", listenPort: 41231, once: false,
+    invites: [{ id: "v1", name: L("Family photos", "Сімейні фото"), kind: "web", net: "home", via: "home", host: "photos", port: 5000, path: "/", listenPort: 41231, once: false,
       expires: inDays(2), url: "http://network-mesh.home-example.ts.net:41231/example", ...link("on", 6, 38e6) }],
     computers: { share: "", link: { state: "off" }, trusted: [], list: [] },
     version: "VERSION",
@@ -115,10 +121,10 @@
     allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
   };
   const vpns = [
-    { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
-    { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
-    { id: "zt:", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
-    { id: "ts:", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
+    { id: "nm:office", auto: "yes", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
+    { id: "nm:client", auto: "no", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
+    { id: "zt:", auto: "yes", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
+    { id: "ts:", auto: "yes", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
   ];
   const host = {
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
@@ -131,7 +137,20 @@
     "nm:client": { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), remote: "vpn.client.example.net:1194", user: "contractor", dns: [], routes: ["10.80.0.0/16"], search: [], metric: -1, default: false, options: {} },
   };
   const vpnOf = (id) => vpns.find((v) => v.id === id || v.devs.some((d) => "if:" + d === id));
-  let ztNets = [{ id: "8056c2e21c000001", name: L("Friends", "Друзі"), status: "OK", assignedAddresses: ["10.147.20.5/24"], allowManaged: true, allowGlobal: false, allowDefault: false, allowDNS: false }];
+  let ztNets = [{ id: "8056c2e21c000001", name: L("Game night", "Ігрові вечори"), status: "OK", assignedAddresses: ["10.147.20.5/24"], allowManaged: true, allowGlobal: false, allowDefault: false, allowDNS: false }];
+
+  /* Programs to choose from. The icons are drawn here, they are not the programs' own. */
+  const globe = "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16";
+  const apps = [
+    ["Firefox", "firefox", true, "#c2541b", globe],
+    ["Chrome", "google-chrome", true, "#2f6fb3", globe],
+    ["Thunderbird", "thunderbird", false, "#2c5aa0", "M4 7h16v11H4zM4 7l8 6 8-6"],
+    ["Telegram", "telegram-desktop", false, "#2481a8", "M5 6h14v9h-8l-4 4v-4H5z"],
+    ["Steam", "steam", false, "#3b4a63", "M8 8h8a4 4 0 0 1 4 4v2a3 3 0 0 1-5 1H9a3 3 0 0 1-5-1v-2a4 4 0 0 1 4-4M8 10v3M6.5 11.5h3M16 11.5h.1"],
+    ["VLC", "vlc", false, "#b5651d", "M8 5l10 7-10 7z"],
+    ["DBeaver", "dbeaver", false, "#6b5344", "M5 7c0-3 14-3 14 0v10c0 3-14 3-14 0zM5 7c0 3 14 3 14 0M5 12c0 3 14 3 14 0"],
+  ];
+  const icon = (color, d) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${color}"/><g transform="translate(3 3) scale(.75)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></g></svg>`)}`;
 
   /* Traffic: smooth, invented, and the same for the same moment. */
   const seed = (s) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
@@ -224,7 +243,7 @@
     "profile/enable": ({ id, enabled }) => { find(state.profiles, id).enabled = enabled; },
     "profile/save": (p) => { const old = find(state.profiles, p.id); if (!old) sorry(); delete p.authKey; Object.assign(old, p); return { id: p.id }; },
     "profile/ping": async ({ ip }) => { await later(400); return ping(ip); },
-    "profile/logs": () => ({ lines: ["12:00:01 connected", "12:00:01 direct connection to nas"] }),
+    "profile/logs": () => ({ lines: ["12:00:01 connected", "12:00:01 direct connection to photos"] }),
     "profile/remove": ({ id }) => { state.profiles = state.profiles.filter((p) => p.id !== id); state.bridges = state.bridges.filter((b) => b.from !== id && b.to !== id); state.forwards = state.forwards.filter((f) => f.profile !== id); state.sites = state.sites.filter((s) => s.profile !== id); },
     "bridge/save": (b) => ({ id: save(state.bridges, b.kind !== "port" && b.from.startsWith("if:") ? { virtualIP: b.kind === "device" ? "10.213.77.3" : undefined, ...b } : b) }),
     "bridge/remove": ({ id }) => { state.bridges = state.bridges.filter((b) => b.id !== id); },
@@ -261,8 +280,14 @@
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
-    "host/apps": () => [["Firefox", "firefox", true], ["Thunderbird", "thunderbird"], ["DBeaver", "dbeaver"]].map(([name, command, browser]) => ({ name, command, browser })),
-    "host/appicons": () => ({}),
+    "host/apps": () => apps.map(([name, command, browser]) => ({ name, command, browser: browser === true })),
+    "host/appicons": () => Object.fromEntries(apps.map(([, command, , color, d]) => [command, icon(color, d)])),
+    "host/send": ({ net, host: to }) => {
+      if (!to) sorry(); // a link needs a real file
+      state.files.unshift({ id: "s" + now(), net, device: to.split(".")[0], name: L("photo.jpg", "фото.jpg"), size: 3.4e6, done: 3.4e6, state: "done", time: inDays(0) });
+      return { count: 1 };
+    },
+    "file/forget": ({ id }) => { state.files = state.files.filter((f) => f.id !== id); },
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
     "invite/save": (v) => {

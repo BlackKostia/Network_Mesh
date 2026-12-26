@@ -18,13 +18,14 @@ Changes from anybody else are reviewed before they are merged.
 The program has no accounts, advertising or usage statistics of its own, and its developer receives nothing from it. It connects to other systems only for this:
 
 - **The networks you add.** Each one talks to its control server (Tailscale, or the Headscale server you enter), to relays and to your devices. The Tailscale library also sends diagnostic logs to Tailscale, as the official client does. The variable `TS_NO_LOGS_NO_SUPPORT=true` turns that off. See the [privacy policy of Tailscale](https://tailscale.com/privacy-policy).
+- **Your router and the devices at home.** Only if you add your router, or press “Find nearby”. Nothing of it leaves your network.
 - **Updates.** The installed program asks GitHub for the latest release. This can be turned off in the settings.
 - **The Wintun driver.** On Windows, the first feature that needs a network adapter downloads it from [wintun.net](https://www.wintun.net) and compares its checksum.
 - **WebView2.** If Windows does not have it, the installer gets it from Microsoft.
 
 ## Changes to the system
 
-Changes that need administrator rights are made only after the system's own confirmation. The uninstaller removes the services, the network adapter, the firewall rule and the name rules. The user's own data folder stays.
+Changes that need administrator rights are made only after the system's own confirmation. If another program keeps Windows from finding the names of your devices, Network_Mesh writes these names into the system file `hosts` for the time being. Remote desktop is turned on only if you press the button for it, which first shows what will change. The uninstaller removes the services, the network adapter, the firewall rule and the name rules. The user's own data folder stays.
 
 ## Reporting a problem
 

@@ -36,24 +36,24 @@ const scenes = {
     await s.page("devices");
     await s.caption(T("The devices of all networks in one list", "Пристрої всіх мереж в одному списку"));
     await s.wait(1.6);
-    await s.type("#search", "nas");
+    await s.type("#search", "printer");
     await s.click("table.devices tbody tr:nth-child(1) td:last-child button:first-child");
     await s.wait(2.4);
   },
   async bridge(s) {
     await s.page("bridges");
-    await s.caption(T("Two networks need to talk? Build a bridge", "Треба з'єднати дві мережі? Побудуйте міст"));
+    await s.caption(T("Want to share something with another network? Build a bridge", "Хочете поділитися чимось з іншою мережею? Побудуйте міст"));
     await s.wait(1);
     await s.click(".head button.primary");
     await s.wait(.3);
-    await s.choose("[name=from]", "work");
+    await s.choose("[name=from]", "lab");
     await s.choose("[name=to]", "home");
-    await s.type("[name=listenPort]", "8000");
-    await s.type("[name=targetHost]", "nas");
-    await s.type("[name=targetPort]", "5000");
-    await s.type("[name=name]", T("Home NAS for work", "Домашній NAS для роботи"));
+    await s.type("[name=listenPort]", "8096");
+    await s.type("[name=targetHost]", "films");
+    await s.type("[name=targetPort]", "8096");
+    await s.type("[name=name]", T("Films for friends", "Фільми для друзів"));
     await s.click("#dialog .actions .primary");
-    await s.caption(T("Work now reaches one port of the home NAS, and nothing else", "Робоча мережа бачить лише один порт домашнього NAS"));
+    await s.caption(T("Friends can open the films at your home, and nothing else", "Друзі відкриють фільми у вас удома, і більше нічого"));
     await s.wait(2.6);
     await s.click(".choices button:last-child");
     await s.caption(T("The map shows what leads where", "Карта показує, що куди веде"));
@@ -86,6 +86,20 @@ const scenes = {
     await s.type("#why-text", "laptop-mark:3389");
     await s.click(".why form button");
     await s.wait(2.8);
+  },
+  async program(s) {
+    await s.page("access");
+    await s.caption(T("Give one program its own network", "Дайте одній програмі власну мережу"));
+    await s.wait(.6);
+    await s.click(`main button:text-is("${T("Add program", "Додати програму")}")`);
+    await s.wait(1.2);
+    await s.click('.apptiles button:has-text("Firefox")');
+    await s.wait(.6);
+    await s.click('.netcard:has([value="nm:office"]) input');
+    await s.caption(T("Everything else on the computer goes the usual way", "Усе інше на комп'ютері працює як завжди"));
+    await s.wait(1.6);
+    await s.click("#dialog .actions .primary");
+    await s.wait(1.6);
   },
   async stats(s) {
     await s.page("stats", 1.5);
