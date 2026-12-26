@@ -3,7 +3,7 @@
 
 function programsSection() {
   const full = !host.programs || host.programs.full;
-  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
+  return way(t("g_title"), state.programs.some((p) => p.running || p.steered && p.state === "on") ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
     !full && h("div", { className: "note" }, t(host.os === "windows" ? "g_windows" : "g_mac")),
     state.programs.length > 0 && h("div", { className: "list" }, state.programs.map((p) => h("div", { className: "item" },
       h("div", { className: "row wrap" },
@@ -27,7 +27,7 @@ function programTrouble(p) {
   if (p.state === "permit") return box(t("g_permit_t"), permitRow("permit"));
   if (p.state === "store") return box(t("g_store_t"));
   if (p.state === "unfit") return box(t("g_unfit_t"));
-  if (p.state === "waiting" && p.steered) return h("div", { className: "note", style: "margin:10px 0 0" }, t("g_wait_t", netName(p.net)));
+  if (p.state === "waiting" && p.steered) return h("div", { className: "note", style: "margin:10px 0 0" }, t("g_wait_t", sideOf(p.net).name));
   if (p.state !== "greedy") return null;
   const x = vpnOf("if:" + p.detail) || vpnOf("wg:" + p.detail);
   return box(t("g_greedy_t", p.detail), x?.canOnly && h("div", { className: "row" },
