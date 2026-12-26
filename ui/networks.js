@@ -373,7 +373,9 @@ async function wireguardForm() {
     field(t("v_allowed"), text("allowed", "", { ...mono, required: true, placeholder: "10.9.0.0/24" }), t("ad_allowed_h")),
     h("details", {}, h("summary", {}, t("f_more")), h("div", {}, field(t("v_dns"), text("dns", "", { ...mono, placeholder: "10.9.0.1" })),
       field(t("v_shared"), h("input", { type: "password", name: "shared", className: "mono", autocomplete: "off" }), t("v_shared_h")),
-      field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")))));
+      field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")),
+      h("div", { className: "two" }, field("MTU", h("input", { type: "number", name: "mtu", min: 576, max: 65535, placeholder: t("v_any") }), t("ad_mtu_h")),
+        field(t("v_port"), h("input", { type: "number", name: "port", min: 1, max: 65535, placeholder: t("v_any") }), t("ad_port_h"))))));
   const paste = h("details", { ontoggle: () => {
     parts.hidden = paste.open;
     for (const e of parts.querySelectorAll("input")) e.disabled = paste.open || e === priv && !own.open;
@@ -387,7 +389,7 @@ async function wireguardForm() {
       const valid = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
       for (const a of [...words(v("address")), ...words(v("allowed")), ...words(v("dns"))]) if (!isAddress(a)) throw new Error(t("e_vpn_address", a));
       if (!/^\S+:\d+$/.test(v("endpoint"))) throw new Error(t("e_vpn_endpoint", v("endpoint")));
-      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", valid("private")) + line("DNS", words(v("dns")).join(", "))
+      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", valid("private")) + line("DNS", words(v("dns")).join(", ")) + line("MTU", v("mtu")) + line("ListenPort", v("port"))
         + "\n[Peer]\n" + line("PublicKey", valid("public")) + line("PresharedKey", valid("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
     }
     await imported(await api("host/vpnimport", { name: v("name"), text: conf, key: paste.open || own.open ? "" : key }));
