@@ -248,6 +248,14 @@ const MANUAL = {
         { tip: "Вкладка **Карта** показує всі мости разом. Натисніть на міст, щоб перевірити його." },
         { go: "bridges" },
       ]],
+      ["files", "Надіслати файл", "Напряму на пристрій або посиланням", [
+        ["Відкрийте **Пристрої**, меню **⋯** біля потрібного, і натисніть **Надіслати файл**.", "Виберіть один або кілька файлів.", "На вкладці **Файли** видно, як ідуть справи."],
+        { names: [["Tailscale, Headscale", "Файл іде напряму на ваш пристрій: телефон, комп'ютер чи сервер, навіть якщо там лише офіційна програма Tailscale. У мережі має бути дозволено Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "Програма створить посилання й QR-код. Файл завантажують у браузері, нічого не встановлюючи."]] },
+        "Файли для вас з'являються в теці завантажень. Іншу теку можна вибрати на вкладці **Файли**, там само прийом файлів вимикається.",
+        "Файл за посиланням віддає ваш комп'ютер, тому програма має працювати. Копія для посилання зникає, коли закінчиться його час.",
+        { warn: "У Wi-Fi та кабельній мережі посилання не зашифроване. Для важливих файлів беріть мережу VPN." },
+        { go: "devices" },
+      ]],
       ["invites", "Запросити гостя на певний час", "Посилання або QR-код для одного сервісу", [
         "Запрошення зручне, коли доступ потрібен людині ненадовго: показати сайт, поділитися альбомом, пустити майстра на один сервер.",
         { flow: ["Гість", "Посилання", "Один ваш сервіс"] },
@@ -341,6 +349,12 @@ const MANUAL = {
         { warn: "У файлі є адреси й назви ваших мереж, тому не викладайте його у відкритий доступ." },
         { go: "settings" },
       ]],
+      ["quick", "Швидке вікно біля годинника", "Мережі, режими й пристрої без повного вікна", [
+        ["Натисніть значок програми біля годинника. На Mac відкрийте його меню й виберіть **Швидке вікно**.", "Вмикайте мережі й режими просто там.", "Натисніть будь-де поза вікном, і воно сховається."],
+        "Щоб пристрій завжди був під рукою, відкрийте **Пристрої**, меню **⋯** біля нього, і виберіть **Закріпити**. У швидкому вікні його адресу можна скопіювати або одразу під'єднатися.",
+        "Правою кнопкою на значку відкривається меню, як і раніше. Якщо в Linux значка немає, робоче середовище його не показує: у GNOME потрібне розширення AppIndicator.",
+        { go: "devices" },
+      ]],
       ["update", "Оновлення", "Нова версія однією кнопкою", [
         "Коли виходить нова версія, угорі з'являється смуга з кнопкою **Встановити**. Програма завантажить файл із GitHub, перевірить його цифровий підпис, попросить пароль адміністратора й відкриється оновленою. Мережі та налаштування лишаються.",
         "Версія, розробник, код програми та кнопка **Повідомити про проблему** є в **Налаштуваннях**, у розділі **Про програму**.",
@@ -348,9 +362,22 @@ const MANUAL = {
       ]],
     ]],
     ["Якщо щось не так", [
+      ["nolink", "Мережа пише «Немає зв'язку»", "Що це означає і що робити", [
+        "Мережа підключена, але її сервер зараз не відповідає. Уже відкриті з'єднання часто працюють далі, бо пристрої говорять напряму. Нові пристрої та зміни з'являться, коли зв'язок повернеться.",
+        ["Перевірте, чи відкривається будь-який сайт. Якщо ні, справа в інтернеті.", "Якщо без зв'язку лише одна мережа, справа в її сервері. Для Headscale запитайте того, хто його тримає.", "Зачекайте. Мережа відновиться сама, перезапускати програму не треба."],
+        "Значок біля годинника показує стан, навіть коли вікно закрите: сірий означає, що все вимкнено, а помаранчева крапка, що якась мережа потребує уваги.",
+        { go: "networks" },
+      ]],
+      ["report", "Повідомити про проблему", "Звіт без ваших приватних даних", [
+        ["Відкрийте **Налаштування**, розділ **Про програму**, і натисніть **Повідомити про проблему**.", "Перегляньте звіт і натисніть **Копіювати**.", "Опишіть, що сталося, і вставте звіт на GitHub або в лист розробнику."],
+        "У звіті є версія, система, стан мереж і останні рядки журналу. Назви мереж, адреси, імена й ключі програма замінює. Сама вона нічого не надсилає.",
+        { warn: "Сторінку на GitHub бачать усі. Перегляньте звіт, перш ніж надсилати." },
+        { go: "settings" },
+      ]],
       ["check", "Пристрій або сайт не відкривається", "Знайти, де саме обрив", [
         "**Будь-яка мережа**",
-        ["Відкрийте **Діагностику** й натисніть **Перевірити все**.", "Подивіться на перший червоний рядок. Він каже, де обрив і що зробити.", "Окрему адресу перевіряє кнопка **Перевірити адресу**."],
+        ["Відкрийте **Діагностику** і впишіть у поле **Чому не працює?** те, що не відкривається, наприклад nas:5000 або адресу сайту.", "Програма сама знайде мережу, пройде весь шлях і назве причину. Поруч є кнопка, яка допоможе.", "**Перевірити все** проходить усі ввімкнені мережі, мости, сайти й порти."],
+        "Програма перевіряє лише вказаний пристрій: його порт, а якщо той закритий, то ще кілька поширених. Щоб дізнатися, чи є інтернет, вона пробує з'єднатися з відомими серверами DNS. Перевірка починається тільки після натискання.",
         { names: [["Порт закритий", "Пристрій працює, але потрібну програму на ньому не запущено."], ["Порт не відповідає", "Заважає брандмауер пристрою або правила доступу мережі."], ["У мережі немає такого пристрою", "Помилка в назві, інша мережа або не схвалено маршрут підмережі."], ["Потрібен вхід", "У Tailscale або Headscale закінчився ключ. Увійдіть знову на сторінці **Мережі**."]], plain: true },
         "**WireGuard**",
         { list: ["У **Статистиці** росте лише **Надіслано**, а **Отримано** ні: сервер не відповідає. Перевірте його адресу, порт і чи знає він ваш публічний ключ.", "Сервер відповідає, а пристрій ні: його адреси немає в **Мережі через нього**, або сервер не пересилає пакети."] },
@@ -622,6 +649,14 @@ const MANUAL = {
         { tip: "The **Map** tab shows all bridges together. Click a bridge to test it." },
         { go: "bridges" },
       ]],
+      ["files", "Send a file", "Straight to a device, or as a link", [
+        ["Open **Devices**, the **⋯** menu next to the right one, and press **Send a file**.", "Choose one file or more.", "The **Files** tab shows how it goes."],
+        { names: [["Tailscale, Headscale", "The file goes straight to your device: a phone, a computer or a server, even if it only has Tailscale's own program. The network must permit Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "The program makes a link and a QR code. The file is downloaded in a browser, with nothing to install."]] },
+        "Files for you appear in your downloads folder. You can choose another one on the **Files** tab, and turn accepting off there.",
+        "Your computer hands out a file with a link, so the program has to work. The copy for the link goes away when its time is up.",
+        { warn: "On Wi-Fi and cable networks the link is not encrypted. For important files, take a VPN." },
+        { go: "devices" },
+      ]],
       ["invites", "Invite a guest for a while", "A link or a QR code for one service", [
         "An invitation is handy when somebody needs access for a short time: to show a site, share an album, or let a technician into one server.",
         { flow: ["Guest", "Link", "One service of yours"] },
@@ -715,6 +750,12 @@ const MANUAL = {
         { warn: "The file contains addresses and names of your networks, so don't make it public." },
         { go: "settings" },
       ]],
+      ["quick", "Quick window by the clock", "Networks, modes and devices without the whole window", [
+        ["Click the icon of the program by the clock. On a Mac, open its menu and choose **Quick window**.", "Turn networks and modes on and off right there.", "Click anywhere outside, and it goes away."],
+        "To have a device always at hand, open **Devices**, the **⋯** menu next to it, and choose **Pin**. In the quick window you can copy its address or connect at once.",
+        "The right button on the icon opens the menu, as before. If there is no icon on Linux, the desktop does not show it: GNOME needs the AppIndicator extension.",
+        { go: "devices" },
+      ]],
       ["update", "Updates", "A new version with one button", [
         "When there is a new version, a bar with **Install** appears at the top. The program downloads the file from GitHub, checks its digital signature, asks for the administrator's password and opens again updated. Networks and settings stay.",
         "The version, the developer, the source code and **Report a problem** are in **Settings**, under **About**.",
@@ -722,9 +763,22 @@ const MANUAL = {
       ]],
     ]],
     ["If something is wrong", [
+      ["nolink", "A network says “No link”", "What it means and what to do", [
+        "The network is connected, but its server does not answer now. Open connections often go on, because the devices talk directly. New devices and changes appear when the link is back.",
+        ["Check whether any website opens. If not, it is the internet.", "If only one network has no link, it is its server. For Headscale, ask whoever runs it.", "Wait. The network recovers by itself, there is no need to restart the program."],
+        "The icon by the clock shows the state even when the window is closed: grey means that everything is off, an orange dot means that a network needs attention.",
+        { go: "networks" },
+      ]],
+      ["report", "Report a problem", "A report without your private data", [
+        ["Open **Settings**, section **About**, and press **Report a problem**.", "Look the report over and press **Copy**.", "Describe what happened and paste the report on GitHub or into a mail to the developer."],
+        "The report has the version, the system, the state of the networks and the last lines of the log. The program replaces names of networks, addresses, people and keys. It sends nothing by itself.",
+        { warn: "Everybody can see the page on GitHub. Look the report over before you send it." },
+        { go: "settings" },
+      ]],
       ["check", "A device or site does not open", "Find where the way breaks", [
         "**Any network**",
-        ["Open **Diagnostics** and press **Check everything**.", "Look at the first red line. It says where the way breaks and what to do.", "**Check an address** tests a single address."],
+        ["Open **Diagnostics** and type what does not open into **Why doesn't it work?**, for example nas:5000 or the address of a site.", "The program finds the network, goes the whole way and names the cause. A button next to it helps.", "**Check everything** goes through all networks, bridges, sites and ports that are on."],
+        "The program checks only the device that you name: its port, and if that is closed, a few common ones. To learn whether there is internet, it tries to connect to well-known DNS servers. A check begins only when you press the button.",
         { names: [["The port is closed", "The device works, but the program you need is not running on it."], ["The port does not answer", "The device's firewall or the network's access rules block it."], ["No such device in the network", "A typo, a different network, or a subnet route that is not approved."], ["Sign-in needed", "The key of Tailscale or Headscale has expired. Sign in again on the **Networks** page."]], plain: true },
         "**WireGuard**",
         { list: ["In **Statistics** only **Sent** grows and **Received** does not: the server does not answer. Check its address and port, and whether it knows your public key.", "The server answers but a device does not: its address is not in **Networks through it**, or the server does not forward packets."] },

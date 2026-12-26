@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -28,6 +29,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/journal"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
@@ -37,7 +39,7 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
-var version = "0.15.0"
+var version = "0.19.0"
 
 const usage = `Network_Mesh %s
 
@@ -195,6 +197,9 @@ func serve(ctx context.Context, stop func(), dir string, ui fs.FS, port int) err
 		return err
 	}
 	defer ln.Close()
+	if err := journal.Open(dir, "service"); err != nil {
+		log.Printf("no log file: %v", err)
+	}
 	m, closeAll, err := openWait(ctx, dir)
 	if err != nil {
 		return err

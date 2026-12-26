@@ -39,7 +39,7 @@ It also has diagnostics that show where a connection breaks, warnings about netw
 
 | | |
 |---|---|
-| Linux | In daily use. This is the main platform. |
+| Linux | Tested on real networks. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
 | macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps. |
 | Android | Not released yet. The app and its build are in [android](android). |
@@ -76,6 +76,8 @@ Network_Mesh has no account and collects nothing. It asks GitHub for new version
 [tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN and ZeroTier.
 
 ## Development
+
+Lead developer and software engineer: Kostiantyn Nedbailo. The code is written with the help of Claude, an AI assistant by Anthropic.
 
 Go, with a window made with [Wails](https://wails.io) and an interface in plain HTML, CSS and JavaScript.
 

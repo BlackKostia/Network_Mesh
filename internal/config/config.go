@@ -170,6 +170,13 @@ type Device struct {
 	Host string `json:"host"`
 }
 
+// Pin is a device that the user wants at hand.
+type Pin struct {
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
+	Name string `json:"name"`
+}
+
 // Apply turns on what the mode lists and turns off everything else.
 func (c *Config) Apply(m Mode) {
 	for i := range c.Profiles {
@@ -274,13 +281,15 @@ type Invite struct {
 	// Token is the secret in the link.
 	Token string `json:"token"`
 	// Kind is web for a site, which this computer passes on, or tcp for any
-	// other service, which opens to the guest's address.
+	// other service, which opens to the guest's address. A file is kept here for
+	// the guest to download.
 	Kind string `json:"kind"`
 	Net  string `json:"net"` // where the service is: a profile ID or a system network
 	Host string `json:"host"`
 	Port uint16 `json:"port"`
 	TLS  bool   `json:"tls,omitempty"`  // the site itself uses HTTPS
 	Path string `json:"path,omitempty"` // the page to open first
+	File string `json:"file,omitempty"` // of a file: the name of the copy
 	// Via is where the guest comes from: a profile ID, a system network, or
 	// PublicPrefix and a profile ID for anybody on the internet.
 	Via        string `json:"via"`
@@ -297,6 +306,7 @@ type Invite struct {
 const (
 	InviteWeb    = "web"
 	InviteTCP    = "tcp"
+	InviteFile   = "file"
 	PublicPrefix = "public:"
 )
 
@@ -315,7 +325,7 @@ func (c *Config) validateInvites() error {
 	for i := range c.Invites {
 		v := &c.Invites[i]
 		v.Name, v.Host = strings.TrimSpace(v.Name), strings.ToLower(strings.TrimSuffix(strings.TrimSpace(v.Host), "."))
-		if v.Kind != InviteWeb && v.Kind != InviteTCP {
+		if v.Kind != InviteWeb && v.Kind != InviteTCP && (v.Kind != InviteFile || !ValidLabel(v.File)) {
 			return bad("bad_kind")
 		}
 		if !validHost(v.Host) {
@@ -337,7 +347,7 @@ func (c *Config) validateInvites() error {
 		if name, sys := SystemInterface(via); sys && (public || name == "") || !sys && c.Profile(via) == nil {
 			return bad("unknown_network")
 		}
-		if public && v.Kind != InviteWeb {
+		if public && v.Kind == InviteTCP {
 			return bad("public_web_only")
 		}
 		if public != (v.ListenPort < 1024 || slices.Contains(PublicPorts, v.ListenPort)) || v.ListenPort == 65535 {
@@ -420,6 +430,10 @@ type Settings struct {
 	Language    string `json:"language"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
+	// NoFiles refuses files from other devices.
+	NoFiles bool `json:"noFiles"`
+	// FilesDir is where they are saved, or empty for the usual folder.
+	FilesDir string `json:"filesDir,omitempty"`
 	// Updates lets the window look for new versions of the program.
 	Updates bool `json:"updates"`
 	// VirtualNet is the network of the virtual adapter, chosen on first use.
@@ -445,6 +459,7 @@ type Config struct {
 	Ignored []string `json:"ignored,omitempty"`
 	Modes   []Mode   `json:"modes"`
 	Devices []Device `json:"devices"`
+	Pins    []Pin    `json:"pins"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -462,6 +477,7 @@ func Default() Config {
 		Invites:  []Invite{},
 		Modes:    []Mode{},
 		Devices:  []Device{},
+		Pins:     []Pin{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
 	}
@@ -479,6 +495,7 @@ func (c Config) Clone() Config {
 	}
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Devices = append([]Device{}, c.Devices...)
+	c.Pins = append([]Pin{}, c.Pins...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
 	c.Invites = append([]Invite{}, c.Invites...)
@@ -533,21 +550,67 @@ func path(dir string) string { return filepath.Join(dir, "config.json") }
 
 // Load reads the configuration, or returns the default if there is none yet.
 func Load(dir string) (Config, error) {
-	c := Default()
-	b, err := os.ReadFile(path(dir))
+	c, err := read(path(dir))
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
+		return Default(), nil
 	}
+	return c, err
+}
+
+func read(name string) (Config, error) {
+	c := Default()
+	b, err := os.ReadFile(name)
 	if err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("%s: %w", path(dir), err)
+		return c, fmt.Errorf("%s: %w", name, err)
 	}
 	return c, c.Validate()
 }
 
-// Save writes the configuration atomically.
+// Recovery says that the configuration could not be read at the start.
+type Recovery struct {
+	// Kind is "restored" if the copy of the last good configuration took its
+	// place, or "reset" if there was none.
+	Kind string `json:"kind"`
+	// File is where the unreadable one is now. It is empty if it was missing.
+	File string `json:"file,omitempty"`
+}
+
+// LoadSafe is Load for the program itself, which has to start in any case. A
+// file that cannot be understood is put aside and the last good one is used.
+func LoadSafe(dir string) (Config, *Recovery, error) {
+	c, err := Load(dir)
+	missing := false
+	if err == nil {
+		_, serr := os.Stat(path(dir))
+		_, berr := os.Stat(spare(dir))
+		if missing = errors.Is(serr, fs.ErrNotExist) && berr == nil; !missing {
+			return c, nil, nil
+		}
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) { // for example no permission: the file may be fine
+		return c, nil, err
+	}
+	r := &Recovery{Kind: "reset"}
+	if !missing {
+		r.File = filepath.Join(dir, "config.broken-"+time.Now().Format("2006-01-02-150405")+".json")
+		if err := os.Rename(path(dir), r.File); err != nil {
+			return c, nil, err
+		}
+	}
+	c = Default()
+	if old, err := read(spare(dir)); err == nil {
+		c, r.Kind = old, "restored"
+	}
+	return c, r, Save(dir, c)
+}
+
+func spare(dir string) string { return filepath.Join(dir, "config.last-good.json") }
+
+// Save writes the configuration atomically, and then a copy of it.
 func Save(dir string, c Config) error {
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
@@ -556,7 +619,17 @@ func Save(dir string, c Config) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "config-*.tmp") // created with mode 0600
+	if err := WriteFile(path(dir), b); err != nil {
+		return err
+	}
+	WriteFile(spare(dir), b) // the program works without it
+	return nil
+}
+
+// WriteFile replaces a file as a whole, so that it is never half written. Only
+// the user can read it.
+func WriteFile(name string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+"-*.tmp") // created with mode 0600
 	if err != nil {
 		return err
 	}
@@ -571,7 +644,7 @@ func Save(dir string, c Config) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path(dir))
+	return os.Rename(tmp.Name(), name)
 }
 
 // Error is a validation error with a stable code that the UI translates.
@@ -906,6 +979,7 @@ func (c *Config) DropNetwork(id string) {
 	c.Reserves = slices.DeleteFunc(c.Reserves, func(r Reserve) bool { return len(r.Ways) < 2 })
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
 	c.Devices = slices.DeleteFunc(c.Devices, func(d Device) bool { return d.Net == id })
+	c.Pins = slices.DeleteFunc(c.Pins, func(p Pin) bool { return p.Net == id })
 	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 

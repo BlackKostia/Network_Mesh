@@ -14,6 +14,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
@@ -27,6 +28,7 @@ type Info struct {
 	Window   bool      `json:"window"`   // the UI is in a desktop window
 	OS       string    `json:"os"`       // as Go calls it
 	Tray     bool      `json:"tray"`     // the desktop shows a tray icon
+	Mini     bool      `json:"mini"`     // the window is the small one by the clock
 	CanServ  bool      `json:"canServe"` // the system can run the program as a service
 	Login    bool      `json:"login"`    // starts at login
 	Service  bool      `json:"service"`  // installed as a service
@@ -63,17 +65,34 @@ type Update struct {
 
 // Host is what the surrounding application does for the UI. Only Quit is
 // always there; the rest is nil if the UI is in a browser.
+// SendFiles says where files go: to a device, or into a link if Via is set.
+type SendFiles struct {
+	Net     string    `json:"net"`
+	Host    string    `json:"host"`
+	Via     string    `json:"via"`
+	Once    bool      `json:"once"`
+	Expires time.Time `json:"expires"`
+}
+
 type Host struct {
-	Quit       func()
-	OpenURL    func(string)
-	Info       func() Info
+	Quit    func()
+	OpenURL func(string)
+	Info    func() Info
+	// Mini hides the small window or, with full, makes it the usual one.
+	Mini       func(full bool)
 	SetLogin   func(bool) error
 	SetService func(bool) error
 	SetBrowser func(bool) error
 	// SaveFile and PickFile show the system's file dialog. An empty name or
 	// text means that the user closed it.
-	SaveFile      func(name, text string) (string, error)
-	PickFile      func() (string, error)
+	SaveFile func(name, text string) (string, error)
+	PickFile func() (string, error)
+	// SendFiles lets the user choose files and sends them. For a link it
+	// returns the ID of the invitation.
+	SendFiles func(SendFiles) (id string, n int, err error)
+	// PickFolder returns an empty path if the user closed the dialog.
+	PickFolder    func() (string, error)
+	OpenFolder    func(string) error
 	Connect       func(Remote) error
 	CheckUpdate   func() error
 	InstallUpdate func() error
@@ -272,6 +291,30 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		text, err := host.PickFile()
 		return map[string]string{"text": text}, err
 	})
+	post(mux, "host/mini", func(r *http.Request, in struct{ Full bool }) (any, error) {
+		if host.Mini == nil {
+			return nil, errNotFound
+		}
+		host.Mini(in.Full)
+		return nil, nil
+	})
+	post(mux, "host/send", func(r *http.Request, in SendFiles) (any, error) {
+		if host.SendFiles == nil {
+			return nil, errNotFound
+		}
+		id, n, err := host.SendFiles(in)
+		return map[string]any{"id": id, "count": n}, err
+	})
+	post(mux, "host/folder", func(r *http.Request, in struct{ Open string }) (any, error) {
+		if host.PickFolder == nil {
+			return nil, errNotFound
+		}
+		if in.Open != "" {
+			return nil, host.OpenFolder(in.Open)
+		}
+		path, err := host.PickFolder()
+		return map[string]string{"path": path}, err
+	})
 	post(mux, "host/permit", func(r *http.Request, in struct{ Force bool }) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
@@ -468,6 +511,41 @@ func Engine(m *engine.Manager) http.Handler {
 			return nil
 		})
 	})
+	post(mux, "pin", func(r *http.Request, in struct {
+		config.Pin
+		On bool
+	}) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Pins = slices.DeleteFunc(c.Pins, func(p config.Pin) bool { return p.Net == in.Net && p.Host == in.Host })
+			if in.On {
+				c.Pins = append(c.Pins, in.Pin)
+			}
+			return nil
+		})
+	})
+	// The body is the file itself.
+	mux.HandleFunc("POST /api/file/send", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		reply(w, nil, m.SendFile(r.Context(), q.Get("net"), q.Get("host"), q.Get("name"), r.ContentLength, r.Body))
+	})
+	mux.HandleFunc("POST /api/file/link", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		expires, err := time.Parse(time.RFC3339, q.Get("expires"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		id, err := m.ShareFile(config.Invite{Name: q.Get("name"), Via: q.Get("via"), Once: q.Get("once") == "true", Expires: expires}, r.ContentLength, r.Body)
+		reply(w, idInput{ID: id}, err)
+	})
+	post(mux, "file/forget", func(r *http.Request, in idInput) (any, error) { return nil, m.ForgetFile(in.ID) })
+	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]string{"text": m.Report()}, nil)
+	})
+	post(mux, "recovery/seen", func(r *http.Request, in struct{}) (any, error) {
+		m.RecoverySeen()
+		return nil, nil
+	})
 	post(mux, "device/look", func(r *http.Request, in struct{}) (any, error) {
 		m.LookNearby(r.Context())
 		return nil, nil
@@ -498,6 +576,9 @@ func Engine(m *engine.Manager) http.Handler {
 	})
 	post(mux, "check/device", func(r *http.Request, in Session) (any, error) {
 		return m.CheckDevice(r.Context(), in.Profile, in.Host, in.Port), nil
+	})
+	post(mux, "why", func(r *http.Request, in struct{ Address, Net string }) (any, error) {
+		return m.Why(r.Context(), in.Address, in.Net)
 	})
 	post(mux, "bridge/log", func(r *http.Request, in idInput) (any, error) {
 		return m.BridgeLog(in.ID), nil

@@ -26,6 +26,9 @@ var trayIcon []byte // black with transparency; macOS chooses the color
 
 func trayVisible() bool { return true }
 
+// trayTap: on a Mac a click on the menu bar opens a menu, as everywhere there.
+const trayTap = false
+
 var (
 	macWindow atomic.Pointer[window]
 	macTray   func()
@@ -52,4 +55,10 @@ func macReopen() {
 	if w := macWindow.Load(); w != nil {
 		go w.show()
 	}
+}
+
+// showLook makes the icon show the state of the networks.
+func showLook(look string) {
+	b := pngLook(trayIcon, look, true)
+	systray.SetTemplateIcon(b, b)
 }

@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -65,13 +67,21 @@ type Manager struct {
 	official   officialClient
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
+	files      files
+	recovery   *config.Recovery
 }
 
 // New loads the configuration from dir and starts everything that is enabled.
 func New(dir string) (*Manager, error) {
-	cfg, err := config.Load(dir)
+	cfg, recovery, err := config.LoadSafe(dir)
 	if err != nil {
 		return nil, err
+	}
+	if recovery != nil {
+		log.Printf("the settings could not be read (%s), the old file is %q", recovery.Kind, recovery.File)
+		if recovery.Kind == "reset" { // the identities may still be of use with the old file
+			os.Rename(profileDir(dir, ""), filepath.Join(dir, "networks.saved-"+time.Now().Format("2006-01-02-150405")))
+		}
 	}
 	for i := range cfg.Profiles { // saved by a version that did not check
 		if p := &cfg.Profiles[i]; p.LastSuffix != "" && !mayHold(&cfg, p.ID, p.LastSuffix) {
@@ -82,7 +92,8 @@ func New(dir string) (*Manager, error) {
 	// killed before it deleted them.
 	saved, _ := os.ReadDir(profileDir(dir, ""))
 	for _, e := range saved {
-		if cfg.Profile(e.Name()) == nil {
+		// After a loss of the settings they are all that is left of a network.
+		if cfg.Profile(e.Name()) == nil && recovery == nil {
 			os.RemoveAll(profileDir(dir, e.Name()))
 		}
 	}
@@ -92,12 +103,14 @@ func New(dir string) (*Manager, error) {
 		kick: make(chan struct{}, 1), done: make(chan struct{}),
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
-		stats: loadStats(dir), measured: make(chan struct{}),
+		stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery,
 	}
 	if err := m.loadComputers(); err != nil {
 		cancel()
 		return nil, err
 	}
+	registerFiles()
+	managers.Store(m, true)
 	go m.loop()
 	go m.measure()
 	go m.servePrograms()
@@ -107,6 +120,7 @@ func New(dir string) (*Manager, error) {
 
 // Close stops everything and waits for the nodes to shut down.
 func (m *Manager) Close() {
+	managers.Delete(m)
 	m.cancel()
 	<-m.measured
 	<-m.done
@@ -133,6 +147,7 @@ func (m *Manager) loop() {
 		m.testWays()
 		if time.Since(looked) > 15*time.Second {
 			m.lookForConflicts()
+			m.tidyOutbox()
 			looked = time.Now()
 		}
 		select {
@@ -203,7 +218,7 @@ func (m *Manager) reconcile() {
 	}
 	for id, c := range m.conns {
 		p := m.cfg.Profile(id)
-		if p == nil || !p.Enabled || m.wipe[id] || needsRestart(c.profile, *p) {
+		if p == nil || !p.Enabled || m.wipe[id] || needsRestart(c.profile, *p) || c.failedFor(30*time.Second) {
 			m.stopConnLocked(id)
 		}
 	}
@@ -563,6 +578,13 @@ func (m *Manager) Config() config.Config {
 	return m.cfg.Clone()
 }
 
+// RecoverySeen forgets that the settings could not be read.
+func (m *Manager) RecoverySeen() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.recovery = nil
+}
+
 // Update changes the configuration, validates and saves it, and applies it.
 func (m *Manager) Update(f func(c *config.Config) error) error {
 	m.mu.Lock()
@@ -849,13 +871,16 @@ type Peer struct {
 	Exit   bool     `json:"exit"`           // can be an exit node
 	Addr   string   `json:"addr,omitempty"` // for AllApps
 	User   string   `json:"user"`
+	Files  bool     `json:"files"` // takes files directly
 }
 
 // ProfileState is a network with its live status.
 type ProfileState struct {
 	config.Profile
 	// State is off, starting, stopping, login, approval, on or error.
-	State   string     `json:"state"`
+	State string `json:"state"`
+	// Offline means that State is on, but the server is out of reach.
+	Offline bool       `json:"offline,omitempty"`
 	AuthURL string     `json:"authURL,omitempty"`
 	Error   string     `json:"error,omitempty"`
 	Tailnet string     `json:"tailnet,omitempty"`
@@ -918,7 +943,11 @@ type State struct {
 	// Devices are those that the user has added, and Nearby those that the
 	// computer has seen in its own networks.
 	Devices []config.Device `json:"devices"`
-	Nearby  []Nearby        `json:"nearby"`
+	Pins    []config.Pin    `json:"pins"`
+	// Files are those that were sent or have arrived since the start.
+	Files    []Transfer `json:"files"`
+	FilesDir string     `json:"filesDir"`
+	Nearby   []Nearby   `json:"nearby"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
@@ -926,18 +955,20 @@ type State struct {
 	AllApps  AllAppsState      `json:"allApps"`
 	Settings config.Settings   `json:"settings"`
 	// PAC changes whenever the proxy's auto-configuration file does.
-	PAC      string   `json:"pac"`
-	ProxyErr string   `json:"proxyErr,omitempty"`
-	DataDir  string   `json:"dataDir"`
-	Net      NetState `json:"net"`
-	Exe      string   `json:"exe"`
-	Version  string   `json:"version"`
+	PAC      string `json:"pac"`
+	ProxyErr string `json:"proxyErr,omitempty"`
+	DataDir  string `json:"dataDir"`
+	// Recovery is set while the user has not seen that settings were lost.
+	Recovery *config.Recovery `json:"recovery,omitempty"`
+	Net      NetState         `json:"net"`
+	Exe      string           `json:"exe"`
+	Version  string           `json:"version"`
 }
 
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system, reserves, nearby := systemNets(), m.Reserves(), m.nearby.list()
+	system, reserves, nearby, filesDir := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir()
 	m.official.get().tell(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
@@ -949,8 +980,8 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Nearby: nearby, VPNNames: m.vpnNames,
-		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir,
+		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, VPNNames: m.vpnNames,
+		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)
 	s.AllApps = m.allAppsStateLocked(have)
@@ -1089,6 +1120,7 @@ func (m *Manager) profileStateLocked(p config.Profile) ProfileState {
 		s.Health = append(s.Health, st.Health...)
 		return s
 	}
+	s.Offline = c.offline()
 	s.In, s.Out = m.stats.speedOf("n:" + p.ID)
 	if st.CurrentTailnet != nil {
 		s.Tailnet = st.CurrentTailnet.Name
@@ -1114,6 +1146,7 @@ func peerOf(st *ipnstate.Status, ps *ipnstate.PeerStatus) Peer {
 		Name: cmp.Or(name, ps.HostName, ps.TailscaleIPs[0].String()), DNS: dns, OS: ps.OS, Online: ps.Online,
 		Direct: ps.CurAddr != "", ID: string(ps.ID), Exit: ps.ExitNodeOption,
 		User: st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
+		Files: takesFiles(st, ps),
 	}
 	for _, ip := range ps.TailscaleIPs {
 		p.IPs = append(p.IPs, ip.String())

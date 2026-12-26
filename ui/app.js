@@ -118,7 +118,7 @@ const busy = () => pointerDown || marking() || typing(document.activeElement);
 let asked = 0; // counts the questions, so that a late answer does not undo a newer one
 
 async function refresh(force) {
-  if (closed) return;
+  if (closed || document.hidden && state && !force) return; // nobody looks
   let text, next, around;
   const mine = ++asked;
   try {
@@ -247,7 +247,18 @@ function render() {
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
-  const body = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page]();
+  document.body.classList.toggle("mini", mini());
+  if (mini()) {
+    $("nav").replaceChildren();
+    $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), trialNote(), miniPage()].filter(Boolean));
+    return;
+  }
+  const show = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page];
+  let body;
+  try { body = show(); } catch (e) { // the other pages still work
+    console.error(e);
+    body = h("div", { className: "page" }, empty(t("broken"), t("broken_t"), h("div", { className: "row middle" }, primary(t("i_report"), () => showReport(e)))));
+  }
   const next = host.update?.new;
   $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
   drawMap();
@@ -276,7 +287,13 @@ const toggle = (id, checked, onchange, label) =>
 // attention lists what the user has to do something about.
 function attention() {
   const list = [], add = (bad, text, label, onclick) => list.push({ bad, text, label, onclick });
+  const gone = state.profiles.filter((p) => p.offline), r = !far && state.recovery;
+  if (r) add(true, t(r.kind === "restored" ? "t_restored" : "t_reset", r.file || state.dataDir), t("t_seen"), () => act("recovery/seen", {}));
+  // If all of them are cut off, it is hardly their servers.
+  if (gone.length > 1 && gone.length === state.profiles.filter((p) => p.state === "on").length) add(false, t("t_no_internet"), t("check"), () => go("check"));
+  else for (const p of gone) add(false, t("t_offline", p.name), t("t_show"), () => showNetwork(p.id));
   for (const p of state.profiles) {
+    if (p.state === "starting" && trouble(p)) add(false, t("t_net", p.name), t("t_show"), () => showNetwork(p.id));
     const days = p.keyEnds && (new Date(p.keyEnds) - Date.now()) / 864e5;
     if (p.state === "login") add(false, t("t_login", p.name), t("login"), () => openURL(p.authURL));
     else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => showNetwork(p.id));
@@ -297,28 +314,29 @@ function attention() {
 }
 
 function homePage() {
-  const nets = networks(), list = nets.filter((n) => !n.computer);
+  const nets = networks(), list = nets.filter((n) => !n.computer), todo = attention();
+  const notes = todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label))));
   if (!list.length)
     return h("div", { className: "page", "data-scroll": "home" }, h("div", { className: "hero" },
       h("img", { src: "icon.png", width: 72, height: 72, alt: "" }), h("h1", {}, t("h_hello")), h("p", { className: "dim" }, t("h_hello_t")),
-      h("div", { className: "row" }, primary(t("add_network"), addNetwork), h("button", { onclick: () => go("help") }, t("h_how")))), firstSteps());
-  const on = list.filter((n) => n.state === "on"), todo = attention();
+      h("div", { className: "row" }, primary(t("add_network"), addNetwork), h("button", { onclick: () => go("help") }, t("h_how")))), notes, firstSteps());
+  const on = list.filter((n) => n.state === "on");
   const devices = on.flatMap(devicesOf).filter((d) => d.peer?.online).length;
   const starting = list.some((n) => n.state === "starting"), sum = (k) => speed(on.reduce((x, n) => x + (n[k] || 0), 0));
   const all = todo.some((x) => x.bad) ? "error" : todo.length || starting ? "wait" : on.length ? "on" : "off";
   return h("div", { className: "page", "data-scroll": "home" },
-    title("home", "", "start"),
+    title("home", "", "start", h("button", { onclick: () => { go("check"); $("why-text")?.focus(); } }, t("why_title"))),
     h("div", { className: "sum " + all }, dot(all),
       h("div", { className: "grow" }, h("strong", {}, t(todo.length ? "h_attention" : starting ? "h_starting" : on.length ? "h_good" : "h_off")),
         h("div", { className: "dim small" }, t("h_count", on.length, list.length), devices > 0 && t("h_online", devices))),
       on.length > 0 && h("button", { className: "quiet flows", title: t("stats"), onclick: () => go("stats") }, inOut(sum("in"), sum("out")))),
-    todo.length > 0 && h("div", { className: "list todo" }, todo.map((x) => h("div", { className: "note row " + (x.bad ? "bad" : "warn") }, h("span", { className: "grow" }, x.text), h("button", { onclick: x.onclick }, x.label)))),
+    notes,
     !far && firstSteps(),
     h("div", { className: "tiles" },
       h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: addNetwork }, t("add"))),
-        list.map((n) => h("div", { className: "line" }, dot(n.state),
+        list.map((n) => h("div", { className: "line" }, dot(shown(n)),
           h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), h("span", { className: "grow" }),
-          n.state !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
+          shown(n) !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
           netSwitch(n, "home-") || h("span", { className: "dim small" }, t("v_fixed"))))),
       !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
@@ -672,6 +690,9 @@ function dialog(title, fields, save, extra) {
   d.scrollTop = 0;
   return form;
 }
+// The second click of a double click is meant for the button that opened the
+// dialog. On the backdrop it would select the nearest text.
+$("dialog").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget && e.detail > 1) e.preventDefault(); });
 // Escape must not throw away what was typed. The second one does.
 $("dialog").addEventListener("cancel", (e) => {
   const form = $("dialog").firstElementChild;
@@ -979,9 +1000,10 @@ function checkPage() {
   const bad = found.filter(([r]) => verdict(r) === "fail").length;
   const order = { fail: 0, warn: 1, ok: 2 };
   return h("div", { className: "page", "data-scroll": "check" },
-    title("check", t("c_t"), "check",
-      h("button", { onclick: addressForm, disabled: !firstNet() }, t("c_address")),
-      primary(t(checking ? "pinging" : "c_all"), checkAll, checking)),
+    title("check", "", "check"),
+    whySection(),
+    h("div", { className: "row" }, h("div", { className: "grow" }, h("h2", {}, t("c_all_h")), h("p", { className: "dim small" }, t("c_t"))),
+      h("button", { onclick: checkAll, disabled: checking }, t(checking ? "pinging" : "c_all"))),
     reports && h("div", { className: "note " + (bad ? "bad" : "") }, !found.length ? t("c_none") : bad ? t("c_bad", bad, found.length) : t("c_good"), " ", h("span", { className: "dim small" }, when(checkedAt))),
     h("div", { className: "list" }, found.sort(([a], [b]) => order[verdict(a)] - order[verdict(b)]).map(([r, x]) =>
       h("details", { className: "item", open: checkOpen.get(r) ?? verdict(r) !== "ok", ontoggle: (e) => checkOpen.set(r, e.target.open) },
@@ -990,28 +1012,85 @@ function checkPage() {
     conflictsSection());
 }
 
-function addressForm() {
-  const lists = h("span", { hidden: true }, targets("check-targets", firstNet()));
-  const box = h("div", {});
-  const f = dialog(t("c_address"), [
-    field(t("p_net"), sideSelect("profile", firstNet(), "one", (e) => lists.replaceChildren(targets("check-targets", e.target.value)))),
-    h("div", { className: "two port" }, field(t("b_target"), text("host", "", { required: true, placeholder: "nas" })),
-      field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))), lists, box,
-  ], () => {});
-  f.querySelector("[name=host]").setAttribute("list", "check-targets");
-  const go = f.querySelector(".actions .primary");
-  go.textContent = t("ping");
-  // The answer appears in the dialog itself.
-  f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const d = new FormData(f);
-    go.disabled = true;
-    box.replaceChildren(h("p", { className: "dim" }, t("pinging")));
-    try { box.replaceChildren(steps(await api("check/device", { profile: d.get("profile"), host: d.get("host").trim(), port: +d.get("port") }))); }
-    catch (x) { box.replaceChildren(h("p", { className: "err" }, x.message)); }
-    go.disabled = false;
-  }, true);
+/* Why an address does not open */
+
+const why = { text: "", net: "", busy: false, answer: null };
+async function askWhy(net = "") {
+  if (why.busy || !why.text.trim()) return $("why-text")?.focus();
+  Object.assign(why, { net, busy: true, answer: null, error: "" });
+  render();
+  try { why.answer = { ...await api("why", { address: why.text, net }), text: why.text.trim(), at: new Date() }; }
+  catch (e) { why.error = e.message; }
+  why.busy = false;
+  render();
+}
+const whyFor = (address, net) => { go("check"); why.text = address; askWhy(net); };
+
+// whyCause is the first thing that is wrong, or null.
+function whyCause(w) {
+  const seen = w.steps.some((s) => s.key === "port" && s.state === "ok");
+  return w.steps.find((s) => s.state === "fail") || w.steps.find((s) => s.state === "warn" && !(s.key === "path" && (seen || w.open.length))) || null;
+}
+function whyText(w, s) {
+  if (s.key === "net" && w.net && s.code !== "error") return t("d_net_" + s.code, sideOf(w.net).name);
+  if (s.key === "access" && s.code === "off" && !far && host.browser) return t("d_access_browser");
+  return stepText(s);
+}
+
+// whyHelp are the buttons that remove the cause.
+function whyHelp(w, s) {
+  const n = w.net && netFor(w.net), list = [], add = (label, onclick) => list.push([label, onclick]);
+  const again = async (job) => {
+    await job;
+    // A network needs a moment to connect.
+    for (let i = 0; i < 10; i++) {
+      await refresh(true);
+      if (w.net && netFor(w.net)?.state !== "starting") break;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+    askWhy(w.net);
+  };
+  if (s?.key === "net") {
+    if (s.code === "off" && n?.p) add(t("st_turn_on"), () => again(act("profile/enable", { id: n.p.id, enabled: true })));
+    else if (s.code === "login" && n?.p?.authURL) add(t("login"), () => openURL(n.p.authURL));
+    else add(t("w_to_net"), () => showNetwork(w.net));
+  } else if (s?.key === "find") add(t("w_to_devices"), () => go("devices", () => { deviceView = "list"; inNetwork = n?.id || ""; }));
+  else if (s?.key === "access" && !far) {
+    if (s.code === "off" && state.allApps.supported) add(t("w_apps"), () => again(setApps(true)));
+    else if (s.code === "short") add(t("w_copy_name"), () => copy(s.detail));
+    else if (s.code === "names") add(t("access"), () => go("access"));
+    else if (s.code === "taken") { const c = state.conflicts.find((x) => x.id === w.conflict); c && add(t("x_solve"), () => conflictDialog(c)); }
+  } else if (s?.key === "web" && s.code === "nohttps") add(t("w_plain"), () => openURL(w.url.replace(/^https/, "http")));
+  if (!s && w.url && !far) add(t("w_open"), () => openURL(w.url));
+  const name = w.host.includes(":") ? `[${w.host}]` : w.host;
+  if (!far && !w.url && (!s || s.key === "port")) for (const p of w.open) {
+    if (p === 22 || p === 3389) host.window && n && list.push([t("connect") + (p === 22 ? " (SSH)" : " (RDP)"), () => connectForm({ name: w.host, host: w.host, os: p === 3389 ? "windows" : "linux", net: n })]);
+    else if (![445, 554, 5900].includes(p)) add(t("w_open_port", p), () => openURL(`${p === 443 || p === 8443 ? "https" : "http"}://${name}:${p}`));
+  }
+  return list.slice(0, 4).map(([label, onclick], i) => h("button", { className: i ? "" : "primary", onclick }, label));
+}
+
+function whyAnswer(w) {
+  const s = whyCause(w), look = !s ? "good" : s.state === "fail" ? "bad" : "warn";
+  const head = s ? whyText(w, s) : t(w.net ? "w_good" : "w_good_net", w.net && sideOf(w.net).name);
+  const open = w.open.length ? t("w_ports", w.open.join(", ")) : "";
+  const all = [w.text, head, open, "", ...w.steps.map((x) => `${{ ok: "✓", warn: "!", fail: "✕" }[x.state]} ${whyText(w, x)}`)].filter((x, i) => x || i === 3).join("\n");
+  return [
+    w.nets.length > 1 && h("div", { className: "choices" }, h("span", { className: "dim small" }, t("w_nets")),
+      w.nets.map((id) => h("button", { className: "choice", "aria-pressed": String(id === w.net), onclick: () => askWhy(id) }, sideOf(id).name))),
+    h("div", { className: "note " + look, role: "status" }, h("p", {}, h("strong", {}, head)), open && h("p", {}, open),
+      h("div", { className: "row wrap" }, whyHelp(w, s), h("button", { onclick: () => askWhy(why.net) }, t("w_again")), h("button", { onclick: () => copy(all) }, t("w_copy")))),
+    h("div", { className: "item" }, h("ol", { className: "steps" }, w.steps.map((x) => h("li", { className: x.state },
+      h("span", { "aria-hidden": "true" }, { ok: "✓", warn: "!", fail: "✕" }[x.state]), h("span", {}, whyText(w, x)))))),
+  ];
+}
+
+function whySection() {
+  return h("section", { className: "why" }, h("h2", {}, t("why_title")),
+    h("form", { className: "row", onsubmit: (e) => { e.preventDefault(); askWhy(); } },
+      h("input", { type: "text", id: "why-text", className: "grow", autocomplete: "off", spellcheck: false, placeholder: t("w_place"), "aria-label": t("why_title"), value: why.text, oninput: (e) => { why.text = e.target.value; } }),
+      h("button", { className: "primary", disabled: why.busy }, t(why.busy ? "w_busy" : "w_ask"))),
+    why.error ? h("p", { className: "err" }, why.error) : why.busy ? h("p", { className: "dim" }, t("w_busy_t")) : why.answer ? whyAnswer(why.answer) : h("p", { className: "dim small" }, t("w_t")));
 }
 
 /* Modes */
@@ -1191,7 +1270,7 @@ function siteForm(s, preset) {
     const p = state.profiles.find((p) => p.lastSuffix && host.endsWith("." + p.lastSuffix));
     if (p && !s && !preset && !net.touched) net.value = p.id;
   });
-  dialog(t(s ? "w_title" : "w_title_new"), [
+  dialog(t(s ? "why_title" : "why_title_new"), [
     field(t("w_url"), url, t("w_url_h")),
     field(t("w_net"), net),
     networks().length > 1 && field(t("w_backup"), sideSelect("backup", v.backup ?? "", "one", undefined, t("w_no_backup")), t("w_backup_h")),
@@ -1291,6 +1370,19 @@ async function setHost(key, on) {
 
 const DEVELOPER = "Недбайло Костянтин Геннадійович", MAIL = "ChessPlayerSedoy@gmail.com", CODE = "https://github.com/BlackKostia/Network_Mesh";
 
+// showReport shows everything that would go to the developer. The user sends it,
+// not the program.
+async function showReport(error) {
+  let text;
+  try { ({ text } = await api("report")); } catch (e) { return toast(e.message); }
+  if (error instanceof Error) text += `\n\n${error.message}\n${error.stack}`;
+  const pre = h("pre", { className: "mono", tabIndex: 0 }, text);
+  dialog(t("i_report"), [h("p", {}, t("rp_t")), pre], null, [
+    h("button", { type: "button", onclick: () => copy(text) }, t("copy")),
+    h("button", { type: "button", onclick: () => openURL(CODE + "/issues/new") }, t("rp_github"))]);
+  $("dialog").classList.add("wide");
+}
+
 // aboutProgram tells the version, who makes the program and where its code is.
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
@@ -1307,7 +1399,7 @@ function aboutProgram(watch) {
     u?.new && updateNote(u.new),
     h("div", { className: "row wrap" },
       u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),
-      h("button", { onclick: () => openURL(CODE + "/issues") }, t("i_report"))),
+      h("button", { onclick: showReport }, t("i_report"))),
     watch);
 }
 
@@ -1366,6 +1458,19 @@ function settingsPage() {
       aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
 }
 
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+// Ctrl+F goes to the search of the page, or of the devices, and Ctrl with a
+// number to a page of the menu.
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !state || $("dialog").open) return;
+  const p = MENU.filter(Boolean)[+e.key - 1];
+  if (p && (!far || FAR_PAGES.includes(p))) go(p);
+  else if (e.code === "KeyF") {
+    if (!document.querySelector("#main .search")) go("devices", () => { deviceView = "list"; });
+    document.querySelector("#main .search")?.focus();
+  } else return;
+  e.preventDefault();
+});
 render();
 refresh();
 // The next question waits for the answer, or a slow one would never count.
