@@ -36,4 +36,4 @@ jobs:
           Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
       - name: Try
         env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
-        run: ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=20m'
+        run: ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=7m'

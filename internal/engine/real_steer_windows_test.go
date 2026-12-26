@@ -120,14 +120,15 @@ func wholeVPN(t *testing.T, name, network string) {
 	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vpn.Import(file); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := vpn.Remove("wg:" + name); err != nil {
-			t.Error(err)
+	helper := func(args ...string) {
+		t.Helper()
+		// As vpn.Import does, which would start this test instead of the program.
+		if out, err := exec.Command(realExe(t), append([]string{"helper", "vpn"}, args...)...).CombinedOutput(); err != nil {
+			t.Errorf("%v: %v: %s", args, err, out)
 		}
-	})
+	}
+	helper("add", file)
+	t.Cleanup(func() { helper("remove", "wg:"+name) })
 }
 
 // TestRealSteer sends programs through two VPNs at once, each of which takes
