@@ -31,6 +31,11 @@ func (w *window) toggleMini() {
 	if time.Since(time.UnixMilli(w.miniLeft.Load())) < 500*time.Millisecond {
 		return
 	}
+	w.miniChange.Lock()
+	defer w.miniChange.Unlock()
+	if w.mini.Load() {
+		return // another click was faster
+	}
 	w.saveSize()
 	w.mini.Store(true)
 	w.tellMini()
@@ -76,6 +81,8 @@ func (w *window) hideMini() {
 // leaveMini makes the window the usual one again, shown or not. It is maximised
 // only when it is shown, because Windows shows a window that is maximised.
 func (w *window) leaveMini() {
+	w.miniChange.Lock()
+	defer w.miniChange.Unlock()
 	if !w.mini.CompareAndSwap(true, false) {
 		return
 	}

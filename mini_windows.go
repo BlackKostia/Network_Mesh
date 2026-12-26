@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -31,7 +30,6 @@ const (
 	gwlStyle, gwlExStyle = -16, -20
 	// The title bar with its buttons and the edge for resizing.
 	wsTitle                       = 0xC00000 | 0x40000 | 0x80000 | 0x20000 | 0x10000
-	wsState                       = 0x10000000 | 0x1000000 | 0x20000000 // visible, maximised, minimised
 	wsExAppWindow, wsExToolWindow = 0x40000, 0x80
 	swpNoSize, swpNoMove          = 1, 2
 	swpNoZOrder                   = 4
@@ -44,12 +42,6 @@ const (
 	spiGetWorkArea                = 0x30
 	miniPaint                     = 80 * time.Millisecond
 )
-
-// usualStyle is what the window looked like before it became the small one.
-var usualStyle struct {
-	sync.Mutex
-	style, exStyle uintptr
-}
 
 // openMini shows the small window at the corner with the clock, without a
 // title bar and a button on the taskbar. Wails would show it at the old place
@@ -79,12 +71,8 @@ func openMini(ctx context.Context) bool {
 	showWindow.Call(uintptr(hwnd), windows.SW_HIDE)
 	runtime.WindowSetMinSize(ctx, miniWidth, miniHeight-200)
 
-	usualStyle.Lock()
-	style, exStyle := windowLong(hwnd, gwlStyle), windowLong(hwnd, gwlExStyle)
-	usualStyle.style, usualStyle.exStyle = style, exStyle
-	usualStyle.Unlock()
-	setWindowLongTo(hwnd, gwlStyle, style&^wsTitle)
-	setWindowLongTo(hwnd, gwlExStyle, exStyle&^wsExAppWindow|wsExToolWindow)
+	setWindowLongTo(hwnd, gwlStyle, windowLong(hwnd, gwlStyle)&^wsTitle)
+	setWindowLongTo(hwnd, gwlExStyle, windowLong(hwnd, gwlExStyle)&^wsExAppWindow|wsExToolWindow)
 	dwm(hwnd, dwmCorners, dwmRound) // only Windows 11 knows it
 
 	// A move to a screen with another scale changes the size of the window.
@@ -110,16 +98,12 @@ func openMini(ctx context.Context) bool {
 // rest.
 func closeMini(context.Context, windowSize) bool {
 	hwnd := ownWindow()
-	usualStyle.Lock()
-	style, exStyle := usualStyle.style, usualStyle.exStyle
-	usualStyle.style = 0
-	usualStyle.Unlock()
-	if hwnd == 0 || style == 0 {
+	if hwnd == 0 {
 		return false
 	}
 	showWindow.Call(uintptr(hwnd), windows.SW_HIDE) // the taskbar looks at the style only when a window appears
-	setWindowLongTo(hwnd, gwlStyle, style&^wsState)
-	setWindowLongTo(hwnd, gwlExStyle, exStyle)
+	setWindowLongTo(hwnd, gwlStyle, windowLong(hwnd, gwlStyle)|wsTitle)
+	setWindowLongTo(hwnd, gwlExStyle, windowLong(hwnd, gwlExStyle)&^wsExToolWindow|wsExAppWindow)
 	setWindowPos.Call(uintptr(hwnd), 0, 0, 0, 0, 0, swpNoSize|swpNoMove|swpNoZOrder|swpNoActivate|swpFrameChanged)
 	dwm(hwnd, dwmTransitionsOff, 0)
 	return false

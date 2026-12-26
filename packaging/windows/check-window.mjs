@@ -166,6 +166,7 @@ if (small) {
   await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
   ps(win + `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
   await until("it hides after Esc", () => !place());
+  check("the title bar is there after Esc", title());
   tap();
   await until("it comes back again", () => place());
   tap();
