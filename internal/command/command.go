@@ -60,7 +60,7 @@ const (
 )
 
 var (
-	chromiumRE = regexp.MustCompile(`(?i)^(google-chrome|chrome|chromium|brave|microsoft-edge|msedge|vivaldi|opera|yandex-browser|ungoogled-chromium)([-_].*)?(\.exe)?$`)
+	chromiumRE = regexp.MustCompile(`(?i)^(google-chrome|chrome|chromium|brave|microsoft-edge|msedge|vivaldi|opera|ungoogled-chromium)([-_].*)?(\.exe)?$`)
 	firefoxRE  = regexp.MustCompile(`(?i)^(firefox|librewolf|waterfox|floorp|zen|zen-browser)([-_].*)?(\.exe)?$`)
 )
 

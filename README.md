@@ -127,10 +127,12 @@ Go, with a window made with [Wails](https://wails.io) and an interface in plain 
     go test ./internal/...        # with two real test networks in one process
     site/build.sh /tmp/site       # the site with the interface to try
 
-[README.uk.md](README.uk.md) (in Ukrainian) describes the design and the folders in more detail. [packaging/PUBLISHING.md](packaging/PUBLISHING.md) tells how the site and the packages get published.
+[README.uk.md](README.uk.md) (in Ukrainian) describes the design and the folders in more detail. Before you propose support for another program, check its origin: [ORIGIN.md](ORIGIN.md). [packaging/PUBLISHING.md](packaging/PUBLISHING.md) tells how the site and the packages get published.
 
 ## License
 
 [GNU GPL v3](LICENSE). Made by Kostiantyn Nedbailo ([BlackKostia](https://github.com/BlackKostia)).
 
 An independent project, not affiliated with Tailscale, WireGuard, OpenVPN or ZeroTier. The names belong to their owners.
+
+<sub>Programs of Russian origin are not supported: [the list with sources](ORIGIN.md).</sub>
