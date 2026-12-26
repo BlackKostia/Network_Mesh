@@ -161,11 +161,12 @@ func Find([]string) List {
 	}
 	if exists(programFiles("WireGuard", "wireguard.exe")) {
 		names, ok := scanned()
+		only := registered(onlyValue)
 		out.Hidden = !ok
 		for _, n := range names {
 			if nameRE.MatchString(n) {
 				_, on := state(wgService + n)
-				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true}
+				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true, CanOnly: true, Only: slices.Contains(only, n)}
 				if on {
 					v.Devs = []string{n}
 				}
@@ -174,8 +175,11 @@ func Find([]string) List {
 		}
 	}
 	if exists(openvpnGUI()) {
-		for name := range openvpnFiles() {
-			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true}
+		for name, file := range openvpnFiles() {
+			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true, CanOnly: true}
+			if b, err := os.ReadFile(file); err == nil {
+				v.Only = isOnlyOpenVPN(string(b))
+			}
 			if dev, on := openvpnOn(name); on {
 				v.On, v.Devs = true, []string{dev}
 			}
@@ -285,6 +289,12 @@ func Helper(args []string, out io.Writer) error {
 		return addWireGuard(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
+		m, name := split(args[1])
+		if m != "wg" {
+			return errUnknown
+		}
+		return onlyHelper(name, args[0] == "only")
 	case len(args) != 2 || args[0] != "up" && args[0] != "down":
 		return errors.New("bad request")
 	}

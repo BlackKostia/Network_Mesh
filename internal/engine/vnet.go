@@ -56,7 +56,7 @@ func taken(p netip.Prefix) (bits int) {
 		}
 	}
 	for _, r := range netsetup.Routes() {
-		if r.Iface != netsetup.Device && r.Dst.Overlaps(p) {
+		if !netsetup.Ours(r.Iface) && r.Dst.Overlaps(p) {
 			bits = max(bits, r.Dst.Bits())
 		}
 	}
@@ -177,6 +177,7 @@ func Plan(c config.Config) netsetup.Plan {
 		p.Routes = append(p.Routes, c.Settings.PoolNet)
 		p.DNS, p.Domains, p.Short = dnsAddr(vnet).String(), domains(c), AliasZone
 	}
+	p.Programs = steeredPrograms(c)
 	for _, b := range c.Bridges {
 		iface, ok := config.SystemInterface(b.From)
 		if !ok {
@@ -224,7 +225,7 @@ func redirect(b config.Bridge) netsetup.Port {
 // permitted reports whether the administrator has already set up what bridge b
 // needs.
 func permitted(b config.Bridge, c config.Config, have netsetup.Plan) bool {
-	c.Bridges, c.Settings.PoolNet = []config.Bridge{b}, ""
+	c.Bridges, c.Settings.PoolNet, c.Programs = []config.Bridge{b}, "", nil
 	want := Plan(c)
 	covers := func(have, want []string) bool {
 		return !slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(have, s) })

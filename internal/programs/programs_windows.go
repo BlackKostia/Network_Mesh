@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
+
+	"network-mesh/internal/command"
 )
 
 func executable(name string) (string, error) { return exec.LookPath(name) }
@@ -41,7 +43,7 @@ func Installed(string) []App {
 			if nice := browserNames[strings.ToLower(name)]; nice != "" {
 				name = nice
 			}
-			a := App{Name: name, Command: `"` + path + `"`, Browser: familyOf(path) != other}
+			a := App{Name: name, Command: `"` + path + `"`, Browser: command.FamilyOf(path) != command.Other}
 			if _, err := os.Stat(path); err == nil && !slices.ContainsFunc(out, func(o App) bool { return strings.EqualFold(o.Command, a.Command) }) {
 				out = append(out, a)
 			}

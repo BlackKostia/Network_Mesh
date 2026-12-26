@@ -90,8 +90,14 @@ func (p *programs) counters(id string) *counters {
 // ProgramState is a program with its live status.
 type ProgramState struct {
 	config.Program
-	State   string `json:"state"`   // on or waiting: whether its network is there
-	Running int    `json:"running"` // how often it has been started and still runs
+	// State is on or waiting: whether its network is there. For a program
+	// that is steered it can also be permit (the administrator has to agree),
+	// greedy (the WireGuard network in Detail keeps every other way closed),
+	// store or unfit (such a program cannot have a rule) and error.
+	State   string `json:"state"`
+	Detail  string `json:"detail,omitempty"`
+	Steered bool   `json:"steered,omitempty"` // it need not be started here
+	Running int    `json:"running"`           // how often it has been started and still runs
 	Active  int64  `json:"active"`
 	Bytes   int64  `json:"bytes"`
 	LastErr string `json:"lastErr,omitempty"`
@@ -115,6 +121,7 @@ func (m *Manager) programsLocked() []ProgramState {
 		m.programs.mu.Lock()
 		s.Running = m.programs.running[p.ID]
 		m.programs.mu.Unlock()
+		m.steeredLocked(p, &s)
 		out = append(out, s)
 	}
 	return out

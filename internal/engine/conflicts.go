@@ -54,7 +54,7 @@ func sysRoutes() []netsetup.SysRoute {
 	for _, name := range netsetup.Defaults() {
 		routes = append(routes, netsetup.SysRoute{Iface: name, Dst: netip.PrefixFrom(netip.IPv4Unspecified(), 0)})
 	}
-	return slices.DeleteFunc(routes, func(r netsetup.SysRoute) bool { return r.Iface == netsetup.Device })
+	return slices.DeleteFunc(routes, func(r netsetup.SysRoute) bool { return netsetup.Ours(r.Iface) })
 }
 
 func tunnel(name string) bool {
@@ -156,6 +156,9 @@ func (m *Manager) lookForConflicts() {
 	routes := sysRoutes()
 	addrs := systemAddrs()
 	winner := func(ip netip.Addr) string {
+		if name, ok := netsetup.WayTo(ip); ok {
+			return name
+		}
 		c, err := net.Dial("udp4", netip.AddrPortFrom(ip, 9).String()) // sends nothing
 		if err != nil {
 			return ""

@@ -114,7 +114,8 @@ type DesktopHost struct {
 // VPNHost controls the other VPNs of the computer.
 type VPNHost struct {
 	Set  func(id string, on bool) error
-	Scan func() error // asks the administrator to look for more
+	Only func(id string, on bool) error // leaves it to chosen programs
+	Scan func() error                   // asks the administrator to look for more
 	// Import adds a configuration and returns its ID. Without a text, the user
 	// chooses a file.
 	Import   func(name, text string) (string, error)
@@ -263,6 +264,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	}
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
+		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
 		post(mux, "host/vpnimport", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
 			id, err := v.Import(in.Name, in.Text)

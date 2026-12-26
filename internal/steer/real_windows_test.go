@@ -558,7 +558,7 @@ func TestRealSteer(t *testing.T) {
 				}
 			}
 		}
-		if err := Guard(uint64(luid), []string{file("a"), file("b")}); err != nil {
+		if err := Guard([]Guarded{{[]string{file("a"), file("b"), `C:\steer\gone.exe`}, []uint64{uint64(luid)}}}); err != nil {
 			t.Fatal("guard: ", err)
 		}
 		session, err := ad.StartSession(1 << 23)
@@ -570,7 +570,7 @@ func TestRealSteer(t *testing.T) {
 		if piped {
 			use = byPipe(t, tun)
 		}
-		s, err := New(use, 9000, pick)
+		s, err := New(use, 9000, pick, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -588,7 +588,7 @@ func TestRealSteer(t *testing.T) {
 	go func() { otherHeld <- run("other", "hold 1.1.1.1:80 C:\\steer\\held2") }()
 	time.Sleep(time.Second)
 	stop := start()
-	defer Guard(0, nil)
+	defer Guard(nil)
 	t.Log("a connection from before the rule:", <-held)
 	t.Log("one of another program from then:", <-otherHeld)
 	check("rules on", "a", all, "vpnA vpnA vpnA vpnA")
@@ -667,7 +667,7 @@ func TestRealSteer(t *testing.T) {
 	stop()
 	down("vpnA")
 	down("vpnB")
-	if err := Guard(0, nil); err != nil {
+	if err := Guard(nil); err != nil {
 		t.Error(err)
 	}
 	check("all is removed", "a", tcp4+";"+udp4, "direct direct")

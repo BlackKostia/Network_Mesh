@@ -14,6 +14,7 @@ import (
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows"
 
+	"network-mesh/internal/command"
 	"network-mesh/internal/config"
 )
 
@@ -75,7 +76,7 @@ func iconOf(dir, id, other string) string {
 	}
 	for _, p := range cfg.Programs {
 		if p.ID == id {
-			if words, err := Split(p.Command); err == nil {
+			if words, err := command.Split(p.Command); err == nil {
 				if path, err := executable(words[0]); err == nil {
 					return path
 				}

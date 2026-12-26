@@ -2,6 +2,7 @@ package steer
 
 import (
 	"net/netip"
+	"slices"
 
 	"github.com/tailscale/wf"
 	"golang.org/x/sys/windows"
@@ -15,8 +16,22 @@ var (
 	guardLayer    = wf.SublayerID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd9, 0x02}}
 )
 
+// Guarded are the files of a program and the adapters it may use.
+type Guarded struct {
+	Files    []string
+	Adapters []uint64
+}
+
+// Equal reports whether two are the same.
+func (g Guarded) Equal(o Guarded) bool {
+	return slices.Equal(g.Files, o.Files) && slices.Equal(g.Adapters, o.Adapters)
+}
+
+// perRule is how many files share one rule of Windows.
+const perRule = 100
+
 // Guard replaces the guarded programs. Without any, nothing is left in Windows.
-func Guard(adapter uint64, programs []string) error {
+func Guard(programs []Guarded) error {
 	s, err := wf.New(&wf.Options{Name: "Network_Mesh"})
 	if err != nil {
 		return err
@@ -37,29 +52,15 @@ func Guard(adapter uint64, programs []string) error {
 		s.AddSublayer(&wf.Sublayer{ID: guardLayer, Name: "Network_Mesh: programs with a way of their own", Provider: guardProvider, Persistent: true, Weight: 0xfff0})
 	}
 	for _, p := range programs {
-		id, err := wf.AppID(p)
-		if err != nil {
-			return err
-		}
-		for _, l := range []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthRecvAcceptV6} {
-			app := &wf.Match{Field: wf.FieldALEAppID, Op: wf.MatchTypeEqual, Value: id}
-			loop := netip.MustParsePrefix("127.0.0.0/8")
-			if l == wf.LayerALEAuthConnectV6 || l == wf.LayerALEAuthRecvAcceptV6 {
-				loop = netip.MustParsePrefix("::1/128")
+		var apps []*wf.Match // any of them
+		for _, f := range p.Files {
+			if id, err := wf.AppID(f); err == nil { // else the file is gone
+				apps = append(apps, &wf.Match{Field: wf.FieldALEAppID, Op: wf.MatchTypeEqual, Value: id})
 			}
-			for _, r := range []*wf.Rule{
-				{Name: "this computer", Weight: 3, Action: wf.ActionPermit, Conditions: []*wf.Match{app, {Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypeEqual, Value: loop}}},
-				{Name: "its own way", Weight: 2, Action: wf.ActionPermit, Conditions: []*wf.Match{app, {Field: wf.FieldIPLocalInterface, Op: wf.MatchTypeEqual, Value: adapter}}},
-				{Name: "no other way", Weight: 1, Action: wf.ActionBlock, Conditions: []*wf.Match{app}},
-			} {
-				g, err := windows.GenerateGUID()
-				if err != nil {
-					return err
-				}
-				r.ID, r.Name, r.Layer, r.Sublayer, r.Provider, r.Persistent = wf.RuleID(g), "Network_Mesh: "+r.Name, l, guardLayer, guardProvider, true
-				if err := s.AddRule(r); err != nil {
-					return err
-				}
+		}
+		for some := range slices.Chunk(apps, perRule) {
+			if err := guard(s, some, p.Adapters); err != nil {
+				return err
 			}
 		}
 	}
@@ -71,6 +72,37 @@ func Guard(adapter uint64, programs []string) error {
 	if len(programs) == 0 {
 		s.DeleteSublayer(guardLayer)
 		s.DeleteProvider(guardProvider)
+	}
+	return nil
+}
+
+func guard(s *wf.Session, apps []*wf.Match, adapters []uint64) error {
+	add := func(l wf.LayerID, name string, weight uint64, action wf.Action, more ...*wf.Match) error {
+		id, err := windows.GenerateGUID()
+		if err != nil {
+			return err
+		}
+		return s.AddRule(&wf.Rule{
+			ID: wf.RuleID(id), Name: "Network_Mesh: " + name, Layer: l, Sublayer: guardLayer, Provider: guardProvider, Persistent: true,
+			Weight: weight, Action: action, Conditions: append(slices.Clone(apps), more...),
+		})
+	}
+	for _, l := range []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthRecvAcceptV6} {
+		self := netip.MustParsePrefix("127.0.0.0/8")
+		if l == wf.LayerALEAuthConnectV6 || l == wf.LayerALEAuthRecvAcceptV6 {
+			self = netip.MustParsePrefix("::1/128")
+		}
+		if err := add(l, "this computer", 3, wf.ActionPermit, &wf.Match{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypeEqual, Value: self}); err != nil {
+			return err
+		}
+		for _, a := range adapters {
+			if err := add(l, "its own way", 2, wf.ActionPermit, &wf.Match{Field: wf.FieldIPLocalInterface, Op: wf.MatchTypeEqual, Value: a}); err != nil {
+				return err
+			}
+		}
+		if err := add(l, "no other way", 1, wf.ActionBlock); err != nil {
+			return err
+		}
 	}
 	return nil
 }

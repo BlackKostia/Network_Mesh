@@ -166,6 +166,11 @@ jobs:
       - name: Browsers with a network of their own
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealPrograms$' '-test.v' '-test.timeout=12m'
+      - name: Programs with a VPN of their own
+        if: ${{ !cancelled() }}
+        run: |
+          choco install wireguard -y --no-progress | Select-Object -Last 2
+          ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=12m'
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |

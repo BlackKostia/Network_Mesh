@@ -304,6 +304,7 @@ function attention() {
   if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
+  for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
@@ -781,7 +782,7 @@ const usage = (l) => [
 
 // leftover is about changes in the system that nothing else on the page asks for.
 function leftover() {
-  if (!state.net.pending || state.allApps.state === "permit" || state.bridges.some((b) => b.state === "permit")) return "";
+  if (!state.net.pending || state.allApps.state === "permit" || state.bridges.some((b) => b.state === "permit") || state.programs.some((p) => p.state === "permit")) return "";
   const names = state.allApps.state === "on";
   return h("div", { className: "note" }, t(names ? "a_names_new" : "leftover_t"), permitRow(names ? "permit" : "leftover"));
 }

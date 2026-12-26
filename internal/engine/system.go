@@ -43,7 +43,7 @@ func systemAddrs() []sysAddr {
 	}
 	var out []sysAddr
 	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || i.Name == netsetup.Device {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || netsetup.Ours(i.Name) {
 			continue
 		}
 		addrs, err := i.Addrs()
@@ -122,6 +122,9 @@ func (s system) ready() bool { return len(s.listenIPs()) > 0 }
 // interface. Connecting a UDP socket sends nothing, but makes the system pick
 // a route and with it a source address.
 func (s system) reaches(ip netip.Addr) bool {
+	if name, ok := netsetup.WayTo(ip); ok {
+		return name != "" && (s.iface == "" || s.iface == name)
+	}
 	c, err := net.Dial("udp", netip.AddrPortFrom(ip, 9).String())
 	if err != nil {
 		return false

@@ -50,6 +50,12 @@ func (w *window) setVPN(id string, on bool) error {
 	return declined(err)
 }
 
+func (w *window) onlyVPN(id string, on bool) error {
+	err := vpn.SetOnly(w.target.Exe, id, on)
+	w.findVPNs()
+	return declined(err)
+}
+
 // importVPN lets the user choose a configuration file.
 // It can also be given a text, for a WireGuard connection that was typed in.
 func (w *window) importVPN(name, text string) (string, error) {

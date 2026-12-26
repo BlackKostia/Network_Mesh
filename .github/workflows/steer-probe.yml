@@ -1,4 +1,4 @@
-# Temporary: tries out ways for single programs on real Windows.
+# Temporary: the installed program on real Windows, only what this branch changes.
 name: Steer probe
 on:
   push:
@@ -23,20 +23,17 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go test -c -o steer.exe ./internal/steer
-      - name: Drivers
+      - run: |
+          $dir = New-Item -Force -ItemType Directory 'C:\Program Files\Network_Mesh'
+          go build -tags headless -o "$dir\network-mesh.exe" .
+          go test -c -tags headless -o real.test.exe ./internal/engine
+      - name: WireGuard
         run: |
           $base = 'https://download.wireguard.com/windows-client/'
           $msi = [regex]::Matches((Invoke-WebRequest $base).Content, 'wireguard-${{ matrix.arch }}-[0-9.]+\.msi') | ForEach-Object Value | Sort-Object -Unique | Select-Object -Last 1
-          $msi
           Invoke-WebRequest "$base$msi" -OutFile wg.msi
-          Get-AuthenticodeSignature wg.msi | Format-List Status,SignerCertificate
           Start-Process -Wait msiexec '/i','wg.msi','/qn','DO_NOT_LAUNCH=1'
-          Invoke-WebRequest https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile w.zip
-          if ((Get-FileHash w.zip).Hash -ne '07C256185D6EE3652E09FA55C0B673E2624B565E02C4B9091C79CA7D2F24EF51') { throw 'wrong file' }
-          Expand-Archive w.zip w
-          Copy-Item w/wintun/bin/${{ matrix.arch }}/wintun.dll .
-          Get-ComputerInfo OsName,OsVersion | Format-List
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
       - name: Try
-        env: { NM_REAL_STEER: 1 }
-        run: ./steer.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=15m'
+        env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
+        run: ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=20m'
