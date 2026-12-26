@@ -108,7 +108,20 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
-  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } }'; `;
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+  // Watch clicks and tells every place where the window can be seen in the next two seconds.
+  public static string Watch(int x, int y) {
+    IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "Network_Mesh"); string all = "", last = ""; int cloaked; R r;
+    Click(x, y);
+    for (var t = System.Diagnostics.Stopwatch.StartNew(); t.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(1)) {
+      DwmGetWindowAttribute(h, 14, out cloaked, 4); GetWindowRect(h, out r);
+      string now = IsWindowVisible(h) && cloaked == 0 ? r.L + " " + r.T + " " + r.Rt + " " + r.B : "hidden";
+      if (now != last) all += t.ElapsedMilliseconds + ": " + now + "; "; last = now;
+    }
+    return all;
+  } }'; `;
 // The icon is moved out of the hidden ones and clicked with the mouse: only
 // after a real click does Windows let the program take the focus.
 ps("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*network-mesh*' } | ForEach-Object { $null = New-ItemProperty -Path $_.PSPath -Name IsPromoted -Value 1 -PropertyType DWord -Force }");
@@ -126,12 +139,19 @@ const place = () => { // of the program's window: left, top, right, bottom, or n
   return out && out.split(" ").map(Number);
 };
 const screen = ps("Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; \"$($a.Width) $($a.Height)\"").split(" ").map(Number);
+const style = () => Number(ps(win + "[W]::GetWindowLong([W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'), -16)"));
+const title = () => { const v = style(); console.log("style", (v >>> 0).toString(16)); return (v & 0xC00000) === 0xC00000; };
+const watch = () => ps(win + `[W]::Watch(${icon[0]}, ${icon[1]})`);
+// Between the old place and the new one the window is not seen anywhere else.
+const jumps = seen => { const at = seen.split("; ").filter(Boolean).map(s => s.replace(/^\d+: /, "")).filter(s => s !== "hidden"); return new Set(at).size; };
 const before = place();
-tap();
-await sleep(2000);
+check("the usual window has a title bar", title());
+const first = watch();
 const small = place();
 console.log("work area", screen, "window before", before, "quick window", small);
 check("the quick window is by the clock", small && small[2] - small[0] < 420 && small[2] <= screen[0] + 8 && small[2] > screen[0] - 60 && small[3] <= screen[1] + 8 && small[3] > screen[1] - 80, JSON.stringify(small));
+check("it opens there at once", jumps(first) <= 2, first);
+check("it has no title bar", !title());
 check("it lists the networks", /nm-window/.test(await page.innerText("#main")));
 console.log(`::group::quick.jpg\n${ps(shot)}\n::endgroup::`);
 if (small) {
@@ -142,21 +162,27 @@ if (small) {
   check("it stays while it is used", !!place());
   ps(win + "[W]::Click(20, 300)");
   await until("it hides after a click elsewhere", () => !place());
-  tap();
+  check("the hidden window has its title bar again", title());
+  const again = watch();
+  check("it opens at once when the window was hidden", jumps(again) === 1, again);
   await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
   ps(win + `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
   await until("it hides after Esc", () => !place());
+  check("the title bar is there after Esc", title());
   tap();
   await until("it comes back again", () => place());
   tap();
   await sleep(2000);
   check("a click on the icon hides it", !place());
+  check("the title bar is there again", title());
   tap();
   await sleep(2000);
   await connect();
 }
 await call("host/mini", { full: true });
 await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
+check("and its title bar", title(), JSON.stringify(place()));
+console.log(`::group::usual.jpg\n${ps(shot)}\n::endgroup::`);
 
 // Windows' own dialog for a file, and the link that the file gets.
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");

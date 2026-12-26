@@ -48,6 +48,8 @@ type window struct {
 	// when it was hidden, in milliseconds.
 	mini     atomic.Bool
 	miniLeft atomic.Int64
+	// miniChange is held while the window becomes the small or the usual one.
+	miniChange sync.Mutex
 	// maximise is set while the hidden window has to be maximised when shown.
 	maximise atomic.Bool
 	target   autostart.Target
@@ -419,7 +421,9 @@ func (w *window) quit() {
 func (w *window) show() {
 	if w.ctx != nil {
 		w.leaveMini()
-		runtime.WindowUnminimise(w.ctx)
+		if goruntime.GOOS != "windows" { // there WindowShow does it, and this would also undo maximising
+			runtime.WindowUnminimise(w.ctx)
+		}
 		runtime.Show(w.ctx)
 		runtime.WindowShow(w.ctx)
 		if w.maximise.Swap(false) {
@@ -431,7 +435,7 @@ func (w *window) show() {
 // beforeClose hides the window in the tray instead of closing it.
 func (w *window) beforeClose(ctx context.Context) bool {
 	if w.mini.Load() && !w.quitting.Load() && !closeHides {
-		w.hideMini()
+		go w.hideMini() // it waits for the thread of the window, which is this one
 		return true
 	}
 	w.saveSize()
