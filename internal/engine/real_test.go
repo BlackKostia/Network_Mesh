@@ -370,6 +370,188 @@ func TestRealAllApps(t *testing.T) {
 	outside("at the end")
 }
 
+// TestRealNames is about computers where something keeps Windows from asking
+// the app about names.
+func TestRealNames(t *testing.T) {
+	realExe(t)
+	if !onWindows {
+		t.Skip("only Windows needs help with this")
+	}
+	const (
+		policy = `'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig'`
+		hosts  = `C:\Windows\System32\drivers\etc\hosts`
+	)
+	t.Log(shell("Get-MpComputerStatus | Format-List AntivirusEnabled,RealTimeProtectionEnabled,AMRunningMode"))
+	before, err := os.ReadFile(hosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean := func(when string) {
+		t.Helper()
+		eventually(t, "the hosts file is as before "+when, func() error {
+			if b, err := os.ReadFile(hosts); err != nil || !bytes.Equal(b, before) {
+				return fmt.Errorf("%q %v", b, err)
+			}
+			return nil
+		})
+	}
+	l := realLab(t)
+	a := newApp(t, l)
+	empty := func() {
+		t.Log("empty policy:", shell("$null = New-Item -Force "+policy+"; gpupdate /target:computer /force; exit 0"))
+	}
+	empty()
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	defer func() {
+		shell("Remove-NetFirewallRule -DisplayName nm-block; exit 0")
+		a.must("allapps", map[string]bool{"Remove": true}, nil)
+		a.run("permit")
+		clean("at the end")
+	}()
+	names := func(when string, byFile bool) {
+		t.Helper()
+		start := time.Now()
+		for deadline := start.Add(2 * time.Minute); ; time.Sleep(time.Second) {
+			s := a.state().AllApps
+			if s.State == "on" && s.Names == "ok" && s.ByFile == byFile {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v", when, s)
+			}
+		}
+		t.Logf("%s: names are there after %v", when, time.Since(start).Round(time.Second))
+		expect(t, "full name "+when, "home-nas hi", osDial("tcp", "nas.home-net.example.net:80"))
+		expect(t, "name with the network "+when, "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
+		short := "server"
+		if byFile { // Windows does not complete names from the file
+			short += ".tsm"
+		}
+		expect(t, "short name "+when, "work-server hi", osDial("tcp", short+":80"))
+		eventually(t, "other names "+when, func() error { _, err := net.LookupHost("github.com"); return err })
+	}
+	names("with an empty policy from before", false)
+	if out := shell("Test-Path " + policy); out != "False" {
+		t.Errorf("the empty policy is still there: %s", out)
+	}
+	empty()
+	_, err = net.LookupHost("nas.home.tsm")
+	t.Logf("with an empty policy the system says: %v", err)
+	start := time.Now()
+	for good := 0; good < 10; time.Sleep(time.Second) { // it may take effect late
+		if _, err := net.LookupHost("nas.home.tsm"); err == nil {
+			good++
+		} else if good = 0; time.Since(start) > 2*time.Minute {
+			t.Fatalf("the app did not notice: %v", err)
+		}
+	}
+	t.Logf("fine after %v", time.Since(start).Round(time.Second))
+	clean("while the system asks")
+
+	// A firewall or a VPN that lets no questions through to others.
+	block := func() {
+		shell("New-NetFirewallRule -DisplayName nm-block -Direction Outbound -Action Block -Protocol UDP -RemotePort 53 -RemoteAddress 10.213.77.0/24,172.31.213.0/24,192.168.213.0/24,10.99.213.0/24")
+		shell("New-NetFirewallRule -DisplayName nm-block -Direction Outbound -Action Block -Protocol TCP -RemotePort 53 -RemoteAddress 10.213.77.0/24,172.31.213.0/24,192.168.213.0/24,10.99.213.0/24; ipconfig /flushdns")
+	}
+	block()
+	names("with questions blocked", true)
+	b, _ := os.ReadFile(hosts)
+	if !bytes.HasPrefix(b, before) || !bytes.Contains(b, []byte(" nas.home.tsm\r\n")) {
+		t.Errorf("hosts: %q", b)
+	}
+	t.Logf("hosts has %d bytes more", len(b)-len(before))
+	a.kill()
+	clean("after the app died")
+	a.start()
+	a.ready()
+	names("after a restart, still blocked", true)
+	shell("Remove-NetFirewallRule -DisplayName nm-block; ipconfig /flushdns")
+	names("when nothing blocks any more", false)
+	clean("when nothing blocks any more")
+}
+
+// TestRealNamesOfficial is about a computer where Tailscale's own program
+// runs too and has rules for names of its own.
+func TestRealNamesOfficial(t *testing.T) {
+	realExe(t)
+	if !onWindows {
+		t.Skip("only Windows has rules for names")
+	}
+	l := realLab(t)
+	const cli = `C:\Program Files\Tailscale\tailscale.exe`
+	eventually(t, "tailscale up", func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, cli, "up", "--login-server="+l.home.url, "--unattended").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%s: %w", out, err)
+		}
+		return nil
+	})
+	// What it has for a tailnet: the same domain as one of ours.
+	const conflict = "Add-DnsClientNrptRule -Namespace '.ts.net','.100.100.in-addr.arpa' -NameServers 100.100.100.100,fd7a:115c:a1e0::53 -Comment nm-test"
+	const noConflict = "Get-DnsClientNrptRule | Where-Object Comment -eq nm-test | Remove-DnsClientNrptRule -Force"
+	shell(conflict)
+	defer shell(noConflict)
+	const theirs = "Get-DnsClientNrptRule | Where-Object { $_.NameServers -contains '100.100.100.100' } | ForEach-Object { \"$($_.Name) $($_.Namespace -join ' ') $($_.NameServers -join ' ')\" } | Sort-Object"
+	before := shell(theirs)
+	t.Logf("rules of the others:\n%s", before)
+	official := func(when string) {
+		t.Helper()
+		expect(t, "through the official client "+when, "home-nas hi", func() (string, error) {
+			out, err := exec.Command(cli, "ip", "-4", "nas").Output()
+			if err != nil {
+				return "", err
+			}
+			return osDial("tcp", strings.TrimSpace(string(out))+":80")()
+		})
+		if now := shell(theirs); now != before {
+			t.Errorf("its rules changed %s:\n%s", when, now)
+		}
+	}
+	official("alone")
+	a := newApp(t, l)
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	start := time.Now()
+	for {
+		s := a.state().AllApps
+		if s.State == "on" && s.Names == "ok" && !s.ByFile {
+			t.Logf("names are there after %v: %+v", time.Since(start).Round(time.Second), s)
+			break
+		}
+		if time.Since(start) > 2*time.Minute {
+			t.Log(shell("Get-DnsClientNrptRule | Format-List Name,Namespace,NameServers; Get-DnsClientNrptPolicy | Format-List Namespace,NameServers; Resolve-DnsName check-1.tsm; Resolve-DnsName check-1.tsm -Server 10.213.77.254"))
+			t.Fatalf("%+v", s)
+		}
+		time.Sleep(time.Second)
+	}
+	inEffect := func(when, server string) {
+		t.Helper()
+		eventually(t, "the rules in effect "+when, func() error {
+			out := shell("Get-DnsClientNrptPolicy | Where-Object Namespace -notlike '*.arpa' | ForEach-Object { \"$($_.Namespace) $($_.NameServers -join ' ')\" }")
+			if !strings.Contains(out, ".ts.net "+server) || !strings.Contains(out, ".tsm 10.213.77.254") || !strings.Contains(out, ".home-net.example.net 100.100.100.100") {
+				return errors.New(out)
+			}
+			return nil
+		})
+	}
+	inEffect("when the others were first", "100.100.100.100")
+	expect(t, "a name of a network that only the app has", "work-server hi", osDial("tcp", "server.work.tsm:80"))
+	expect(t, "a name of the network that both have", "home-nas-81 hi", osDial("tcp", "nas.home.tsm:81"))
+	official("next to the app")
+	shell(noConflict)
+	inEffect("without the others", "10.213.77.254")
+	shell(conflict)
+	inEffect("when the others came later", "100.100.100.100")
+	expect(t, "a name of a network that only the app has, later", "work-server hi", osDial("tcp", "server.work.tsm:80"))
+	before = shell(theirs) // the rule has a new ID
+	a.must("allapps", map[string]bool{"Remove": true}, nil)
+	a.run("permit")
+	official("after the app")
+}
+
 // TestRealInterruptions is about what happens to a computer all the time: it
 // sleeps, its network goes away and comes back, and a part of the program dies.
 func TestRealInterruptions(t *testing.T) {

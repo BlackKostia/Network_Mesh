@@ -143,6 +143,18 @@ jobs:
       - name: All programs, bridges and the service
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealAllApps$' '-test.v' '-test.timeout=15m'
+      - name: Names that something keeps away
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealNames$' '-test.v' '-test.timeout=8m'
+      - name: Names next to the official Tailscale
+        if: ${{ !cancelled() }}
+        run: |
+          choco install tailscale -y --no-progress | Select-Object -Last 5
+          ./real.test.exe '-test.run=^TestRealNamesOfficial$' '-test.v' '-test.timeout=8m'
+          $code = $LASTEXITCODE
+          Stop-Service Tailscale
+          Set-Service Tailscale -StartupType Disabled
+          exit $code
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: |
@@ -231,8 +243,10 @@ jobs:
           $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
           $key = & "$wg\wg.exe" genkey
           "[Interface]`nPrivateKey = $key`nAddress = 10.70.0.1/24" | Set-Content "$dir\nm-window.conf"
-          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
-          Start-Service TermService
+          # As on a new computer: nobody can open its desktop.
+          Set-NetFirewallProfile -All -Enabled True
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
+          Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule
           npm install --no-save --no-audit --no-fund playwright-core
       - name: Use the window
         run: |
