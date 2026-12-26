@@ -15,7 +15,7 @@ The networks in the picture are invented.
 - **Files without a cloud.** Send photos straight to your phone or another computer in a Tailscale or Headscale network. For everybody else there is a link or a QR code. The file comes from your computer, not from somebody's server.
 - **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
-- **One program through a VPN, the rest as usual.** Choose a program and a network, and start it. On Linux this holds for nearly every program, and nothing of it gets past the rule. On Windows and macOS it works for browsers; other programs obey only if they use a proxy.
+- **One program through a VPN, the rest as usual.** A program for work goes through one VPN, a game through another, and the rest of the computer directly. On Linux and Windows nothing of that program gets past the rule, also when the VPN drops. On macOS it works through a proxy, which some programs ignore.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
 - **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
 

@@ -80,8 +80,8 @@
     <div class="show turned">
       <div class="side">
         <h2>One program through a VPN, the rest as usual</h2>
-        <p>Choose a program, choose a network, and start it. For example, one browser goes through the VPN at work, and everything else on the computer stays as it was.</p>
-        <p>On Linux this holds for nearly every program. On Windows and macOS it is made for browsers so far, because many other programs ignore the rule.</p>
+        <p>Choose a program and choose a network. For example, the mail for work goes through the VPN at work, a game through another VPN, and everything else on the computer stays as it was.</p>
+        <p>If the VPN drops, the program stays without a connection and does not go directly. That holds on Linux and Windows, except for programs from Microsoft Store and most snaps. On macOS it works for browsers, but not for Safari.</p>
       </div>
       <img src="img/program.en.webp" width="2200" height="1380" loading="lazy" alt="Adding a program: Firefox is chosen, and below it a card for each network says what goes through it">
     </div>
@@ -147,7 +147,7 @@
         <li>A bridge opens one port, a whole device or a subnet, between any kinds of networks, including Wi-Fi, Ethernet and Docker.</li>
         <li>“For all programs” gives each Tailscale or Headscale device its own lasting address on this computer. Two networks may have a device with the same name or address, and both stay reachable in SSH, remote desktop, databases and browsers.</li>
         <li>There are also local ports, a SOCKS5 and HTTP proxy, and rules for single sites.</li>
-        <li>On Linux, a program with its own network lives in a separate network namespace, so nothing of it gets past the rule.</li>
+        <li>On Linux, a program with its own network lives in a separate network namespace, so nothing of it gets past the rule. On Windows, a virtual adapter and the system's own filters do that. Windows itself looks up the addresses of sites, so your usual provider may see their names.</li>
         <li>A command-line version runs on servers and shows the same interface in a browser.</li>
         <li><a href="https://github.com/BlackKostia/Network_Mesh#how-it-works">How it works</a></li>
       </ul>
