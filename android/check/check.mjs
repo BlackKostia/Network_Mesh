@@ -96,8 +96,9 @@ const allOn = async ids => {
 async function why() {
   shot("why");
   console.log("::group::why");
-  console.log(sh("logcat -d -t 20000").split("\n").filter(l => /networkmesh|NetworkMesh|GoLog|[EFWI] Go +:|libc    :|AndroidRuntime|Vpn|tun\d/.test(l) && !/Interruption|TileServ|NotificationServ|avc:|NetworkRequest/.test(l)).slice(-110).join("\n"));
+  console.log(sh("logcat -d -t 20000").split("\n").filter(l => /networkmesh|NetworkMesh|GoLog|[EFWI] Go +:|libc    :|AndroidRuntime|Vpn|tun\d/.test(l) && !/finding property|Interruption|TileServ|NotificationServ|avc:|NetworkRequest/.test(l)).slice(-110).join("\n"));
   console.log(sh(`dumpsys activity services ${app}`).slice(0, 4000));
+  console.log(sh(`appops get ${app}`));
   console.log(sh("ip -o addr; dumpsys vpn_management | cut -c1-300 | head -40; dumpsys connectivity | grep 'type: VPN' | cut -c1-600 | head -3"));
   try {
     await openApp();
@@ -107,6 +108,16 @@ async function why() {
   } catch (e) { console.log(e.message); }
   console.log("::endgroup::");
   process.exit(1);
+}
+async function agree() {
+  return await until("Android asks about the VPN", () => {
+    sh("uiautomator dump /sdcard/ui.xml");
+    const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (!m) return "no question";
+    shot("question");
+    sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
+    return true;
+  });
 }
 const memory = () => { const m = sh(`dumpsys meminfo ${app}`).match(/TOTAL(?: PSS)?:?\s+(\d+)/); return m ? Math.round(m[1] / 1024) : "?"; };
 
@@ -137,14 +148,7 @@ await ask("saveDevice", { name: "Сервер", net: id["Друзі"], host: lab
 
 // The first time Android asks the user, here with a press on the real switch.
 await js("void turn(true)");
-const agreed = await until("Android asks about the VPN", () => {
-  sh("uiautomator dump /sdcard/ui.xml");
-  const m = sh("cat /sdcard/ui.xml").match(/resource-id="android:id\/button1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-  if (!m) return "no question";
-  shot("question");
-  sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
-  return true;
-});
+const agreed = await agree();
 if (!agreed) { shot("no-question"); throw new Error("no VPN without the user's yes\n" + trouble()); }
 if (!await until("all five networks are on", () => allOn(Object.values(id)), 90)) { shot("not-on"); throw new Error("nothing to check\n" + trouble()); }
 await until("the phone has the VPN", async () => (await ask("state")).vpn === true);
@@ -237,12 +241,27 @@ sh("cmd statusbar collapse");
 const always = sdk === 35;
 for (let times = always ? 1 : 3; times > 0; times--) {
   if (always) sh(`settings put secure always_on_vpn_app ${app}; settings put secure always_on_vpn_lockdown 1`);
-  adb("reboot");
+  console.log(sh(`appops get ${app} ACTIVATE_VPN`));
+  // In order, as a user does it, and once suddenly, as after an empty battery.
+  if (times === 2) adb("reboot"); else sh("svc power reboot");
   await sleep(5000);
   adb("wait-for-device");
   await until("the phone starts", () => sh("getprop sys.boot_completed") === "1", 240);
   sh("settings put global hide_error_dialogs 1; wm dismiss-keyguard; input keyevent 82");
   await until("the VPN starts with the phone", () => sh(`pidof ${app}`) !== "", 90);
+  // After a sudden end Android may have forgotten that the user agreed. The app
+  // must say so.
+  if (!sh(`appops get ${app} ACTIVATE_VPN`).includes("allow")) {
+    console.log("Android has forgotten the user's yes:", sh(`appops get ${app} ACTIVATE_VPN`));
+    await until("the app says that it needs the user", () => sh("dumpsys notification --noredact").includes("VPN вимкнено") || sh("dumpsys notification --noredact").includes("The VPN is off"), 40);
+    sh("cmd statusbar expand-notifications");
+    await sleep(1500);
+    shot("ask");
+    sh("cmd statusbar collapse");
+    await openApp();
+    await js("void turn(true)");
+    await agree();
+  }
   const before = failed;
   await everything("after a restart: ");
   if (failed > before) await why();

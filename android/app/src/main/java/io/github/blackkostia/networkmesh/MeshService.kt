@@ -53,6 +53,7 @@ class MeshService : VpnService() {
     private fun begin() {
         lockdown()
         running = true
+        getSystemService(NotificationManager::class.java).cancel(ASK)
         try {
             startService(Intent(this, Keeper::class.java))
         } catch (e: IllegalStateException) { // not in the foreground yet; the VPN works without it
@@ -212,6 +213,7 @@ class MeshService : VpnService() {
         private const val STOP = "stop"
         private const val CHANNEL = "state"
         private const val NOTE = 1
+        private const val ASK = 2
 
         @Volatile
         var running = false
@@ -219,6 +221,14 @@ class MeshService : VpnService() {
 
         fun open(c: Context): PendingIntent =
             PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+        /** Says that the VPN is off, because only the user can let it start again. */
+        fun askUser(c: Context) {
+            val m = c.getSystemService(NotificationManager::class.java)
+            m.createNotificationChannel(NotificationChannel("ask", c.getString(R.string.channel_ask), NotificationManager.IMPORTANCE_DEFAULT))
+            m.notify(ASK, Notification.Builder(c, "ask").setSmallIcon(R.drawable.ic_mesh).setContentTitle(c.getString(R.string.ask))
+                .setContentText(c.getString(R.string.ask_more)).setContentIntent(open(c)).setAutoCancel(true).build())
+        }
 
         /** Only after VpnService.prepare has returned null. */
         fun turn(c: Context, on: Boolean) {

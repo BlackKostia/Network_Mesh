@@ -7,4 +7,7 @@
     <string name="offline">Немає зв\'язку</string>
     <string name="turn_off">Вимкнути</string>
     <string name="scan">Наведіть камеру на QR-код</string>
+    <string name="channel_ask">Запитання до вас</string>
+    <string name="ask">VPN вимкнено</string>
+    <string name="ask_more">Android знову просить дозволу. Відкрийте програму й увімкніть VPN.</string>
 </resources>

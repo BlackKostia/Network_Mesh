@@ -44,10 +44,21 @@ class App : Application() {
     }
 
     /** Turns the VPN on if it should be on and is not, then calls [done]. */
-    fun resume(done: () -> Unit = {}) = worker.post {
+    fun resume(done: () -> Unit = {}) {
+        worker.post { resume(4, done) }
+    }
+
+    private fun resume(tries: Int, done: () -> Unit) {
         if (!MeshService.running && Core.state().optBoolean("on")) {
-            if (VpnService.prepare(this) != null) Core.power(false) // the place belongs to another VPN now
-            else try {
+            if (VpnService.prepare(this) != null) {
+                Log.w("NetworkMesh", "Android has forgotten that the user agreed to the VPN")
+                if (tries > 0) { // just after a restart it may only not know yet
+                    worker.postDelayed({ resume(tries - 1, done) }, 2000)
+                    return
+                }
+                Core.power(false)
+                MeshService.askUser(this)
+            } else try {
                 MeshService.turn(this, true)
             } catch (e: IllegalStateException) { // not allowed at this moment
                 Log.w("NetworkMesh", e)
