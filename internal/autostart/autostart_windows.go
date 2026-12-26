@@ -27,6 +27,8 @@ const (
 	serviceUser = `NT SERVICE\` + serviceName
 	runKey      = `Software\Microsoft\Windows\CurrentVersion\Run`
 	runValue    = "TailscaleMany"
+	// The Task Manager and the settings of Windows switch entries off here.
+	approvedKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
 )
 
 // Login reports whether the program starts at login.
@@ -37,7 +39,18 @@ func Login(t Target) bool {
 	}
 	defer k.Close()
 	v, _, err := k.GetStringValue(runValue)
-	return err == nil && v == windows.ComposeCommandLine(append([]string{t.Exe}, t.loginArgs()...))
+	return err == nil && !refused() && v == windows.ComposeCommandLine(append([]string{t.Exe}, t.loginArgs()...))
+}
+
+// refused reports whether the user has switched the entry off in Windows.
+func refused() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, approvedKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	b, _, err := k.GetBinaryValue(runValue)
+	return err == nil && len(b) > 0 && b[0]&1 != 0
 }
 
 // SetLogin turns starting at login on or off.
@@ -47,6 +60,11 @@ func SetLogin(t Target, on bool) error {
 		return err
 	}
 	defer k.Close()
+	// The word of the user here is the newer one.
+	if a, err := registry.OpenKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE); err == nil {
+		a.DeleteValue(runValue)
+		a.Close()
+	}
 	if on {
 		return k.SetStringValue(runValue, windows.ComposeCommandLine(append([]string{t.Exe}, t.loginArgs()...)))
 	}
@@ -61,7 +79,7 @@ func ServiceSupported() bool { return true }
 
 // MoveLogin points an existing entry of another copy of the program to this one.
 func MoveLogin(t Target) error {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return nil
 	}
@@ -69,7 +87,7 @@ func MoveLogin(t Target) error {
 	if _, _, err := k.GetStringValue(runValue); err != nil {
 		return nil
 	}
-	return SetLogin(t, true)
+	return k.SetStringValue(runValue, windows.ComposeCommandLine(append([]string{t.Exe}, t.loginArgs()...)))
 }
 
 // moveLoginTo makes an existing login entry start exe with the same arguments.

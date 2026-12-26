@@ -14,9 +14,6 @@ import (
 // without a driver, so the program gets a proxy.
 const Full = false
 
-// CanShortcut reports whether Shortcut works on this system.
-const CanShortcut = false
-
 func start(dir, id string, args []string) (*exec.Cmd, error) {
 	l, err := connect(dir)
 	if err != nil {
@@ -78,6 +75,3 @@ func Inside(string, string, []string) error { return ErrNoEngine }
 
 // Reporter is only needed where Start runs another process.
 func Reporter() (func(), func(error)) { return func() {}, func(error) {} }
-
-func Shortcut(string, string, string, string, bool) error { return nil }
-func Shortcuts() []string                                 { return []string{} }

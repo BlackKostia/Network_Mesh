@@ -68,7 +68,7 @@ func (w *window) importVPN(name, text string) (string, error) {
 		}
 		id, err := vpn.Import(path)
 		w.findVPNs()
-		return id, err
+		return id, declined(err)
 	}
 	path, err := runtime.OpenFileDialog(w.ctx, runtime.OpenDialogOptions{
 		Filters: []runtime.FileFilter{{DisplayName: "OpenVPN, WireGuard", Pattern: "*.ovpn;*.conf"}},
@@ -78,7 +78,7 @@ func (w *window) importVPN(name, text string) (string, error) {
 	}
 	id, err := vpn.Import(path)
 	w.findVPNs()
-	return id, err
+	return id, declined(err)
 }
 
 // vpnNameRE also has to suit the name of a network adapter.
@@ -87,7 +87,7 @@ var vpnNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
 // removeVPN deletes a connection and what leads through it.
 func (w *window) removeVPN(id string) error {
 	if err := vpn.Remove(id); err != nil {
-		return err
+		return declined(err)
 	}
 	w.findVPNs()
 	var out struct{}

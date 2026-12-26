@@ -17,14 +17,17 @@ async function until(what, f) {
   check(what, false, JSON.stringify(last));
 }
 
-let browser;
-for (let i = 0; !browser; i++, await sleep(1000)) {
-  try { browser = await chromium.connectOverCDP("http://127.0.0.1:9333"); } catch (e) { if (i > 40) throw e; }
+let browser, page;
+async function connect() {
+  browser = null;
+  for (let i = 0; !browser; i++, await sleep(1000)) {
+    try { browser = await chromium.connectOverCDP("http://127.0.0.1:9333"); } catch (e) { if (i > 40) throw e; }
+  }
+  for (let i = 0; !(page = browser.contexts()[0].pages()[0]) && i < 40; i++) await sleep(500);
+  page.on("pageerror", e => errors.push(e.message));
 }
-let page;
-for (let i = 0; !(page = browser.contexts()[0].pages()[0]) && i < 40; i++) await sleep(500);
 const errors = [];
-page.on("pageerror", e => errors.push(e.message));
+await connect();
 const call = (path, body) => page.evaluate(async ([path, body]) => {
   const r = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
   const out = await r.json();
@@ -54,9 +57,124 @@ for (const id of ["nav-home", "nav-networks"]) {
   console.log(`::group::${id}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
 }
 
+// WireGuard is added and deleted in the window.
+const key = execFileSync("C:\\Program Files\\WireGuard\\wg.exe", ["genkey"], { encoding: "utf8" }).trim();
+const added = await call("host/vpnimport", { name: "nm-added", text: `[Interface]\nPrivateKey = ${key}\nAddress = 10.71.0.1/24\n` });
+check("WireGuard is added", added.id === "wg:nm-added" && (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.remove), JSON.stringify(added));
+const rights = ps("icacls 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*'");
+check("other accounts cannot read its key", /Administrators/.test(rights) && !/Users|Everyone/.test(rights), rights);
+await call("host/vpn", { id: "wg:nm-added", enabled: true });
+await until("the added WireGuard is on", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.on && v.devs?.length));
+await call("host/vpnremove", { id: "wg:nm-added" });
+await until("WireGuard is deleted", async () => !(await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added") && !ps("Get-ChildItem 'C:\\Program Files\\WireGuard\\Data\\Configurations' -Filter nm-added*"));
+await until("its adapter is gone", () => !ps("ipconfig").includes("10.71.0.1") || (console.log(ps("ipconfig; Get-CimInstance Win32_Service -Filter \"Name like 'WireGuard%'\" | Format-List Name,State,ProcessId,PathName")), false));
+const wrong = await call("host/vpnimport", { name: "nm-wrong", text: "[Interface]\nPrivateKey = no\n" }).catch(e => e.message);
+check("wrong settings are refused", /vpn_file/.test(wrong), JSON.stringify(wrong));
+
+// A browser with a network of its own, from the Start menu.
+const apps = await call("host/apps", { name: "uk" });
+const chrome = apps.find(a => a.name === "Google Chrome");
+check("browsers are found", chrome && apps.some(a => a.name === "Microsoft Edge"), JSON.stringify(apps));
+const { id: rule } = await call("program/save", { id: "", name: "Робочий Chrome", command: chrome.command, net: "if:nm-window", direct: false });
+await call("host/shortcut", { id: rule, name: "Робочий Chrome", enabled: true });
+const link = "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Network_Mesh\\*.lnk";
+check("the shortcut is there", ps(`@(Get-ChildItem "${link}").Count`) === "1" && (await call("host")).programs.shortcuts.includes(rule));
+ps(`Start-Process (Get-ChildItem "${link}").FullName`);
+const mine = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object CommandLine -match 'programs.${rule}' | Select-Object -First 1`;
+await until("the shortcut opens the browser", () => ps(`(${mine}).CommandLine`).includes("--proxy-server=socks5://127.0.0.1:"));
+ps("Stop-Process -Force -Name chrome -ErrorAction SilentlyContinue");
+await call("program/remove", { id: rule });
+await call("host/forget", { id: rule });
+check("the shortcut is gone", ps(`@(Get-ChildItem "${link}" -ErrorAction SilentlyContinue).Count`) === "0");
+
+// SSH that cannot connect leaves its message on the screen, and the remote
+// desktop asks for the password of the right user. The screenshot shows both.
+await call("host/connect", { kind: "ssh", profile: "if:nm-window", host: "10.70.0.1", port: 9, user: "someone" });
+await until("the window of ssh stays", async () => { await sleep(4000); return ps(`(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -match HostKeyAlias).CommandLine`); });
+ps("(New-Object -ComObject WScript.Shell).AppActivate('cmd.exe')");
+const shot = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $m = New-Object System.IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`;
+console.log(`::group::ssh.jpg\n${ps(shot)}\n::endgroup::`);
+await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
+await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
+
+ps("Stop-Process -Force -Name mstsc; Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -match HostKeyAlias | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }");
+await sleep(1500);
+
+// The quick window by the clock. What a click on the icon sends is sent here.
+const win = `Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } }'; `;
+// The icon is moved out of the hidden ones and clicked with the mouse: only
+// after a real click does Windows let the program take the focus.
+ps("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*network-mesh*' } | ForEach-Object { $null = New-ItemProperty -Path $_.PSPath -Name IsPromoted -Value 1 -PropertyType DWord -Force }");
+await sleep(3000);
+const icons = ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
+  [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'Shell_TrayWnd' } | ForEach-Object { $_.FindAll('Descendants', $c) } | ForEach-Object { $r = $_.Current.BoundingRectangle; "$([int]($r.X + $r.Width / 2)) $([int]($r.Y + $r.Height / 2)) $($_.Current.Name)" }`).split(/\r?\n/);
+const icon = icons.find(i => i.includes("Network_Mesh"))?.split(" ").map(Number);
+check("the icon is by the clock", icon, JSON.stringify(icons));
+const tap = () => icon && ps(win + `[W]::Click(${icon[0]}, ${icon[1]})`);
+const place = () => { // of the program's window: left, top, right, bottom, or nothing if it is hidden
+  const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
+  return out && out.split(" ").map(Number);
+};
+const screen = ps("Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; \"$($a.Width) $($a.Height)\"").split(" ").map(Number);
+const before = place();
+tap();
+await sleep(2000);
+const small = place();
+console.log("work area", screen, "window before", before, "quick window", small);
+check("the quick window is by the clock", small && small[2] - small[0] < 420 && small[2] <= screen[0] + 8 && small[2] > screen[0] - 60 && small[3] <= screen[1] + 8 && small[3] > screen[1] - 80, JSON.stringify(small));
+check("it lists the networks", /nm-window/.test(await page.innerText("#main")));
+console.log(`::group::quick.jpg\n${ps(shot)}\n::endgroup::`);
+if (small) {
+  // While Playwright is connected, the page believes that it has the focus.
+  await browser.close();
+  ps(win + `[W]::Click(${(small[0] + small[2]) >> 1}, ${small[3] - 90})`);
+  await sleep(1000);
+  check("it stays while it is used", !!place());
+  ps(win + "[W]::Click(20, 300)");
+  await until("it hides after a click elsewhere", () => !place());
+  tap();
+  await until("it comes back", () => { const p = place(); return p && p[2] - p[0] < 420; });
+  ps(win + `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')`);
+  await until("it hides after Esc", () => !place());
+  tap();
+  await until("it comes back again", () => place());
+  tap();
+  await sleep(2000);
+  check("a click on the icon hides it", !place());
+  tap();
+  await sleep(2000);
+  await connect();
+}
+await call("host/mini", { full: true });
+await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
+
+// Windows' own dialog for a file, and the link that the file gets.
+ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");
+const sent = call("host/send", { via: "if:nm-window", once: false, expires: new Date(Date.now() + 36e5).toISOString() }).catch(e => ({ error: e.message }));
+await sleep(4000);
+// The window is behind others here, so its dialog gets the keys after a click.
+ps(win + "Add-Type -AssemblyName System.Windows.Forms; $h = [W]::FindWindowEx(0, 0, '#32770', 'Open'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); [W]::Click($r.L + 290, $r.B - 60); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
+const chosen = await Promise.race([sent, sleep(20000).then(() => ({ error: "the dialog is still open" }))]);
+check("a file is chosen in the dialog", !!chosen.id, JSON.stringify(chosen));
+if (chosen.error) console.log(`::group::dialog.jpg\n${ps(shot)}\n::endgroup::`);
+else check("the file has a link", (await call("state")).invites.some(v => v.id === chosen.id), JSON.stringify((await call("state")).invites));
+
 const run = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).TailscaleMany";
 await call("host/login", { enabled: true });
 check("starts at login", ps(run).includes("network-mesh.exe") && (await call("host")).login, ps(run));
+const approved = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+ps(`New-Item -Force '${approved}' | Out-Null; Set-ItemProperty '${approved}' TailscaleMany ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
+check("sees that the Task Manager has switched it off", !(await call("host")).login);
+await call("host/login", { enabled: true });
+check("switches it on again", (await call("host")).login);
 await call("host/login", { enabled: false });
 check("does not start at login", !ps(run) && !(await call("host")).login, ps(run));
 

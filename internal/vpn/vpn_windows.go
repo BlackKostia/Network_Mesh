@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"golang.zx2c4.com/wireguard/windows/conf"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
 	"network-mesh/internal/config"
@@ -57,6 +60,35 @@ func state(name string) (there, on bool) {
 	return true, err == nil && (st.State == svc.Running || st.State == svc.StartPending)
 }
 
+// ztTool is the program behind the service, which is its command line too.
+var (
+	ztTool  string
+	ztFlags = []string{"-q"}
+)
+
+func findZeroTier() error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(ztService)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	c, err := s.Config()
+	if err != nil {
+		return err
+	}
+	words, err := windows.DecomposeCommandLine(c.BinaryPathName)
+	if err != nil || len(words) == 0 {
+		return errUnknown
+	}
+	ztTool = words[0]
+	return nil
+}
+
 func wireguardDir() string { return programFiles("WireGuard", "Data", "Configurations") }
 
 // scanned returns what the last Scan has found.
@@ -94,25 +126,34 @@ func openvpnFiles() map[string]string {
 
 func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.exe") }
 
+var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
+
 // openvpnOn reads the end of the connection's log, because OpenVPN tells its
-// state to nobody else.
-func openvpnOn(name string) bool {
+// state to nobody else. After a crash or a power cut the log still says that the
+// connection is on, so its adapter has to be up too.
+func openvpnOn(name string) (dev string, on bool) {
 	home, _ := os.UserHomeDir()
 	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
 	if err != nil {
-		return false
+		return "", false
 	}
 	text := string(b)
 	up := strings.LastIndex(text, "Initialization Sequence Completed")
 	down := max(strings.LastIndex(text, "process exiting"), strings.LastIndex(text, "SIGTERM"), strings.LastIndex(text, "Exiting due to"))
-	return up > down
+	if up <= down {
+		return "", false
+	}
+	if all := openedRE.FindAllStringSubmatch(text, -1); len(all) > 0 {
+		dev = all[len(all)-1][1]
+	}
+	return dev, slices.Contains(adapters(""), dev)
 }
 
 // Find lists the VPNs.
 func Find([]string) List {
-	var out List
+	out := List{CanImport: true} // or it says which program is missing
 	if there, on := state(ztService); there {
-		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on}
+		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true}
 		if on {
 			v.Devs = adapters("zerotier")
 		}
@@ -124,7 +165,7 @@ func Find([]string) List {
 		for _, n := range names {
 			if nameRE.MatchString(n) {
 				_, on := state(wgService + n)
-				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true}
+				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true}
 				if on {
 					v.Devs = []string{n}
 				}
@@ -133,20 +174,12 @@ func Find([]string) List {
 		}
 	}
 	if exists(openvpnGUI()) {
-		out.CanImport = true
-		on := -1 // the only one that is on, whose adapter is certain
-		devs := append(adapters("tap-windows"), adapters("openvpn data channel")...)
 		for name := range openvpnFiles() {
-			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, On: openvpnOn(name), Open: true}
-			if v.On && on == -1 {
-				on = len(out.VPNs)
-			} else if v.On {
-				on = -2
+			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true}
+			if dev, on := openvpnOn(name); on {
+				v.On, v.Devs = true, []string{dev}
 			}
 			out.VPNs = append(out.VPNs, v)
-		}
-		if on >= 0 && len(devs) == 1 {
-			out.VPNs[on].Devs = devs
 		}
 	}
 	out.VPNs = sorted(out.VPNs)
@@ -160,13 +193,19 @@ func Scan(exe string) ([]string, error) {
 	return nil, err
 }
 
-func run(name string, args ...string) error {
+func system(name string, args ...string) (string, error) {
 	c := exec.Command(name, args...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if out, err := c.CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w: %s", filepath.Base(name), err, strings.TrimSpace(string(out)))
+	out, err := c.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w: %s", filepath.Base(name), err, strings.TrimSpace(string(out)))
 	}
-	return nil
+	return string(out), nil
+}
+
+func run(name string, args ...string) error {
+	_, err := system(name, args...)
+	return err
 }
 
 // Set turns a VPN on or off.
@@ -220,30 +259,30 @@ func switchService(name string, on bool) error {
 		if st.State == want {
 			return nil
 		}
+		if !on && st.State == svc.Running {
+			_, err = s.Control(svc.Stop) // it could not take the first one while starting
+		}
 		time.Sleep(250 * time.Millisecond)
 	}
 	return fmt.Errorf("the service %s does not react: %w", name, cmp.Or(err, error(windows.ERROR_TIMEOUT)))
 }
 
 // Helper does the administrator's part.
-func Helper(args []string, _ io.Writer) error {
+func Helper(args []string, out io.Writer) error {
 	wireguard := programFiles("WireGuard", "wireguard.exe")
-	if len(args) == 1 && args[0] == "scan" {
-		names := []string{}
-		for _, suffix := range []string{".conf.dpapi", ".conf"} {
-			files, _ := filepath.Glob(filepath.Join(wireguardDir(), "*"+suffix))
-			for _, f := range files {
-				names = append(names, strings.TrimSuffix(filepath.Base(f), suffix))
-			}
-		}
-		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
-		if err != nil {
+	switch {
+	case len(args) > 0 && args[0] == "zt":
+		if err := findZeroTier(); err != nil {
 			return err
 		}
-		defer k.Close()
-		return k.SetStringsValue("WireGuard", names)
-	}
-	if len(args) != 2 || args[0] != "up" && args[0] != "down" {
+		return ztHelper(args[1:], out)
+	case len(args) == 1 && args[0] == "scan":
+		return scan()
+	case len(args) == 2 && args[0] == "add":
+		return addWireGuard(args[1])
+	case len(args) == 2 && args[0] == "remove":
+		return remove(args[1])
+	case len(args) != 2 || args[0] != "up" && args[0] != "down":
 		return errors.New("bad request")
 	}
 	up := args[0] == "up"
@@ -253,45 +292,242 @@ func Helper(args []string, _ io.Writer) error {
 		return switchService(ztService, up)
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
-			return run(wireguard, "/uninstalltunnelservice", name)
+			return stopWireGuard(name)
 		}
-		for _, suffix := range []string{".conf.dpapi", ".conf"} {
-			if f := filepath.Join(wireguardDir(), name+suffix); exists(f) {
-				return run(wireguard, "/installtunnelservice", f)
-			}
+		if f := wireguardFile(name); f != "" {
+			return run(wireguard, "/installtunnelservice", f)
 		}
 	}
 	return errUnknown
 }
 
-// Import gives a file to OpenVPN. WireGuard takes them only in its own window.
+// WireGuard encrypts the files in its folder whenever its own window is open.
+var wireguardSuffixes = []string{".conf.dpapi", ".conf"}
+
+func wireguardFile(name string) string {
+	for _, suffix := range wireguardSuffixes {
+		if f := filepath.Join(wireguardDir(), name+suffix); exists(f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// scan leaves the names of the WireGuard connections for Find.
+func scan() error {
+	names := []string{}
+	for _, suffix := range wireguardSuffixes {
+		files, _ := filepath.Glob(filepath.Join(wireguardDir(), "*"+suffix))
+		for _, f := range files {
+			if n := strings.TrimSuffix(filepath.Base(f), suffix); !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+	}
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringsValue("WireGuard", names)
+}
+
+// addWireGuard copies a configuration to where only the administrator and
+// WireGuard itself can read it.
+func addWireGuard(path string) error {
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := checkWireGuard(name, string(b)); err != nil {
+		return err
+	}
+	if wireguardFile(name) != "" {
+		return fmt.Errorf("there is a network named %q already", name)
+	}
+	// WireGuard makes these folders when its window opens for the first time.
+	dir := wireguardDir()
+	for _, d := range []string{filepath.Dir(dir), dir} {
+		if exists(d) {
+			continue
+		}
+		if err := errors.Join(os.Mkdir(d, 0o700), onlyAdmins(d)); err != nil {
+			return err
+		}
+	}
+	file := filepath.Join(dir, name+".conf")
+	err = errors.Join(os.WriteFile(file, nil, 0o600), onlyAdmins(file))
+	if err == nil {
+		err = os.WriteFile(file, b, 0o600) // the key only after nobody else can read it
+	}
+	if err != nil {
+		os.Remove(file)
+		return err
+	}
+	return scan()
+}
+
+// onlyAdmins lets nobody but administrators and the system open a file or a
+// folder with what comes into it.
+func onlyAdmins(path string) error {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+}
+
+func checkWireGuard(name, text string) error {
+	if !nameRE.MatchString(name) || !conf.TunnelNameIsValid(name) {
+		return &config.Error{Code: "bad_vpn_name", Detail: name}
+	}
+	if _, err := conf.FromWgQuick(text, name); err != nil {
+		return &config.Error{Code: "vpn_file", Detail: err.Error()}
+	}
+	return nil
+}
+
+// stopWireGuard turns a connection off. WireGuard only marks its service as
+// deleted if that cannot stop at the moment, and then the connection stays on.
+func stopWireGuard(name string) error {
+	if err := switchService(wgService+name, false); err != nil {
+		return err
+	}
+	return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)
+}
+
+func remove(id string) error {
+	m, name := split(id)
+	if !nameRE.MatchString(name) && m == "wg" || filepath.Base(name) != name {
+		return errUnknown
+	}
+	if m == "ovpn" {
+		for _, dir := range openvpnFolders()[1:] {
+			if f := filepath.Join(dir, name+".ovpn"); exists(f) {
+				return os.Remove(f)
+			}
+		}
+	}
+	if m != "wg" || wireguardFile(name) == "" {
+		return errUnknown
+	}
+	if there, _ := state(wgService + name); there {
+		if err := stopWireGuard(name); err != nil {
+			return err
+		}
+	}
+	for f := wireguardFile(name); f != ""; f = wireguardFile(name) {
+		if err := os.Remove(f); err != nil {
+			return err
+		}
+	}
+	return scan()
+}
+
+// Import gives a file to WireGuard or OpenVPN.
 func Import(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	if strings.Contains(string(b), "[Interface]") {
-		if err := exec.Command(programFiles("WireGuard", "wireguard.exe")).Start(); err != nil {
-			return "", &config.Error{Code: "vpn_plugin"}
+		if !exists(programFiles("WireGuard", "wireguard.exe")) {
+			return "", &config.Error{Code: "vpn_no_app", Detail: "WireGuard"}
 		}
-		return "", &config.Error{Code: "vpn_own_window"}
+		if err := checkWireGuard(name, string(b)); err != nil {
+			return "", err
+		}
+		if known, _ := scanned(); slices.Contains(known, name) {
+			return "", &config.Error{Code: "vpn_name_taken", Detail: name}
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return "", err
+		}
+		_, err = elevate.Run(exe, "helper", "vpn", "add", path)
+		return "wg:" + name, err
 	}
 	if !exists(openvpnGUI()) {
-		return "", &config.Error{Code: "vpn_plugin"}
+		return "", &config.Error{Code: "vpn_no_app", Detail: "OpenVPN"}
 	}
-	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	to := filepath.Join(openvpnFolders()[0], name+".ovpn")
 	if openvpnFiles()[name] != "" {
 		return "", &config.Error{Code: "vpn_name_taken", Detail: name}
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+	// A folder of its own, as OpenVPN makes it, because files such as ca.crt often
+	// have the same name.
+	dir := filepath.Join(openvpnFolders()[0], name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	return "ovpn:" + name, os.WriteFile(to, b, 0o600)
+	for _, f := range openvpnParts(string(b)) {
+		part, err := os.ReadFile(filepath.Join(filepath.Dir(path), f))
+		if errors.Is(err, os.ErrNotExist) {
+			return "", &config.Error{Code: "vpn_part", Detail: f}
+		}
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, f), part, 0o600)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "ovpn:" + name, os.WriteFile(filepath.Join(dir, name+".ovpn"), b, 0o600)
 }
 
-// Remove is left to the programs that the connections belong to.
-func Remove(string) error { return errUnknown }
+// openvpnParts lists the files next to a configuration that it needs.
+func openvpnParts(text string) (out []string) {
+	for line := range strings.Lines(text) {
+		w := strings.Fields(line)
+		if len(w) < 2 || !slices.Contains([]string{"ca", "cert", "key", "pkcs12", "tls-auth", "tls-crypt", "tls-crypt-v2", "secret", "extra-certs", "crl-verify", "auth-user-pass"}, w[0]) {
+			continue
+		}
+		f := w[1]
+		if _, rest, ok := strings.Cut(line, `"`); ok { // a name with spaces
+			f, _, _ = strings.Cut(rest, `"`)
+		}
+		if f != "[inline]" && filepath.Base(f) == f && filepath.IsLocal(f) && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Remove deletes a connection.
+func Remove(id string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	m, name := split(id)
+	if file := openvpnFiles()[name]; m == "ovpn" && file != "" {
+		if _, on := openvpnOn(name); on {
+			if err := Set(exe, id, false); err != nil {
+				return err
+			}
+		}
+		if strings.HasPrefix(file, openvpnFolders()[0]) { // the user's own
+			b, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			if dir := filepath.Dir(file); dir != openvpnFolders()[0] {
+				for _, f := range openvpnParts(string(b)) {
+					os.Remove(filepath.Join(dir, f))
+				}
+				defer os.Remove(dir) // only if nothing else is there
+			}
+			return os.Remove(file)
+		}
+	}
+	_, err = elevate.Run(exe, "helper", "vpn", "remove", id)
+	return err
+}
 
 // Log returns the end of an OpenVPN connection's log.
 func Log(id string) ([]string, error) {

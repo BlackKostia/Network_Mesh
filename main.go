@@ -64,6 +64,9 @@ const usage = `Network_Mesh %s
 `
 
 func main() {
+	if len(os.Args) > 1 {
+		console()
+	}
 	defDir, err := config.DefaultDir()
 	if err != nil {
 		fatal(err)
@@ -71,6 +74,7 @@ func main() {
 	dir := flag.String("dir", cmp.Or(os.Getenv("NETWORK_MESH_DIR"), os.Getenv("TAILSCALE_MANY_DIR"), defDir), "data directory")
 	engine.Version = version
 	hidden := flag.Bool("hidden", false, "start in the tray")
+	flag.Bool("Embedding", false, "") // Windows adds it after a click on an old notification
 	flag.Usage = func() { fmt.Fprintf(os.Stderr, usage, version, defDir) }
 	flag.Parse()
 	ui, _ := fs.Sub(uiFiles, "ui")
@@ -97,7 +101,7 @@ func main() {
 	case "helper": // started as root by the password prompt
 		switch flag.Arg(1) {
 		case "vpn":
-			err = vpn.Helper(flag.Args()[2:], os.Stdout)
+			err = vpn.Helper(flag.Args()[2:], elevate.Output)
 		case "program": // in a network of its own, started by "run"
 			if flag.NArg() < 4 {
 				os.Exit(2)

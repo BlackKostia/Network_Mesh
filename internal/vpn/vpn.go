@@ -22,6 +22,9 @@ type VPN struct {
 	// window for them can be opened.
 	Edit bool `json:"edit,omitempty"`
 	Open bool `json:"open,omitempty"`
+	// Remove means that the connection can be deleted here although its settings
+	// cannot be changed.
+	Remove bool `json:"remove,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
 	// Devs are the network adapters of a running connection, as far as known.
