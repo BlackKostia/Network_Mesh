@@ -4,6 +4,9 @@ package netsetup
 
 import "io"
 
+// CanOrderNames tells whether OrderNames can work on this system.
+const CanOrderNames = false
+
 // OrderNames is not needed here: only Windows has a service that can help.
 func OrderNames(io.Writer, NamesOrder) bool { return false }
 

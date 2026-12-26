@@ -560,6 +560,11 @@ func Engine(m *engine.Manager) http.Handler {
 		m.RecoverySeen()
 		return nil, nil
 	})
+	post(mux, "device/seek", func(r *http.Request, in struct {
+		IP string `json:"ip"`
+	}) (any, error) {
+		return m.SeekNearby(r.Context(), in.IP)
+	})
 	post(mux, "device/look", func(r *http.Request, in struct{}) (any, error) {
 		m.LookNearby(r.Context())
 		return nil, nil

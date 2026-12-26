@@ -157,7 +157,8 @@ const MANUAL = {
           ["WireGuard", "Окремі адреси з налаштувань. Решту додайте за адресою."],
           ["OpenVPN, ZeroTier", "Мережа не каже, хто в ній є. Адреси дізнайтеся в адміністратора або в консолі ZeroTier і додайте їх."],
           ["Wi-Fi, Ethernet, Docker", "Пристрої, з якими комп'ютер уже спілкувався. **Знайти поруч** шукає інші."]], plain: true },
-        "**Знайти поруч** питає в пристроїв вашого Wi-Fi чи кабельної мережі їхню назву, тип і виробника. Пошук іде лише після натискання кнопки, триває кілька секунд і нічого не надсилає в інтернет.",
+        "**Знайти поруч** питає в пристроїв вашого Wi-Fi чи кабельної мережі їхню назву, тип і виробника. Пошук іде лише після натискання кнопки, триває до 15 секунд і нічого не надсилає в інтернет. Телефони, які нічого про себе не кажуть, мають позначку «Можливо, телефон».",
+        "**Не видно телефона?** Увімкніть на ньому екран і пошукайте ще раз. Якщо не допомогло, натисніть **Дізнатися чому** під списком і впишіть адресу з налаштувань Wi-Fi телефона. Часта причина: телефон під'єднаний до другого роутера, який має окрему мережу.",
         { names: [
           ["Принтер, Камера", "Пристрій сам повідомив, що він таке, або це видно з мережі, як у роутера."],
           ["Можливо, телефон", "Припущення за назвою, виробником чи службами. Наведіть на ці слова, щоб побачити, за чим саме."],
@@ -615,7 +616,8 @@ const MANUAL = {
           ["WireGuard", "Single addresses from the settings. Add others by address."],
           ["OpenVPN, ZeroTier", "The network does not tell who is in it. Ask the administrator or look in the ZeroTier console, and add the addresses."],
           ["Wi-Fi, Ethernet, Docker", "Devices the computer has already talked to. **Find nearby** looks for more."]], plain: true },
-        "**Find nearby** asks the devices of your Wi-Fi or cable network for their name, kind and maker. It runs only when you press the button and takes a few seconds, and nothing is sent to the internet.",
+        "**Find nearby** asks the devices of your Wi-Fi or cable network for their name, kind and maker. It runs only when you press the button and takes up to 15 seconds, and nothing is sent to the internet. Phones that tell nothing about themselves are marked “Maybe: phone”.",
+        "**Can't see a phone?** Turn on its screen and look again. If that does not help, press **Find out why** under the list and enter the address from the Wi-Fi settings of the phone. A common reason: the phone is connected to a second router with a separate network.",
         { names: [
           ["Printer, Camera", "The device itself said what it is, or the network shows it plainly, as with a router."],
           ["Maybe: phone", "A guess from the name, the maker or the services. Point at the words to see from what."],
