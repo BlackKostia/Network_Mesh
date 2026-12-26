@@ -17,6 +17,9 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
+// CanOrderNames tells whether OrderNames can work on this system.
+const CanOrderNames = true
+
 // OrderNames passes an order to the service. It is false if that is not
 // possible.
 func OrderNames(adapter io.Writer, o NamesOrder) bool {
