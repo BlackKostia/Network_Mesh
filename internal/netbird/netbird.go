@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"net/url"
 	"os"
@@ -108,8 +109,9 @@ func program() string {
 // ErrNone means that NetBird is not installed or its service does not run.
 var ErrNone = errors.New("NetBird is not there")
 
-// run returns what the command prints. Its warnings go elsewhere.
-var run = func(ctx context.Context, env []string, args ...string) (string, error) {
+// run returns what the command prints, and passes it on to live if that is not
+// nil. Its warnings go elsewhere.
+var run = func(ctx context.Context, live io.Writer, env []string, args ...string) (string, error) {
 	p := program()
 	if p == "" || !listens() {
 		return "", ErrNone
@@ -120,6 +122,9 @@ var run = func(ctx context.Context, env []string, args ...string) (string, error
 	hide(c)
 	var out, bad bytes.Buffer
 	c.Stdout, c.Stderr = &out, &bad
+	if live != nil {
+		c.Stdout = io.MultiWriter(&out, live)
+	}
 	if err := c.Run(); err != nil {
 		return out.String(), fmt.Errorf("NetBird: %s", cmp.Or(reason(bad.String()), err.Error()))
 	}
@@ -136,7 +141,7 @@ func reason(text string) string {
 
 // Ask reads the state.
 func Ask(ctx context.Context) (*Status, error) {
-	out, err := run(ctx, nil, "status", "--json")
+	out, err := run(ctx, nil, nil, "status", "--json")
 	if err != nil {
 		return nil, err
 	}
@@ -186,10 +191,10 @@ func Up(server, key string) error {
 	}
 	signing.stop = stop
 	signing.Unlock()
-	done := make(chan error, 1)
+	done, browser := make(chan error, 1), make(link, 1)
 	go func() {
 		defer stop()
-		_, err := run(ctx, env, args...)
+		_, err := run(ctx, browser, env, args...)
 		done <- err
 	}()
 	deadline := time.After(patience)
@@ -199,6 +204,8 @@ func Up(server, key string) error {
 		select {
 		case err := <-done:
 			return err
+		case <-browser:
+			return nil
 		case <-deadline:
 			return nil
 		case <-tick.C:
@@ -212,13 +219,27 @@ func Up(server, key string) error {
 	}
 }
 
-// patience is how long Up waits before it leaves the rest to the browser.
-var patience = 10 * time.Second
+// patience is how long Up waits for a slow server. NetBird itself gives up a
+// server that does not answer after half a minute, and says why.
+var patience = 45 * time.Second
+
+// link gets a signal when the command prints the address of the sign-in page.
+type link chan struct{}
+
+func (l link) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte("://")) {
+		select {
+		case l <- struct{}{}:
+		default:
+		}
+	}
+	return len(b), nil
+}
 
 // Down disconnects until the next Up or restart of the computer.
 func Down() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	_, err := run(ctx, nil, "down")
+	_, err := run(ctx, nil, nil, "down")
 	return err
 }

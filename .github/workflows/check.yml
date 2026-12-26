@@ -346,8 +346,9 @@ jobs:
           printf '%s\n' 'server:' '  listenAddress: ":8081"' "  exposedAddress: \"http://$ip:8081\"" "  authSecret: \"$(openssl rand -hex 16)\"" \
             '  dataDir: "/var/lib/netbird/"' '  disableAnonymousMetrics: true' '  disableGeoliteUpdate: true' '  auth:' "    issuer: \"http://$ip:8081/oauth2\"" \
             '  store:' '    engine: "sqlite"' "    encryptionKey: \"$(openssl rand -base64 32)\"" > nb.yaml
-          docker run -d --name nbserver -p 8081:8081 -p 3478:3478/udp -e NB_SETUP_PAT_ENABLED=true -v "$PWD/nb.yaml:/etc/netbird/config.yaml" netbirdio/netbird-server
-          api() { curl -fsS --retry 20 --retry-all-errors --retry-delay 2 -H 'Content-Type: application/json' "${@:2}" "http://$ip:8081/api/$1"; }
+          docker run -d --name nbserver -p 8081:8081 -p 3478:3478/udp -e NB_SETUP_PAT_ENABLED=true -v nbdata:/var/lib/netbird -v "$PWD/nb.yaml:/etc/netbird/config.yaml" netbirdio/netbird-server
+          set -o pipefail
+          api() { curl -fsS --retry 20 --retry-all-errors --retry-delay 2 -H 'Content-Type: application/json' "${@:2}" "http://$ip:8081/api/$1" || { docker logs nbserver >&2; return 1; }; }
           token=$(api setup -d '{"email":"a@example.com","password":"Example-Passw0rd","name":"A","create_pat":true}' | jq -r .personal_access_token)
           key=$(api setup-keys -H "Authorization: Token $token" -d '{"name":"k","type":"reusable","expires_in":86400,"auto_groups":[],"usage_limit":0}' | jq -r .key)
           docker run -d --name far --hostname far --cap-add NET_ADMIN --device /dev/net/tun -e NB_SETUP_KEY="$key" -e NB_MANAGEMENT_URL="http://$ip:8081" netbirdio/netbird

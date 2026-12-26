@@ -3,6 +3,7 @@ package netbird
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -48,19 +49,23 @@ func TestReason(t *testing.T) {
 func TestUp(t *testing.T) {
 	was, wait := run, patience
 	defer func() { run, patience = was, wait }()
-	patience = 100 * time.Millisecond
+	patience = 5 * time.Second
 
 	stopped := make(chan struct{}, 2)
-	run = func(ctx context.Context, env []string, args ...string) (string, error) {
+	run = func(ctx context.Context, live io.Writer, env []string, args ...string) (string, error) {
+		if args[0] == "up" {
+			io.WriteString(live, "Use this URL to log in:\nhttps://example.com/device\n")
+		}
 		<-ctx.Done() // the browser window stays open
 		stopped <- struct{}{}
 		return "", ctx.Err()
 	}
-	if err := Up("", ""); err != nil {
+	start := time.Now()
+	if err := Up("", ""); err != nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("does not leave the sign-in to the browser: %v", err)
 	}
 	var got string
-	run = func(ctx context.Context, env []string, args ...string) (string, error) {
+	run = func(ctx context.Context, live io.Writer, env []string, args ...string) (string, error) {
 		got = strings.Join(append(args, env...), " ")
 		return "", errors.New("wrong key")
 	}
