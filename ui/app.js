@@ -1401,6 +1401,7 @@ function aboutProgram(watch) {
       h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
       h("dt", {}, t("i_developer")), h("dd", {}, DEVELOPER),
+      h("dt", {}, t("i_ideas")), h("dd", {}, t("i_ideas_who")),
       h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
       h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
       h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),
