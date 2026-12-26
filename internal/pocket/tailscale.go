@@ -21,6 +21,8 @@ import (
 	"tailscale.com/net/tsaddr"
 	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
+
+	"network-mesh/internal/tsclose"
 )
 
 func init() {
@@ -73,7 +75,7 @@ func startTailscale(dir string, n Net, authKey, hostname string, changed func())
 func (t *tsNet) run(ctx context.Context) {
 	defer close(t.done)
 	// Close must not run at the same time as Start, so one goroutine does both.
-	defer t.srv.Close()
+	defer tsclose.Close(t.srv)
 	fail := func(err error) {
 		t.logf("start failed: %v", err)
 		t.mu.Lock()
