@@ -112,8 +112,9 @@ async function why() {
   process.exit(1);
 }
 // Presses the button of a question that Android asks.
-async function press(what, picture, button = /resource-id="android:id\/button1"/) {
+async function press(what, picture, button = /resource-id="android:id\/button1"/, done = () => false) {
   return await until(what, () => {
+    if (done()) return true;
     sh("uiautomator dump /sdcard/ui.xml");
     const nodes = sh("cat /sdcard/ui.xml").match(/<node [^>]*>/g) || [];
     const m = nodes.find(n => button.test(n))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
@@ -161,13 +162,18 @@ await reach("without the VPN", outHost, outPort, "outside");
 // The first start offers an icon for the home screen.
 sh(start);
 await press("Android offers the icon", "icon", /text="(Add automatically|Add to home screen|Додати автоматично|Додати на головний екран)"/i);
-await until("the icon is on the home screen", () => {
-  const lines = sh("dumpsys shortcut").split("\n").filter(l => /Pinned: open/.test(l));
-  return lines.length > 0 || sh("dumpsys shortcut").split("\n").filter(l => /inned|networkmesh/.test(l)).join("\n").slice(0, 600);
-});
 sh("input keyevent KEYCODE_HOME");
 await sleep(2000);
+// The launcher may put it on the next page.
+await until("the icon is on the home screen", () => {
+  sh("uiautomator dump /sdcard/ui.xml");
+  if (/(text|content-desc)="Network_Mesh"/.test(sh("cat /sdcard/ui.xml"))) return true;
+  const [w, h] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
+  sh(`input swipe ${w * 0.9 | 0} ${h >> 1} ${w * 0.1 | 0} ${h >> 1} 200`);
+  return "not there";
+});
 shot("home");
+sh("input keyevent KEYCODE_HOME");
 
 await openApp();
 await sleep(1500);
@@ -361,8 +367,10 @@ if (newer) {
   sh("input keyevent KEYCODE_BACK");
   await sleep(3000);
   if (!front() && !sh("dumpsys activity activities | grep ResumedActivity").includes("packageinstaller")) sh(start);
-  await press("Android asks about the update", "update-question");
-  await until("the new version is installed", () => sh(`dumpsys package ${app}`).includes("versionName=999.0.0"), 120);
+  // Since Android 12 an app may update itself without a question.
+  const installed = () => sh(`dumpsys package ${app}`).includes("versionName=999.0.0");
+  await press("Android agrees to the update", "update-question", undefined, () => sdk >= 31 && installed());
+  await until("the new version is installed", installed, 120);
   await everything("after the update: ");
   await until("the app says so", () => /Оновлено до версії 999|Updated to version 999/.test(sh("dumpsys notification --noredact")), 20);
   await openApp();
