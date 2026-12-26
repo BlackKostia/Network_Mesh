@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +46,53 @@ func TestZeroTierArguments(t *testing.T) {
 	for _, a := range [][]string{{"join", "../x"}, {"join"}, {"allowDNS", id, "2"}, {"dump", id}, {"set", id, "1"}} {
 		if ztCheck(a) == nil {
 			t.Error(a, "passed")
+		}
+	}
+}
+
+func TestTaken(t *testing.T) {
+	p := profile{}
+	p.set("vpn", "data", map[string]string{"ca": "/home/a/.cert/nm-openvpn/x-ca.pem", "key": "/home/a/.cert/nm-openvpn/x-key.pem", "remote": "vpn.example.net",
+		"cert": "/home/a/keys/own.pem", "ta": "/home/b/.cert/nm-openvpn/y-tls-auth.pem", "crl-verify-file": "/home/a/.cert/nm-openvpn/../../own.pem"})
+	got := p.taken("/home/a")
+	slices.Sort(got)
+	if want := []string{"/home/a/.cert/nm-openvpn/x-ca.pem", "/home/a/.cert/nm-openvpn/x-key.pem"}; !slices.Equal(got, want) {
+		t.Error(got)
+	}
+}
+
+// TestRemoveKeys needs a NetworkManager that may be played with, and a file
+// with the keys inside, as providers give it.
+func TestRemoveKeys(t *testing.T) {
+	file := os.Getenv("NM_TEST_FILE")
+	if file == "" {
+		t.Skip("NM_TEST_FILE is not set")
+	}
+	var ids []string
+	for range 2 { // both use the same files
+		id, err := Import(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	_, p, err := load(strings.TrimPrefix(ids[0], "nm:"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	files := p.taken(home)
+	if len(files) == 0 {
+		t.Fatal("no files")
+	}
+	for i, id := range ids {
+		if err := Remove(id); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if _, err := os.Stat(f); (err == nil) != (i == 0) {
+				t.Errorf("%s after %d: %v", f, i+1, err)
+			}
 		}
 	}
 }
