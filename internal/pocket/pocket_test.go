@@ -306,14 +306,25 @@ func newWireGuard(t *testing.T, addr, allowed, dns string) (*ustack, string, *de
 	if err := dev.Up(); err != nil {
 		t.Fatal(err)
 	}
-	now, err := dev.IpcGet()
-	if err != nil {
-		t.Fatal(err)
+	// It tells no port of its own choice without IPv6, and one that is free for
+	// IPv4 may be taken for IPv6.
+	port := 0
+	for try := 0; ; try++ {
+		free, err := net.ListenPacket("udp", labIP+":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port = free.LocalAddr().(*net.UDPAddr).Port
+		free.Close()
+		if err = dev.IpcSet(fmt.Sprintf("listen_port=%d\n", port)); err == nil {
+			break
+		}
+		if try == 9 {
+			t.Fatal(err)
+		}
 	}
-	_, now, _ = strings.Cut(now, "listen_port=")
-	port, _, _ := strings.Cut(now, "\n") // the system picked a free one
 	b64 := base64.StdEncoding.EncodeToString
-	return u, fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/24\nDNS = %s\n\n[Peer] # office\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = %s:%s\n", b64(csk), addr, dns, b64(pk), allowed, labIP, port), dev
+	return u, fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s/24\nDNS = %s\n\n[Peer] # office\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = %s:%d\n", b64(csk), addr, dns, b64(pk), allowed, labIP, port), dev
 }
 
 func pemOf(kind string, b []byte) string {
