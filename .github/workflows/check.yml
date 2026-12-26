@@ -56,7 +56,7 @@ jobs:
             dist/*.deb
             dist/newer/*.deb
             dist/network-mesh-setup-*.exe
-            dist/real.test*
+            dist/*.test*
             dist/proof.txt
           retention-days: 3
 
