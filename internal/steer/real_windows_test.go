@@ -1,6 +1,7 @@
 package steer
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tailscale/go-winio"
 	wgconn "github.com/tailscale/wireguard-go/conn"
 	"github.com/tailscale/wireguard-go/device"
 	"github.com/tailscale/wireguard-go/tun/netstack"
@@ -45,7 +47,7 @@ func TestMain(m *testing.M) {
 const query = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
 
 func ask(c net.Conn, network string) string {
-	c.SetDeadline(time.Now().Add(6 * time.Second))
+	c.SetDeadline(time.Now().Add(3 * time.Second))
 	q := "GET / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n"
 	if network == "udp" {
 		q = query
@@ -98,6 +100,14 @@ func act(a []string) string {
 		os.WriteFile(a[2], nil, 0o600)
 		time.Sleep(8 * time.Second)
 		return ask(c, "tcp")
+	case "flood":
+		c, err := net.Dial("tcp", a[1])
+		if err != nil {
+			return "error " + err.Error()
+		}
+		start := time.Now()
+		n, _ := io.Copy(io.Discard, c)
+		return fmt.Sprintf("%d MB/s", int(float64(n)/1e6/time.Since(start).Seconds()))
 	case "name":
 		ips, err := net.LookupHost(a[1])
 		if err != nil {
@@ -326,6 +336,59 @@ func (s *tunnel) Close() error {
 	return nil
 }
 
+// byPipe carries the packets through a named pipe, as from a service.
+func byPipe(t *testing.T, tun io.ReadWriteCloser) io.ReadWriteCloser {
+	const name = `\\.\pipe\NetworkMeshSteerProbe`
+	ln, err := winio.ListenPipe(name, &winio.PipeConfig{InputBufferSize: 1 << 20, OutputBufferSize: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := winio.DialPipe(name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	far, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	carry := func(w io.Writer, r io.Reader) {
+		b := make([]byte, 1<<16)
+		for {
+			n, err := r.Read(b)
+			if err != nil {
+				break
+			}
+			w.Write(b[:n])
+		}
+		tun.Close()
+		far.Close()
+	}
+	there := &framed{Conn: far, r: bufio.NewReaderSize(far, 1<<20)}
+	go carry(there, tun)
+	go carry(tun, there)
+	return &framed{Conn: c, r: bufio.NewReaderSize(c, 1<<20)}
+}
+
+type framed struct {
+	net.Conn
+	r *bufio.Reader
+	b []byte
+}
+
+func (f *framed) Read(p []byte) (int, error) {
+	var h [2]byte
+	if _, err := io.ReadFull(f.r, h[:]); err != nil {
+		return 0, err
+	}
+	return io.ReadFull(f.r, p[:binary.BigEndian.Uint16(h[:])])
+}
+
+func (f *framed) Write(p []byte) (int, error) {
+	f.b = append(binary.BigEndian.AppendUint16(f.b[:0], uint16(len(p))), p...)
+	return f.Conn.Write(f.b)
+}
+
 func TestRealSteer(t *testing.T) {
 	if os.Getenv("NM_REAL_STEER") == "" {
 		t.Skip("NM_REAL_STEER is not set")
@@ -398,6 +461,28 @@ func TestRealSteer(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
+	piped := false
+	flood, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := flood.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				b := make([]byte, 256<<10)
+				for range 4000 {
+					if _, err := c.Write(b); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
 	var mu sync.Mutex
 	unknown, names := map[string]int{}, map[string]int{}
 	pick := func(network string, src, dst netip.AddrPort) *Way {
@@ -411,14 +496,19 @@ func TestRealSteer(t *testing.T) {
 			names[fmt.Sprintf("%s asks %v", filepath.Base(path), dst)]++
 		}
 		mu.Unlock()
-		switch strings.ToLower(path) {
-		case file("a"):
+		switch filepath.Base(path) {
+		case "a.exe":
 			return through("vpnA")
-		case file("b"):
+		case "b.exe":
 			return through("vpnB")
 		}
 		if pid == 0 {
 			return nil
+		}
+		if dst.Addr() == netip.MustParseAddr("198.51.100.7") {
+			return &Way{Dial: func(ctx context.Context, _ netip.AddrPort) (net.Conn, error) {
+				return net.Dial("tcp", flood.Addr().String())
+			}}
 		}
 		return through(phys)
 	}
@@ -471,7 +561,11 @@ func TestRealSteer(t *testing.T) {
 			t.Fatal(err)
 		}
 		tun := &tunnel{Session: session, quit: make(chan struct{})}
-		s, err := New(tun, 9000, pick)
+		var use io.ReadWriteCloser = tun
+		if piped {
+			use = byPipe(t, tun)
+		}
+		s, err := New(use, 9000, pick)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,9 +578,14 @@ func TestRealSteer(t *testing.T) {
 			time.Sleep(2 * time.Second)
 		}
 	}
+	otherHeld := make(chan string)
+	os.Remove(`C:\steer\held2`)
+	go func() { otherHeld <- run("other", "hold 1.1.1.1:80 C:\\steer\\held2") }()
+	time.Sleep(time.Second)
 	stop := start()
 	defer Guard(0, nil)
 	t.Log("a connection from before the rule:", <-held)
+	t.Log("one of another program from then:", <-otherHeld)
 	check("rules on", "a", all, "vpnA vpnA vpnA vpnA")
 	check("rules on", "b", all, "vpnB vpnB vpnB vpnB")
 	check("rules on", "other", all, "direct direct any any")
@@ -506,6 +605,18 @@ func TestRealSteer(t *testing.T) {
 	t.Log("who asks for names:", names)
 	mu.Unlock()
 	speed("through the adapter")
+	for _, pipe := range []bool{false, true} {
+		if pipe {
+			stop()
+			piped = true
+			stop = start()
+		}
+		for _, do := range []string{"flood 198.51.100.7:80", "flood 198.51.100.7:80"} {
+			t.Logf("most that the adapter carries, by pipe %v: %s", pipe, run("other", do))
+		}
+		check("again", "a", all, "vpnA vpnA vpnA vpnA")
+	}
+	t.Log("the same without the adapter:", run("other", "flood "+flood.Addr().String()))
 	t.Log(ps(t, "ping -n 2 1.1.1.1 | Out-String"))
 
 	down("vpnA")
