@@ -79,7 +79,7 @@ A bridge opens a port, a whole device or a subnet, between any kinds of networks
 | Join and leave ZeroTier networks | Yes | Yes | Yes |
 | Change the settings of WireGuard and OpenVPN | Yes | In their own apps | In their own apps |
 
-The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier everywhere. On Linux, a change to a running VPN is undone unless you confirm it.
+The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier everywhere. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 
