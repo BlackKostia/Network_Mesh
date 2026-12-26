@@ -72,6 +72,7 @@
       { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link" },
       { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
     ],
+    routers: [],
     vpnNames: {},
     reserves: [{ id: "r1", name: "database", enabled: true, active: 0, ways: [{ net: "work", host: "database.work-example.ts.net", state: "ok" }, { net: "nm:office", host: "10.20.0.11", state: "ok" }] }],
     conflicts: [],
@@ -92,6 +93,15 @@
     settings: { proxyEnabled: true, proxyPort: 11055, allowDirect: false, keepRunning: true, language: lang, notify: true, updates: true, allApps: true },
     net: { supported: true, pending: false, plan: {} },
   };
+  // The router, which the visitor can add with any password.
+  const homeRouter = {
+    id: "rt1", name: L("Home router", "Домашній роутер"), net: "if:wlan0", host: "192.168.1.1", kind: "tplink", user: "admin", model: "Archer AX53",
+    traits: { timer: false, whole: true, user: false }, state: "on", seen: inDays(0), inWindow: false,
+    group: { on: true, from: "22:00", to: "07:00", days: [0, 1, 2, 3, 4], devices: [], new: false },
+    clients: [["phone", 41, L("Emma's phone", "Телефон Марійки"), 1], ["tablet", 42, L("Emma's tablet", "Планшет Марійки"), 1], ["console", 50, "PlayStation", 1], ["phone", 20, L("My phone", "Мій телефон")], ["tv", 34, L("Living room TV", "Телевізор у вітальні")], ["", 77, "", 0, 1]]
+      .map(([kind, ip, name, group, isNew]) => ({ mac: "02:00:5e:00:53:" + ip, ip: "192.168.1." + ip, name, given: name, near: { ip: "192.168.1." + ip, kind, by: "name", hidden: !kind }, online: true, group: !!group, new: !!isNew })),
+  };
+  const kids = (r) => { r.group.devices = r.clients.filter((c) => c.group).map((c) => c.mac); };
   // Another computer, which the visitor can add with any code.
   const garage = { id: "c1", name: "garage-pc", net: "home", online: true };
   const farState = {
@@ -236,6 +246,14 @@
       ];
       state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
     },
+    "router/find": async () => { await later(900); return { host: homeRouter.host, kind: "tplink", traits: homeRouter.traits }; },
+    "router/save": async (r) => { await later(700); homeRouter.name = r.name; kids(homeRouter); state.routers = [homeRouter]; return { id: homeRouter.id }; },
+    "router/remove": () => { state.routers = []; },
+    "router/look": async () => { await later(400); },
+    "router/pause": async ({ macs, until }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: true, blocked: true, until, new: false }); },
+    "router/resume": async ({ macs }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: false, blocked: false, until: undefined }); },
+    "router/group": ({ group }) => { homeRouter.group = group; for (const c of homeRouter.clients) c.group = group.devices.includes(c.mac); },
+    "router/device": ({ mac, name, group }) => { Object.assign(homeRouter.clients.find((c) => c.mac === mac), { name, given: name, group, new: false }); kids(homeRouter); },
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },

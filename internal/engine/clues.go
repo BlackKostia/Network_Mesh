@@ -171,15 +171,15 @@ var nameKinds = []struct {
 	is   *regexp.Regexp
 	kind string
 }{
-	{word(`iphone\d*|android|pixel|redmi|poco|oneplus|galaxy|smartphone|phone|honor`), kPhone},
-	{word(`ipad\d*|tablet|tab`), kTablet},
-	{word(`macbook(pro|air)?|imac|macmini|mac|desktop|laptop|notebook|thinkpad|ideapad|pc|workstation|raspberrypi|ubuntu|debian`), kComputer},
-	{word(`printer|laserjet|officejet|deskjet|envy|ecotank|pixma|mfp|npi[0-9a-f]{6}|brn[0-9a-f]{12}|brw[0-9a-f]{12}|epson[0-9a-f]{6}`), kPrinter},
-	{word(`camera|cam\d*|ipcam|ipc|webcam|doorbell|nvr|dvr`), kCamera},
-	{word(`tv|bravia|webostv|chromecast|appletv|roku|firetv|smarttv`), kTV},
+	{word(`iphone\d*|android|pixel|redmi|poco|oneplus|galaxy|smartphone|phone|honor|телефон|смартфон|айфон`), kPhone},
+	{word(`ipad\d*|tablet|tab|планшет|айпад`), kTablet},
+	{word(`macbook(pro|air)?|imac|macmini|mac|desktop|laptop|notebook|thinkpad|ideapad|pc|workstation|raspberrypi|ubuntu|debian|ноутбук|ноут|комп|комп['’]ютер`), kComputer},
+	{word(`printer|laserjet|officejet|deskjet|envy|ecotank|pixma|mfp|npi[0-9a-f]{6}|brn[0-9a-f]{12}|brw[0-9a-f]{12}|epson[0-9a-f]{6}|принтер`), kPrinter},
+	{word(`camera|cam\d*|ipcam|ipc|webcam|doorbell|nvr|dvr|камера`), kCamera},
+	{word(`tv|bravia|webostv|chromecast|appletv|roku|firetv|smarttv|телевізор|тв`), kTV},
 	{word(`speaker|soundbar|homepod|sonos|echo`), kAudio},
 	{word(`nas|diskstation|synology|qnap|truenas|openmediavault`), kStorage},
-	{word(`playstation|ps[345]|xbox|nintendo`), kConsole},
+	{word(`playstation|ps[345]|xbox|nintendo|приставка`), kConsole},
 	{word(`router|gateway|openwrt|keenetic|mikrotik|fritz|archer`), kRouter},
 	{word(`esp|shelly\w*|tasmota\w*|sonoff|roborock|vacuum|bulb|thermostat|hue`), kHome},
 }

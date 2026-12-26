@@ -277,4 +277,3 @@ function drawChart() {
   });
   if (hover != null) point(points.findIndex((p) => p[0] === hover));
 }
-addEventListener("resize", drawChart);
