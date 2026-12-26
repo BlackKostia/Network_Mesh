@@ -34,8 +34,34 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.click("#nav-networks");
     await page.click(`[id="net-nm:office"]`);
     await shot("networks");
+    await page.click(`[id="net-ts:"]`);
+    await shot("official");
     await page.click("#nav-devices");
     await shot("devices");
+    // Pauses of the internet through the router.
+    await page.evaluate(() => routerForm(null, "192.168.1.1"));
+    await page.clock.runFor(1200);
+    await page.fill("[name=password]", "example");
+    await page.click("#dialog .actions .primary");
+    await page.clock.runFor(1500);
+    const pause = async (ip, choice) => {
+      await page.click(`.devices.internet tr:has-text("${ip}") button.quiet`);
+      if (choice === "shot") {
+        await page.click(".times button:nth-child(4)");
+        await shot("pause");
+      } else await page.click(`.times button:nth-child(${choice})`);
+      await page.click("#dialog .actions .primary");
+      await page.clock.runFor(1500);
+    };
+    await pause("192.168.1.50", 2);
+    await page.clock.runFor(4000); // the message goes away
+    await pause("192.168.1.41", "shot");
+    await page.clock.runFor(4000);
+    if (await page.locator(".internet .pill.warn").count() !== 2) throw new Error("No pauses");
+    await shot("router");
+    await page.click(".router button:not(.quiet)");
+    await shot("timetable");
+    await page.keyboard.press("Escape");
     await page.click("#nav-bridges");
     await page.click(".choices button:nth-child(2)"); // the invitations
     if (!await page.locator(".list .item").count()) throw new Error("No invitations");
@@ -47,6 +73,11 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.clock.runFor(500);
     await page.click(".choices button:nth-child(4)");
     await shot("statistics");
+    await page.click("#nav-check");
+    await page.fill("#why-text", "nas:5000");
+    await page.click(".why form button");
+    await page.clock.runFor(1000);
+    if (!await page.locator(".why .steps li").count()) throw new Error("No answer to why something does not work");
     // Another computer in the same window.
     await page.click("#nav-settings");
     await page.evaluate(() => addComputer());

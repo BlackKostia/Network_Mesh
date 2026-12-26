@@ -32,7 +32,7 @@
     <a class="button plain" href="../try/?lang=uk">Спробувати в браузері</a>
   </div>
   <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
-  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 58 секунд, без звуку"></video>
+  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 70 секунд, без звуку"></video>
 </div></div>
 
 <main class="wrap">
@@ -60,7 +60,7 @@
           <li>З'єднуйте будь-які мережі, зокрема Wi-Fi, Ethernet і Docker.</li>
         </ul>
       </div>
-      <img src="../img/map.uk.webp" width="2200" height="1760" loading="lazy" alt="Карта мостів: угорі шість мереж різних видів, посередині цей комп'ютер із двома мостами, внизу Docker і Wi-Fi">
+      <img src="../img/map.uk.webp" width="2200" height="1760" loading="lazy" alt="Карта мостів: угорі сім мереж різних видів, посередині цей комп'ютер із двома мостами, внизу Docker і Wi-Fi">
     </div>
     <div class="show turned">
       <div class="side">
@@ -70,6 +70,39 @@
         <p>У двох мережах може бути пристрій <code>nas</code> або однакові адреси. Кожен пристрій Tailscale чи Headscale має на вашому комп'ютері власну сталу адресу, тому вони не заважають один одному.</p>
       </div>
       <img src="../img/devices.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв із трьох мереж з адресами та станом з'єднання">
+    </div>
+    <div class="show">
+      <div class="side">
+        <h2>Ваш звичайний Tailscale у тому самому списку</h2>
+        <p>Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа та пристрої теж є тут, з позначкою «Системна». Один перемикач вмикає й вимикає її для всього комп'ютера, зокрема у швидкому вікні та в режимах.</p>
+        <p>Обліковий запис і налаштування лишаються в самій програмі Tailscale.</p>
+      </div>
+      <img src="../img/official.uk.webp" width="2200" height="1380" loading="lazy" alt="Мережа офіційної програми Tailscale з позначкою «Системна» поруч із мережами інших видів">
+    </div>
+  </section>
+
+  <section id="pause">
+    <div class="show turned">
+      <div class="side">
+        <h2>Вимкніть дітям інтернет на ніч</h2>
+        <p>Зробіть паузу телефону, приставці чи телевізору на годину, до ранку або щовечора за розкладом. На самих пристроях нічого не встановлюють: Network_Mesh на вашому комп'ютері просить про це роутер.</p>
+        <ul>
+          <li>Один пристрій або вся група «Діти».</li>
+          <li>У списку видно, хто має інтернет, а хто ні.</li>
+          <li>Пароль роутера лишається на вашому комп'ютері.</li>
+        </ul>
+      </div>
+      <img src="../img/pause.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв домашньої мережі Wi-Fi: два з них без інтернету, один до 07:00">
+    </div>
+    <div class="how">
+      <h3>Як працює пауза</h3>
+      <ol>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="Network_Mesh на комп'ютері з натиснутою кнопкою"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>Ви вибираєте пристрій і час</h4><p>У «Пристроях» натисніть біля нього «Пауза…» або задайте розклад для групи.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="Стрілка від комп'ютера до роутера"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>Програма звертається до роутера</h4><p>Вона входить із паролем від сторінки налаштувань роутера.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="Роутер зупиняє телефон і пропускає ноутбук"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>Роутер зупиняє цей пристрій</h4><p>Решта лишається в інтернеті. Коли час мине, інтернет повернеться.</p></li>
+      </ol>
+      <p><strong>Які роутери.</strong> TP-Link і Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear та FRITZ!Box. На справжній системі поки перевірено лише OpenWrt. Решту випробувано на імітаціях, тому в програмі вони мають позначку «Пробна підтримка». Більшість роутерів, які видають провайдери, поки не підходять.</p>
+      <p><strong>Чого чекати.</strong> Лише OpenWrt і MikroTik закінчують паузу самі. З рештою комп'ютер має бути ввімкнений, коли пауза починається й закінчується. Мобільний інтернет роутер не вимикає.</p>
     </div>
   </section>
 
@@ -132,7 +165,7 @@
       <tr><th>Права адміністратора</th><td>Для підключення мереж не потрібні. Режим «Для всіх програм» і деякі мости один раз питають пароль.</td></tr>
       <tr><th>Безпека</th><td>Незалежної перевірки ще не було. Міст відкриває шлях у мережу, тож переконайтеся, що її власник не проти.</td></tr>
       <tr><th>macOS</th><td>Нова версія. Мости до всього пристрою чи підмережі працюють лише для цього комп'ютера, а параметри інших VPN змінюються в їхніх програмах.</td></tr>
-      <tr><th>Android</th><td>Нова версія. Тримає ввімкненими одночасно мережі всіх цих видів. Для мостів потрібен комп'ютер.</td></tr>
+      <tr><th>Android</th><td>Нова версія. Тримає ввімкненими одночасно мережі всіх цих видів. Для мостів і пауз інтернету потрібен комп'ютер.</td></tr>
     </table>
   </section>
 </main>
