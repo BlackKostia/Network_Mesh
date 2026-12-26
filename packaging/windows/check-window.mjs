@@ -87,6 +87,28 @@ await call("program/remove", { id: rule });
 await call("host/forget", { id: rule });
 check("the shortcut is gone", ps(`@(Get-ChildItem "${link}" -ErrorAction SilentlyContinue).Count`) === "0");
 
+// The desktop of this computer: what is missing, set up, and off again.
+const rdp = { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" };
+const ourRules = () => ps("@(Get-NetFirewallRule -DisplayName 'Network_Mesh Remote Desktop' -ErrorAction SilentlyContinue).Count");
+const denied = () => ps("(Get-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server').fDenyTSConnections");
+const picture = async name => {
+  await page.evaluate(() => document.querySelector("#desktop").scrollIntoView({ block: "center" }));
+  await sleep(300);
+  console.log(`::group::${name}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
+};
+let desk = await call("host/desktop", {});
+check("remote desktop is off", desk.can && !desk.on && !desk.firewall && desk.member && desk.user.includes("\\"), JSON.stringify(desk));
+const silent = await call("host/connect", rdp).catch(e => e.message);
+check("a computer that does not accept is noticed", /no_desktop/.test(silent), JSON.stringify(silent));
+await page.click("#nav-settings");
+await page.click("#desk-on");
+check("nothing changes before the consent", denied() === "1" && ourRules() === "0");
+await page.click("dialog .primary");
+await until("remote desktop is set up", async () => { desk = await call("host/desktop", {}); return desk.on && desk.service && desk.firewall; });
+check("only private networks may", ourRules() === "2" && !/Any/.test(ps("(Get-NetFirewallRule -DisplayName 'Network_Mesh Remote Desktop' | Get-NetFirewallAddressFilter).RemoteAddress")), ourRules());
+await page.waitForSelector("#desk-off");
+await picture("desktop-on");
+
 // SSH that cannot connect leaves its message on the screen, and the remote
 // desktop asks for the password of the right user. The screenshot shows both.
 await call("host/connect", { kind: "ssh", profile: "if:nm-window", host: "10.70.0.1", port: 9, user: "someone" });
@@ -94,11 +116,17 @@ await until("the window of ssh stays", async () => { await sleep(4000); return p
 ps("(New-Object -ComObject WScript.Shell).AppActivate('cmd.exe')");
 const shot = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $m = New-Object System.IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`;
 console.log(`::group::ssh.jpg\n${ps(shot)}\n::endgroup::`);
-await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
+await call("host/connect", rdp);
 await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
 
 ps("Stop-Process -Force -Name mstsc; Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -match HostKeyAlias | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }");
 await sleep(1500);
+
+await page.click("#desk-off");
+await page.click("dialog .primary");
+await until("remote desktop is off again", async () => { desk = await call("host/desktop", {}); return !desk.on && !desk.firewall && denied() === "1" && ourRules() === "0"; });
+await page.waitForSelector("#desk-on");
+await picture("desktop-off");
 
 // The quick window by the clock. What a click on the icon sends is sent here.
 const win = `Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W {

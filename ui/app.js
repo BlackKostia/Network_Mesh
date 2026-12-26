@@ -1448,6 +1448,7 @@ function settingsPage() {
           },
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      desktopSettings(),
       computersSettings(),
       h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
         state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),

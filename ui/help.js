@@ -167,6 +167,19 @@ const MANUAL = {
         { tip: "На самому пристрої SSH або віддалений стіл мають бути ввімкнені." },
         { go: "devices" },
       ]],
+      ["desktop", "Відкрити робочий стіл комп'ютера з Windows", "Віддалений стіл: налаштувати й під'єднатися", [
+        "Стіл можна відкрити з будь-якого пристрою, але сам комп'ютер з Windows має це дозволяти. Типово доступ вимкнено.",
+        "**На комп'ютері, до якого під'єднуються**",
+        ["Відкрийте Network_Mesh, сторінку **Налаштування**, розділ **Віддалений робочий стіл**.", "Програма покаже, чого бракує. Натисніть **Налаштувати** й прочитайте, що зміниться.", "Підтвердьте запит Windows.", "Якщо мережу підключає сам Network_Mesh, увімкніть її тут само, у списку **Відкрити також із цих мереж**."],
+        "**На іншому пристрої**",
+        ["Відкрийте **Пристрої**, знайдіть комп'ютер і натисніть **Під'єднатися**.", "Введіть ім'я, яке показує той комп'ютер, і пароль облікового запису."],
+        { names: [
+          ["Windows Home", "Не приймає підключень. Під'єднуватися з неї до інших можна."],
+          ["PIN-код", "Не підходить. Потрібен пароль облікового запису, а для входу через Microsoft пароль від нього."],
+          ["Без пароля", "Windows не пустить. Спершу задайте пароль."]], plain: true },
+        { warn: "Не відкривайте віддалений стіл в інтернет через роутер. Під'єднуйтеся через свою мережу або VPN." },
+        { go: "settings" },
+      ]],
       ["spare", "Щоб зв'язок не зник, коли мережа впаде", "Запасні шляхи до пристрою", [
         "Сервер часто доступний кількома мережами: через Tailscale, через робочий VPN і вдома через Wi-Fi. Об'єднайте ці шляхи, і програма сама вибиратиме той, який працює.",
         { flow: ["Програма", "nas.tsm", "Tailscale або WireGuard", "Сервер"] },
@@ -566,6 +579,19 @@ const MANUAL = {
         "**Add device** keeps an address with a name. The program tests by itself whether it answers. A device may forbid the test, so “No answer” does not always mean that it is off.",
         { tip: "SSH or remote desktop must be turned on on the device itself." },
         { go: "devices" },
+      ]],
+      ["desktop", "Open the desktop of a Windows computer", "Remote desktop: set it up and connect", [
+        "Any device can open the desktop, but the Windows computer has to allow it. At first the access is off.",
+        "**On the computer that you connect to**",
+        ["Open Network_Mesh, the page **Settings**, the section **Remote desktop**.", "The program shows what is missing. Press **Set up** and read what will change.", "Confirm the prompt of Windows.", "If Network_Mesh itself connects the network, turn it on in the same place, in the list **Open it from these networks too**."],
+        "**On the other device**",
+        ["Open **Devices**, find the computer and press **Connect**.", "Enter the name that the computer shows, and the password of the account."],
+        { names: [
+          ["Windows Home", "Does not accept connections. You can connect from it to others."],
+          ["PIN", "Does not work. You need the password of the account, or of the Microsoft account if you sign in with one."],
+          ["No password", "Windows lets nobody in. Set a password first."]], plain: true },
+        { warn: "Do not open remote desktop to the internet on your router. Connect through your own network or a VPN." },
+        { go: "settings" },
       ]],
       ["spare", "Stay connected when a network fails", "Spare ways to a device", [
         "A server is often reachable through several networks: through Tailscale, through a VPN at work, and over Wi-Fi at home. Join these ways, and the program picks the one that works.",

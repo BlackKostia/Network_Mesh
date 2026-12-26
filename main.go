@@ -27,6 +27,7 @@ import (
 	"network-mesh/internal/api"
 	"network-mesh/internal/autostart"
 	"network-mesh/internal/config"
+	"network-mesh/internal/desktop"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/journal"
@@ -108,6 +109,8 @@ func main() {
 			}
 			programs.Inside(*dir, flag.Arg(2), flag.Args()[3:])
 			os.Exit(1) // it has reported the error
+		case "desktop":
+			err = desktop.Helper(flag.Args()[2:])
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":

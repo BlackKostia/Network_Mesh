@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/desktop"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
@@ -98,9 +99,16 @@ type Host struct {
 	InstallUpdate func() error
 	VPN           *VPNHost
 	Programs      *ProgramsHost
+	Desktop       *DesktopHost // nil if this is not Windows
 	// Permit asks for the administrator's password and sets up the network.
 	// With force, it does so again although nothing seems to be missing.
 	Permit func(force bool) error
+}
+
+// DesktopHost looks after the access to the Windows desktop of this computer.
+type DesktopHost struct {
+	Look func() (desktop.State, error)
+	Set  func(on bool) error
 }
 
 // VPNHost controls the other VPNs of the computer.
@@ -128,6 +136,8 @@ type Remote struct {
 	Host    string `json:"host"`
 	User    string `json:"user"`
 	Port    uint16 `json:"port"`
+	// Force opens a desktop although the device does not answer.
+	Force bool `json:"force"`
 }
 
 // Session is the request for a temporary local port.
@@ -235,6 +245,10 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		return nil, host.Connect(in)
 	})
+	if d := host.Desktop; d != nil {
+		post(mux, "host/desktop", func(r *http.Request, in struct{}) (any, error) { return d.Look() })
+		post(mux, "host/desktopset", set(d.Set))
+	}
 	if p := host.Programs; p != nil {
 		type input struct {
 			ID      string `json:"id"`
