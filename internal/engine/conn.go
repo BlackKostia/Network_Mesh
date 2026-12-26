@@ -21,6 +21,7 @@ import (
 	"tailscale.com/tsnet"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/tsclose"
 )
 
 // ErrNotInNetwork means that an address does not belong to the network it was
@@ -126,7 +127,7 @@ func (c *conn) logLines() []string {
 func (c *conn) run(ctx context.Context) {
 	defer close(c.done)
 	// Close must not run at the same time as Start, so one goroutine does both.
-	defer c.srv.Close()
+	defer tsclose.Close(c.srv)
 	if err := c.srv.Start(); err != nil {
 		c.logf("start failed: %v", err)
 		c.mu.Lock()
