@@ -68,6 +68,7 @@ async function openApp() {
 async function js(expression) {
   // A page that is not on the screen sleeps. The home screen of a slow emulator
   // comes up over the app as late as a minute after the start.
+  for (let i = 0; ready && i < 5 && !front(); i++) await sleep(1000); // Android's question about the VPN is just closing
   if (ready && !front()) {
     console.log("the app was not on the screen");
     await openApp();
@@ -129,7 +130,7 @@ const agreed = await until("Android asks about the VPN", () => {
   return true;
 });
 if (!agreed) { shot("no-question"); throw new Error("no VPN without the user's yes\n" + trouble()); }
-await until("all five networks are on", () => allOn(Object.values(id)), 90);
+if (!await until("all five networks are on", () => allOn(Object.values(id)), 90)) { shot("not-on"); throw new Error("nothing to check\n" + trouble()); }
 await until("the phone has the VPN", async () => (await ask("state")).vpn === true);
 await js("refresh(true)");
 shot("on");
