@@ -348,7 +348,7 @@ const (
 func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip.Addr) (byFile bool) {
 	m.mu.Lock()
 	n, a := &m.names, m.adapter
-	if a == nil || m.book == nil {
+	if a == nil || !netsetup.CanOrderNames || m.book == nil {
 		m.mu.Unlock()
 		return false
 	}
