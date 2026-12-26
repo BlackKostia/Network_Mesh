@@ -319,6 +319,7 @@ func Import(path string) (string, error) {
 		return "", nil
 	}
 	if _, err := system("nmcli", "connection", "modify", "uuid", id, "connection.autoconnect", "no"); err != nil {
+		system("nmcli", "connection", "delete", "uuid", id) // or it would start by itself
 		return "", err
 	}
 	if kind == "wireguard" {

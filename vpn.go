@@ -50,8 +50,6 @@ func (w *window) setVPN(id string, on bool) error {
 	return declined(err)
 }
 
-// importVPN lets the user choose a configuration file.
-// It can also be given a text, for a WireGuard connection that was typed in.
 // importVPN adds a connection. With key, the public part of the key that waits
 // for a new connection, that key goes into the text.
 func (w *window) importVPN(dir, name, text, key string) (id string, err error) {
@@ -65,6 +63,8 @@ func (w *window) importVPN(dir, name, text, key string) (id string, err error) {
 	return id, err
 }
 
+// addVPN lets the user choose a configuration file.
+// It can also be given a text, for a WireGuard connection that was typed in.
 func (w *window) addVPN(name, text string) (string, error) {
 	if text != "" {
 		if !vpnNameRE.MatchString(name) {

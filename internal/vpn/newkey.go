@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,5 +87,11 @@ func UseKey(dir, public, text string, add func(string) error) error {
 	if err := add(before + "[Interface]\nPrivateKey = " + private + "\n" + after); err != nil {
 		return err
 	}
-	return os.Remove(keyFile(dir))
+	if os.Remove(keyFile(dir)) != nil {
+		// Something holds the file. An empty one makes NewKey start afresh.
+		if err := config.WriteFile(keyFile(dir), nil); err != nil {
+			log.Printf("the used key of WireGuard could not be deleted: %v", err)
+		}
+	}
+	return nil
 }
