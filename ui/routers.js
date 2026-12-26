@@ -89,8 +89,9 @@ function removeRouter(r, force) {
   $("dialog").querySelector(".primary").classList.add("danger");
 }
 
-// routerForm adds a router, or changes how to get in.
-async function routerForm(r, host) {
+// routerForm adds a router, or changes how to get in. A device that waits for
+// its pause comes next.
+async function routerForm(r, host, waits) {
   let found = r ? { host: r.host, kind: r.kind } : null, manual = !!r;
   const form = dialog(t(r ? "rt_edit" : "rt_add"), [h("div", { className: "body" }, h("p", { className: "dim" }, t("rt_finding")))], async (f) => {
     if (!found) return;
@@ -99,6 +100,7 @@ async function routerForm(r, host) {
     toast(t("rt_ready"));
     await refresh(true);
     inNetwork = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? inNetwork; // where the pauses are
+    if (waits) pauseFound(waits);
   });
   const go = form.querySelector(".actions .primary"), box = form.querySelector(".body");
   go.textContent = t(r ? "save" : "rt_connect");
@@ -107,6 +109,7 @@ async function routerForm(r, host) {
     const card = !manual && found.kind;
     const usual = { openwrt: "root", fritzbox: "" }[kind] ?? "admin";
     box.replaceChildren(...[
+      waits && h("p", { className: "dim" }, t("rt_first", waits.name)),
       card && h("div", { className: "router" }, h("span", { className: "what" }, icon("k_router")),
         h("div", { className: "grow" }, h("strong", {}, rtKind(kind)), h("div", { className: "dim small" }, t("rt_found", found.host), " ", h("button", { type: "button", className: "link", onclick: () => { manual = true; draw(); } }, t("rt_other")))),
         !RT_TESTED.includes(kind) && h("span", { className: "pill warn" }, t("rt_trial")),
@@ -156,6 +159,7 @@ function pauseForm(d) {
   const name = (k) => k === "morning" ? t("rt_morning", morning) : t("rt_for_" + k);
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
     c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => x.name || x.mac).join(", ")),
+    kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
@@ -220,11 +224,32 @@ function routerDeviceForm(d) {
   ], (f) => api("router/device", { id: d.router.id, mac: c.mac, name: f.get("name").trim(), group: !!f.get("group") }));
 }
 
-const routerItems = (d) => d.client ? [
-  d.client.paused || d.client.blocked ? [t("rt_enable_m"), t("rt_enable_t"), () => resume(d)] : null,
-  [t("rt_pause"), t("rt_pause_m"), () => pauseForm(d)],
-  [t("rt_device"), t("rt_device_t"), () => routerDeviceForm(d)],
-] : !far && d.near?.gateway && !(state.routers || []).some((r) => r.host === d.host) ? [[t("rt_offer"), t("rt_offer_t"), () => routerForm(null, d.host)]] : [];
+function routerItems(d) {
+  if (d.client) return [
+    d.client.paused || d.client.blocked ? [t("rt_enable_m"), t("rt_enable_t"), () => resume(d)] : null,
+    [t("rt_off_m"), t("rt_pause_m"), () => pauseForm(d)],
+    [t("rt_device"), t("rt_device_t"), () => routerDeviceForm(d)],
+  ];
+  if (far || !d.net.computer) return []; // in a VPN no router of the user stands between
+  const gate = (state.nearby || []).find((x) => x.gateway && isNet(d.net, x.net)), r = routersIn(d.net)[0];
+  if (d.host === gate?.ip || r?.host === d.host) return r ? [] : [[t("rt_offer"), t("rt_offer_t"), () => routerForm(null, d.host)]];
+  if (r) return [[t("rt_off_m"), t("rt_off_unlisted"), () => pauseUnlisted(d, r)]];
+  return gate || d.net.internet ? [[t("rt_off_m"), t("rt_off_first"), () => routerForm(null, gate?.ip, d)]] : [];
+}
+// pauseFound goes on with the pause of a device once its router knows it.
+function pauseFound(d) {
+  const now = allDevices().find((x) => x.client && x.host === d.host && isNet(x.net, d.net.side));
+  if (now) pauseForm(now); else toast(t("rt_unlisted_t"));
+  return !!now;
+}
+async function pauseUnlisted(d, r) {
+  $("dialog").close();
+  toast(t("rt_looking"));
+  lookedAt[r.id] = Date.now();
+  try { await api("router/look", { id: r.id }); } catch (e) { return toast(e.message); }
+  await refresh(true);
+  pauseFound(d);
+}
 
 // internetRow is a row of the list of one network whose router is known.
 function internetRow(d) {
