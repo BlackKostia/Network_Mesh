@@ -158,7 +158,14 @@ shot("on");
 const names = [["Tailscale by its name", "server.work-net.example.net", "ts work"], ["Tailscale, the other account", "server.dim.tsm", "ts home"],
   ["WireGuard", "nas.ofis.tsm", "wireguard"], ["OpenVPN with the same address", "nas.zavod.tsm", "openvpn"], ["ZeroTier", "server.druzi.tsm", "zerotier"],
   ["a domain of WireGuard", "files.office.example", "wireguard"], ["by the address", "10.60.0.5", "openvpn 60"]];
-const everything = async when => { for (const [what, host, want] of names) await reach(when + what, host, 80, want, 60); };
+const everything = async when => {
+  const before = failed;
+  for (const [what, host, want] of names) if (!await reach(when + what, host, 80, want, 60)) break;
+  if (failed > before) {
+    console.log("past the VPN the outside server says:", say(outHost, outPort));
+    await why();
+  }
+};
 await everything("");
 check("the rest goes as usual", say(outHost, outPort) === "outside hi");
 check("ping", / 0% packet loss/.test(sh("ping -c 2 -W 3 server.dim.tsm")), sh("ping -c 2 -W 3 server.dim.tsm"));
@@ -167,6 +174,7 @@ await until("the app's own check", async () => (await ask("ping", { net: id["ÐžÑ
 // The phone goes from the Wi-Fi to the mobile network and back.
 sh("svc wifi disable");
 await sleep(3000);
+await reach("the emulator has a mobile connection", outHost, outPort, "outside", 60);
 await everything("on the mobile network: ");
 sh("svc wifi enable");
 await sleep(5000);
@@ -262,9 +270,7 @@ for (let times = always ? 1 : 3; times > 0; times--) {
     await js("void turn(true)");
     await agree();
   }
-  const before = failed;
   await everything("after a restart: ");
-  if (failed > before) await why();
   await reach("the internet after a restart", outHost, outPort, "outside");
   await openApp();
   if (always) {
