@@ -87,6 +87,28 @@ await call("program/remove", { id: rule });
 await call("host/forget", { id: rule });
 check("the shortcut is gone", ps(`@(Get-ChildItem "${link}" -ErrorAction SilentlyContinue).Count`) === "0");
 
+// The desktop of this computer: what is missing, set up, and off again.
+const rdp = { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" };
+const ourRules = () => ps("@(Get-NetFirewallRule -DisplayName 'Network_Mesh Remote Desktop' -ErrorAction SilentlyContinue).Count");
+const denied = () => ps("(Get-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server').fDenyTSConnections");
+const picture = async name => {
+  await page.evaluate(() => document.querySelector("#desktop").scrollIntoView({ block: "center" }));
+  await sleep(300);
+  console.log(`::group::${name}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
+};
+let desk = await call("host/desktop", {});
+check("remote desktop is off", desk.can && !desk.on && !desk.firewall && desk.member && desk.user.includes("\\"), JSON.stringify(desk));
+const silent = await call("host/connect", rdp).catch(e => e.message);
+check("a computer that does not accept is noticed", /no_desktop/.test(silent), JSON.stringify(silent));
+await page.click("#nav-settings");
+await page.click("#desk-on");
+check("nothing changes before the consent", denied() === "1" && ourRules() === "0");
+await page.click("dialog .primary");
+await until("remote desktop is set up", async () => { desk = await call("host/desktop", {}); return desk.on && desk.service && desk.firewall; });
+check("only private networks may", ourRules() === "2" && !/Any/.test(ps("(Get-NetFirewallRule -DisplayName 'Network_Mesh Remote Desktop' | Get-NetFirewallAddressFilter).RemoteAddress")), ourRules());
+await page.waitForSelector("#desk-off");
+await picture("desktop-on");
+
 // SSH that cannot connect leaves its message on the screen, and the remote
 // desktop asks for the password of the right user. The screenshot shows both.
 await call("host/connect", { kind: "ssh", profile: "if:nm-window", host: "10.70.0.1", port: 9, user: "someone" });
@@ -94,11 +116,17 @@ await until("the window of ssh stays", async () => { await sleep(4000); return p
 ps("(New-Object -ComObject WScript.Shell).AppActivate('cmd.exe')");
 const shot = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $m = New-Object System.IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`;
 console.log(`::group::ssh.jpg\n${ps(shot)}\n::endgroup::`);
-await call("host/connect", { kind: "rdp", profile: "if:nm-window", host: "10.70.0.1", port: 3389, user: "Оператор" });
+await call("host/connect", rdp);
 await until("the remote desktop opens", () => ps("(Get-Process mstsc).Id"));
 
 ps("Stop-Process -Force -Name mstsc; Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -match HostKeyAlias | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }");
 await sleep(1500);
+
+await page.click("#desk-off");
+await page.click("dialog .primary");
+await until("remote desktop is off again", async () => { desk = await call("host/desktop", {}); return !desk.on && !desk.firewall && denied() === "1" && ourRules() === "0"; });
+await page.waitForSelector("#desk-on");
+await picture("desktop-off");
 
 // The quick window by the clock. What a click on the icon sends is sent here.
 const win = `Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W {
@@ -106,6 +134,8 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
@@ -183,6 +213,41 @@ await call("host/mini", { full: true });
 await until("the usual window has its size again", () => { const p = place(); return p && Math.abs(p[2] - p[0] - (before[2] - before[0])) < 20; });
 check("and its title bar", title(), JSON.stringify(place()));
 console.log(`::group::usual.jpg\n${ps(shot)}\n::endgroup::`);
+
+// A maximised window stays so, however it is opened again.
+const its = line => ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); " + line);
+const big = () => its("[W]::IsWindowVisible($h) -and [W]::IsZoomed($h)") === "True";
+const exe = "Start-Process 'C:\\Program Files\\Network_Mesh\\network-mesh.exe'";
+its("[void][W]::ShowWindow($h, 3)");
+await until("the window is maximised", big);
+its("[void][W]::PostMessage($h, 0x10, 0, 0)");
+await until("closing hides it", () => !place());
+ps(exe);
+await until("it is maximised when the program is started again", big);
+its("[void][W]::PostMessage($h, 0x10, 0, 0)");
+await until("closing hides it again", () => !place());
+tap();
+await until("the quick window opens", () => { const p = place(); return p && p[2] - p[0] < 420; });
+await sleep(1500);
+const foot = await page.$$eval(".quick .foot button", l => l.map(b => b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth + 1));
+check("its buttons fit", foot.length === 2 && foot.every(Boolean), JSON.stringify(foot));
+await call("host/mini", { full: true });
+await until("the window is maximised after the quick one", big);
+await call("quit", {}).catch(() => {});
+await browser.close().catch(() => {});
+await until("the program ends", () => !ps("(Get-Process network-mesh -ErrorAction SilentlyContinue).Id"));
+ps(exe);
+await connect();
+await page.waitForSelector("nav button");
+await until("it is maximised after a restart", big);
+its("[void][W]::ShowWindow($h, 1)");
+
+// A notification: the time of a bridge is up.
+await call("bridge/save", { id: "", name: "nm-notice", kind: "port", from: "if:nm-window", to: "if:*", proto: "tcp", listenPort: 4567, targetHost: "127.0.0.1", targetPort: 4568, enabled: true, expires: new Date(Date.now() + 15e3).toISOString() });
+const notices = () => ps(`[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('network-mesh.exe') | ForEach-Object { $_.Content.InnerText }`);
+await until("a notification appears", () => notices().includes("nm-notice"));
+console.log(`::group::notice.jpg\n${ps(shot)}\n::endgroup::`);
 
 // Windows' own dialog for a file, and the link that the file gets.
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");

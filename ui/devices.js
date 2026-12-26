@@ -191,20 +191,36 @@ function connectForm(d) {
       field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))),
     h("p", { className: "dim small" }, t("x_h")),
   ], async (v) => {
-    get.hidden = true;
+    get.hidden = advice.hidden = true;
     try {
-      await api("host/connect", { kind: v.get("kind"), profile: d.net.side, host: d.host, user: v.get("user").trim(), port: +v.get("port") });
+      await api("host/connect", { kind: v.get("kind"), profile: d.net.side, host: d.host, user: v.get("user").trim(), port: +v.get("port"), force });
     } catch (x) {
       get.hidden = x.code !== "no_mstsc";
+      if (x.code === "no_desktop") {
+        advice.hidden = false;
+        force = true;
+        go.textContent = t("x_anyway");
+      }
       throw x;
     }
   });
   // Windows' own program for remote desktops, which can be uninstalled.
   const get = h("button", { type: "button", hidden: true, onclick: () => openURL("https://go.microsoft.com/fwlink/?linkid=2247659") }, t("x_get_rdp"));
   f.querySelector(".actions .primary").before(get);
+  // The device was asked first, and does not accept a remote desktop.
+  let force = false;
+  const advice = h("div", { className: "note warn", hidden: true }, h("strong", {}, t("x_there")),
+    h("ul", { className: "plain" }, ["x_there_awake", "x_there_set", "x_there_home", "x_there_way"].map((k) => h("li", {}, t(k)))));
+  f.querySelector(".actions").before(advice);
+  const go = f.querySelector(".actions .primary");
   const kind = f.querySelector("[name=kind]"), num = f.querySelector("[name=port]");
+  f.addEventListener("input", () => {
+    force = false;
+    advice.hidden = true;
+    go.textContent = t("connect");
+  });
   const hint = () => { num.placeholder = kind.value === "ssh" ? "22" : "3389"; };
   kind.addEventListener("change", hint);
   hint();
-  f.querySelector(".actions .primary").textContent = t("connect");
+  go.textContent = t("connect");
 }

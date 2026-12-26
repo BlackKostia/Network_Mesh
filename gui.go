@@ -123,6 +123,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		SendFiles:  w.sendFiles,
 		PickFolder: func() (string, error) { return runtime.OpenDirectoryDialog(w.ctx, runtime.OpenDialogOptions{}) },
 		OpenFolder: openFolder,
+		Desktop:    w.desktopHost(),
 		VPN: &api.VPNHost{
 			Set: w.setVPN, Scan: w.scanVPNs, Import: w.importVPN, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier,

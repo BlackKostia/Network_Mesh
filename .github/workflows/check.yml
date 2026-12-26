@@ -231,8 +231,10 @@ jobs:
           $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
           $key = & "$wg\wg.exe" genkey
           "[Interface]`nPrivateKey = $key`nAddress = 10.70.0.1/24" | Set-Content "$dir\nm-window.conf"
-          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
-          Start-Service TermService
+          # As on a new computer: nobody can open its desktop.
+          Set-NetFirewallProfile -All -Enabled True
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
+          Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule
           npm install --no-save --no-audit --no-fund playwright-core
       - name: Use the window
         run: |
