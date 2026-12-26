@@ -162,6 +162,7 @@ await reach("without the VPN", outHost, outPort, "outside");
 // The first start offers an icon for the home screen.
 sh(start);
 await press("Android offers the icon", "icon", /text="(Add automatically|Add to home screen|Додати автоматично|Додати на головний екран)"/i);
+await sleep(3000);
 sh("input keyevent KEYCODE_HOME");
 await sleep(2000);
 // The launcher may put it on the next page.
@@ -170,8 +171,8 @@ await until("the icon is on the home screen", () => {
   if (/(text|content-desc)="Network_Mesh"/.test(sh("cat /sdcard/ui.xml"))) return true;
   const [w, h] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
   sh(`input swipe ${w * 0.9 | 0} ${h >> 1} ${w * 0.1 | 0} ${h >> 1} 200`);
-  return "not there";
-});
+  return "not there: " + sh("dumpsys shortcut").split("\n").filter(l => /Launcher:|inned|networkmesh|flags=/.test(l)).join("\n").slice(0, 900);
+}, 30);
 shot("home");
 sh("input keyevent KEYCODE_HOME");
 
@@ -348,9 +349,14 @@ if (newer) {
   }).listen(18080, "172.29.0.1");
   await openApp();
   // GitHub answers only so many questions from one address, and others ask from here too.
-  const answer = await js("ask('phone.update', {act: 'look'}).then(r => 'ok ' + JSON.stringify(r.found), e => JSON.stringify(e))");
-  check("asks the real GitHub", /^ok|server says (403|429)/.test(answer), answer);
-  console.log("GitHub:", answer.slice(0, 200));
+  await until("asks the real GitHub", async () => {
+    const answer = await js("ask('phone.update', {act: 'look'}).then(r => 'ok ' + JSON.stringify(r.found), e => JSON.stringify(e))");
+    console.log("GitHub:", answer.slice(0, 200));
+    if (/^ok|server says (403|429)/.test(answer)) return true;
+    console.log("its address here:", spawnSync("getent", ["hosts", "api.github.com"], { encoding: "utf8" }).stdout.trim(), "| for another program of the phone:", sh("ping -c 1 -W 2 api.github.com | head -1"));
+    await sleep(5000);
+    return answer;
+  }, 60);
   real = false;
   check("finds the new version", (await ask("phone.update", { act: "look" })).found?.version === "999.0.0");
   await js("tab = 'networks'; readUpdate({}).then(() => draw())");
