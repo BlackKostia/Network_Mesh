@@ -103,4 +103,3 @@ function drawMap() {
   }
   map.append(root);
 }
-addEventListener("resize", drawMap);
