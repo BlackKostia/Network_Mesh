@@ -162,9 +162,10 @@ await sleep(5000);
 if (!mobile) console.log("SKIPPED: this emulator has no mobile connection, so moving to it is not tried");
 await reach("without the VPN", outHost, outPort, "outside");
 
-// The first start offers an icon for the home screen.
+// The first start offers an icon for the home screen. Some versions of Android use
+// the words of the button as the title too.
 sh(start);
-await press("Android offers the icon", "icon", /text="(Add automatically|Add to home screen|Додати автоматично|Додати на головний екран)"/i);
+await press("Android offers the icon", "icon", /text="(Add automatically|Add to home screen|Додати автоматично|Додати на головний екран)".*clickable="true"/i);
 await sleep(3000);
 sh("input keyevent KEYCODE_HOME");
 await sleep(2000);
@@ -175,7 +176,7 @@ await until("the icon is on the home screen", () => {
   const [w, h] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
   sh(`input swipe ${w * 0.9 | 0} ${h >> 1} ${w * 0.1 | 0} ${h >> 1} 200`);
   return "not there: " + sh("dumpsys shortcut").split("\n").filter(l => /Launcher:|inned|networkmesh|flags=/.test(l)).join("\n").slice(0, 900);
-}, 30) || console.log(sh("logcat -d -t 8000").split("\n").filter(l => /hortcut|auncher|PinItem|AddItem/.test(l)).slice(-60).map(l => l.slice(0, 250)).join("\n"));
+}, 30) || console.log(sh("logcat -d -t 8000").split("\n").filter(l => /hortcut|PinItem|AddItem/.test(l)).slice(-60).map(l => l.slice(0, 250)).join("\n"));
 shot("home");
 sh("input keyevent KEYCODE_HOME");
 
