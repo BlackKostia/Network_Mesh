@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Network_Mesh: all your networks in one window</title>
-<meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN and ZeroTier, and build bridges between them. Free and open source, for Linux, Windows and macOS.">
+<meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN and ZeroTier, and build bridges between them. Free and open source, for Linux, Windows, macOS and Android.">
 <meta property="og:title" content="Network_Mesh: all your networks in one window">
 <meta property="og:description" content="Several Tailscale networks at once, WireGuard, OpenVPN and ZeroTier, and bridges between them.">
 <meta property="og:type" content="website">
@@ -31,6 +31,7 @@
     <a class="button" href="#install">Install</a>
     <a class="button plain" href="try/?lang=en">Try it in your browser</a>
   </div>
+  <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
   <video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 57 seconds, no sound"></video>
 </div></div>
 
@@ -90,24 +91,29 @@
   <section id="install">
     <h2>Install</h2>
     <div class="install">
-      <div>
+      <div id="linux">
         <h3>Linux</h3>
         <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Copied">Copy</button></div>
         <p>For Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora and openSUSE on 64-bit Intel and AMD computers. It adds a signed package repository, so new versions come with the other updates of your system. <a href="install.sh">Read the script</a> first if you like.</p>
       </div>
-      <div>
+      <div id="windows">
         <h3>Windows 10 and 11</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Download <code>network-mesh-setup</code></a> from the latest release. The installer is not signed yet, so Windows may show a warning.</p>
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Download for Windows</a>
+        <p>The installer is not signed yet, so Windows may show a warning.</p>
         <p>Every change is tested on real Windows Server 2022 and 2025, but few people have used it at home so far. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
       </div>
-      <div>
+      <div id="macos">
         <h3>macOS 13 or later</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Download <code>network-mesh-…-macos.pkg</code></a>, for Apple silicon and Intel. It is not signed by Apple, so macOS stops it the first time: open System Settings → Privacy &amp; Security and press “Open Anyway”.</p>
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Download for macOS</a>
+        <p>For Apple silicon and Intel. The file is not signed by Apple, so macOS stops it the first time: open System Settings → Privacy &amp; Security and press “Open Anyway”.</p>
         <p>This version is new. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
       </div>
-      <div>
+      <div id="android">
         <h3>Android 8 or later</h3>
-        <p>On the phone, <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">download <code>network-mesh-…-android-arm64.apk</code></a> and open it. The app is not in Google Play, so Android asks whether your browser may install apps. Later the app finds new versions by itself.</p>
+        <img class="qr" src="img/android.en.svg" width="132" height="132" alt="QR code that opens this page on a phone">
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Download for Android</a>
+        <p>Open the file on the phone. The app is not in Google Play, so Android asks whether your browser may install apps. Later the app finds new versions by itself.</p>
+        <p>For most phones. If Android says that the app does not fit, take the <a href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">file for old phones</a>.</p>
         <p>This version is new. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
       </div>
       <div>
@@ -126,6 +132,7 @@
       <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once.</td></tr>
       <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
       <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and settings of other VPNs are changed in their own apps.</td></tr>
+      <tr><th>Android</th><td>New. It keeps networks of all these kinds on at the same time. Bridges need a computer.</td></tr>
     </table>
   </section>
 </main>

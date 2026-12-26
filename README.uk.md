@@ -2,7 +2,7 @@
 
 [English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (58 с)](site/pages/img/demo.uk.mp4)
 
-Програма для Linux, Windows і macOS, яка збирає в одному вікні всі мережі комп'ютера. Вона тримає підключеними кілька мереж Tailscale і Headscale одночасно, вмикає та налаштовує WireGuard, OpenVPN і ZeroTier і за потреби будує мости між будь-якими з них.
+Програма для Linux, Windows, macOS й Android, яка збирає в одному вікні всі ваші мережі. Вона тримає підключеними кілька мереж Tailscale і Headscale одночасно, вмикає та налаштовує WireGuard, OpenVPN і ZeroTier і за потреби будує мости між будь-якими з них.
 
 Розробник: Недбайло Костянтин Геннадійович, [BlackKostia](https://github.com/BlackKostia) на GitHub, пошта ChessPlayerSedoy@gmail.com. Ліцензія: GNU GPL v3. Повідомити про проблему: [Issues](https://github.com/BlackKostia/Network_Mesh/issues).
 
@@ -24,9 +24,9 @@
 
 **macOS 13 і новіші (Apple silicon та Intel).** Відкрийте `network-mesh-<версія>-macos.pkg`. Файл не підписаний сертифікатом Apple, тому перший раз macOS його зупинить. Відкрийте «Системні параметри» → «Приватність і безпека», внизу натисніть «Усе одно відкрити» і введіть пароль. Програма стане в «Програми» і зберігає дані під час оновлень. Коли macOS спитає про доступ до пристроїв у локальній мережі, дозвольте його, інакше мости до домашньої мережі не працюватимуть. Видалення:
 
-**Android 8 і новіші.** Відкрийте на телефоні `network-mesh-<версія>-android-arm64.apk` (для старих телефонів `arm32`). Програми немає в Google Play, тому Android запитає, чи може браузер установлювати програми. Далі вона сама знаходить нові версії. Докладніше: [android](android).
-
     sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh
+
+**Android 8 і новіші.** Відкрийте на телефоні `network-mesh-<версія>-android-arm64.apk` (для старих телефонів `arm32`). Програми немає в Google Play, тому Android запитає, чи може браузер установлювати програми. Далі вона сама знаходить нові версії. Докладніше: [android](android).
 
 Видалення програми лишає теку даних (див. «Дані»).
 

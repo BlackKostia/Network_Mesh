@@ -1,14 +1,16 @@
 #!/bin/sh
-# Puts the site together: build.sh <output folder>. "Try it" is the program's
+# Puts the site together: build.sh <output folder> [version]. The
+# version is that of the files to download, by default the one in wails.json. "Try it" is the program's
 # own interface from ui/, answered by try/demo.js instead of the program;
 # try/phone.* make it fit a phone.
 set -eu
 mkdir -p "$1"
 out=$(realpath "$1") # before cd, or a relative path would end up in site/
 cd "$(dirname "$0")"
-version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)
+version=${2:-$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)}
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
+sed -i "/releases\/download/s/VERSION/$version/g" "$out/index.html" "$out/uk/index.html"
 cp ../icons/app.svg "$out/icon.svg"
 cp ../icons/app.png "$out/icon.png"
 cp ../ui/*.js ../ui/*.css ../ui/icon.png try/*.js try/*.css "$out/try/"

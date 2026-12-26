@@ -26,6 +26,8 @@ header .brand img { width: 32px; }
 h1 { font-size: clamp(36px, 6vw, 62px); line-height: 1.07; letter-spacing: -.025em; font-weight: 700; text-wrap: balance; max-width: 17ch; padding-top: 48px; }
 .lead { font-size: 20px; line-height: 1.55; color: var(--on-deep-dim); max-width: 60ch; margin-top: 20px; }
 .start { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 32px 0 48px; }
+.systems { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: -28px 0 44px; color: var(--on-deep-dim); }
+.systems a { padding: 6px 0; }
 .button { background: var(--on-deep); border-radius: 9px; padding: 11px 22px; font-weight: 650; text-decoration: none; }
 .top a.button { color: #123328; }
 .button:hover { background: #fff; }
@@ -52,6 +54,9 @@ h2 + p, .side p { color: var(--dim); margin-top: 14px; max-width: 64ch; }
 
 .install { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 30px; }
 .install > div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; }
+.install .button { display: inline-block; margin-top: 13px; background: var(--accent); color: var(--bg); }
+.install .button:hover { filter: brightness(1.12); }
+.install .qr { float: right; width: 132px; margin: 0 0 8px 24px; border-radius: 8px; }
 .install p { color: var(--dim); font-size: 16px; margin-top: 8px; max-width: 74ch; }
 .cmd { display: flex; align-items: center; gap: 10px; background: var(--code); border-radius: 8px; padding: 9px 9px 9px 16px; margin-top: 13px; }
 .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; background: none; padding: 4px 0; }
@@ -70,6 +75,7 @@ footer p + p { margin-top: 8px; }
   .show, .show.turned { grid-template-columns: 1fr; gap: 24px; }
   .show.turned .side { order: 0; }
   .more { grid-template-columns: 1fr; }
+  .install .qr { display: none; } /* the page is on the phone already */
   h1 { padding-top: 26px; }
   section { padding-top: 58px; }
   .facts, .facts tbody, .facts tr, .facts th, .facts td { display: block; width: auto; }

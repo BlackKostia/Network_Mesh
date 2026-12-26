@@ -1,6 +1,6 @@
 # Network_Mesh
 
-**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, one list of devices, and bridges, sites and ports through any of them. For Linux, Windows and macOS, in English and Ukrainian.
+**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, one list of devices, and bridges, sites and ports through any of them. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
 [Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (57 s)](site/pages/img/demo.en.mp4)
 

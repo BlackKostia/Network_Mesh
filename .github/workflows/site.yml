@@ -77,7 +77,13 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/gpg"
           mkdir -m700 "$GNUPGHOME"
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
-          site/build.sh public
+          site/build.sh public "$VERSION"
+          # A file may be missing, such as the one for macOS when GitHub had no free
+          # Mac. Its button then leads to the list of all files.
+          gh release view "v$VERSION" --json assets --jq '.assets[].name' > assets
+          grep -oh 'releases/download/[^"]*' public/index.html public/uk/index.html | sort -u | while read -r link; do
+            grep -qxF "${link##*/}" assets || { echo "::warning::${link##*/} is not in the release"; sed -i "s|$link|releases/latest|" public/index.html public/uk/index.html; }
+          done
           packaging/repo/build.sh packages public
           ls public/index.html public/uk/index.html public/try/index.html public/install.sh public/apt/dists/stable/InRelease
           gpgconf --kill all
