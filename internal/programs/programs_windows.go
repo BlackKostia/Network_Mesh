@@ -12,6 +12,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"network-mesh/internal/command"
 )
 
 func executable(name string) (string, error) { return exec.LookPath(name) }
@@ -26,7 +28,7 @@ func Installed(string) []App {
 	own, _ := os.Executable()
 	add := func(a App, file string) {
 		if !slices.ContainsFunc(out, func(o App) bool { return strings.EqualFold(o.Command, a.Command) }) {
-			a.Browser = familyOf(file) != other
+			a.Browser = command.FamilyOf(file) != command.Other
 			out = append(out, a)
 			seen[strings.ToLower(file)] = true
 		}

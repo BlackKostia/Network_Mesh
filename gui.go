@@ -125,7 +125,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenFolder: openFolder,
 		Desktop:    w.desktopHost(),
 		VPN: &api.VPNHost{
-			Set: w.setVPN, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
+			Set: w.setVPN, Only: w.onlyVPN, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
 			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier,
 		},

@@ -192,6 +192,7 @@ function networkDetails(n) {
     p?.state === "off" && note("", t("off_t")),
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
+    x?.canOnly && onlyRow(x),
     s.error && note("bad", s.error),
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o ? "nw_official_t" : "v_fixed_t")),
     x?.system && note("", t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
@@ -210,6 +211,17 @@ function networkDetails(n) {
     s.id && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")), vpnFacts(s)));
 }
 let detailsOpen = false;
+
+// onlyRow leaves a VPN to chosen programs, so that a second one can work too.
+function onlyRow(x) {
+  const sw = toggle("only:" + x.id, !!x.only, (on) => vpnAct(x.id, "host/vpnonly", { id: x.id, enabled: on }), t("v_only"));
+  sw.disabled = vpnBusy.has(x.id);
+  const mine = state.programs.filter((p) => vpnOf(p.net)?.id === x.id);
+  return h("section", { className: "tile block" }, h("div", { className: "row" },
+    h("div", { className: "grow" }, h("strong", {}, t("v_only")), h("div", { className: "dim small" }, t(x.only ? "v_only_on" : "v_only_t"))), sw),
+  x.only && h("p", { className: "small" }, mine.length ? t("v_only_list", mine.map((p) => p.name).join(", ")) : t("v_only_none"), " ",
+    h("button", { className: "link", onclick: () => go("access") }, t("v_only_choose"))));
+}
 
 async function editVPN(x) {
   await loadVPN(x);

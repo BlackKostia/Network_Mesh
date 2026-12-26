@@ -3,12 +3,12 @@
 
 function programsSection() {
   const full = !host.programs || host.programs.full;
-  return way(t("g_title"), state.programs.some((p) => p.running) ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
-    !full && h("div", { className: "note" }, t("g_windows")),
+  return way(t("g_title"), state.programs.some((p) => p.running || p.steered && p.state === "on") ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
+    !full && h("div", { className: "note" }, t(host.os === "windows" ? "g_windows" : "g_mac")),
     state.programs.length > 0 && h("div", { className: "list" }, state.programs.map((p) => h("div", { className: "item" },
       h("div", { className: "row wrap" },
         h("div", { className: "path" }, h("strong", {}, p.name), h("span", { className: "arrow" }, "→"), netName(p.net)),
-        h("div", { className: "acts" }, p.state !== "on" && pill("waiting", "l_"),
+        h("div", { className: "acts" }, p.state !== "on" && (p.state === "waiting" ? pill("waiting", "l_") : h("span", { className: "pill warn" }, t("gs_" + p.state))),
           h("button", { className: "quiet", onclick: () => programForm(p) }, t("edit")),
           host.programs ? h("button", { disabled: starting.has(p.id), onclick: () => startProgram(p) }, t(starting.has(p.id) ? "g_starting" : "g_run"))
             : h("button", { onclick: () => copy(`network-mesh run "${p.name}"`) }, t("g_copy")))),
@@ -16,7 +16,28 @@ function programsSection() {
         p.bytes > 0 && h("span", {}, bytes(p.bytes)),
         !isSystem(p.net) && h("span", {}, t(exitOf(p.net) ? "g_is_exit" : p.direct ? "g_is_direct" : "g_is_closed")),
         host.programs?.shortcuts.includes(p.id) && h("span", {}, t("g_in_menu")),
-        p.lastErr && h("span", { className: "cut", title: p.lastErr }, t("g_last", p.lastErr)))))));
+        p.steered && p.state === "on" && h("span", {}, t("g_always")),
+        p.lastErr && h("span", { className: "cut", title: p.lastErr }, t("g_last", p.lastErr))),
+      programTrouble(p)))));
+}
+
+// programTrouble says why a rule does not work and offers the way out.
+function programTrouble(p) {
+  const box = (...kids) => h("div", { className: "note warn", style: "margin:10px 0 0" }, kids);
+  if (p.state === "permit") return box(t("g_permit_t"), permitRow("permit"));
+  if (p.state === "store") return box(t("g_store_t"));
+  if (p.state === "unfit") return box(t("g_unfit_t"));
+  if (p.state === "waiting" && p.steered) return h("div", { className: "note", style: "margin:10px 0 0" }, t("g_wait_t", sideOf(p.net).name));
+  if (p.state !== "greedy") return null;
+  const x = vpnOf("if:" + p.detail) || vpnOf("wg:" + p.detail);
+  return box(t("g_greedy_t", p.detail), x?.canOnly && h("div", { className: "row" },
+    h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnonly", { id: x.id, enabled: true }) }, t("v_only_b"))));
+}
+
+// programSaved asks the administrator if the rule cannot work without.
+async function programSaved(id) {
+  await refresh(true);
+  if (host.window && state.programs.find((x) => x.id === id)?.state === "permit") await permit();
 }
 
 const exitOf = (id) => state.profiles.find((x) => x.id === id)?.exitNode;
@@ -172,7 +193,7 @@ async function programForm(p) {
     const { id } = await api("program/save", { id: p?.id ?? "", ...saved });
     if (host.programs?.menu && (d.has("menu") || inMenu)) await api("host/shortcut", { id, name: saved.name, enabled: d.has("menu") });
     page = "access";
-    if (go) startProgram({ id });
+    programSaved(id).then(() => go && startProgram({ id }));
   }, p && h("button", { type: "button", className: "danger", onclick: () => confirmBox(t("g_remove", p.name), t("remove"), async () => {
     await api("program/remove", { id: p.id });
     if (host.programs) await api("host/forget", { id: p.id });

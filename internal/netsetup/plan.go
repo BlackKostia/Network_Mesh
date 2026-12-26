@@ -31,6 +31,14 @@ type Port struct {
 	To    uint16 `json:"to"`
 }
 
+// ProgramsDevice is the adapter on which everything arrives that leaves the
+// computer, while a program has a way of its own and the app is running. Only
+// Windows needs it.
+const ProgramsDevice = "tsmany1"
+
+// Ours reports whether an adapter belongs to this program.
+func Ours(name string) bool { return name == Device || name == ProgramsDevice }
+
 // Plan is everything that the app needs from the administrator.
 type Plan struct {
 	// Addr is the adapter's address with its network. Empty means no adapter.
@@ -45,15 +53,28 @@ type Plan struct {
 	// names without a dot.
 	Domains []string `json:"domains,omitempty"`
 	Short   string   `json:"short,omitempty"`
+	// Programs go their own way through an adapter of their own. Only Windows
+	// needs that.
+	Programs []Program `json:"programs,omitempty"`
+}
+
+// Program is one whose connections the app carries on.
+type Program struct {
+	Path string `json:"path"` // its .exe file
+	// Guard keeps the system from sending anything of the program past the app.
+	Guard bool `json:"guard,omitempty"`
+	// Devices lets a guarded program use the other adapter too, where the
+	// devices of the networks have addresses.
+	Devices bool `json:"devices,omitempty"`
 }
 
 // Empty reports whether nothing is needed.
-func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 }
+func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 && len(p.Programs) == 0 }
 
 // Equal reports whether two plans ask for the same.
 func (p Plan) Equal(o Plan) bool {
 	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports) &&
-		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short
+		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short && slices.Equal(p.Programs, o.Programs)
 }
 
 var domainRE = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -112,6 +133,14 @@ func (p Plan) Check() error {
 	}
 	if p.Short != "" && !slices.Contains(p.Domains, p.Short) {
 		return fmt.Errorf("bad domain %q", p.Short)
+	}
+	if len(p.Programs) > 0 && !CanSteer {
+		return errors.New("this system does not need programs in the plan")
+	}
+	for _, x := range p.Programs {
+		if !validProgram(x.Path) {
+			return fmt.Errorf("bad program %q", x.Path)
+		}
 	}
 	return nil
 }

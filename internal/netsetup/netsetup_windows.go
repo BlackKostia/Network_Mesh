@@ -37,6 +37,7 @@ import (
 	"tailscale.com/util/winutil/gp"
 
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/steer"
 )
 
 // Only the administrator can open an adapter in Windows. So a small service
@@ -175,6 +176,11 @@ func HelperArg(arg string) error {
 	}
 	resetForwarding() // if the service could not
 	setHosts(nil)
+	if !slices.ContainsFunc(a.Plan.Programs, func(p Program) bool { return p.Guard }) {
+		if err := steer.Guard(nil); err != nil {
+			return err
+		}
+	}
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, planKey, registry.SET_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return err
@@ -214,10 +220,19 @@ func HelperArg(arg string) error {
 	if err := s.Start(); err != nil {
 		return err
 	}
-	// The plan is in effect once the adapter is there.
-	for range 60 {
+	// The plan is in effect once the adapter is there. That of programs is only
+	// open to the app after no guarded program can go past it.
+	there := func(name string, wanted bool) bool {
+		_, err := net.InterfaceByName(name)
+		return !wanted || err == nil
+	}
+	open := func() bool {
+		l, _ := os.ReadDir(`\\.\pipe\`)
+		return slices.ContainsFunc(l, func(f os.DirEntry) bool { return `\\.\pipe\`+f.Name() == programsPipe })
+	}
+	for range 80 {
 		time.Sleep(250 * time.Millisecond)
-		if _, err := net.InterfaceByName(Device); err == nil {
+		if there(Device, a.Plan.Addr != "") && (len(a.Plan.Programs) == 0 || open()) {
 			return nil
 		}
 	}
@@ -334,6 +349,7 @@ func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.S
 // adapterID stays the same, so that Windows recognizes the adapter.
 var adapterID = windows.GUID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd8, 0x46}}
 
+// hold keeps the adapters of the plan until stop or until one of them fails.
 func hold(stop <-chan struct{}) error {
 	a, err := readApplied()
 	if err != nil {
@@ -342,6 +358,31 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
+	var parts []func(applied, <-chan struct{}) error
+	if a.Plan.Addr != "" {
+		parts = append(parts, holdNetworks)
+	}
+	if len(a.Plan.Programs) > 0 {
+		parts = append(parts, holdPrograms)
+	}
+	end, done := make(chan struct{}), make(chan error, len(parts))
+	for _, f := range parts {
+		go func() { done <- f(a, end) }()
+	}
+	left := len(parts)
+	select {
+	case err = <-done:
+		left--
+	case <-stop:
+	}
+	close(end)
+	for range left {
+		err = errors.Join(err, <-done)
+	}
+	return err
+}
+
+func holdNetworks(a applied, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(Device, "Network_Mesh", &adapterID)
 	if err != nil {
 		return err
@@ -748,7 +789,7 @@ func Routes() (out []SysRoute) {
 	for i := range table {
 		p := table[i].DestinationPrefix.Prefix()
 		ifc, err := net.InterfaceByIndex(int(table[i].InterfaceIndex))
-		if err != nil || !p.IsValid() || p.Bits() == 0 || p.Addr().IsMulticast() || p.Addr().IsLoopback() || p.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || ifc.Name == Device {
+		if err != nil || !p.IsValid() || p.Bits() == 0 || p.Addr().IsMulticast() || p.Addr().IsLoopback() || p.Addr() == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || Ours(ifc.Name) {
 			continue
 		}
 		out = append(out, SysRoute{ifc.Name, p.Masked()})
@@ -764,7 +805,7 @@ func Defaults() (out []string) {
 	}
 	for i := range table {
 		if p := table[i].DestinationPrefix.Prefix(); p.IsValid() && p.Bits() == 0 {
-			if ifc, err := net.InterfaceByIndex(int(table[i].InterfaceIndex)); err == nil && ifc.Name != Device {
+			if ifc, err := net.InterfaceByIndex(int(table[i].InterfaceIndex)); err == nil && !Ours(ifc.Name) && table[i].Metric < lastResort {
 				out = append(out, ifc.Name)
 			}
 		}
@@ -773,7 +814,7 @@ func Defaults() (out []string) {
 }
 
 // Upstreams are the name servers of the computer for all other names.
-func Upstreams() []netip.Addr { return nameServers(func(name string) bool { return name != Device }) }
+func Upstreams() []netip.Addr { return nameServers(func(name string) bool { return !Ours(name) }) }
 
 // DNSOf lists the name servers that belong to an adapter.
 func DNSOf(iface string) []netip.Addr {

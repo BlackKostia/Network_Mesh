@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"network-mesh/internal/command"
 )
 
 // executable finds a program. In macOS that can be the folder of an app.
@@ -36,7 +38,7 @@ func Installed(string) []App {
 		for _, path := range apps {
 			name := strings.TrimSuffix(filepath.Base(path), ".app")
 			if name != "Network_Mesh" && name != "Safari" { // Safari takes no proxy of its own
-				out = append(out, App{Name: name, Command: `"` + path + `"`, Browser: familyOf(plainName(name)) != other, icon: path})
+				out = append(out, App{Name: name, Command: `"` + path + `"`, Browser: command.FamilyOf(plainName(name)) != command.Other, icon: path})
 			}
 		}
 	}

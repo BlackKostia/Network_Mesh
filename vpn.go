@@ -50,6 +50,12 @@ func (w *window) setVPN(id string, on bool) error {
 	return declined(err)
 }
 
+func (w *window) onlyVPN(id string, on bool) error {
+	err := vpn.SetOnly(w.target.Exe, id, on)
+	w.findVPNs()
+	return declined(err)
+}
+
 // importVPN adds a connection. With key, the public part of the key that waits
 // for a new connection, that key goes into the text.
 func (w *window) importVPN(dir, name, text, key string) (id string, err error) {

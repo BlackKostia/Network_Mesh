@@ -28,6 +28,10 @@ type VPN struct {
 	// Remove means that the connection can be deleted here although its settings
 	// cannot be changed.
 	Remove bool `json:"remove,omitempty"`
+	// CanOnly means that the connection can be left to chosen programs, and Only
+	// that it is. See SetOnly.
+	CanOnly bool `json:"canOnly,omitempty"`
+	Only    bool `json:"only,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
 	// Devs are the network adapters of a running connection, as far as known.
