@@ -16,7 +16,7 @@ The networks in the picture are invented.
 - **Spare ways.** If a device is reachable through two networks, connections move to the other one when the first stops answering, and later return.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **Several computers in one window.** Manage the networks and bridges of your other computers, if they allow it, through a Tailscale or Headscale network that you share.
-- **A program with its own network.** Run one browser through the work VPN and everything else as usual. On Linux nothing of that program gets past the rule; on Windows and macOS it works through a proxy, which some programs ignore.
+- **A program with its own network.** Run one program through the work VPN, another through a second VPN, and everything else as usual. On Linux and Windows nothing of that program gets past the rule, also when the VPN drops. On macOS it works through a proxy, which some programs ignore.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable. The program does it through your router: TP-Link, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys or UniFi. OpenWrt has been checked on the real system; the others are marked as trial support.
 - **VPN settings in the same window.** On Linux you can add, edit and remove WireGuard and OpenVPN connections and manage ZeroTier. A change to a running VPN is undone unless you confirm it.
 
