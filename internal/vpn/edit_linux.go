@@ -9,7 +9,9 @@ import (
 	"log"
 	"maps"
 	"net/netip"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -124,6 +126,52 @@ func (p profile) data(section, key string) (texts []string, items []map[string]d
 		texts = append(texts, s)
 	}
 	return
+}
+
+// keyFiles lists the keys and certificates that NetworkManager took out of an
+// OpenVPN file when it was added, if no other connection needs them. It leaves
+// them in the user's folder when the connection is deleted.
+func keyFiles(uuid string) (out []string) {
+	_, p, err := load(uuid)
+	if err != nil {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	out = p.taken(home)
+	if len(out) == 0 {
+		return nil
+	}
+	text, err := system("nmcli", "-g", "UUID", "connection", "show")
+	if err != nil {
+		return nil
+	}
+	for _, other := range strings.Fields(text) {
+		if other == uuid {
+			continue
+		}
+		_, o, err := load(other)
+		if err != nil {
+			return nil // it may need them
+		}
+		used := o.taken(home)
+		out = slices.DeleteFunc(out, func(f string) bool { return slices.Contains(used, f) })
+	}
+	return out
+}
+
+// taken returns the files of an OpenVPN connection in the folder that
+// NetworkManager keeps for them. Files elsewhere are the user's own.
+func (p profile) taken(home string) (out []string) {
+	for _, f := range get[map[string]string](p, "vpn", "data") {
+		f = filepath.Clean(f)
+		if filepath.Base(filepath.Dir(f)) == "nm-openvpn" && filepath.Ext(f) == ".pem" && strings.HasPrefix(f, home+"/") && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func (p profile) dns() (out []string) {

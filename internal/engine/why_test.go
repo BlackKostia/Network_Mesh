@@ -79,11 +79,12 @@ func TestWhy(t *testing.T) {
 	check("no-such-thing", "", "", "find", "fail", "nowhere")
 
 	update(t, m, func(c *config.Config) { c.Profiles[1].Enabled = false })
-	eventually(t, "the network is off", func() error {
-		if m.conn("h") != nil {
-			return ErrOffline
+	eventually(t, "the network is off", func() error { // it takes a moment to stop
+		w, err := m.Why(t.Context(), "nas.home-net."+labZone, "")
+		if err == nil && !hasStep(w, "net", "fail", "off") {
+			err = fmt.Errorf("%+v", w.Steps)
 		}
-		return nil
+		return err
 	})
 	check("nas.home-net."+labZone, "", "h", "net", "fail", "off")
 	if _, err := m.Why(t.Context(), "a b", ""); err == nil {
