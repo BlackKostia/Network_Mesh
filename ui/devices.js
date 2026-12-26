@@ -191,8 +191,17 @@ function connectForm(d) {
       field(t("b_port"), h("input", { type: "number", name: "port", min: 1, max: 65535 }))),
     h("p", { className: "dim small" }, t("x_h")),
   ], async (v) => {
-    await api("host/connect", { kind: v.get("kind"), profile: d.net.side, host: d.host, user: v.get("user").trim(), port: +v.get("port") });
+    get.hidden = true;
+    try {
+      await api("host/connect", { kind: v.get("kind"), profile: d.net.side, host: d.host, user: v.get("user").trim(), port: +v.get("port") });
+    } catch (x) {
+      get.hidden = x.code !== "no_mstsc";
+      throw x;
+    }
   });
+  // Windows' own program for remote desktops, which can be uninstalled.
+  const get = h("button", { type: "button", hidden: true, onclick: () => openURL("https://go.microsoft.com/fwlink/?linkid=2247659") }, t("x_get_rdp"));
+  f.querySelector(".actions .primary").before(get);
   const kind = f.querySelector("[name=kind]"), num = f.querySelector("[name=port]");
   const hint = () => { num.placeholder = kind.value === "ssh" ? "22" : "3389"; };
   kind.addEventListener("change", hint);
