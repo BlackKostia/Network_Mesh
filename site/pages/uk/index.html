@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Network_Mesh: усі ваші мережі в одному вікні</title>
-<meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN і ZeroTier поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux, Windows і macOS.">
+<meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN і ZeroTier поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux, Windows, macOS й Android.">
 <meta property="og:title" content="Network_Mesh: усі ваші мережі в одному вікні">
 <meta property="og:description" content="Кілька мереж Tailscale одночасно, WireGuard, OpenVPN і ZeroTier та мости між ними.">
 <meta property="og:type" content="website">
@@ -31,6 +31,7 @@
     <a class="button" href="#install">Встановити</a>
     <a class="button plain" href="../try/?lang=uk">Спробувати в браузері</a>
   </div>
+  <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
   <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 58 секунд, без звуку"></video>
 </div></div>
 
@@ -90,24 +91,29 @@
   <section id="install">
     <h2>Встановлення</h2>
     <div class="install">
-      <div>
+      <div id="linux">
         <h3>Linux</h3>
         <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Скопійовано">Копіювати</button></div>
         <p>Для Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora й openSUSE на 64-розрядних комп'ютерах Intel та AMD. Команда додає підписаний репозиторій, тому нові версії приходять разом з іншими оновленнями системи. За бажання спершу <a href="../install.sh">прочитайте сценарій</a>.</p>
       </div>
-      <div>
+      <div id="windows">
         <h3>Windows 10 і 11</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-setup</code></a> з останнього випуску. Встановлювач ще не підписаний, тому Windows може показати попередження.</p>
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Завантажити для Windows</a>
+        <p>Встановлювач ще не підписаний, тому Windows може показати попередження.</p>
         <p>Кожну зміну перевіряють на справжніх Windows Server 2022 і 2025, але вдома програмою поки користувалося мало людей. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
       </div>
-      <div>
+      <div id="macos">
         <h3>macOS 13 і новіші</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-…-macos.pkg</code></a> для Apple silicon та Intel. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Завантажити для macOS</a>
+        <p>Для Apple silicon та Intel. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
         <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
       </div>
-      <div>
+      <div id="android">
         <h3>Android 8 або новіший</h3>
-        <p><a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">Завантажте <code>network-mesh-…-android-arm64.apk</code></a> на телефоні й відкрийте. Програми немає в Google Play, тому Android запитає, чи може браузер установлювати програми. Далі вона сама знаходить нові версії.</p>
+        <img class="qr" src="../img/android.uk.svg" width="132" height="132" alt="QR-код, який відкриває цю сторінку на телефоні">
+        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Завантажити для Android</a>
+        <p>Відкрийте файл на телефоні. Програми немає в Google Play, тому Android запитає, чи може браузер установлювати програми. Далі вона сама знаходить нові версії.</p>
+        <p>Підходить для більшості телефонів. Якщо Android каже, що програма несумісна, візьміть <a href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">файл для старих телефонів</a>.</p>
         <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Напишіть, якщо щось не працює</a>.</p>
       </div>
       <div>
@@ -126,6 +132,7 @@
       <tr><th>Права адміністратора</th><td>Для підключення мереж не потрібні. Режим «Для всіх програм» і деякі мости один раз питають пароль.</td></tr>
       <tr><th>Безпека</th><td>Незалежної перевірки ще не було. Міст відкриває шлях у мережу, тож переконайтеся, що її власник не проти.</td></tr>
       <tr><th>macOS</th><td>Нова версія. Мости до всього пристрою чи підмережі працюють лише для цього комп'ютера, а параметри інших VPN змінюються в їхніх програмах.</td></tr>
+      <tr><th>Android</th><td>Нова версія. Тримає ввімкненими одночасно мережі всіх цих видів. Для мостів потрібен комп'ютер.</td></tr>
     </table>
   </section>
 </main>
