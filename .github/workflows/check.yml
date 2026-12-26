@@ -169,6 +169,7 @@ jobs:
         run: ./real.test.exe '-test.run=^TestRealPrograms$' '-test.v' '-test.timeout=12m'
       - name: Programs with a VPN of their own
         if: ${{ !cancelled() }}
+        env: { NM_GUARD: 1 }
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 2
           ./steer.test.exe '-test.run=^(TestPaths|TestGuard)$' '-test.v' '-test.timeout=2m'
