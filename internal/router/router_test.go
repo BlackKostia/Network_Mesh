@@ -1,0 +1,235 @@
+package router
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fakes() map[string]http.Handler {
+	netgear := &fakeNetgear{}
+	netgear.on = true
+	return map[string]http.Handler{
+		"tplink/plain": newTPLink("plain"), "tplink/classic": newTPLink("classic"), "tplink/sg": newTPLink("sg"), "tplink/ax72": newTPLink("ax72"),
+		"tplink/c80": newC80(), "xiaomi/new": &fakeXiaomi{}, "xiaomi/old": &fakeXiaomi{old: true}, "asus/": newASUS(), "keenetic/": &fakeKeenetic{},
+		"mikrotik/": newMikroTik(), "netgear/": netgear, "fritzbox/": &fakeFritz{},
+	}
+}
+
+// Every router goes through the same steps.
+func TestRouters(t *testing.T) {
+	for name, h := range fakes() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := httptest.NewServer(h)
+			defer s.Close()
+			host := strings.TrimPrefix(s.URL, "http://")
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			kind, variant, _ := strings.Cut(name, "/")
+			if got := Detect(ctx, host); got != kind {
+				t.Errorf("detected %q", got)
+			}
+			if _, err := Open(ctx, &Login{Kind: kind, Host: host, User: fakeUser, Password: "wrong"}); err != ErrPassword {
+				t.Errorf("wrong password: %v", err)
+			}
+			l := &Login{Kind: kind, Host: host, User: fakeUser, Password: fakePass}
+			r, err := Open(ctx, l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { r.Close() }()
+			if kind == "tplink" {
+				if l.Variant != variant {
+					t.Errorf("variant %q", l.Variant)
+				}
+				r.Close()
+				if r, err = Open(ctx, l); err != nil { // as saved
+					t.Fatal(err)
+				}
+			}
+			if r.Model() == "" {
+				t.Error("no model")
+			}
+			state := func(what string, blocked ...string) Client {
+				t.Helper()
+				list, err := r.Clients(ctx)
+				if err != nil {
+					t.Fatalf("%s: %v", what, err)
+				}
+				for _, mac := range []string{phone, tablet} {
+					c, ok := find(list, mac)
+					if !ok || c.Blocked != slices.Contains(blocked, mac) {
+						t.Fatalf("%s: %v %+v", what, blocked, list)
+					}
+				}
+				c, _ := find(list, phone)
+				return c
+			}
+			c := state("start")
+			if c.Name == "" || c.IP == "" || !c.Online {
+				t.Errorf("%+v", c)
+			}
+			ok := func(undo string, err error) string {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return undo
+			}
+			undo := ok(r.Block(ctx, c, time.Time{}))
+			state("phone", phone)
+			ok(r.Block(ctx, c, time.Now().Add(time.Hour)))
+			state("phone again", phone)
+			undo2 := ok(r.Block(ctx, Client{MAC: tablet, Name: "Планшет <1>"}, time.Now().Add(time.Hour)))
+			state("both", phone, tablet)
+			ok("", r.Unblock(ctx, c, undo))
+			state("tablet", tablet)
+			ok("", r.Unblock(ctx, c, undo))
+			ok("", r.Unblock(ctx, Client{MAC: tablet}, undo2))
+			state("end")
+		})
+	}
+}
+
+func openFake(t *testing.T, kind string, h http.Handler) Router {
+	t.Helper()
+	s := httptest.NewServer(h)
+	t.Cleanup(s.Close)
+	r, err := Open(t.Context(), &Login{Kind: kind, Host: strings.TrimPrefix(s.URL, "http://"), User: fakeUser, Password: fakePass})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// A list that the user made and turned off must not come to life, and a list
+// of allowed devices must stay as it is.
+func TestForeignRules(t *testing.T) {
+	for name, set := range map[string]func(*fake){
+		"off":   func(f *fake) { f.blocked = []string{tablet} },
+		"white": func(f *fake) { f.on, f.white = true, true },
+	} {
+		tp, c80 := newTPLink("classic"), newC80()
+		set(&tp.fake)
+		set(&c80.fake)
+		for _, h := range []http.Handler{tp, c80} {
+			if _, err := openFake(t, "tplink", h).Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules {
+				t.Errorf("%s %T: %v", name, h, err)
+			}
+		}
+	}
+	a := newASUS()
+	a.nv["MULTIFILTER_MAC"], a.nv["MULTIFILTER_DEVICENAME"], a.nv["MULTIFILTER_ENABLE"] = strings.ToUpper(tablet), "Tablet", "1"
+	a.nv["MULTIFILTER_MACFILTER_DAYTIME_V2"] = "W03E21000700"
+	r := openFake(t, "asus", a)
+	if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != ErrRules {
+		t.Errorf("asus: %v", err)
+	}
+	if _, err := openFake(t, "netgear", &fakeNetgear{}).Block(t.Context(), Client{MAC: phone}, time.Time{}); err == nil {
+		t.Error("netgear with its control off")
+	}
+}
+
+// Newer TP-Links send to HTTPS and take another form there.
+func TestHTTPSOnly(t *testing.T) {
+	s := httptest.NewTLSServer(newTPLink("form"))
+	defer s.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, s.URL+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+	}))
+	defer first.Close()
+	l := &Login{Kind: "tplink", Host: strings.TrimPrefix(first.URL, "http://"), User: fakeUser, Password: fakePass}
+	for range 2 { // the second time as saved
+		r, err := Open(t.Context(), l)
+		if err != nil || l.Variant != "form" {
+			t.Fatal(err, l.Variant)
+		}
+		if _, err := r.Block(t.Context(), Client{MAC: phone}, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if list, err := r.Clients(t.Context()); err != nil || !list[0].Blocked {
+			t.Fatal(err, list)
+		}
+		r.Close()
+	}
+}
+
+// The user's own timetable for a device comes back after the pause.
+func TestASUSOwnRule(t *testing.T) {
+	a := newASUS()
+	a.nv["MULTIFILTER_ALL"], a.nv["MULTIFILTER_MAC"], a.nv["MULTIFILTER_DEVICENAME"] = "1", strings.ToUpper(phone), "Phone"
+	a.nv["MULTIFILTER_ENABLE"], a.nv["MULTIFILTER_MACFILTER_DAYTIME_V2"] = "1", "W03E20000600<W04121000900"
+	r, c := openFake(t, "asus", a), Client{MAC: phone}
+	undo, err := r.Block(t.Context(), c, time.Time{})
+	if err != nil || undo != "1" || a.nv["MULTIFILTER_ENABLE"] != "2" {
+		t.Fatal(undo, err, a.nv)
+	}
+	if err := r.Unblock(t.Context(), c, undo); err != nil || a.nv["MULTIFILTER_ENABLE"] != "1" || a.nv["MULTIFILTER_MACFILTER_DAYTIME_V2"] != "W03E20000600<W04121000900" || a.nv["MULTIFILTER_ALL"] != "1" {
+		t.Fatal(err, a.nv)
+	}
+}
+
+func TestMikroTikRules(t *testing.T) {
+	m := newMikroTik()
+	r := openFake(t, "mikrotik", m)
+	c := Client{MAC: phone, IP: "192.168.88.5"}
+	if _, err := r.Block(t.Context(), c, time.Now().Add(time.Hour+time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	f := m.table["ip/firewall/filter"]
+	if len(f) != 3 || f[1]["src-mac-address"] != strings.ToUpper(phone) || f[1]["action"] != "drop" {
+		t.Errorf("not before the rule that accepts: %v", f)
+	}
+	if len(m.table["ipv6/firewall/filter"]) != 1 {
+		t.Error("nothing for IPv6")
+	}
+	if x := m.table["ip/firewall/connection"]; len(x) != 1 || x[0][".id"] != "*b" {
+		t.Errorf("connections: %v", x)
+	}
+	task := m.table["system/scheduler"]
+	if len(task) != 1 || task[0]["start-date"] != "2026-12-27" || !strings.HasPrefix(task[0]["start-time"], "00:59:3") {
+		t.Errorf("task: %v", task)
+	}
+	if _, err := r.Block(t.Context(), c, time.Time{}); err != nil || len(m.table["system/scheduler"]) != 0 || len(m.table["ip/firewall/filter"]) != 3 {
+		t.Errorf("until enabled: %v %v", err, m.table)
+	}
+}
+
+// One wrong password must not become many: routers lock the user out.
+func TestFewTries(t *testing.T) {
+	for name, h := range map[string]interface {
+		http.Handler
+		tries() int
+	}{"tplink": newTPLink("sg"), "xiaomi": &fakeXiaomi{}, "asus": newASUS(), "keenetic": &fakeKeenetic{}, "netgear": &fakeNetgear{}, "fritzbox": &fakeFritz{}} {
+		s := httptest.NewServer(h)
+		Open(t.Context(), &Login{Kind: name, Host: strings.TrimPrefix(s.URL, "http://"), User: fakeUser, Password: "wrong"})
+		if n := h.tries(); n != 1 {
+			t.Errorf("%s: %d tries", name, n)
+		}
+		s.Close()
+	}
+}
+
+func (f *fake) tries() int { f.Lock(); defer f.Unlock(); return f.wrong }
+
+// TestServe keeps the routers running, so that the open libraries, which are
+// known to work with real ones, can be tried on them. This checks the fakes.
+func TestServe(t *testing.T) {
+	if os.Getenv("ROUTER_SERVE") == "" {
+		t.Skip("ROUTER_SERVE is not set")
+	}
+	for name, h := range fakes() {
+		s := httptest.NewServer(h)
+		defer s.Close()
+		fmt.Println("FAKE", name, s.URL)
+	}
+	fmt.Println("READY")
+	time.Sleep(50 * time.Second)
+}

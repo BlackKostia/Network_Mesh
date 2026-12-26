@@ -64,6 +64,7 @@ type Manager struct {
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
 	nearby     nearby
+	routers    routers
 	official   officialClient
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
@@ -109,12 +110,17 @@ func New(dir string) (*Manager, error) {
 		cancel()
 		return nil, err
 	}
+	if err := m.loadRouters(); err != nil {
+		cancel()
+		return nil, err
+	}
 	registerFiles()
 	managers.Store(m, true)
 	go m.loop()
 	go m.measure()
 	go m.servePrograms()
 	go m.watchVPNs()
+	go m.watchRouters()
 	return m, nil
 }
 
@@ -948,6 +954,9 @@ type State struct {
 	Files    []Transfer `json:"files"`
 	FilesDir string     `json:"filesDir"`
 	Nearby   []Nearby   `json:"nearby"`
+	// Routers are those that the user has added, to pause the internet of
+	// devices.
+	Routers []RouterState `json:"routers"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
@@ -968,7 +977,7 @@ type State struct {
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system, reserves, nearby, filesDir := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir()
+	system, reserves, nearby, filesDir, routers := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states()
 	m.official.get().tell(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
@@ -980,7 +989,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, VPNNames: m.vpnNames,
+		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
 	}
 	have, want := netsetup.Applied(), Plan(m.cfg)

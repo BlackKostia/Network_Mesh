@@ -1,0 +1,267 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/router"
+)
+
+const kid, tab = "02:11:22:33:44:55", "02:aa:bb:cc:dd:ee"
+
+// testRouter keeps what a router would.
+type testRouter struct {
+	clients []router.Client
+	err     error // of every sign-in
+	refuse  error // of every block
+	deaf    bool  // says yes and does nothing
+	opened  int
+	undo    []string
+}
+
+func (r *testRouter) Model() string { return "Test 1" }
+func (r *testRouter) Close()        {}
+func (r *testRouter) Clients(context.Context) ([]router.Client, error) {
+	return slices.Clone(r.clients), nil
+}
+func (r *testRouter) set(mac string, b bool) {
+	for i := range r.clients {
+		if r.clients[i].MAC == mac && !r.deaf {
+			r.clients[i].Blocked = b
+		}
+	}
+}
+func (r *testRouter) Block(_ context.Context, c router.Client, _ time.Time) (string, error) {
+	if r.refuse != nil {
+		return "", r.refuse
+	}
+	r.set(c.MAC, true)
+	return "was", nil
+}
+func (r *testRouter) Unblock(_ context.Context, c router.Client, undo string) error {
+	r.set(c.MAC, false)
+	r.undo = append(r.undo, undo)
+	return nil
+}
+func (r *testRouter) blocked() (out []string) {
+	for _, c := range r.clients {
+		if c.Blocked {
+			out = append(out, c.MAC)
+		}
+	}
+	return
+}
+
+type routerLab struct {
+	*testing.T
+	m   *Manager
+	r   *testRouter
+	id  string
+	now time.Time
+	mac byte // the last of the router's address
+}
+
+func newRouterLab(t *testing.T) *routerLab {
+	l := &routerLab{T: t, r: &testRouter{clients: []router.Client{{MAC: kid, IP: "192.168.1.5", Name: "Phone", Online: true}, {MAC: tab, IP: "192.168.1.6", Online: true}}},
+		now: time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local), mac: 1} // a Monday
+	l.m = &Manager{dir: t.TempDir(), ctx: t.Context()}
+	l.start()
+	id, err := l.m.SaveRouter(t.Context(), RouterInput{Host: "192.168.1.1", Kind: "tplink", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.id = id
+	return l
+}
+
+func (l *routerLab) start() {
+	if err := l.m.loadRouters(); err != nil {
+		l.Fatal(err)
+	}
+	ip := netip.MustParseAddr("192.168.1.1")
+	l.m.routers.now = func() time.Time { return l.now }
+	l.m.routers.macs = func() (map[netip.Addr]neighbor, []netip.Addr) {
+		return map[netip.Addr]neighbor{ip: {"wlan0", ip, [6]byte{2, 0, 0, 0, 0, l.mac}}}, []netip.Addr{ip}
+	}
+	l.m.routers.open = func(context.Context, *router.Login) (router.Router, error) {
+		l.r.opened++
+		return l.r, l.r.err
+	}
+}
+
+// at moves the clock and lets the program look at it.
+func (l *routerLab) at(day, hour, min int, blocked ...string) {
+	l.Helper()
+	l.now = time.Date(2026, 12, day, hour, min, 0, 0, time.Local)
+	l.m.tend(l.Context(), l.id, false, false)
+	if got := l.r.blocked(); !slices.Equal(got, blocked) {
+		l.Fatalf("%d. %d:%02d: blocked %v, not %v", day, hour, min, got, blocked)
+	}
+}
+
+func code(err error) string {
+	var e *config.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
+
+func TestPause(t *testing.T) {
+	l := newRouterLab(t)
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{kid}, l.now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	c := l.m.routers.states()[0].Clients[0]
+	if !c.Paused || !c.Blocked || c.Until == nil || c.New {
+		t.Fatalf("%+v", c)
+	}
+	n := l.r.opened
+	l.at(21, 13, 59, kid)
+	if l.r.opened != n {
+		t.Error("signed in without a reason")
+	}
+	// The program was closed meanwhile.
+	l.m = &Manager{dir: l.m.dir, ctx: t.Context()}
+	l.start()
+	l.at(21, 14, 0)
+	if !slices.Equal(l.r.undo, []string{"was"}) {
+		t.Errorf("undo %q", l.r.undo)
+	}
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{kid, tab}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	l.at(28, 3, 0, kid, tab)
+	if err := l.m.ResumeDevices(t.Context(), l.id, []string{tab}); err != nil {
+		t.Fatal(err)
+	}
+	l.at(28, 3, 1, kid)
+	if err := l.m.RemoveRouter(t.Context(), l.id, false); err != nil || len(l.r.blocked()) != 0 {
+		t.Fatal(err, l.r.blocked())
+	}
+}
+
+func TestTimetable(t *testing.T) {
+	l := newRouterLab(t)
+	g := RouterGroup{On: true, From: "22:00", To: "07:00", Days: []int{0, 1, 2, 3, 4}, Devices: []string{kid}, New: true}
+	if err := l.m.SetRouterGroup(t.Context(), l.id, g); err != nil {
+		t.Fatal(err)
+	}
+	l.at(21, 21, 59)
+	l.at(21, 22, 0, kid)
+	l.at(22, 6, 59, kid)
+	l.at(22, 7, 0)
+	l.at(24, 23, 0, kid) // Thursday
+	// Enabled for tonight only.
+	if err := l.m.ResumeDevices(t.Context(), l.id, []string{kid}); err != nil {
+		t.Fatal(err)
+	}
+	l.at(25, 5, 0)
+	l.at(25, 23, 0)      // Friday is free
+	l.at(27, 22, 0, kid) // Sunday
+	// The phone comes back with another address.
+	const other = "02:77:77:77:77:77"
+	l.r.clients = append(l.r.clients, router.Client{MAC: other, IP: "192.168.1.9"})
+	l.at(27, 22, 6, kid, other)
+	// A pause that is longer than the night.
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{kid}, l.now.Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	l.at(28, 7, 0, kid)
+	g.On = false
+	if err := l.m.SetRouterGroup(t.Context(), l.id, g); err != nil {
+		t.Fatal(err)
+	}
+	l.at(28, 22, 5, kid)
+	l.at(28, 22, 7)
+	for _, bad := range []RouterGroup{{From: "25:00", To: "07:00"}, {From: "7:00", To: "08:00"}, {From: "07:00", To: "07:00"}, {On: true, From: "07:00", To: "08:00"}} {
+		if err := l.m.SetRouterGroup(t.Context(), l.id, bad); err == nil {
+			t.Errorf("%+v was taken", bad)
+		}
+	}
+	day := RouterGroup{On: true, From: "14:00", To: "16:00", Days: []int{1}}
+	for h, want := range map[int]bool{13: false, 14: true, 15: true, 16: false} {
+		if _, in := day.window(time.Date(2026, 12, 21, h, 0, 0, 0, time.Local)); in != want {
+			t.Error(h, in)
+		}
+	}
+}
+
+func TestRouterTrouble(t *testing.T) {
+	l := newRouterLab(t)
+	pause := func() string {
+		return code(l.m.PauseDevices(t.Context(), l.id, []string{kid}, time.Time{}))
+	}
+	paused := func() bool { return l.m.routers.states()[0].Clients[0].Paused }
+	l.r.refuse = router.ErrRules
+	if c := pause(); c != "rt_rules" || paused() {
+		t.Error(c, paused())
+	}
+	l.r.refuse, l.r.deaf = nil, true
+	if c := pause(); c != "rt_ignored" || paused() {
+		t.Error(c, paused())
+	}
+	l.r.deaf = false
+
+	// Another router with the same address must not see the password.
+	n := l.r.opened
+	l.mac = 2
+	if c := pause(); c != "rt_away" || paused() || l.r.opened != n {
+		t.Error(c, paused(), l.r.opened-n)
+	}
+	l.mac = 1
+	if c := pause(); c != "" || !paused() {
+		t.Error(c, paused())
+	}
+	// A wrong password is tried once.
+	l.r.err = router.ErrPassword
+	n = l.r.opened
+	if c := code(l.m.ResumeDevices(t.Context(), l.id, []string{kid})); c != "rt_password" {
+		t.Error(c)
+	}
+	for i := range 20 {
+		l.at(22+i/10, i%10, 0, kid)
+	}
+	if l.r.opened != n+1 {
+		t.Errorf("%d tries with a wrong password", l.r.opened-n)
+	}
+	if err := l.m.RemoveRouter(t.Context(), l.id, false); code(err) != "rt_left" {
+		t.Error(err)
+	}
+	l.r.err = nil
+	if _, err := l.m.SaveRouter(t.Context(), RouterInput{ID: l.id, Host: "192.168.1.1", Kind: "tplink", Password: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	l.at(25, 1, 0)
+
+	// Somebody unblocks a device in the router itself.
+	pause()
+	l.r.set(kid, false)
+	if err := l.m.LookRouter(t.Context(), l.id, false); err != nil || len(l.r.blocked()) != 1 {
+		t.Error(err, l.r.blocked())
+	}
+	if _, err := l.m.SaveRouter(t.Context(), RouterInput{ID: l.id, Host: "192.168.7.7", Kind: "tplink"}); code(err) != "rt_password_new" {
+		t.Error("the saved password would go elsewhere:", err)
+	}
+	if _, err := l.m.SaveRouter(t.Context(), RouterInput{Host: "8.8.8.8", Kind: "tplink"}); code(err) != "rt_host" {
+		t.Error(err)
+	}
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{"02:00:00:00:00:01"}, time.Time{}); code(err) != "rt_own" {
+		t.Error("paused the router:", err)
+	}
+	if st, _ := os.Stat(routersFile(l.m.dir)); st.Mode().Perm() != 0o600 {
+		t.Error(st.Mode())
+	}
+	os.WriteFile(routersFile(l.m.dir), []byte("{"), 0o600)
+	l.start()
+	if _, err := os.Stat(filepath.Join(l.m.dir, "routers.broken.json")); err != nil || len(l.m.routers.states()) != 0 {
+		t.Error(err)
+	}
+}

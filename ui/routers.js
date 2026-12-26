@@ -1,0 +1,240 @@
+"use strict";
+/* The user's own routers: which devices they have, and pauses of the internet
+   for single ones. The router does the blocking. */
+
+const RT_KINDS = [["tplink", "TP-Link, Mercusys"], ["xiaomi", "Xiaomi, Redmi"], ["mikrotik", "MikroTik (RouterOS 7)"], ["asus", "ASUS"], ["keenetic", "Keenetic"],
+  ["openwrt", "OpenWrt (22.03+)"], ["netgear", "Netgear"], ["fritzbox", "FRITZ!Box"]];
+const RT_TESTED = ["openwrt"]; // the others were tried only on imitations
+const rtKind = (id) => RT_KINDS.find(([k]) => k === id)?.[1] ?? id;
+
+const routersIn = (n) => (state.routers || []).filter((r) => isNet(n, r.net));
+const rtLang = () => state.settings.language;
+// rtTime says when: the time, with the date if it is not within a day.
+function rtTime(when) {
+  const d = new Date(when), hm = { hour: "2-digit", minute: "2-digit" };
+  return d - Date.now() < 864e5 ? d.toLocaleTimeString(rtLang(), hm) : d.toLocaleString(rtLang(), { day: "2-digit", month: "2-digit", ...hm });
+}
+function rtPaused(c) {
+  if (!c.until) return t("rt_no_net");
+  const min = Math.ceil((new Date(c.until) - Date.now()) / 60000);
+  if (min > 180) return t("rt_no_net_until", rtTime(c.until));
+  const h = Math.floor(min / 60), left = [h && t("rt_h", h), min % 60 && t("rt_min", min % 60)].filter(Boolean).join(" ");
+  return t("rt_no_net_left", left || t("rt_min", 1));
+}
+// internetOf is what the list says about the internet of a device.
+function internetOf(d) {
+  const c = d.client, r = d.router;
+  if (!c) return h("span", { className: "dim small" }, d.near?.gateway ? "" : t("rt_unlisted"));
+  const pill = (look, text, more) => h("span", { className: "pill " + look, title: more || "" }, text);
+  if (c.paused && c.blocked) return pill("warn", rtPaused(c));
+  if (c.paused) return pill("", t(r.state === "on" ? "rt_waits" : "rt_waits_router"), rtPaused(c));
+  if (c.blocked) return pill("bad", t("rt_foreign"), t("rt_foreign_h"));
+  if (c.new) return pill("", t("rt_new"), t("rt_new_h"));
+  return c.online ? status("on", t("rt_has_net")) : status("off", t("rt_gone"));
+}
+
+const lookedAt = {}; // by router
+function lookRouters(list) {
+  for (const r of list) {
+    if (r.state === "error" || Date.now() - lookedAt[r.id] < 300000) continue;
+    lookedAt[r.id] = Date.now();
+    api("router/look", { id: r.id, auto: true }).catch(() => {}).then(() => refresh());
+  }
+}
+
+// routerCard has a button to the list with the pauses if that is not on the page.
+function routerCard(r, elsewhere) {
+  const net = elsewhere && netFor(r.net);
+  const n = r.clients.filter((c) => c.online && !c.self).length;
+  const [look, words] = r.state === "on" ? ["on", t("rt_on")] : r.state === "error" ? ["off", t("rt_error")] : r.state === "away" ? ["off", t("rt_away")] : ["wait", t("rt_wait")];
+  const why = r.err && r.err !== "rt_away" ? t("e_" + r.err, r.detail) : r.state === "away" ? t("rt_away_t") : "";
+  return h("div", { className: "router" + (why ? " more" : "") },
+    h("span", { className: "what" }, icon("k_router")),
+    h("div", { className: "grow" }, h("strong", {}, r.name), h("div", { className: "dim small" }, [r.model !== r.name && r.model, r.host, n > 0 && t("rt_devices", n)].filter(Boolean).join(" · "))),
+    status(look, words),
+    net && h("button", { onclick: () => { inNetwork = net.id; render(); } }, t("rt_pauses")),
+    h("button", { onclick: () => groupForm(r) }, t("rt_schedule")),
+    h("button", { className: "quiet", onclick: () => routerMenu(r), title: t("m_more"), "aria-label": t("m_more") + ": " + r.name }, "⋯"),
+    why && h("p", { className: "small why-not" }, why));
+}
+// routerOffer stands where the router would be, until the user says no.
+function routerOffer(n) {
+  const gate = !far && (state.nearby || []).find((d) => d.gateway && (!n || isNet(n, d.net)));
+  if (!gate || (state.routers || []).some((r) => r.host === gate.ip) || !n && localStorage.getItem("no-router")) return null;
+  return h("div", { className: "router" },
+    h("span", { className: "what" }, icon("k_router")),
+    h("div", { className: "grow" }, h("strong", {}, t("rt_offer")), h("div", { className: "dim small" }, t("rt_offer_t"))),
+    h("button", { onclick: () => routerForm(null, gate.ip) }, t("rt_add")),
+    !n && h("button", { className: "quiet", onclick: () => { localStorage.setItem("no-router", "1"); render(); toast(t("rt_offer_off")); } }, t("rt_no")));
+}
+
+const routerMenu = (r) => menu(r.name, [r.model, r.host].filter(Boolean).join(" · "), [
+  [t("rt_look"), t("rt_look_t"), async () => {
+    $("dialog").close();
+    toast(t("rt_looking"));
+    lookedAt[r.id] = Date.now();
+    await act("router/look", { id: r.id }, t("rt_looked"));
+  }],
+  [t("rt_page"), t("rt_page_t"), () => openURL("http://" + r.host)],
+  [t("rt_edit"), t("rt_edit_t"), () => routerForm(r)],
+  [t("rt_remove"), t("rt_remove_t"), () => removeRouter(r)],
+]);
+function removeRouter(r, force) {
+  confirmBox(force ? t("rt_force_t") : t("rt_remove_q", r.name), t(force ? "rt_force" : "rt_remove"), async () => {
+    try { await api("router/remove", { id: r.id, force: !!force }); } catch (e) {
+      if (e.code !== "rt_left") throw e;
+      removeRouter(r, true);
+    }
+  });
+  $("dialog").querySelector(".primary").classList.add("danger");
+}
+
+// routerForm adds a router, or changes how to get in.
+async function routerForm(r, host) {
+  let found = r ? { host: r.host, kind: r.kind } : null, manual = !!r;
+  const form = dialog(t(r ? "rt_edit" : "rt_add"), [h("div", { className: "body" }, h("p", { className: "dim" }, t("rt_finding")))], async (f) => {
+    if (!found) return;
+    const { id } = await api("router/save", { id: r?.id ?? "", host: f.get("host"), kind: f.get("kind"), user: f.get("user") ?? "", password: f.get("password"), name: f.get("name") });
+    if (r) return;
+    toast(t("rt_ready"));
+    await refresh(true);
+    inNetwork = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? inNetwork; // where the pauses are
+  });
+  const go = form.querySelector(".actions .primary"), box = form.querySelector(".body");
+  go.textContent = t(r ? "save" : "rt_connect");
+  const draw = () => {
+    const old = Object.fromEntries(new FormData(form)), kind = old.kind || found.kind || "";
+    const card = !manual && found.kind;
+    const usual = { openwrt: "root", fritzbox: "" }[kind] ?? "admin";
+    box.replaceChildren(...[
+      card && h("div", { className: "router" }, h("span", { className: "what" }, icon("k_router")),
+        h("div", { className: "grow" }, h("strong", {}, rtKind(kind)), h("div", { className: "dim small" }, t("rt_found", found.host), " ", h("button", { type: "button", className: "link", onclick: () => { manual = true; draw(); } }, t("rt_other")))),
+        !RT_TESTED.includes(kind) && h("span", { className: "pill warn" }, t("rt_trial")),
+        h("input", { type: "hidden", name: "host", value: found.host }), h("input", { type: "hidden", name: "kind", value: kind })),
+      !card && !manual && h("p", { className: "note warn" }, t("rt_unknown")),
+      !card && h("div", { className: "two" },
+        field(t("rt_kind"), select("kind", kind, [...kind ? [] : [["", t("rt_choose")]], ...RT_KINDS], draw)),
+        field(t("rt_host"), text("host", old.host ?? found.host, { required: true, className: "mono", placeholder: "192.168.1.1" }))),
+      !["tplink", "xiaomi"].includes(kind) && field(t("rt_user"), text("user", old.user ?? r?.user ?? usual, { placeholder: usual, autocapitalize: "off" }), kind === "fritzbox" && t("rt_user_fritz")),
+      field(t("rt_password"), h("input", { type: "password", name: "password", value: old.password ?? "", required: !r, autocomplete: "off" }), t(r ? "rt_password_keep" : "rt_password_h")),
+      field(t("f_name"), text("name", old.name ?? r?.name ?? t("rt_home"))),
+      ["mikrotik", "openwrt", "netgear"].includes(kind) && h("p", { className: "dim small" }, t("rt_need_" + kind)),
+      !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
+    ].filter(Boolean));
+  };
+  if (!found) {
+    go.disabled = true;
+    try { found = await api("router/find", { host: host || "" }); } catch (e) { found = { host: host || "", kind: "" }; form.err.textContent = e.message; }
+    if (!form.isConnected) return;
+    go.disabled = false;
+  }
+  draw();
+  box.querySelector("[name=password]").focus();
+}
+
+const roundUp = (hours) => new Date(Date.now() + hours * 36e5);
+// nextAt is the next moment with this time of day.
+function nextAt(hm) {
+  const [hour, min] = hm.split(":").map(Number), d = new Date();
+  d.setHours(hour, min, 0, 0);
+  if (d <= new Date()) d.setDate(d.getDate() + 1);
+  return d;
+}
+// hhmm reads a time of day as people type it: 7:00, 07.00 or 22.
+function hhmm(s) {
+  const m = /^\s*(\d{1,2})(?:[:. ]?([0-5]\d))?\s*$/.exec(s);
+  return m && +m[1] < 24 ? m[1].padStart(2, "0") + ":" + (m[2] || "00") : "";
+}
+const timeInput = (name, value) => text(name, value, { required: true, inputMode: "numeric", maxLength: 5, placeholder: "22:00" });
+
+function pauseForm(d) {
+  const { router: r, client: c } = d, group = r.clients.filter((x) => x.group);
+  const morning = r.group.to || "07:00";
+  let pick = "1", own = "21:00";
+  const picks = { 1: () => roundUp(1), 2: () => roundUp(2), 3: () => roundUp(3), morning: () => nextAt(morning), own: () => nextAt(own), ever: () => null };
+  const name = (k) => k === "morning" ? t("rt_morning", morning) : t("rt_for_" + k);
+  const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
+    c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => x.name || x.mac).join(", ")),
+    h("p", { className: "dim small ends" })], async (f) => {
+    if (pick === "own" && !own) throw new Error(t("e_rt_time"));
+    const until = picks[pick]();
+    await api("router/pause", { id: r.id, macs: f.get("group") ? group.map((x) => x.mac) : [c.mac], ...until && { until: until.toISOString() } });
+    toast(t("rt_done"));
+  });
+  const words = () => {
+    const until = pick === "own" && !own ? null : picks[pick]();
+    form.querySelector(".actions .primary").textContent = until ? pick === "own" || pick === "morning" ? t("rt_off_until", rtTime(until)) : t("rt_off_for", name(pick)) : t("rt_off");
+    form.querySelector(".ends").textContent = [until && t("rt_back_at", rtTime(until)), until && !r.traits.timer && t("rt_pc_on"), t(r.traits.whole ? "rt_whole" : "rt_only_net"), t("rt_mobile")].filter(Boolean).join(" ");
+  };
+  const draw = () => {
+    form.querySelector(".times").replaceChildren(...Object.keys(picks).map((k) => h("button", { type: "button", "aria-pressed": String(k === pick), onclick: () => { pick = k; draw(); form.querySelector(`.times [aria-pressed=true]`).focus(); if (k === "own") form.querySelector("[name=own]").focus(); } }, name(k))));
+    form.querySelector(".own").replaceChildren(...pick === "own" ? [field(t("rt_until"), timeInput("own", own || "21:00"))] : []);
+    form.querySelector("[name=own]")?.addEventListener("input", (e) => { own = hhmm(e.target.value); words(); });
+    words();
+  };
+  draw();
+}
+const resume = async (d) => {
+  if ($("dialog").open) $("dialog").close();
+  toast(t("rt_working"));
+  await act("router/resume", { id: d.router.id, macs: [d.client.mac] }, t("rt_resumed"));
+};
+
+function groupForm(r) {
+  const g = r.group, days = new Set(g.days);
+  const list = r.clients.filter((c) => !c.self).sort((a, b) => !!b.group - !!a.group || b.online - a.online || (a.name || "я").localeCompare(b.name || "я"));
+  const names = t("rt_days").split(" ");
+  const form = dialog(t("rt_group_t"), [
+    check("on", g.on, t("rt_nightly")),
+    h("div", { className: "two" }, field(t("rt_from"), timeInput("from", g.from)), field(t("rt_to"), timeInput("to", g.to))),
+    h("div", { className: "field" }, h("span", {}, t("rt_days_t")), h("div", { className: "days" }, [1, 2, 3, 4, 5, 6, 0].map((day) => h("button", {
+      type: "button", "aria-pressed": String(days.has(day)),
+      onclick: (e) => { days.has(day) ? days.delete(day) : days.add(day); e.currentTarget.setAttribute("aria-pressed", String(days.has(day))); form.changed = true; },
+    }, names[day])))),
+    h("div", { className: "field" }, h("span", {}, t("rt_who")), list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
+      h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut" }, c.name || c.mac), h("span", { className: "dim small mono" }, c.ip)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
+    check("new", g.new, t("rt_new_too"), t("rt_new_too_h")),
+    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net")),
+  ], async (f) => {
+    const devices = f.getAll("device");
+    if (f.get("on") && !devices.length && !f.get("new")) throw new Error(t("rt_who_need"));
+    const from = hhmm(f.get("from")), to = hhmm(f.get("to"));
+    if (!from || !to) throw new Error(t("e_rt_time"));
+    try { await api("router/group", { id: r.id, group: { on: !!f.get("on"), from, to, days: [...days], devices, new: !!f.get("new") } }); } catch (e) {
+      if (["rt_time", "rt_days", "not_found"].includes(e.code)) throw e;
+      toast(t("rt_saved_later", e.message)); // the timetable is kept, the router was not reached
+      return;
+    }
+    toast(t("rt_saved"));
+  });
+}
+
+function routerDeviceForm(d) {
+  const c = d.client;
+  dialog(t("rt_device"), [
+    h("p", { className: "dim small" }, [c.ip, c.mac].filter(Boolean).join(" · ")),
+    field(t("f_name"), text("name", c.given || "", { placeholder: d.name, maxlength: 60 })),
+    check("group", c.group, t("rt_in_group"), t("rt_in_group_h")),
+    c.new && h("p", { className: "dim small" }, t("rt_new_known")),
+  ], (f) => api("router/device", { id: d.router.id, mac: c.mac, name: f.get("name").trim(), group: !!f.get("group") }));
+}
+
+const routerItems = (d) => d.client ? [
+  d.client.paused || d.client.blocked ? [t("rt_enable_m"), t("rt_enable_t"), () => resume(d)] : null,
+  [t("rt_pause"), t("rt_pause_m"), () => pauseForm(d)],
+  [t("rt_device"), t("rt_device_t"), () => routerDeviceForm(d)],
+] : !far && d.near?.gateway && !(state.routers || []).some((r) => r.host === d.host) ? [[t("rt_offer"), t("rt_offer_t"), () => routerForm(null, d.host)]] : [];
+
+// internetRow is a row of the list of one network whose router is known.
+function internetRow(d) {
+  const c = d.client, [kind, sure] = kindOf(d);
+  const about = [c?.group && t("rt_group"), d.os, ...aboutNear(d)].filter(Boolean);
+  return h("tr", { className: d.online ? "" : "offline" },
+    h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
+      h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address)),
+    h("td", {}, internetOf(d)),
+    h("td", {},
+      c && (c.paused || c.blocked ? h("button", { className: "quiet", onclick: () => resume(d) }, t("rt_enable")) : h("button", { className: "quiet", onclick: () => pauseForm(d) }, t("rt_pause"))),
+      h("button", { className: "quiet", onclick: () => deviceMenu(d), title: t("m_more"), "aria-label": t("m_more") + ": " + d.name }, "⋯")));
+}
