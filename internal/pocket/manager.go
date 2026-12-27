@@ -55,7 +55,7 @@ type Manager struct {
 	direct   context.Context
 	drop     context.CancelFunc // ends the direct connections
 	udp      *sharedUDP
-	apps     map[string]*life // of the connections of each program, see flow.app
+	apps     map[string]*life // of the connections of each program, see way.app
 	owner    OwnerFunc
 }
 
