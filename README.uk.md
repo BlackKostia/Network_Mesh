@@ -243,6 +243,8 @@
 
 Додаткові ідеї та допомога в розробці: Сизько Олександр Вікторович.
 
+Перш ніж пропонувати підтримку ще однієї програми, перевірте її походження: [ORIGIN.uk.md](ORIGIN.uk.md).
+
 Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json`, `main.go` і цьому файлі, описати її в `CHANGELOG.md`, а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
 
 Сценарій [Actions → Check](https://github.com/BlackKostia/Network_Mesh/actions/workflows/check.yml) встановлює програму на справжні Windows і Linux та перевіряє мережі для всіх програм, мости, службу, вікно, WireGuard і ZeroTier. Для Mac те саме робить [macOS](.github/workflows/macos.yml), для телефонів [Android](.github/workflows/android.yml), а [Packages](.github/workflows/packages.yml) перевіряє пакети й демонстрацію на сайті.
@@ -266,3 +268,5 @@
 - `packaging` — пакети .deb і .rpm, встановлювачі Windows і macOS, репозиторії та winget. Як їх публікувати: [PUBLISHING.md](packaging/PUBLISHING.md)
 - `site` — сайт, відео та вигаданий комп'ютер, з яким інтерфейс працює просто в браузері
 - `ui` — інтерфейс (звичайні HTML, CSS і JS)
+
+<sub>Програми російського походження не підтримуються: [список із джерелами](ORIGIN.uk.md).</sub>

@@ -30,6 +30,8 @@ ANDROID_NDK_HOME=… ./build-core.sh        # the engine, for all processors
 
 The app looks for a new version once a day, checks the signature of the release (`internal/update`) and gives the file to Android, which asks the user. Google Play does not allow this, so a version for it has to go without.
 
+AmneziaWG is not planned: see [ORIGIN.md](../ORIGIN.md).
+
 ## Not done yet
 
-- AmneziaWG, OpenVPN with TAP, a proxy or PKCS#12 keys, ZeroTier with browser sign-in.
+- OpenVPN with TAP, a proxy or PKCS#12 keys, ZeroTier with browser sign-in.

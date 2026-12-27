@@ -90,7 +90,7 @@ const TEXT = {
   e_bad_host: ['Впишіть числову адресу або ім\'я пристрою.', 'Enter a numeric address or a name of the device.'],
   e_wg_key: ['Один із ключів WireGuard пошкоджено. Скопіюйте налаштування ще раз повністю.', 'One of the WireGuard keys is damaged. Copy the settings again in full.'],
   e_wg_line: ['Рядок налаштувань WireGuard не зрозумілий: {d}', 'A line of the WireGuard settings is not clear: {d}'],
-  e_wg_amnezia: ['Це налаштування AmneziaWG. Такий вид програма ще не підтримує.', 'These are settings of AmneziaWG. The app does not support it yet.'],
+  e_wg_amnezia: ['Це налаштування AmneziaWG. Програма їх не підтримує.', 'These are settings of AmneziaWG. The app does not support them.'],
   e_not_wireguard: ['Це не схоже на налаштування WireGuard.', 'This does not look like settings of WireGuard.'], e_not_openvpn: ['Це не схоже на налаштування OpenVPN.', 'This does not look like settings of OpenVPN.'],
   e_unknown_file: ['Вид налаштувань не впізнано. Підійдуть файли WireGuard (.conf), OpenVPN (.ovpn) або номер мережі ZeroTier.', 'The kind of settings was not recognized. WireGuard (.conf) and OpenVPN (.ovpn) files or a ZeroTier network ID will do.'],
   e_no_exit: ['Виберіть пристрій, через який піде інтернет.', 'Choose the device that the internet goes through.'], e_offline: ['Мережа зараз не на зв\'язку.', 'The network is not connected now.'],

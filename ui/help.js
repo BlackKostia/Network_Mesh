@@ -1,7 +1,7 @@
 "use strict";
 /* The manual: groups of topics, [id, title, summary, parts]. A part is a
    paragraph, or steps in a list, or an object: list (without order), names (a
-   table of examples), tip, warn, code, flow (a picture of stations in a row)
+   table of examples), small (fine print), tip, warn, code, flow (a picture of stations in a row)
    or go (a page to open). **Bold** marks names of controls. */
 
 const MANUAL = {
@@ -485,6 +485,7 @@ const MANUAL = {
         { list: ["Режим «Для всіх програм» відкриває мережі лише програмам цього комп'ютера.", "Міст відкриває доступ усім, кого пускає перша мережа. Якщо треба вужче, обмежте його.", "Пароль адміністратора питає система. Програма його не бачить і сама з правами адміністратора не працює.", "Паролі SSH і віддаленого стола програма теж не бачить, а ключі авторизації на диск не записує."] },
         "**Хто пускає в мережу**",
         { names: [["Tailscale", "Правила доступу в консолі."], ["Headscale", "Правила на вашому сервері."], ["WireGuard", "Кожен, чий ключ є на сервері. Файл .conf містить приватний ключ, тому нікому його не передавайте."], ["OpenVPN", "Сертифікат або пароль. Файл .ovpn теж часто містить ключ."], ["ZeroTier", "Власник схвалює кожен пристрій. Сам ID мережі доступу не дає, якщо мережа приватна."], ["Wi-Fi, Ethernet", "Кожен, хто в мережі. Для мостів тут обмеження найпотрібніше."]], plain: true },
+        { small: "Програми російського походження не підтримуються: Radmin VPN, Amnezia VPN та AmneziaWG, AdGuard VPN, Kaspersky Secure Connection, ViPNet Client, Континент-АП, С-Терра Клиент, Яндекс.Браузер. Джерела: github.com/BlackKostia/Network_Mesh, файл ORIGIN.uk.md." },
       ]],
     ]],
   ],
@@ -968,6 +969,7 @@ const MANUAL = {
         { list: ["“For all programs” opens the networks only to programs of this computer.", "A bridge is open to everyone whom the first network lets through. Limit it if that is too many.", "The system asks for the administrator's password. The program never sees it and does not run as administrator itself.", "It never sees SSH and remote desktop passwords either, and does not write auth keys to disk."] },
         "**Who lets people into the network**",
         { names: [["Tailscale", "The access rules in the console."], ["Headscale", "The rules on your server."], ["WireGuard", "Everyone whose key the server has. A .conf file contains a private key, so don't give it to anyone."], ["OpenVPN", "A certificate or a password. An .ovpn file often contains a key too."], ["ZeroTier", "The owner approves each device. The network ID alone gives no access if the network is private."], ["Wi-Fi, Ethernet", "Everyone in the network. Bridges need limits here the most."]], plain: true },
+        { small: "Programs of Russian origin are not supported: Radmin VPN, Amnezia VPN and AmneziaWG, AdGuard VPN, Kaspersky Secure Connection, ViPNet Client, Continent-AP, S-Terra Client, Yandex Browser. Sources: github.com/BlackKostia/Network_Mesh, the file ORIGIN.md." },
       ]],
     ]],
   ],
@@ -979,6 +981,7 @@ const rich = (s) => s.split("**").map((x, i) => (i % 2 ? h("strong", {}, x) : x)
 function helpPart(p) {
   if (typeof p === "string") return h("p", {}, rich(p));
   if (Array.isArray(p)) return h("ol", { className: "steps-n" }, p.map((x) => h("li", {}, h("div", {}, rich(x)))));
+  if (p.small) return h("p", { className: "dim small" }, p.small);
   if (p.list) return h("ul", {}, p.list.map((x) => h("li", {}, rich(x))));
   if (p.names) return h("dl", { className: "terms" }, p.names.map(([k, v]) => h("div", {}, h("dt", { className: p.plain ? "" : "mono" }, k), h("dd", {}, rich(v)))));
   if (p.table) {
