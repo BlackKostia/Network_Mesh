@@ -596,7 +596,7 @@ func TestInternet(t *testing.T) {
 		}
 		return nil
 	})
-	if w, err := m.pick(t.Context(), netip.MustParseAddr("93.184.216.34")); err != nil || w.ctx != m.direct {
+	if w, err := m.pick(owner{}, netip.MustParseAddr("93.184.216.34")); err != nil || w.ctx != m.direct {
 		t.Error("the usual way is closed:", err)
 	}
 	call(t, m, "internet", map[string]any{"id": id})

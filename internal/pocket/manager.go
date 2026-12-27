@@ -15,8 +15,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go4.org/netipx"
 	"tailscale.com/net/tsaddr"
 )
+
+// linkOnly are addresses that lead only to what is next to the phone.
+var linkOnly = []netip.Prefix{netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("224.0.0.0/4"),
+	netip.MustParsePrefix("255.255.255.255/32"), netip.MustParsePrefix("fe80::/10"), netip.MustParsePrefix("ff00::/8")}
 
 // Manager owns the settings and everything that runs because of them. All
 // changes go through the settings; reconcile then makes reality match.
@@ -49,6 +54,9 @@ type Manager struct {
 	planned  chan struct{} // closed when the plan changes
 	direct   context.Context
 	drop     context.CancelFunc // ends the direct connections
+	udp      *sharedUDP
+	apps     map[string]*life // of the connections of each program, see way.app
+	owner    OwnerFunc
 }
 
 type running struct {
@@ -69,15 +77,14 @@ type traffic struct{ in, out atomic.Int64 }
 
 // Plan is the VPN that the phone should set up.
 type Plan struct {
-	Gen     int      `json:"gen"`
-	On      bool     `json:"on"`
-	Addrs   []string `json:"addrs"`
-	Routes  []string `json:"routes"`
-	Exclude []string `json:"exclude"` // ranges that stay outside, where the phone can do that
-	DNS     string   `json:"dns"`
-	Search  string   `json:"search"`
-	Skip    []string `json:"skip"`
-	MTU     int      `json:"mtu"`
+	Gen    int      `json:"gen"`
+	On     bool     `json:"on"`
+	Addrs  []string `json:"addrs"`
+	Routes []string `json:"routes"`
+	DNS    string   `json:"dns"`
+	Search string   `json:"search"`
+	Skip   []string `json:"skip"`
+	MTU    int      `json:"mtu"`
 }
 
 // New loads the settings from dir. Nothing runs until the VPN is turned on.
@@ -99,6 +106,7 @@ func New(dir string) (*Manager, error) {
 		dir: dir, cfg: cfg, kick: make(chan struct{}, 1), done: make(chan struct{}), book: openBook(dir, pool),
 		hub: &ztHub{dir: dir}, system: &phone, running: map[string]*running{}, failed: map[string]*failure{}, closing: map[string]chan struct{}{},
 		wipe: map[string]bool{}, keys: map[string]string{}, totals: map[string]*traffic{}, kept: map[string][]netip.Prefix{}, planned: make(chan struct{}),
+		udp: &sharedUDP{socks: map[netip.AddrPort]*sharedSocket{}}, apps: map[string]*life{},
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.direct, m.drop = context.WithCancel(m.ctx)
@@ -331,10 +339,10 @@ func wrap[T network](n T, err error) (network, error) {
 }
 
 func (m *Manager) planLocked() {
-	p := Plan{On: m.cfg.On, DNS: dnsAddr.String(), Search: Zone, MTU: tunMTU, Skip: m.cfg.Skip, Exclude: []string{},
+	p := Plan{On: m.cfg.On, DNS: dnsAddr.String(), Search: Zone, MTU: tunMTU, Skip: m.cfg.Skip,
 		Addrs: []string{netip.PrefixFrom(selfAddr, selfNet.Bits()).String(), netip.PrefixFrom(self6, 128).String()}}
 	if !m.cfg.On {
-		p = Plan{Addrs: []string{}, Routes: []string{}, Exclude: []string{}, Skip: []string{}}
+		p = Plan{Addrs: []string{}, Routes: []string{}, Skip: []string{}}
 	} else {
 		all := []netip.Prefix{pool, selfNet}
 		for _, r := range m.kept {
@@ -344,22 +352,30 @@ func (m *Manager) planLocked() {
 			// Android lets nothing past the VPN, so what is not ours goes through
 			// here as well, and on from the app itself. See pick.
 			all = append(all, netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
-		} else if m.cfg.Internet != "" {
+		} else if m.cfg.Internet != "" || len(m.cfg.Apps) > 0 {
+			// With a rule for one program all of them come through here, because
+			// the phone knows only one set of routes.
+			//
 			// Also while that network is away: rather no internet than one that
 			// goes past the VPN.
-			for _, l := range m.system.local() {
+			var rest netipx.IPSetBuilder
+			rest.AddPrefix(netip.MustParsePrefix("0.0.0.0/0"))
+			rest.AddPrefix(netip.MustParsePrefix("::/0"))
+			// What never leaves the Wi-Fi: televisions and printers are found so.
+			for _, l := range append(m.system.local(), linkOnly...) {
 				if !slices.ContainsFunc(all, l.Overlaps) {
-					p.Exclude = append(p.Exclude, l.String())
+					rest.RemovePrefix(l)
 				}
 			}
-			all = append(all, netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
+			if s, err := rest.IPSet(); err == nil {
+				all = append(all, s.Prefixes()...)
+			}
 		}
 		for _, r := range all {
 			p.Routes = append(p.Routes, r.String())
 		}
 		slices.Sort(p.Routes)
 		p.Routes = slices.Compact(p.Routes)
-		slices.Sort(p.Exclude)
 	}
 	p.Gen = m.plan.Gen
 	a, _ := json.Marshal(p)
@@ -441,6 +457,7 @@ func (m *Manager) Update(f func(c *Config) error) error {
 	if m.cfg.Internet != next.Internet {
 		m.dropDirectLocked() // they must not go on past the new choice
 	}
+	m.moveAppsLocked(m.cfg.Apps, next.Apps)
 	m.cfg = next
 	m.poke()
 	return nil
@@ -477,15 +494,17 @@ func (m *Manager) Moved() {
 	m.poke()
 }
 
-// internet returns the network that carries everything else. It is empty when
-// the rest goes the usual way, and nil when that network is away.
-func (m *Manager) internet() (string, network) {
+// internet returns the network that carries the internet of a program. It is
+// empty when that goes the usual way, and nil when the network is away.
+func (m *Manager) internet(who owner) (string, network) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if r := m.running[m.cfg.Internet]; r != nil {
-		return m.cfg.Internet, r.network
+	// A name that Android asks for without saying for whom goes the usual way.
+	id, _ := m.internetLocked(who)
+	if r := m.running[id]; r != nil {
+		return id, r.network
 	}
-	return m.cfg.Internet, nil
+	return id, nil
 }
 
 func (m *Manager) dialDirect(ctx context.Context, network string, dst netip.AddrPort) (net.Conn, error) {
@@ -499,13 +518,20 @@ type way struct {
 	in, out *atomic.Int64
 	dial    func(ctx context.Context, network string, port uint16) (net.Conn, error)
 	ping    func(ctx context.Context) error
+	app     context.Context // ends when the program gets another way
 }
 
 // pick finds the way to an address. An address that belongs to nobody known is
 // refused, never sent somewhere else.
-func (m *Manager) pick(ctx context.Context, ip netip.Addr) (way, error) {
+func (m *Manager) pick(who owner, ip netip.Addr) (way, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	w, err := m.pickLocked(who, ip)
+	w.app = m.lifeLocked(who)
+	return w, err
+}
+
+func (m *Manager) pickLocked(who owner, ip netip.Addr) (way, error) {
 	through := func(id string, r *running, find func(ctx context.Context) (netip.Addr, error)) way {
 		t := m.totals[id]
 		return way{ctx: r.ctx, in: &t.in, out: &t.out,
@@ -536,7 +562,17 @@ func (m *Manager) pick(ctx context.Context, ip netip.Addr) (way, error) {
 		return through(t.Net, r, func(ctx context.Context) (netip.Addr, error) { return resolve(ctx, r.network, t) }), nil
 	}
 	fixed := func(context.Context) (netip.Addr, error) { return ip, nil }
+	internet, known := m.internetLocked(who)
 	best, bits := "", -1
+	if own := m.cfg.Apps[who.ruled(m.cfg.Apps)]; own != "" {
+		// Its own network comes first, also where two have the same addresses.
+		if longest(m.kept[own], ip) >= 0 {
+			if r := m.running[own]; r != nil && r.owns(ip) >= 0 {
+				return through(own, r, fixed), nil
+			}
+			return way{}, errOffline
+		}
+	}
 	for _, n := range m.cfg.Nets {
 		if r := m.running[n.ID]; r != nil {
 			// The most specific route wins, then the order of the list.
@@ -557,25 +593,32 @@ func (m *Manager) pick(ctx context.Context, ip netip.Addr) (way, error) {
 		return through(best, m.running[best], fixed), nil
 	}
 	near := slices.ContainsFunc(m.system.local(), func(p netip.Prefix) bool { return p.Contains(ip) })
-	if m.cfg.Internet != "" && !near {
-		r := m.running[m.cfg.Internet]
+	if !known && !near {
+		return way{}, errOwner
+	}
+	if internet != "" && !near {
+		r := m.running[internet]
 		if r == nil || !r.exit() || ip.Is6() && !carries6(r.network) {
 			return way{}, errNoExit
 		}
 		if !ip.IsGlobalUnicast() {
 			return way{}, errNotIn
 		}
-		return through(m.cfg.Internet, r, fixed), nil
+		return through(internet, r, fixed), nil
 	}
 	if ip.IsLoopback() || !ip.IsGlobalUnicast() || ip == selfAddr || ip == self6 {
 		return way{}, errNotIn // the app itself must not become a door to the phone
 	}
-	if m.cfg.Internet == "" && !near && (!m.lockdown || tsaddr.IsTailscaleIP(ip)) {
+	if m.cfg.Internet == "" && !near && (!m.lockdown && len(m.cfg.Apps) == 0 || tsaddr.IsTailscaleIP(ip)) {
 		return way{}, errNotIn // no route of ours leads there
 	}
 	t := m.totals[""]
 	return way{ctx: m.direct, in: &t.in, out: &t.out, dial: func(ctx context.Context, network string, port uint16) (net.Conn, error) {
-		return m.dialDirect(ctx, network, netip.AddrPortFrom(ip, port))
+		dst := netip.AddrPortFrom(ip, port)
+		if network == "udp" && who.src.IsValid() {
+			return m.udp.dial(who.src, dst)
+		}
+		return m.dialDirect(ctx, network, dst)
 	}}, nil
 }
 

@@ -97,6 +97,7 @@ async function refresh(force) {
     state = await ask('state');
   } catch (e) { return oops(e); }
   state.skip = state.skip || [];
+  state.apps = state.apps || {};
   if (expected != null && state.on === expected) expected = null;
   const n = justAdded && netOf(justAdded);
   if (n && n.state === 'login' && n.url) {
@@ -296,7 +297,7 @@ function netPage(id) {
     draw() {
       const n = netOf(id);
       if (!n) return h('.empty', {}, t('e_unknown_network'));
-      const peers = devicesOf(n);
+      const peers = devicesOf(n), used = Object.keys(state.apps).filter((x) => state.apps[x] === id);
       return [
         h('.card', {}, h('.main', {}, h('span.dot' + (dotOf(n) && '.' + dotOf(n))), h('.grow', {}, h('.big', {}, stateText(n)), h('.small', {}, kindName(kindOf(n)))),
           toggle(n.on, n.name, (on) => act('setNet', { id, on })))),
@@ -311,11 +312,12 @@ function netPage(id) {
           h('.row', {}, h('.grow', {}, h('.small', {}, t('traffic')), '↓ ' + size(n.in) + ' · ↑ ' + size(n.out)))),
         h('.card', {},
           peers.length > 0 && link(t('n_devices', { a: peers.length }), '', () => { filter = n.name; home('devices'); }),
+          used.length > 0 && link(t('n_apps', { a: used.length }), '', openApps),
           link(t('edit'), '', () => editNet(id)),
           link(t('log'), '', () => openLog(n))),
         h('.buttons', {},
           n.kind === 'tailscale' && button(t('logout'), () => confirmIt(t('logout_ask', { a: n.name }), t('logout_text'), t('logout'), () => act('logout', { id }))),
-          button(t('remove'), () => confirmIt(t('remove_ask', { a: n.name }), t('remove_text'), t('remove'), async () => { if (await act('removeNet', { id })) home('networks'); }), 'bad')),
+          button(t('remove'), () => confirmIt(t('remove_ask', { a: n.name }), t('remove_text') + (used.length ? ' ' + t('remove_apps', { a: used.length }) : ''), t('remove'), async () => { if (await act('removeNet', { id })) home('networks'); }), 'bad')),
       ];
     },
   };
@@ -522,53 +524,96 @@ function devicePage(d) {
 
 // ---- Internet
 
-function internet() {
-  const row = (on, title, sub, pick) => h('button.row', { role: 'radio', 'aria-checked': String(on), 'data-key': 'i:' + title + sub, onclick: pick }, h('.radio'), h('.grow', {}, h('.name', {}, title), sub && h('.small', {}, sub)));
-  const rows = [row(!state.internet, t('direct'), t('direct_sub'), () => act('internet', { id: '' }))];
-  let chosen = !state.internet;
+const radio = (on, title, sub, pick) => h('button.row', { role: 'radio', 'aria-checked': String(on), 'data-key': 'i:' + title + sub, onclick: pick }, h('.radio'), h('.grow', {}, h('.name', {}, title), sub && h('.small', {}, sub)));
+
+// waysOut lists what can carry the internet; mine is the network that is chosen.
+function waysOut(mine) {
+  const out = [];
   for (const n of state.nets) {
-    const mine = state.internet === n.id;
     if (n.kind === 'tailscale') {
       for (const p of n.peers.filter((p) => p.exit)) {
-        const on = mine && n.exit === p.id;
-        chosen = chosen || on;
-        rows.push(row(on, t('through', { a: n.name }), t('through_dev', { a: p.name.split('.')[0] }) + (p.online ? '' : ' · ' + t('offline')), () => act('internet', { id: n.id, node: p.id })));
+        out.push({ net: n.id, node: p.id, on: mine === n.id && n.exit === p.id, title: t('through', { a: n.name }),
+          sub: t('through_dev', { a: p.name.split('.')[0] }) + (p.online ? '' : ' · ' + t('offline')) });
       }
-    } else if (n.canExit) {
-      chosen = chosen || mine;
-      rows.push(row(mine, t('through', { a: n.name }), kindName(n.kind), () => act('internet', { id: n.id })));
-    }
+    } else if (n.canExit) out.push({ net: n.id, on: mine === n.id, title: t('through', { a: n.name }), sub: kindName(n.kind) });
   }
-  if (!chosen) rows.push(row(true, t('through', { a: netOf(state.internet)?.name }), t('gone'), () => {}));
+  if (netOf(mine) && !out.some((x) => x.on)) out.push({ net: mine, on: true, gone: true, title: t('through', { a: netOf(mine).name }), sub: t('gone') });
+  return out;
+}
+
+function internet() {
+  const ways = waysOut(state.internet), own = Object.keys(state.apps).length, cut = Object.keys(state.apps).filter(isCut).length;
+  const sub = [own && t('apps_own', { a: own }), state.skip.length && t('apps_out', { a: state.skip.length })].filter(Boolean).join(' · ');
   return [
-    h('h2', {}, t('way')), h('.card', { role: 'radiogroup', 'aria-label': t('way') }, rows),
-    h('.hint', {}, state.internet ? t('kill') : rows.length === 1 && t('way_hint')),
-    h('h2', {}, t('apps')), h('.card', {}, link(t('apps'), state.skip.length ? t('apps_sub', { a: state.skip.length }) : t('apps_sub_none'), openApps)),
+    h('h2', {}, t('way')), h('.card', { role: 'radiogroup', 'aria-label': t('way') },
+      radio(!state.internet, t('direct'), t('direct_sub'), () => act('internet', { id: '' })),
+      ways.map((w) => radio(w.on, w.title, w.sub, () => w.gone || act('internet', { id: w.net, node: w.node || '' })))),
+    h('.hint', {}, state.internet ? t('kill') : !ways.length && t('way_hint')),
+    h('h2', {}, t('apps')), h('.card', {}, link(t('apps_link'), sub || t('apps_sub_none'), openApps),
+      own > 0 && link(t('always'), '', () => ask('phone.settings', { page: 'vpn' }).catch(oops))),
+    cut > 0 && note('warn', '', t('apps_cut', { a: cut })),
+    own > 0 && h('.hint', {}, t('apps_guard')),
   ];
+}
+
+// isCut says that a program has no internet, because its network is away.
+function isCut(id) {
+  const n = netOf(state.apps[id]);
+  return !!n && state.on && n.state !== 'on';
+}
+function wayOf(id) {
+  if (state.skip.includes(id)) return t('app_out');
+  const n = netOf(state.apps[id]);
+  return n ? t('through', { a: n.name }) + (isCut(id) ? ' · ' + t('app_cut') : '') : '';
 }
 
 async function openApps() {
   let list;
   try { list = await ask('phone.apps'); } catch (e) { return oops(e); }
-  const skip = new Set(state.skip);
+  const chosen = (id) => !!state.apps[id] || state.skip.includes(id);
+  // Also those that are not on the phone any more, so that they can be put back.
+  for (const id of [...Object.keys(state.apps), ...state.skip]) if (!list.some((a) => a.id === id)) list.push({ id, name: id });
   // The chosen ones first, but without jumping while one is choosing.
-  const at = new Set(skip);
-  list.sort((a, b) => at.has(b.id) - at.has(a.id));
+  const at = new Set(list.map((a) => a.id).filter(chosen));
   let words = '';
-  const box = h('.card');
-  const show = () => fill(box, ...list.filter((a) => (a.name + ' ' + a.id).toLowerCase().includes(words)).map((a) => {
-    const row = h('button.row', { role: 'checkbox', 'aria-checked': String(skip.has(a.id)), onclick: async () => {
-      if (!skip.delete(a.id)) skip.add(a.id);
-      row.setAttribute('aria-checked', skip.has(a.id));
-      await act('skip', { list: [...skip] });
-    } }, h('img', { src: 'icon/' + a.id, alt: '', loading: 'lazy' }), h('.grow', {}, h('.name', {}, a.name)), h('.box', {}, icon('check')));
-    return row;
-  }));
-  show();
+  const box = h('div');
+  const row = (a) => h('button.row', { 'data-key': 'a:' + a.id, onclick: () => chooseWay(a) }, h('img', { src: 'icon/' + a.id, alt: '', loading: 'lazy' }),
+    h('.grow', {}, h('.name', {}, a.name), wayOf(a.id) && h('.small' + (isCut(a.id) ? '.warn' : ''), {}, wayOf(a.id))), icon('right'));
+  const show = () => {
+    const found = list.filter((a) => (a.name + ' ' + a.id).toLowerCase().includes(words));
+    const first = found.filter((a) => at.has(a.id)), rest = found.filter((a) => !at.has(a.id));
+    fill(box, ...[
+      first.length > 0 && h('h2', {}, t('apps_first')), first.length > 0 && h('.card', {}, first.map(row)),
+      first.length > 0 && rest.length > 0 && h('h2', {}, t('apps_rest')), rest.length > 0 && h('.card', {}, rest.map(row)),
+      !found.length && h('.empty', {}, t('nothing')),
+    ].filter(Boolean));
+  };
+  const search = h('input.search.field', { type: 'search', 'data-key': 'app-search', 'aria-label': t('search'), placeholder: t('search'), autocapitalize: 'off', oninput: (e) => { words = e.target.value.trim().toLowerCase(); show(); } });
   push({
+    live: true,
     title: () => t('apps'),
-    draw: () => [h('p.hint', {}, t('apps_text')), h('input.search.field', { type: 'search', 'aria-label': t('search'), placeholder: t('search'), oninput: (e) => { words = e.target.value.toLowerCase(); show(); } }), box],
+    draw: () => {
+      show();
+      return [h('p.hint', {}, t('apps_text')), search, box];
+    },
   });
+}
+
+function chooseWay(a) {
+  const mine = state.apps[a.id] || '', out = state.skip.includes(a.id);
+  const pick = (net, node) => async () => {
+    $('sheet').close();
+    await act('app', { id: a.id, net, node: node || '' });
+  };
+  // One account leads out through one device, for everybody who uses it.
+  const used = (w) => netOf(w.net).exit && (state.internet === w.net || Object.entries(state.apps).some(([id, n]) => n === w.net && id !== a.id));
+  const ways = waysOut(mine).filter((w) => w.on || !w.node || !used(w) || netOf(w.net).exit === w.node);
+  sheet(h('.row', {}, h('img', { src: 'icon/' + a.id, alt: '' }), h('h3.grow', {}, a.name)),
+    h('div', { role: 'radiogroup', 'aria-label': a.name },
+      radio(!mine && !out, t('app_same'), state.internet ? t('through', { a: netOf(state.internet).name }) : t('direct'), pick('')),
+      ways.map((w) => radio(w.on, w.title, w.sub, w.gone ? () => $('sheet').close() : pick(w.net, w.node))),
+      radio(out, t('app_out'), t('app_out_sub'), pick('outside'))),
+    h('p.hint', {}, t(ways.length ? 'app_kill' : 'way_hint')));
 }
 
 // ---- More

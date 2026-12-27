@@ -25,6 +25,7 @@ const (
 	tcpIdle     = 2 * time.Hour
 	udpIdle     = 2 * time.Minute
 	maxFlows    = 2048
+	refusedFor  = 3 * time.Second
 )
 
 // gateway ends the connections that the phone sends into the VPN. The system
@@ -136,7 +137,7 @@ func (g *gateway) echo(b []byte) {
 		defer cancel()
 		to := netip.AddrFrom4(dst.As4())
 		if to != dnsAddr {
-			w, err := g.m.pick(ctx, to)
+			w, err := g.m.pick(owner{}, to)
 			if err != nil || w.ping == nil || w.ping(ctx) != nil {
 				return
 			}
@@ -152,13 +153,14 @@ func (g *gateway) echo(b []byte) {
 	}()
 }
 
-func destination(id stack.TransportEndpointID) netip.AddrPort {
-	ip, _ := netip.AddrFromSlice(id.LocalAddress.AsSlice())
-	return netip.AddrPortFrom(ip.Unmap(), id.LocalPort)
+func ends(id stack.TransportEndpointID) (src, dst netip.AddrPort) {
+	from, _ := netip.AddrFromSlice(id.RemoteAddress.AsSlice())
+	to, _ := netip.AddrFromSlice(id.LocalAddress.AsSlice())
+	return netip.AddrPortFrom(from.Unmap(), id.RemotePort), netip.AddrPortFrom(to.Unmap(), id.LocalPort)
 }
 
 func (g *gateway) serveTCP(req *tcp.ForwarderRequest) {
-	dst := destination(req.ID())
+	src, dst := ends(req.ID())
 	accept := func() (*gonet.TCPConn, tcpip.Endpoint) {
 		var wq waiter.Queue
 		ep, e := req.CreateEndpoint(&wq)
@@ -173,7 +175,7 @@ func (g *gateway) serveTCP(req *tcp.ForwarderRequest) {
 		if dst.Port() != 53 { // Android tries encrypted DNS first
 			req.Complete(true)
 		} else if in, _ := accept(); in != nil {
-			go g.m.serveDNS(g.u.ctx, in, true)
+			go g.m.serveDNS(g.u.ctx, g.m.whose("tcp", src, dst), in, true)
 		}
 		return
 	}
@@ -186,7 +188,7 @@ func (g *gateway) serveTCP(req *tcp.ForwarderRequest) {
 	// two addresses tries the other one.
 	ctx, cancel := context.WithTimeout(g.u.ctx, dialTimeout)
 	defer cancel()
-	w, err := g.m.pick(ctx, dst.Addr())
+	w, err := g.m.pick(g.m.whose("tcp", src, dst), dst.Addr())
 	var out net.Conn
 	if err == nil {
 		out, err = w.dial(ctx, "tcp", dst.Port())
@@ -211,15 +213,15 @@ func (g *gateway) serveTCP(req *tcp.ForwarderRequest) {
 }
 
 func (g *gateway) serveUDP(req *udp.ForwarderRequest) bool {
-	dst := destination(req.ID())
+	src, dst := ends(req.ID())
 	if dst.Addr() != dnsAddr && g.flows.Load() > maxFlows {
 		return true
 	}
 	if dst.Addr() == dnsAddr && dst.Port() != 53 {
 		return false // the sender gets "port unreachable"
 	}
-	if dst.Addr() != dnsAddr {
-		if _, err := g.m.pick(g.u.ctx, dst.Addr()); err != nil {
+	if dst.Addr() != dnsAddr && !g.m.hasRules() { // asking for the owner would hold up all the others
+		if _, err := g.m.pick(owner{src: src}, dst.Addr()); err != nil {
 			return false
 		}
 	}
@@ -230,20 +232,23 @@ func (g *gateway) serveUDP(req *udp.ForwarderRequest) bool {
 	}
 	in := gonet.NewUDPConn(&wq, ep)
 	if dst.Addr() == dnsAddr {
-		go g.m.serveDNS(g.u.ctx, in, false)
+		go func() { g.m.serveDNS(g.u.ctx, g.m.whose("udp", src, dst), in, false) }()
 		return true
 	}
 	g.flows.Add(1)
 	go func() {
 		defer g.flows.Add(-1)
 		ctx, cancel := context.WithTimeout(g.u.ctx, dialTimeout)
-		w, err := g.m.pick(ctx, dst.Addr())
+		w, err := g.m.pick(g.m.whose("udp", src, dst), dst.Addr())
 		var out net.Conn
 		if err == nil {
 			out, err = w.dial(ctx, "udp", dst.Port())
 		}
 		cancel()
 		if err != nil {
+			// A program that goes on sending is not asked about each time.
+			in.SetReadDeadline(time.Now().Add(refusedFor))
+			io.Copy(io.Discard, in)
 			in.Close()
 			return
 		}
@@ -265,6 +270,7 @@ func (g *gateway) relay(w way, in, out net.Conn, idle time.Duration, abort func(
 		out.Close()
 	}
 	defer context.AfterFunc(w.ctx, kill)()
+	defer context.AfterFunc(w.app, kill)()
 	defer context.AfterFunc(g.u.ctx, kill)()
 	var last atomic.Int64
 	last.Store(time.Now().Unix())

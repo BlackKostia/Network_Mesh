@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -17,7 +16,6 @@ import android.system.OsConstants
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.InetAddress
 
 /** The phone's one VPN. The Go part says what it should look like. */
 class MeshService : VpnService() {
@@ -124,11 +122,6 @@ class MeshService : VpnService() {
             .allowFamily(OsConstants.AF_INET).allowFamily(OsConstants.AF_INET6)
         for (a in plan.getJSONArray("addrs").texts()) b.addAddress(a.substringBefore('/'), a.length())
         for (r in plan.getJSONArray("routes").texts()) b.addRoute(r.substringBefore('/'), r.length())
-        if (Build.VERSION.SDK_INT >= 33) {
-            for (r in plan.getJSONArray("exclude").texts()) {
-                b.excludeRoute(IpPrefix(InetAddress.getByName(r.substringBefore('/')), r.length()))
-            }
-        }
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false) // as the connection below it
         // The app's own connections are the tunnels. In the VPN they would go in
         // circles.

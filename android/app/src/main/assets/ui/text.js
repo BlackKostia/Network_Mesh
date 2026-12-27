@@ -62,7 +62,14 @@ const TEXT = {
   kill: ['Якщо ця мережа зникне, інтернет зупиниться, а не піде в обхід.', 'If this network goes away, the internet stops instead of going around it.'],
   way_hint: ['Тут з\'являться мережі, які вміють передавати інтернет, коли вони на зв\'язку.', 'Networks that can carry the internet appear here when they are connected.'],
   gone: ['Зараз недоступна', 'Not available now'],
-  apps: ['Програми без VPN', 'Apps outside the VPN'], apps_sub_none: ['Усі програми бачать ваші мережі', 'All apps see your networks'], apps_sub: ['Поза VPN: {a}', 'Outside the VPN: {a}'], apps_text: ['Позначені програми працюватимуть так, ніби VPN немає. Це буває потрібно банкам і телебаченню.', 'Marked apps work as if there were no VPN. Banks and TV apps sometimes need this.'],
+  apps: ['Програми', 'Apps'], apps_link: ['Окремий шлях для програм', 'A way of its own for an app'], apps_sub_none: ['Усі програми йдуть однаково', 'All apps go the same way'],
+  apps_own: ['Через свою мережу: {a}', 'Through a network of their own: {a}'], apps_out: ['Без VPN: {a}', 'Outside the VPN: {a}'], apps_cut: ['Програм без інтернету: {a}. Їхня мережа зараз недоступна, а напряму вони не йдуть.', 'Apps without internet: {a}. Their network is not available now, and they do not go around it.'],
+  apps_text: ['Виберіть програму й мережу, через яку піде її інтернет. Різні програми можуть одночасно йти через різні мережі.', 'Choose an app and the network for its internet. Different apps can go through different networks at the same time.'],
+  apps_guard: ['Правила діють, поки VPN увімкнено. Щоб програми не вийшли напряму й тоді, коли Network_Mesh зупинено, відкрийте «Не випускати телефон без VPN» і ввімкніть «Постійний VPN» і «Блокувати з\'єднання без VPN».', 'The rules work while the VPN is on. To keep the apps from going directly also when Network_Mesh is stopped, open "Keep the phone inside the VPN" and turn on "Always-on VPN" and "Block connections without VPN".'],
+  apps_first: ['З окремим шляхом', 'With a way of their own'], apps_rest: ['Решта програм', 'Other apps'],
+  app_same: ['Як решта телефона', 'Like the rest of the phone'], app_out: ['Без VPN', 'Outside the VPN'], app_out_sub: ['Не бачить ваших мереж. Буває потрібно банкам і телебаченню', 'Does not see your networks. Banks and TV apps sometimes need this'],
+  app_cut: ['без зв\'язку', 'no connection'], app_kill: ['Якщо вибрана мережа зникне, програма лишиться без інтернету, а не піде напряму.', 'If the chosen network goes away, the app has no internet instead of going directly.'],
+  n_apps: ['Програм через цю мережу: {a}', 'Apps through this network: {a}'], remove_apps: ['Програм, які йшли через неї: {a}. Вони підуть як решта телефона.', 'Apps that went through it: {a}. They will go like the rest of the phone.'],
 
   icon_add: ['Ярлик на робочому столі', 'Icon on the home screen'], icon_sub: ['Android попросить підтвердити', 'Android asks you to confirm'], icon_no: ['Ваш робочий стіл цього не дозволяє. Перетягніть програму зі списку всіх програм.', 'Your home screen does not allow that. Drag the app there from the list of all apps.'],
   updates: ['Оновлення', 'Updates'], up_new: ['Є нова версія {a}', 'Version {a} is out'], up_open: ['Подивитися та оновити', 'See what is new and update'], up_now: ['Оновити', 'Update'], up_getting: ['Завантажую: {a} з {b}', 'Downloading: {a} of {b}'],
@@ -125,9 +132,12 @@ const HELP = [
   ['Щоб нічого не йшло в обхід', 'So that nothing goes around',
     ['Коли мережа зникає, її адреси чекають на неї й не йдуть через звичайний інтернет.', 'Щоб телефон не виходив в інтернет без VPN узагалі, увімкніть в Android «Постійний VPN» і «Блокувати з\'єднання без VPN». Програми, які ви винесли з VPN, тоді інтернету не матимуть.'],
     ['When a network goes away, its addresses wait for it and do not use the plain internet.', 'To keep the phone off the internet without the VPN altogether, turn on "Always-on VPN" and "Block connections without VPN" in Android. Apps outside the VPN then have no internet.']],
+  ['Різні мережі для різних програм', 'Different networks for different apps',
+    ['На сторінці «Інтернет» відкрийте «Окремий шлях для програм». Наприклад, месенджер може йти через один VPN, браузер через інший, а решта як звичайно.', 'Сповіщення та завантаження, які робить за програму сам Android, ідуть як решта телефона. Назви сайтів програма теж дізнається через свою мережу.', 'Поки є хоч одна така програма, увесь інтернет телефона проходить через Network_Mesh, тож вона показуватиме більше трафіку й заряду.'],
+    ['Open "A way of its own for an app" on the "Internet" page. For example, a messenger can use one VPN, the browser another, and the rest go as usual.', 'Notifications and downloads that Android itself does for an app go like the rest of the phone. The app also looks up the names of sites through its own network.', 'While there is at least one such app, all internet of the phone passes through Network_Mesh, so it shows more traffic and battery use.']],
   ['Трансляція на телевізор і друк', 'Casting and printing',
-    ['На Android 13 і новіших пристрої вашого Wi-Fi лишаються доступними. Якщо їх не видно, вимкніть у налаштуваннях Android «Блокувати з\'єднання без VPN».'],
-    ['On Android 13 and later the devices in your Wi-Fi stay within reach. If they are not visible, turn "Block connections without VPN" off in the settings of Android.']],
+    ['Пристрої вашого Wi-Fi лишаються доступними. Якщо їх не видно, вимкніть у налаштуваннях Android «Блокувати з\'єднання без VPN».'],
+    ['The devices in your Wi-Fi stay within reach. If they are not visible, turn "Block connections without VPN" off in the settings of Android.']],
 ];
 
 const LANG = navigator.language.startsWith('uk') ? 0 : 1;

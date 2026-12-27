@@ -16,6 +16,48 @@ static jbyteArray toJava(JNIEnv *env, const void *b, int n) {
 	if (a != NULL) (*env)->SetByteArrayRegion(env, a, 0, n, b);
 	return a;
 }
+// The one Java object to ask, set by start.
+static JavaVM *vm;
+static jobject core;
+static jmethodID owner;
+
+static void remember(JNIEnv *env, jobject self) {
+	(*env)->GetJavaVM(env, &vm);
+	core = (*env)->NewGlobalRef(env, self);
+	owner = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, self), "owner", "(Z[BI[BII)[B");
+}
+
+// whose asks Core.owner and returns the length of the answer, or -1.
+static int whose(int udp, void *src, int srcPort, void *dst, int dstPort, int size, int uid, void *out, int room) {
+	JNIEnv *env;
+	int n = -1, attached = 0;
+	if (owner == NULL) return -1;
+	if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+		if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return -1;
+		attached = 1;
+	}
+	jbyteArray a = toJava(env, src, size), b = toJava(env, dst, size), r = NULL;
+	if (a != NULL && b != NULL) r = (*env)->CallObjectMethod(env, core, owner, (jboolean)udp, a, srcPort, b, dstPort, uid);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		r = NULL;
+	}
+	if (r != NULL) {
+		n = (*env)->GetArrayLength(env, r);
+		if (n > room) n = room;
+		(*env)->GetByteArrayRegion(env, r, 0, n, out);
+	}
+	// A thread that Java does not know of must not stay so; the others keep
+	// what is made here until they return.
+	if (attached) {
+		(*vm)->DetachCurrentThread(vm);
+	} else {
+		(*env)->DeleteLocalRef(env, a);
+		(*env)->DeleteLocalRef(env, b);
+		(*env)->DeleteLocalRef(env, r);
+	}
+	return n;
+}
 static int length(JNIEnv *env, jbyteArray a) { return (*env)->GetArrayLength(env, a); }
 static void fromJava(JNIEnv *env, jbyteArray a, int n, void *b) { (*env)->GetByteArrayRegion(env, a, 0, n, b); }
 */
@@ -24,8 +66,10 @@ import "C"
 import (
 	"encoding/json"
 	"log"
+	"net/netip"
 	"os"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -56,6 +100,37 @@ func give(env *C.JNIEnv, s string) C.jbyteArray {
 	return C.toJava(env, unsafe.Pointer(&b[0]), C.int(len(b)-1))
 }
 
+// whose finds the programs that may have opened a connection.
+func whose(proto string, src, dst netip.AddrPort) ([]string, bool) {
+	apps, ok := ask(proto, src, dst, -1)
+	if apps == "?" { // Android up to 9 does not tell, but does not hide it either
+		uid := pocket.ProcOwner(proto, src, dst)
+		if uid < 0 {
+			return nil, false
+		}
+		apps, ok = ask(proto, src, dst, uid)
+	}
+	return strings.Fields(apps), ok
+}
+
+func ask(proto string, src, dst netip.AddrPort, uid int) (string, bool) {
+	udp := 0
+	if proto == "udp" {
+		udp = 1
+	}
+	a, b := src.Addr().AsSlice(), dst.Addr().AsSlice()
+	if len(a) != len(b) {
+		return "", false
+	}
+	out := make([]byte, 4096)
+	n := C.whose(C.int(udp), unsafe.Pointer(&a[0]), C.int(src.Port()), unsafe.Pointer(&b[0]), C.int(dst.Port()), C.int(len(a)), C.int(uid),
+		unsafe.Pointer(&out[0]), C.int(len(out)))
+	if n < 0 {
+		return "", false
+	}
+	return string(out[:n]), true
+}
+
 //export Java_io_github_blackkostia_networkmesh_Core_start
 func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.jobject, dir, zone C.jbyteArray) C.jbyteArray {
 	home, tz := text(env, dir), text(env, zone)
@@ -72,7 +147,10 @@ func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.job
 		var err error
 		if m, err = pocket.New(home); err != nil {
 			bad = err.Error()
+			return
 		}
+		C.remember(env, self)
+		m.SetOwner(whose)
 	})
 	return give(env, bad)
 }

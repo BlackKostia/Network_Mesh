@@ -137,7 +137,7 @@ func (m *Manager) find(ctx context.Context, name string) (ip netip.Addr, ours bo
 }
 
 // answer handles one DNS message. It returns nil if there is nothing to say.
-func (m *Manager) answer(ctx context.Context, query []byte, tcp bool) []byte {
+func (m *Manager) answer(ctx context.Context, who owner, query []byte, tcp bool) []byte {
 	var p dnsmessage.Parser
 	head, err := p.Start(query)
 	if err != nil || head.Response {
@@ -154,7 +154,7 @@ func (m *Manager) answer(ctx context.Context, query []byte, tcp bool) []byte {
 	var body dnsmessage.ResourceBody
 	switch {
 	case !ours:
-		return m.forward(ctx, query, tcp, reply, q)
+		return m.forward(ctx, who, query, tcp, reply, q)
 	case errors.Is(err, errOffline):
 		reply.RCode = dnsmessage.RCodeServerFailure // it may be there soon
 	case err != nil:
@@ -180,8 +180,8 @@ func pack(h dnsmessage.Header, q dnsmessage.Question, body dnsmessage.ResourceBo
 
 // forward asks about a name of the internet: the network that carries the
 // internet, or the phone's usual name servers.
-func (m *Manager) forward(ctx context.Context, query []byte, tcp bool, reply dnsmessage.Header, q dnsmessage.Question) []byte {
-	id, r := m.internet()
+func (m *Manager) forward(ctx context.Context, who owner, query []byte, tcp bool, reply dnsmessage.Header, q dnsmessage.Question) []byte {
+	id, r := m.internet(who)
 	servers, dial := m.system.servers(), m.dialDirect
 	if id != "" {
 		if r == nil || !r.exit() {
@@ -196,6 +196,8 @@ func (m *Manager) forward(ctx context.Context, query []byte, tcp bool, reply dns
 		if q.Type == dnsmessage.TypeAAAA && !carries6(r) {
 			return pack(reply, q, nil)
 		}
+	} else if q.Type == dnsmessage.TypeAAAA && m.carriesAll() && !hasIPv6() {
+		return pack(reply, q, nil) // the VPN has IPv6 even when the phone has none
 	}
 	if out := exchange(ctx, servers, dial, query, tcp); out != nil {
 		return out
@@ -307,7 +309,7 @@ func writeDNS(c net.Conn, b []byte, tcp bool) error {
 }
 
 // serveDNS answers the questions of one client until it is silent.
-func (m *Manager) serveDNS(ctx context.Context, c net.Conn, tcp bool) {
+func (m *Manager) serveDNS(ctx context.Context, who owner, c net.Conn, tcp bool) {
 	defer c.Close()
 	defer context.AfterFunc(ctx, func() { c.Close() })()
 	limit := make(chan struct{}, 64)
@@ -320,7 +322,7 @@ func (m *Manager) serveDNS(ctx context.Context, c net.Conn, tcp bool) {
 		limit <- struct{}{}
 		go func() {
 			defer func() { <-limit }()
-			if out := m.answer(ctx, q, tcp); out != nil {
+			if out := m.answer(ctx, who, q, tcp); out != nil {
 				writeDNS(c, out, tcp) // one Write call each, so answers do not mix
 			}
 		}()

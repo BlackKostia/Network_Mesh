@@ -1,6 +1,11 @@
 package io.github.blackkostia.networkmesh
 
+import android.net.ConnectivityManager
+import android.os.Build
+import android.system.OsConstants
 import org.json.JSONObject
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 /** The Go part of the app, see android/core/main.go. */
 object Core {
@@ -16,6 +21,31 @@ object Core {
     external fun tun(fd: Int)
 
     fun start(dir: String, zone: String) = String(start(dir.toByteArray(), zone.toByteArray()))
+
+    lateinit var app: App
+
+    /**
+     * The Go part asks whose a connection is: the packages with spaces between, empty for a
+     * part of Android, null when nobody knows, or "?" when this Android does not tell. It then
+     * asks again with the [uid] that it has found itself.
+     */
+    @Suppress("unused")
+    private fun owner(udp: Boolean, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int, uid: Int): ByteArray? {
+        var id = uid
+        if (id < 0) {
+            if (Build.VERSION.SDK_INT < 29) return "?".toByteArray()
+            id = app.getSystemService(ConnectivityManager::class.java).getConnectionOwnerUid(
+                if (udp) OsConstants.IPPROTO_UDP else OsConstants.IPPROTO_TCP,
+                InetSocketAddress(InetAddress.getByAddress(src), srcPort), InetSocketAddress(InetAddress.getByAddress(dst), dstPort)
+            )
+            if (id < 0) return null // Process.INVALID_UID
+        }
+        // The advertisements inside a program run beside it, with a number of their own.
+        if (id % 100_000 in 20_000..29_999) id -= 10_000
+        val apps = app.packageManager.getPackagesForUid(id)
+        if (apps == null && id % 100_000 >= 10_000) return null // a program, but which one?
+        return apps.orEmpty().joinToString(" ").toByteArray()
+    }
 
     /** Asks for something and returns the answer as it is. May take seconds. */
     fun call(method: String, args: String = "{}") = String(call(method.toByteArray(), args.toByteArray()))
