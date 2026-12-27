@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,6 +35,9 @@ const (
 	// lastResort is the metric of a route that nothing takes by itself. Windows
 	// lets a socket use an adapter only if the adapter leads to the address.
 	lastResort = 9000
+	// The app repeats its order twice a minute. One that is silent for longer
+	// hangs, and must not hold up the whole computer.
+	silence = 2 * time.Minute
 )
 
 var (
@@ -155,6 +159,10 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 			if err != nil {
 				return
 			}
+			if !fromApp(c) {
+				c.Close()
+				continue
+			}
 			h.servePrograms(c, luid, g)
 		}
 	})
@@ -173,6 +181,22 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 	h.drop()
 	wg.Wait()
 	return nil
+}
+
+// fromApp reports whether a program of the same folder, which only
+// administrators can change, is at the other end of a pipe. The
+// traffic of the whole computer goes there, not only that of one user.
+func fromApp(c net.Conn) bool {
+	p, ok := c.(interface{ Fd() uintptr })
+	if !ok {
+		return false
+	}
+	var pid uint32
+	if windows.GetNamedPipeClientProcessId(windows.Handle(p.Fd()), &pid) != nil {
+		return false
+	}
+	own, err := os.Executable()
+	return err == nil && strings.EqualFold(filepath.Dir(steer.Path(pid)), filepath.Dir(steer.Real(own)))
 }
 
 // guards keeps the rules of Windows up to date. A program that updates itself
@@ -321,6 +345,17 @@ type wayRoute struct {
 	next netip.Addr
 }
 
+// drop deletes the route, unless the VPN has put its own in the same place.
+func (r wayRoute) drop() {
+	if row, err := r.luid.Route(r.dst, r.next); err == nil && row.Metric >= lastResort {
+		row.Delete()
+	}
+}
+
+// settling is how long a VPN has for its own routes before it counts as one
+// without.
+const settling = 3 * time.Second
+
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
 func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
@@ -336,20 +371,23 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 	}
-	added := map[wayRoute]bool{}
+	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
 		lead(false, wholeV4)
 		lead(false, wholeV6)
 		for r := range added {
-			r.luid.DeleteRoute(r.dst, r.next)
+			r.drop()
 		}
 	}()
-	o := ProgramsOrder{Idle: true}
+	o, heard := ProgramsOrder{Idle: true}, time.Now()
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	for {
 		select {
 		case <-tick.C:
+			if time.Since(heard) > silence {
+				o.Idle = true
+			}
 		case b, ok := <-orders:
 			if !ok {
 				return
@@ -358,7 +396,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			if json.Unmarshal(b, &next) != nil {
 				continue
 			}
-			o = next
+			o, heard = next, time.Now()
 			g.keep(o.Programs)
 			g.sync()
 		}
@@ -366,8 +404,15 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		if o.Idle {
 			ways = nil
 		}
-		want := map[wayRoute]bool{}
+		want, seen := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 		for _, r := range missingWays(ways, added) {
+			seen[r] = since[r]
+			if seen[r].IsZero() {
+				seen[r] = time.Now()
+			}
+			if !added[r] && time.Since(seen[r]) < settling {
+				continue
+			}
 			// If it fails, the next look tries again.
 			if added[r] || r.luid.AddRoute(r.dst, r.next, lastResort) == nil {
 				want[r] = true
@@ -375,10 +420,10 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		}
 		for r := range added {
 			if !want[r] {
-				r.luid.DeleteRoute(r.dst, r.next)
+				r.drop()
 			}
 		}
-		added = want
+		added, since = want, seen
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
@@ -424,7 +469,7 @@ func missingWays(names []string, added map[wayRoute]bool) (out []wayRoute) {
 				}
 				next := t.NextHop.Addr()
 				used = used || !t.DestinationPrefix.Prefix().Addr().IsMulticast() && !t.DestinationPrefix.Prefix().Addr().IsLinkLocalUnicast()
-				if t.DestinationPrefix.Prefix().Bits() <= 1 && !added[wayRoute{luid, all, next}] {
+				if t.DestinationPrefix.Prefix().Bits() <= 1 && (t.Metric < lastResort || !added[wayRoute{luid, all, next}]) {
 					has = true
 				}
 				if next.IsValid() && !next.IsUnspecified() {
