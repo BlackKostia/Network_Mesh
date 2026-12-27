@@ -56,3 +56,32 @@ func TestChanged(t *testing.T) {
 		}
 	}
 }
+
+// Files of VPN providers often have comments.
+func TestComments(t *testing.T) {
+	const text = "# From the provider\n[Interface] # mine\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.0.0.1/24\n# For slow lines\nMTU = 1300\n# Port\nListenPort = 5\n# Kill switch\nPreUp = a\n# b\nPostUp = echo hi\n# d\nPreDown = e\n# f\nPostDown = g\n\n" +
+		"# Server\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 0.0.0.0/0\n# Where\nEndpoint = 192.0.2.1:51820\n# Often\nPersistentKeepalive = 25\n# The end\n"
+	out, err := withoutCommands("office", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := settingsOf("office", out)
+	if err != nil {
+		t.Fatalf("%v: %q", err, out)
+	}
+	if w := s.WireGuard; w.MTU != 1300 || w.Peers[0].KeepAlive != 25 || strings.Contains(out, "Up") || strings.Contains(out, "Down") {
+		t.Errorf("%q", out)
+	}
+	s.WireGuard.MTU, s.WireGuard.Port, s.WireGuard.Peers[0].KeepAlive, s.WireGuard.Peers[0].Endpoint = 0, 0, 0, ""
+	if out, err = changed("office", text, s); err != nil || !strings.Contains(out, "PostUp = echo hi\n") {
+		t.Fatalf("%v: %q", err, out)
+	}
+	for _, line := range []string{"MTU", "ListenPort", "Endpoint", "PersistentKeepalive"} {
+		if strings.Contains(out, line) {
+			t.Errorf("%s is still in %q", line, out)
+		}
+	}
+	if _, err := settingsOf("office", out); err != nil {
+		t.Errorf("%v: %q", err, out)
+	}
+}

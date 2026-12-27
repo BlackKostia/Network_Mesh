@@ -54,6 +54,17 @@ func keysOf(name, text string) (Keys, error) {
 	return k, nil
 }
 
+// textOf writes a file without the comments of the old one. The library keeps
+// them, and writes the line below a comment even if it has no value any more,
+// which it cannot read afterwards.
+func textOf(c *conf.Config) string {
+	c.Interface.Comments, c.TrailingComments = conf.SectionComments{}, nil
+	for i := range c.Peers {
+		c.Peers[i].Comments = conf.SectionComments{}
+	}
+	return c.ToWgQuick()
+}
+
 // withoutCommands drops the commands for the start and the end of a connection.
 // They are for other systems as a rule, and the file may come from anybody.
 func withoutCommands(name, text string) (string, error) {
@@ -63,7 +74,7 @@ func withoutCommands(name, text string) (string, error) {
 	}
 	i := &c.Interface
 	i.PreUp, i.PostUp, i.PreDown, i.PostDown = "", "", "", ""
-	return c.ToWgQuick(), nil
+	return textOf(c), nil
 }
 
 func keyOf(text string) (k conf.Key) {
@@ -140,7 +151,7 @@ func changed(name, text string, s Settings) (string, error) {
 		}
 		c.Peers = append(c.Peers, p)
 	}
-	out := c.ToWgQuick()
+	out := textOf(c)
 	if err := checkWireGuard(name, out); err != nil {
 		return "", err
 	}
