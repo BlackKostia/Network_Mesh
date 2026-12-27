@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -256,8 +257,50 @@ func installed() (string, error) {
 }
 
 // FetchDriver gets the driver of WireGuard, unless it is there. exe is this
-// program in its protected folder.
-func FetchDriver(exe string) error { return fetchDriver(exe, 90*time.Second) }
+// program in its protected folder. Tunnels that run on an older one start again:
+// Windows keeps one driver for all, so beside them no other tunnel could start.
+func FetchDriver(exe string) error {
+	sum := filepath.Join(filepath.Dir(exe), "wireguard.dll.sum")
+	before, had := os.ReadFile(sum)
+	err := fetchDriver(exe, 90*time.Second)
+	if now, there := os.ReadFile(sum); had != nil || there != nil || bytes.Equal(before, now) {
+		return err
+	}
+	if err := restartTunnels(); err != nil {
+		log.Print(err) // the driver is there all the same
+	}
+	return err
+}
+
+// restartTunnels starts all running tunnels again, once all of them are off.
+func restartTunnels() error {
+	var on []string
+	err := eachService(ownService, func(name string) error {
+		if _, runs := state(name); !runs {
+			return nil
+		}
+		on = append(on, name)
+		return switchService(name, false)
+	})
+	for _, name := range on {
+		err = errors.Join(err, beginService(name))
+	}
+	return err
+}
+
+func beginService(name string) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(name)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return begin(s)
+}
 
 func fetchDriver(exe string, wait time.Duration) error {
 	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll", wait); err != nil {
@@ -301,7 +344,7 @@ func pauseTunnels() error {
 // resumeTunnels starts them again. A new version of this program may need
 // another driver, and Windows takes it only while no tunnel runs. If the
 // internet needs one of these tunnels, the driver can only come afterwards, and
-// the next start uses it.
+// then they start once more.
 func resumeTunnels() error {
 	exe, err := installed()
 	if err != nil {
@@ -315,17 +358,7 @@ func resumeTunnels() error {
 				log.Print(err)
 			}
 		}
-		m, err := mgr.Connect()
-		if err != nil {
-			return err
-		}
-		defer m.Disconnect()
-		s, err := m.OpenService(name)
-		if err != nil {
-			return err
-		}
-		defer s.Close()
-		return begin(s)
+		return beginService(name)
 	})
 	if any {
 		if err := FetchDriver(exe); err != nil {
