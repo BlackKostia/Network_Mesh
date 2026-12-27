@@ -15,6 +15,13 @@ static BOOL reopen(id self, SEL cmd, NSApplication *app, BOOL visible) {
 	return YES;
 }
 
+// macTheme sets the look of all windows: 1 is light, 2 is dark, 0 is that of the system.
+void macTheme(int theme) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSApp.appearance = theme == 0 ? nil : [NSAppearance appearanceNamed:theme == 2 ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+	});
+}
+
 // macSetup does what Wails has no options for. All of it belongs to the main
 // thread.
 void macSetup(void) {

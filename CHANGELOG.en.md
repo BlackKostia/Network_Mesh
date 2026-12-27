@@ -3,6 +3,10 @@
 ## Next version
 
 - Windows and Linux: “VPN for home” on the page “Devices”. A television, console or phone uses the internet through the VPN of your computer, and you install nothing on it. The program shows which four numbers to type into the network settings of the device, and tells you when it has connected. If the VPN drops, the device has no internet instead of going directly
+- A dark theme, a light one, or the same as the system: "Settings", "Appearance". The frame of the window changes together with the pages
+- Linux: the corners of the window are slightly round on all sides, and the title bar has the colors of the program. The quick window by the clock is round as well
+- Linux: the program recognises the dark theme of the system also where it stayed light before, for example in Linux Mint with colored themes
+- Android: a dark theme, a light one, or the same as the phone: "More", "Appearance"
 - Android: the "Networks" page now also has the connections of the phone itself: Wi-Fi, mobile data, cable, hotspot and the VPN of another app. It shows which one is in use, whether it has internet, its address, router and DNS
 - Windows: a WireGuard network that was added in the program comes on more reliably right after it was turned off or changed, also on computers with ARM
 

@@ -34,6 +34,8 @@ type Info struct {
 	OS       string    `json:"os"`       // as Go calls it
 	Tray     bool      `json:"tray"`     // the desktop shows a tray icon
 	Mini     bool      `json:"mini"`     // the window is the small one by the clock
+	Dark     *bool     `json:"dark"`     // the system is dark; nil if only the web view knows
+	Round    bool      `json:"round"`    // the program has rounded the corners of its window
 	CanServ  bool      `json:"canServe"` // the system can run the program as a service
 	Login    bool      `json:"login"`    // starts at login
 	Service  bool      `json:"service"`  // installed as a service
@@ -109,6 +111,7 @@ type Host struct {
 	Mini func(full bool)
 	// Stay is the answer to the question before the end: the program goes on,
 	// with hide without its window.
+	Theme      func(chosen string, dark bool) // how the page looks now
 	Stay       func(hide bool)
 	SetLogin   func(bool) error
 	SetService func(bool) error
@@ -382,6 +385,16 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			return nil, errNotFound
 		}
 		host.Mini(in.Full)
+		return nil, nil
+	})
+	post(mux, "host/theme", func(r *http.Request, in struct {
+		Theme string
+		Dark  bool
+	}) (any, error) {
+		if host.Theme == nil {
+			return nil, errNotFound
+		}
+		host.Theme(in.Theme, in.Dark)
 		return nil, nil
 	})
 	post(mux, "host/stay", func(r *http.Request, in struct{ Hide bool }) (any, error) {
