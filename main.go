@@ -294,7 +294,7 @@ func permit(dir string) error {
 	if err != nil {
 		return err
 	}
-	return netsetup.RequestSudo(exe, engine.Plan(cfg))
+	return netsetup.RequestSudo(exe, engine.Plan(dir, cfg))
 }
 
 // netcat connects through the proxy of the running application.

@@ -994,7 +994,7 @@ func (m *Manager) State() State {
 		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
 	}
-	have, want := netsetup.Applied(), Plan(m.cfg)
+	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)
 	s.AllApps = m.allAppsStateLocked(have)
 	s.Net = NetState{netsetup.Supported(), !(want.Empty() && have.Empty()) && !want.Equal(have), want}
 	for _, p := range m.cfg.Profiles {

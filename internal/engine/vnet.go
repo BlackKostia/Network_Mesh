@@ -3,10 +3,14 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/netsetup"
@@ -164,10 +168,22 @@ func assignVirtual(c *config.Config, old config.Config) (err error) {
 	return nil
 }
 
+// configID names the configuration in a folder, without telling where it is.
+func configID(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil { // also without short names
+		dir = real
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(dir)))
+	return hex.EncodeToString(sum[:8])
+}
+
 // Plan says what the configuration needs from the administrator. Turning a
 // bridge off keeps its harmless parts, so that turning it on again does not
 // ask for the password.
-func Plan(c config.Config) netsetup.Plan {
+func Plan(dir string, c config.Config) netsetup.Plan {
 	p := netsetup.Plan{Routes: []string{}, Forward: []string{}, Ports: []netsetup.Port{}}
 	if !netsetup.Supported() {
 		return p
@@ -177,7 +193,9 @@ func Plan(c config.Config) netsetup.Plan {
 		p.Routes = append(p.Routes, c.Settings.PoolNet)
 		p.DNS, p.Domains, p.Short = dnsAddr(vnet).String(), domains(c), AliasZone
 	}
-	p.Programs = steeredPrograms(c)
+	if p.Programs = steeredPrograms(c); len(p.Programs) > 0 {
+		p.Owner = configID(dir)
+	}
 	for _, b := range c.Bridges {
 		iface, ok := config.SystemInterface(b.From)
 		if !ok {
@@ -226,7 +244,7 @@ func redirect(b config.Bridge) netsetup.Port {
 // needs.
 func permitted(b config.Bridge, c config.Config, have netsetup.Plan) bool {
 	c.Bridges, c.Settings.PoolNet, c.Programs = []config.Bridge{b}, "", nil
-	want := Plan(c)
+	want := Plan("", c) // without programs
 	covers := func(have, want []string) bool {
 		return !slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(have, s) })
 	}

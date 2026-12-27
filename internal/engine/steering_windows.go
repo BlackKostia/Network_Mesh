@@ -108,7 +108,7 @@ func (m *Manager) steeredLocked(p config.Program, s *ProgramState) {
 	if s.Active > 0 {
 		s.Running = 1
 	}
-	have := netsetup.Applied().Programs
+	have := netsetup.Applied().ProgramsOf(configID(m.dir))
 	want := steeredPrograms(config.Config{Programs: []config.Program{p}})
 	switch {
 	case len(want) == 0:
@@ -137,7 +137,8 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		default:
 		}
 	}
-	if len(have.Programs) == 0 {
+	programs := have.ProgramsOf(configID(m.dir))
+	if len(programs) == 0 {
 		if g.steer != nil {
 			g.steer.Close()
 			g.steer = nil
@@ -150,7 +151,7 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 	var ways []string
 	for _, p := range m.cfg.Programs {
 		w := steeredPrograms(config.Config{Programs: []config.Program{p}})
-		if len(w) == 0 || !coversProgram(have.Programs, w[0]) {
+		if len(w) == 0 || !coversProgram(programs, w[0]) {
 			continue
 		}
 		file := steer.Real(w[0].Path)
