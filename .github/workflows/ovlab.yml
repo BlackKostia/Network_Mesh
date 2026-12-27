@@ -21,8 +21,10 @@ jobs:
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: |
-          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
-          GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
+          GOOS=windows go test -c -tags headless -o ovpn.test.exe ./internal/pocket &
+          sed -i -e '/linux.amd64 -o network-mesh$/d' -e 's/cp build.bin.network-mesh /cp /' -e '/packaging.deb/d' -e '/packaging.rpm/d' -e '/^for t in/,/^done/d' build.sh
+          ./build.sh; wait; mv ovpn.test.exe dist/
+          ls dist
       - uses: actions/upload-artifact@v7
         with: { name: lab, path: "dist/network-mesh-setup-*.exe\ndist/ovpn.test.exe", retention-days: 1 }
   windows:
