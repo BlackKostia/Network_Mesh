@@ -107,8 +107,8 @@ func hasWireGuard() bool { return exists(programFiles("WireGuard", "wireguard.ex
 // startWireGuard turns a connection on, now and at each start of the computer.
 func startWireGuard(name string) error {
 	file := wireguardFile(name)
-	if file == "" {
-		return errUnknown
+	if file == "" { // only its service knows where the file is
+		return beginService(wgService + name)
 	}
 	if !isOwned(name) {
 		return run(programFiles("WireGuard", "wireguard.exe"), "/installtunnelservice", file)
@@ -201,6 +201,9 @@ func beginOnce(s starter) error {
 func stopWireGuard(name string) error {
 	if err := switchService(serviceOf(name), false); err != nil {
 		return err
+	}
+	if wireguardFile(name) == "" {
+		return nil // without its service, nothing could turn it on again
 	}
 	if !isOwned(name) {
 		return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)

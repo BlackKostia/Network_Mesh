@@ -748,6 +748,71 @@ func TestRealWireGuard(t *testing.T) {
 	})
 }
 
+// TestRealWireGuardService has a tunnel that somebody has made a service of, with
+// its file in any folder. The window of WireGuard does not show such a one.
+func TestRealWireGuardService(t *testing.T) {
+	if !onWindows {
+		t.Skip("only Windows has these")
+	}
+	exe := realExe(t)
+	const name, id = "nm-service", "wg:nm-service"
+	_, file := farWireGuard(t, name, "10.67.0")
+	service := func(what, arg string) {
+		if out, err := exec.Command(`C:\Program Files\WireGuard\wireguard.exe`, what, arg).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", what, err, out)
+		}
+	}
+	find := func() (v vpn.VPN, there bool) {
+		l := vpn.Find(nil).VPNs // without a search
+		i := slices.IndexFunc(l, func(v vpn.VPN) bool { return v.ID == id })
+		if i < 0 {
+			return v, false
+		}
+		return l[i], true
+	}
+	service("/installtunnelservice", file)
+	gone := false
+	defer func() {
+		if !gone {
+			service("/uninstalltunnelservice", name)
+		}
+	}()
+	expect(t, "the tunnel", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
+	if v, there := find(); !there || !v.On || v.Edit || !v.Remove || v.Auto != "yes" || !slices.Equal(v.Devs, []string{name}) {
+		t.Errorf("running: %+v %v", v, there)
+	}
+	for _, on := range []bool{false, true} {
+		if err := vpn.Set(exe, id, on); err != nil {
+			t.Fatal(on, err)
+		}
+		if v, there := find(); !there || v.On != on {
+			t.Errorf("turned to %v: %+v %v", on, v, there)
+		}
+	}
+	expect(t, "on again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
+	if err := vpn.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	gone = true
+	eventually(t, "removed", func() error {
+		if v, there := find(); there {
+			return fmt.Errorf("%+v", v)
+		}
+		return nil
+	})
+	if _, err := os.Stat(file); err != nil {
+		t.Error("its file is gone:", err)
+	}
+
+	// One of the official program is there without a search too.
+	wireguard(t, name, "10.67.0")
+	service("/installtunnelservice", `C:\Program Files\WireGuard\Data\Configurations\`+name+".conf")
+	defer vpn.Remove(id)
+	if v, there := find(); !there || !v.Edit || !v.Open {
+		t.Errorf("of the official program: %+v %v", v, there)
+	}
+}
+
 // TestRealForwarding makes sure that a bridge opens its device to a network of
 // this computer, and nothing else.
 func TestRealForwarding(t *testing.T) {

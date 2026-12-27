@@ -39,6 +39,9 @@ func WayOf(id string) (Way, error) {
 		return Way{}, errUnknown
 	}
 	file := wireguardFile(name)
+	if file == "" {
+		file = wireguardServices()[name]
+	}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return Way{}, err
