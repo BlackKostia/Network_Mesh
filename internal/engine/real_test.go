@@ -755,6 +755,7 @@ func TestRealWireGuardService(t *testing.T) {
 		t.Skip("only Windows has these")
 	}
 	exe := realExe(t)
+	vpn.Program = func() (string, error) { return exe, nil }
 	const name, id = "nm-service", "wg:nm-service"
 	_, file := farWireGuard(t, name, "10.67.0")
 	service := func(what, arg string) {
