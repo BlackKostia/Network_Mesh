@@ -31,12 +31,15 @@ import (
 // and no other, and brings the old settings back if nobody confirms the new
 // ones or if the app is gone. So one confirmation is enough for all of it.
 //
-// The two talk through a pipe with a name that nobody can guess, which the app
-// opens for its user and the system.
+// The two talk through a pipe, which the app opens for its user and the system
+// only. Each end makes sure that the other is a part of this program.
 
 const (
 	editPipe = `\\.\pipe\NetworkMeshEdit-`
 	editIdle = 10 * time.Minute
+	// endSession ends a session for the sake of another one. A change on trial is
+	// undone in the running tunnel too, unlike after svc.Stop.
+	endSession = svc.Cmd(128)
 )
 
 var pipeRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -214,7 +217,7 @@ type editing struct {
 	before     string // the settings that surely worked, while a change is on trial
 	trial      *time.Timer
 	ends       time.Time
-	shutdown   bool // of the computer: too late to start anything
+	fileOnly   bool // whoever ends this wants no tunnel to start
 }
 
 // openEditing is the administrator's part: it starts the service.
@@ -234,7 +237,7 @@ func openEditing(id, pipe string) error {
 	defer sm.Disconnect()
 	service := editService + name
 	if there, _ := state(service); there { // of an app that is gone
-		if err := errors.Join(switchService(service, false), deleteService(service)); err != nil && !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		if err := errors.Join(endEditing(service, endSession), deleteService(service)); err != nil {
 			return err
 		}
 		awaitGone(service)
@@ -246,6 +249,31 @@ func openEditing(id, pipe string) error {
 	defer s.Close()
 	// Windows removes it once it has ended.
 	return errors.Join(s.Start(), s.Delete())
+}
+
+// endEditing waits until a session has ended. It may be bringing old settings
+// back at the moment, which restarts a tunnel.
+func endEditing(service string, how svc.Cmd) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(service)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer s.Close()
+	s.Control(how) // refused if it is ending already
+	for range 600 {
+		if st, err := s.Query(); err != nil || st.State == svc.Stopped {
+			return err
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return windows.ERROR_TIMEOUT
 }
 
 func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
@@ -302,8 +330,10 @@ func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 			switch r.Cmd {
 			case svc.Interrogate:
 				st <- r.CurrentStatus
-			case svc.Stop, svc.Shutdown:
-				e.shutdown = r.Cmd == svc.Shutdown
+			case svc.Stop, svc.Shutdown: // the installer, or the computer
+				e.fileOnly = true
+				return false, 0
+			case endSession:
 				return false, 0
 			}
 		}
@@ -383,7 +413,7 @@ func (e *editing) undo() error {
 	}
 	e.trial.Stop()
 	there, _ := state(serviceOf(e.name)) // or the user has turned it off meanwhile
-	return e.restore(there && !e.shutdown)
+	return e.restore(there && !e.fileOnly)
 }
 
 func (e *editing) restore(on bool) error {

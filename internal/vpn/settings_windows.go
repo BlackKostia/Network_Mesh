@@ -54,6 +54,18 @@ func keysOf(name, text string) (Keys, error) {
 	return k, nil
 }
 
+// withoutCommands drops the commands for the start and the end of a connection.
+// They are for other systems as a rule, and the file may come from anybody.
+func withoutCommands(name, text string) (string, error) {
+	c, err := conf.FromWgQuick(text, name)
+	if err != nil {
+		return "", err
+	}
+	i := &c.Interface
+	i.PreUp, i.PostUp, i.PreDown, i.PostDown = "", "", "", ""
+	return c.ToWgQuick(), nil
+}
+
 func keyOf(text string) (k conf.Key) {
 	b, _ := base64.StdEncoding.DecodeString(text) // Settings.check has seen it
 	copy(k[:], b)
@@ -129,5 +141,16 @@ func changed(name, text string, s Settings) (string, error) {
 		c.Peers = append(c.Peers, p)
 	}
 	out := c.ToWgQuick()
-	return out, checkWireGuard(name, out)
+	if err := checkWireGuard(name, out); err != nil {
+		return "", err
+	}
+	// Whatever got past the checks above: no command comes in this way.
+	now, err := conf.FromWgQuick(out, name)
+	if err != nil {
+		return "", err
+	}
+	if n := now.Interface; n.PreUp != i.PreUp || n.PostUp != i.PostUp || n.PreDown != i.PreDown || n.PostDown != i.PostDown || n.TableOff != i.TableOff {
+		return "", bad("option", "PostUp")
+	}
+	return out, nil
 }

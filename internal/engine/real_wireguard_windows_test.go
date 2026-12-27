@@ -181,6 +181,15 @@ func TestRealOwnWireGuard(t *testing.T) {
 	}
 	helper("resume")
 	works("after an update")
+	change("before an update", 1340)
+	helper("pause") // ends the session too
+	time.Sleep(5 * time.Second)
+	if v := find(); v.On {
+		t.Errorf("a session has started the tunnel again: %+v", v)
+	}
+	helper("resume")
+	mtu("after an update in the middle of a change", 1310)
+	works("after an update in the middle of a change")
 
 	if err := vpn.SetOnly(exe, id, true); err != nil {
 		t.Fatal(err)

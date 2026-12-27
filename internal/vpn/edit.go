@@ -130,7 +130,8 @@ func (s Settings) check() error {
 		return bad("name", "")
 	}
 	for _, d := range s.DNS {
-		if _, err := netip.ParseAddr(d); err != nil {
+		// A zone may hold anything, also the end of a line.
+		if a, err := netip.ParseAddr(d); err != nil || a.Zone() != "" {
 			return bad("address", d)
 		}
 	}

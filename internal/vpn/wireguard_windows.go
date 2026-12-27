@@ -266,7 +266,8 @@ func eachService(prefix string, do func(name string) error) error {
 // The installer stops the tunnels while it replaces this program.
 func pauseTunnels() error {
 	stop := func(name string) error { return switchService(name, false) }
-	return errors.Join(eachService(editService, stop), eachService(ownService, stop))
+	end := func(name string) error { return endEditing(name, svc.Stop) } // first: it may start a tunnel
+	return errors.Join(eachService(editService, end), eachService(ownService, stop))
 }
 
 func resumeTunnels() error {

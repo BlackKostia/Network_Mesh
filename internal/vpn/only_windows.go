@@ -100,7 +100,7 @@ const (
 // asSystem has the system's own account change the file, which WireGuard
 // encrypts for that account. A service that lives for a moment does it.
 func asSystem(name, how string) error {
-	exe, err := os.Executable()
+	exe, err := installed()
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func (r rewriter) Execute(_ []string, _ <-chan svc.ChangeRequest, st chan<- svc.
 }
 
 // rewrite changes the file of a connection: "only" and "whole" are for SetOnly,
-// and "seal" encrypts a new one.
+// and "seal" finishes a new one.
 func rewrite(name, how string) error {
 	if !nameRE.MatchString(name) {
 		return errUnknown
@@ -178,8 +178,13 @@ func rewrite(name, how string) error {
 	if err != nil {
 		return err
 	}
-	if how != "seal" {
+	if how == "seal" {
+		text, err = withoutCommands(name, text)
+	} else {
 		text = onlyWireGuard(text, how == "only")
+	}
+	if err != nil {
+		return err
 	}
 	if err := writeWireGuard(name, text); err != nil || how == "seal" || !isOwned(name) {
 		return err

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -276,10 +277,23 @@ func removeService(m *mgr.Mgr) error {
 // FetchDriver gets a signed driver from its author, unless it is there. The
 // checksum of the archive is part of this program. In member, %s stands for the
 // kind of processor.
+//
+// Next to the file stands the checksum it came with, so that a new version of
+// this program gets the driver it needs. If that fails, the old one has to do.
 func FetchDriver(path, url, sum, member string) error {
-	if _, err := os.Stat(path); err == nil {
-		return nil
+	_, err := os.Stat(path)
+	if err != nil {
+		return fetchDriver(path, url, sum, member)
 	}
+	if had, err := os.ReadFile(path + ".sum"); err == nil && string(had) != sum {
+		if err := fetchDriver(path, url, sum, member); err != nil {
+			log.Printf("the driver %s stays as it is: %v", path, err)
+		}
+	}
+	return nil
+}
+
+func fetchDriver(path, url, sum, member string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -314,7 +328,11 @@ func FetchDriver(path, url, sum, member string) error {
 	if err := os.WriteFile(next, b, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(next, path)
+	defer os.Remove(next)
+	if err := os.Rename(next, path); err != nil { // the old one is in use
+		return err
+	}
+	return os.WriteFile(path+".sum", []byte(sum), 0o644)
 }
 
 // OpenAdapter connects this process to the adapter.

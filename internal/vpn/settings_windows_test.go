@@ -25,6 +25,9 @@ func TestChanged(t *testing.T) {
 			t.Errorf("%q is lost in %q", line, same)
 		}
 	}
+	if out, err := withoutCommands("office", text); err != nil || strings.Contains(out, "PostUp") || !strings.Contains(out, "Table = off") {
+		t.Errorf("%q %v", out, err)
+	}
 	// A new key of the server keeps the shared one.
 	s.WireGuard.Peers[0].PublicKey = "TrMvSoP4jYQlY6RIzBgbssQqY3vxI2Pi+y71lOWWXX0="
 	s.WireGuard.Addresses, s.WireGuard.MTU, s.WireGuard.Port = []string{"10.0.0.2"}, 1300, 51820
@@ -42,6 +45,7 @@ func TestChanged(t *testing.T) {
 		"a large port":        func(s *Settings) { s.WireGuard.Port = 70000 },
 		"a line in a server":  func(s *Settings) { s.WireGuard.Peers[0].Endpoint = "a\nPostUp = calc\nb:1" },
 		"a line in a domain":  func(s *Settings) { s.Search = []string{"a\nPostUp = calc"} },
+		"a line in a zone":    func(s *Settings) { s.DNS = []string{"fe80::1%a\nPostUp = calc"} },
 		"a wrong key":         func(s *Settings) { s.WireGuard.PrivateKey = "x" },
 		"no WireGuard at all": func(s *Settings) { s.WireGuard = nil },
 	} {
