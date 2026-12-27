@@ -90,8 +90,9 @@ func (s *Status) Label() string {
 	return host
 }
 
-// program finds NetBird's command. The administrator runs only what users
-// cannot replace.
+// program finds NetBird's command. The administrator does not run what
+// $PATH of a user leads to. On a Mac, members of the group admin can change
+// /Applications without a password.
 func program() string {
 	for _, p := range places() {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {

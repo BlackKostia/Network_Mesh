@@ -345,8 +345,9 @@ const needNetBird = () => dialog("NetBird", [h("p", {}, t("nb_need")), h("div", 
 
 // joinNetBird connects for the first time. Without a key the browser opens.
 function joinNetBird() {
+  const plain = h("div", { className: "note warn", hidden: true }, t("nb_plain"));
   dialog(addTitle("NetBird"), [h("p", { className: "dim" }, t("nb_join")),
-    field(t("nb_server"), text("server", "", { className: "mono", placeholder: "https://netbird.example.com" }), t("nb_server_h")),
+    field(t("nb_server"), text("server", "", { className: "mono", placeholder: "https://netbird.example.com", oninput: (e) => plain.hidden = !/^\s*http:/i.test(e.target.value) }), t("nb_server_h")), plain,
     field(t("nb_key"), h("input", { type: "password", name: "key", autocomplete: "off" }), t("nb_key_h"))], async (d) => {
     await api("host/vpnnetbird", { server: d.get("server"), key: d.get("key") });
     await refresh(true);
