@@ -364,8 +364,12 @@ func TestRealLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	is("open for a while", "direct direct")
-	if err := freshName(); err != nil {
-		t.Errorf("open for a while: %v", err)
+	opened := time.Now()
+	eventually(t, "a name while open", freshName)
+	if d := time.Since(opened); d > 10*time.Second {
+		t.Errorf("names only came after %v", d)
+	} else {
+		t.Logf("names came after %v", d)
 	}
 	if s := lock.Get(); !s.On || time.Until(time.Unix(s.Open, 0)) < lock.OpenTime-time.Minute {
 		t.Errorf("open for a while: %+v", s)

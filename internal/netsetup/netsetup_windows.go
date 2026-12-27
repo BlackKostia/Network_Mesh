@@ -805,7 +805,7 @@ func setNames(luid winipcfg.LUID, p Plan) (others []string) {
 		gp.NotifyMachinePolicyChange()
 	}
 	rereadNames()
-	flushNames()
+	FlushNames()
 	return others
 }
 

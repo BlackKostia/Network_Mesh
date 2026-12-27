@@ -334,6 +334,7 @@ func remove() error {
 		return err
 	}
 	netsetup.SetServers(nil)
+	netsetup.FlushNames()
 	if err := registry.DeleteKey(registry.LOCAL_MACHINE, knownKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return err
 	}
@@ -817,7 +818,9 @@ func keep(ctx context.Context) error {
 		if !first {
 			if want := !openUntil().IsZero(); want != (free != nil) {
 				if want {
-					free, _ = opening()
+					if free, _ = opening(); free != nil {
+						netsetup.FlushNames() // Windows remembers that no name was found
+					}
 				} else {
 					free.Close()
 					free = nil
