@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/netip"
 	"path/filepath"
 	"runtime"
@@ -56,16 +57,17 @@ type Conflict struct {
 
 // State is everything that the UI shows.
 type State struct {
-	On         bool          `json:"on"`
-	Nets       []NetState    `json:"nets"`
-	Devices    []DeviceState `json:"devices"`
-	Internet   string        `json:"internet"`
-	Skip       []string      `json:"skip"`
-	Conflicts  []Conflict    `json:"conflicts"`
-	Offline    bool          `json:"offline"` // the phone itself has no connection
-	PrivateDNS string        `json:"privateDNS,omitempty"`
-	ZeroTier   bool          `json:"zerotier"` // this build has it
-	VPN        bool          `json:"vpn"`      // the phone sends its traffic here
+	On         bool              `json:"on"`
+	Nets       []NetState        `json:"nets"`
+	Devices    []DeviceState     `json:"devices"`
+	Internet   string            `json:"internet"`
+	Skip       []string          `json:"skip"`
+	Apps       map[string]string `json:"apps"`
+	Conflicts  []Conflict        `json:"conflicts"`
+	Offline    bool              `json:"offline"` // the phone itself has no connection
+	PrivateDNS string            `json:"privateDNS,omitempty"`
+	ZeroTier   bool              `json:"zerotier"` // this build has it
+	VPN        bool              `json:"vpn"`      // the phone sends its traffic here
 }
 
 // State returns a snapshot.
@@ -73,7 +75,7 @@ func (m *Manager) State() State {
 	sys := m.system.get()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := State{On: m.cfg.On, Internet: m.cfg.Internet, Skip: m.cfg.Skip, Nets: []NetState{}, Devices: []DeviceState{}, Conflicts: []Conflict{},
+	s := State{On: m.cfg.On, Internet: m.cfg.Internet, Skip: m.cfg.Skip, Apps: maps.Clone(m.cfg.Apps), Nets: []NetState{}, Devices: []DeviceState{}, Conflicts: []Conflict{},
 		Offline: sys.Default == "", PrivateDNS: sys.PrivateDNS, ZeroTier: zt.Supported, VPN: m.gate.tun.Load() != nil}
 	for _, n := range m.cfg.Nets {
 		x := NetState{ID: n.ID, Name: n.Name, Alias: n.Alias, Kind: n.Kind, Server: n.Server, On: n.On, Exit: n.Exit, Networks: []string{}, Peers: []PeerState{}}
@@ -224,7 +226,7 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 	var a struct {
 		ID, Net, Node, Host, Name, Text, Key string
 		On, Moved                            bool
-		IDs, List                            []string
+		IDs                                  []string
 	}
 	if len(args) > 0 && method != "system" && method != "saveNet" && method != "saveDevice" {
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -330,6 +332,8 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 			if c.Internet == a.ID {
 				c.Internet = ""
 			}
+			// The page has told the user that they go as usual again.
+			maps.DeleteFunc(c.Apps, func(_, id string) bool { return id == a.ID })
 			m.wipe[a.ID] = true
 			return nil
 		})
@@ -376,22 +380,31 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 		// For Tailscale and Headscale, node is the device that leads out.
 		return nil, m.Update(func(c *Config) error {
 			if a.ID != "" {
-				n := c.net(a.ID)
-				if n == nil {
-					return bad("unknown_network")
-				}
-				if n.Kind == KindTailscale {
-					if a.Node == "" {
-						return bad("no_exit")
-					}
-					n.Exit = a.Node
+				if err := c.leadOut(a.ID, a.Node); err != nil {
+					return err
 				}
 			}
 			c.Internet = a.ID
 			return nil
 		})
-	case "skip":
-		return nil, m.Update(func(c *Config) error { c.Skip = a.List; return nil })
+	case "app":
+		// How the program id goes: through the network net, outside the VPN, or
+		// like everything else when net is empty.
+		return nil, m.Update(func(c *Config) error {
+			delete(c.Apps, a.ID)
+			c.Skip = slices.DeleteFunc(c.Skip, func(s string) bool { return s == a.ID })
+			switch a.Net {
+			case "":
+			case outside:
+				c.Skip = append(c.Skip, a.ID)
+			default:
+				if err := c.leadOut(a.Net, a.Node); err != nil {
+					return err
+				}
+				c.Apps[a.ID] = a.Net
+			}
+			return nil
+		})
 	case "log":
 		m.mu.Lock()
 		r, f := m.running[a.ID], m.failed[a.ID]
@@ -407,6 +420,25 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 		return m.pingDevice(a.Net, a.Node, normalize(a.Host))
 	}
 	return nil, bad("bad_request", method)
+}
+
+// outside stands for "without the VPN" where a program's network is asked for.
+const outside = "outside"
+
+// leadOut prepares a network for carrying the internet. For Tailscale and
+// Headscale, node is the device that leads out.
+func (c *Config) leadOut(id, node string) error {
+	n := c.net(id)
+	if n == nil {
+		return bad("unknown_network")
+	}
+	if n.Kind == KindTailscale {
+		if node == "" {
+			return bad("no_exit")
+		}
+		n.Exit = node
+	}
+	return nil
 }
 
 // forget tells the server of a network that the phone leaves, as far as that is

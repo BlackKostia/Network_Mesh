@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"net/netip"
 	"net/url"
 	"os"
@@ -79,6 +80,9 @@ type Config struct {
 	Internet string `json:"internet"`
 	// Skip are programs of the phone that do not use the VPN.
 	Skip []string `json:"skip"`
+	// Apps are programs of the phone whose internet goes through a network of
+	// their own: package to network. While that network is away, they have none.
+	Apps map[string]string `json:"apps"`
 }
 
 // Error is a problem that the UI explains by its code.
@@ -115,6 +119,7 @@ func (c *Config) net(id string) *Net {
 
 func (c Config) clone() Config {
 	c.Nets, c.Devices, c.Skip = slices.Clone(c.Nets), slices.Clone(c.Devices), slices.Clone(c.Skip)
+	c.Apps = maps.Clone(c.Apps)
 	for i := range c.Nets {
 		c.Nets[i].Domains = slices.Clone(c.Nets[i].Domains)
 	}
@@ -181,6 +186,9 @@ func (c *Config) check() error {
 	}
 	if c.Skip == nil {
 		c.Skip = []string{}
+	}
+	if c.Apps == nil {
+		c.Apps = map[string]string{}
 	}
 	ids, aliases := map[string]bool{}, map[string]bool{}
 	for i := range c.Nets {
@@ -273,6 +281,17 @@ func (c *Config) check() error {
 	for _, s := range c.Skip {
 		if !packageRE.MatchString(s) {
 			return bad("bad_app", s)
+		}
+		if c.Apps[s] != "" {
+			return bad("twice", s)
+		}
+	}
+	for app, id := range c.Apps {
+		if !packageRE.MatchString(app) {
+			return bad("bad_app", app)
+		}
+		if c.net(id) == nil {
+			return bad("unknown_network")
 		}
 	}
 	return nil

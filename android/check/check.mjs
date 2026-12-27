@@ -255,10 +255,59 @@ await ask("internet", { id: "" });
 await reach("the internet as usual again", outHost, outPort, "outside");
 
 // The app outside the VPN.
-await ask("skip", { list: ["com.android.shell"] });
+const shell = "com.android.shell", exitSite = "93.184.216.34";
+await ask("app", { id: shell, net: "outside" });
 await until("a program outside the VPN does not see the networks", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
-await ask("skip", { list: [] });
+await ask("app", { id: shell, net: "" });
 await reach("and sees them again", "10.60.0.5", 80, "openvpn 60");
+
+// A way of its own for one program. The other one is a program of the root user,
+// which has no rule.
+const other = (host, port) => sh(`su 0 sh -c 'echo hi | timeout 6 nc ${host} ${port}'`);
+check("another program without a VPN of its own", other(outHost, outPort) === "outside hi", other(outHost, outPort));
+await ask("app", { id: shell, net: id.exit });
+await reach("the program goes through its own network", exitSite, 80, "exit site", 30);
+for (let i = 0; i < 20; i++) if (say(outHost, outPort) !== "") leaks++;
+check("and never past it", leaks === 0, leaks);
+check("the other program goes as usual", other(outHost, outPort) === "outside hi", other(outHost, outPort));
+const parallel = () => sh(`for i in $(seq 40); do (echo hi | timeout 9 nc ${exitSite} 80) & done; wait`).split("\n").filter(l => l === "exit site hi").length;
+const many = parallel();
+check("40 connections at once", many === 40, many);
+await everything("with a rule for a program: ");
+console.log("a name for this program:", sh("ping -c 1 -W 2 www.example.com | head -1"), "(10.70.0.1 is the answer of its own network)");
+const own = sh(`(echo hi; sleep 6) | timeout 8 nc ${outHost} ${outPort} & sleep 1`);
+check("nothing in the meantime", !own.includes("outside"), own);
+await tell("exit off");
+for (let i = 0; i < 5; i++) if (say(outHost, outPort) !== "") leaks++;
+check("no internet for it when its network is gone", leaks === 0 && say(exitSite) === "", leaks);
+check("the other program does not notice", other(outHost, outPort) === "outside hi", other(outHost, outPort));
+await tell("exit on");
+await reach("it returns by itself", exitSite, 80, "exit site", 60);
+await ask("setNet", { id: id.exit, on: false });
+await until("its network is off", async () => (await ask("state")).nets.find(n => n.id === id.exit).state === "off");
+for (let i = 0; i < 5; i++) if (say(outHost, outPort) !== "") leaks++;
+check("nothing goes past a network that is off", leaks === 0, leaks);
+await js("tab = 'internet'; pages = []; draw()");
+await sleep(500);
+shot("apps-cut");
+await ask("setNet", { id: id.exit, on: true });
+await reach("on again", exitSite, 80, "exit site", 60);
+// The pages, by real presses.
+await js("tab = 'internet'; pages = []; refresh(true).then(openApps)");
+await until("the list of programs", () => js("document.querySelectorAll('main button.row img').length > 3"));
+await sleep(1000);
+shot("apps");
+const chosen = await js(`(() => { const b = [...document.querySelectorAll('main button.row')].find(b => b.dataset.key && !b.dataset.key.includes('${shell}')); b.click(); return b.dataset.key.slice(2); })()`);
+await sleep(500);
+shot("app");
+await js("void [...document.querySelectorAll('#sheet [role=radio]')].find(b => b.textContent.includes('Вихід')).click()");
+await until("a press makes the rule", async () => (await ask("state")).apps[chosen] === id.exit);
+await sleep(500);
+shot("apps-chosen");
+await ask("app", { id: chosen, net: "" });
+await ask("app", { id: shell, net: "" });
+await reach("without the rule as before", outHost, outPort, "outside");
+await js("pages = []; draw()");
 
 for (const x of ["devices", "internet", "more", "networks"]) {
   await js(`tab = ${JSON.stringify(x)}; draw()`);

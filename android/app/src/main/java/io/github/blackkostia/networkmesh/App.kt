@@ -37,6 +37,7 @@ class App : Application() {
         super.onCreate()
         worker = Handler(HandlerThread("worker").apply { start() }.looper)
         val dir = filesDir.resolve("core").apply { mkdirs() }
+        Core.app = this
         Core.start(dir.path, TimeZone.getDefault().id)
         connectivity = getSystemService(ConnectivityManager::class.java)
         tell()
