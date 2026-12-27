@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+
 	"network-mesh/internal/config"
 	"network-mesh/internal/vpn"
 )
@@ -87,9 +90,22 @@ func TestRealOwnWireGuard(t *testing.T) {
 	mtu := func(when string, want int) {
 		t.Helper()
 		eventually(t, "the MTU "+when, func() error {
-			// Go's own number is that of the adapter, which stays.
-			if got := shell("(Get-NetIPInterface -InterfaceAlias '" + name + "' -AddressFamily IPv4).NlMtu"); strings.TrimSpace(got) != fmt.Sprint(want) {
-				return fmt.Errorf("%s, want %d", got, want)
+			// Go's own number is that of the adapter, which stays. PowerShell
+			// can take longer to answer than a change is on trial.
+			ifi, err := net.InterfaceByName(name)
+			if err != nil {
+				return err
+			}
+			luid, err := winipcfg.LUIDFromIndex(uint32(ifi.Index))
+			if err != nil {
+				return err
+			}
+			ip, err := luid.IPInterface(windows.AF_INET)
+			if err != nil {
+				return err
+			}
+			if ip.NLMTU != uint32(want) {
+				return fmt.Errorf("%d, want %d", ip.NLMTU, want)
 			}
 			return nil
 		})
