@@ -15,7 +15,7 @@ Summary: Manager of Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks
 License: GPL-3.0-only
 URL: https://github.com/BlackKostia/Network_Mesh
 Requires: (iproute or iproute2), /usr/bin/pkill
-Recommends: polkit, pkexec, iptables, nftables, libayatana-appindicator-gtk3, libayatana-appindicator3-1
+Recommends: polkit, pkexec, iptables, nftables, iputils, libayatana-appindicator-gtk3, libayatana-appindicator3-1
 %global __strip /bin/true
 %global debug_package %{nil}
 %global _build_id_links none
