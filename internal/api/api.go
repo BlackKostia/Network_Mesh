@@ -20,6 +20,7 @@ import (
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/lock"
+	"network-mesh/internal/notices"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -592,6 +593,10 @@ func Engine(m *engine.Manager) http.Handler {
 	post(mux, "file/forget", func(r *http.Request, in idInput) (any, error) { return nil, m.ForgetFile(in.ID) })
 	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]string{"text": m.Report()}, nil)
+	})
+	mux.HandleFunc("GET /api/notices", func(w http.ResponseWriter, r *http.Request) {
+		l, err := notices.Here()
+		reply(w, l, err)
 	})
 	post(mux, "recovery/seen", func(r *http.Request, in struct{}) (any, error) {
 		m.RecoverySeen()

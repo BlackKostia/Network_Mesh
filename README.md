@@ -135,6 +135,6 @@ Go, with a window made with [Wails](https://wails.io) and an interface in plain 
 
 [GNU GPL v3](LICENSE). Made by Kostiantyn Nedbailo ([BlackKostia](https://github.com/BlackKostia)).
 
-An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. The names belong to their owners.
+An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. "WireGuard" is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too. The works of others in the program and their licenses are listed under "Settings", "About", and by `network-mesh licenses`.
 
 <sub>Programs of Russian origin are not supported: [the list with sources](ORIGIN.md).</sub>

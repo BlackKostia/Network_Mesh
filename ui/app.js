@@ -1396,6 +1396,19 @@ async function showReport(error) {
   $("dialog").classList.add("wide");
 }
 
+// showNotices names the works of others in the program, with their licenses.
+async function showNotices() {
+  let l;
+  try { l = await api("notices"); } catch (e) { return toast(e.message); }
+  dialog(t("i_parts"), [h("p", {}, t("i_parts_t")), h("p", { className: "dim small" }, t("i_marks")),
+    h("div", { className: "notices" }, l.parts.map((p) => {
+      const body = h("div", {});
+      return h("details", { ontoggle: (e) => { if (e.target.open && !body.firstChild) body.append(...p.texts.map((i) => h("pre", { tabIndex: 0 }, l.texts[i]))); } },
+        h("summary", {}, h("span", { className: "grow cut", title: p.name + " " + (p.version || "") }, p.name), h("span", { className: "dim small" }, p.license)), body);
+    }))]);
+  $("dialog").classList.add("wide");
+}
+
 // aboutProgram tells the version, who makes the program and where its code is.
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
@@ -1409,7 +1422,8 @@ function aboutProgram(watch) {
       h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
       h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
       h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),
-      h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE"))),
+      h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE")),
+      h("dt", {}, t("i_parts")), h("dd", {}, h("button", { className: "link", onclick: showNotices }, t("i_parts_show")))),
     u?.new && updateNote(u.new),
     h("div", { className: "row wrap" },
       u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),

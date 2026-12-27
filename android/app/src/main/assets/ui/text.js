@@ -80,7 +80,9 @@ const TEXT = {
 
   help: ['Довідка', 'Help'], always: ['Не випускати телефон без VPN', 'Keep the phone inside the VPN'], always_sub: ['«Постійний VPN» і «Блокувати з\'єднання без VPN» у налаштуваннях Android', '"Always-on VPN" and "Block connections without VPN" in the settings of Android'], about: ['Про програму', 'About'],
   version: ['Версія', 'Version'], dev: ['Розробник', 'Developer'], dev_name: ['Недбайло Костянтин Геннадійович', 'Kostiantyn Nedbailo'], licence: ['Ліцензія', 'Licence'], code: ['Код програми', 'Source code'], parts: ['Складники', 'Parts'],
-  parts_text: ['Tailscale (BSD), wireguard-go (MIT), sing-openvpn (GPL v3), ZeroTier (MPL 2.0), gVisor (Apache 2.0), ZXing (Apache 2.0). WireGuard, OpenVPN, Tailscale і ZeroTier є торговими марками своїх власників. Програма з ними не пов\'язана.', 'Tailscale (BSD), wireguard-go (MIT), sing-openvpn (GPL v3), ZeroTier (MPL 2.0), gVisor (Apache 2.0), ZXing (Apache 2.0). WireGuard, OpenVPN, Tailscale and ZeroTier are trademarks of their owners. This app is not connected with them.'],
+  parts_text: ['Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.', 'The app contains open works of other authors. Tap a name to read its licence.'],
+  parts_all: ['Усі складники', 'All parts'],
+  marks: ['WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. OpenVPN, Tailscale, ZeroTier та інші назви теж належать своїм власникам. Програма з ними не пов\'язана.', 'WireGuard is a registered trademark of Jason A. Donenfeld. OpenVPN, Tailscale, ZeroTier and the other names belong to their owners too. This app is not connected with them.'],
   log_empty: ['Записів ще немає', 'Nothing here yet'], log_private: ['У журналі можуть бути імена серверів та адреси.', 'The log may contain names of servers and addresses.'],
 
   e_bad_name: ['Впишіть назву.', 'Enter a name.'], e_bad_alias: ['Коротке ім\'я може мати лише латинські літери, цифри та дефіс.', 'The short name may have only Latin letters, digits and hyphens.'],

@@ -543,3 +543,9 @@ dialog .body { display: contents; }
 .autorow { gap: 12px; }
 .autorow > .icon { color: var(--dim); width: 20px; height: 20px; }
 .autorow.yes > .icon { color: var(--accent); }
+
+/* Licenses of the works of others */
+.notices { border-top: 1px solid var(--line); }
+.notices details { border-bottom: 1px solid var(--line); }
+.notices summary { display: flex; gap: 12px; align-items: baseline; padding: 7px 4px; cursor: pointer; }
+.notices pre { max-height: 300px; overflow: auto; margin: 0 0 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

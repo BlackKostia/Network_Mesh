@@ -33,6 +33,7 @@ import (
 	"network-mesh/internal/journal"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/notices"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -60,6 +61,7 @@ const usage = `Network_Mesh %s
   network-mesh share NETWORK        let another computer control this one through
                                       a Tailscale network; prints the code for it
   network-mesh url                  print the address of a running "serve" or service
+  network-mesh licenses             print the licenses of the works of others in it
 
   -hidden   start in the tray
   -dir DIR  data directory (before the command), default %s
@@ -140,6 +142,8 @@ func main() {
 		if r, err = findRemote(*dir); err == nil {
 			fmt.Println(r.openURL())
 		}
+	case "licenses":
+		err = notices.Print(os.Stdout)
 	case "share":
 		err = share(*dir, flag.Arg(1))
 	case "nc":
