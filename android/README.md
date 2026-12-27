@@ -10,7 +10,8 @@ Android allows one VPN at a time. The app takes that place and keeps several net
 - `app/src/main/java` is the thin Android side: the VPN service, the tile, the notification. The pages are in `app/src/main/assets/ui`.
 
 - A program can have a network of its own for the internet (`internal/pocket/apps.go`). Every connection is asked about: Android 10 and later tell its owner (`getConnectionOwnerUid`), before that the lists in `/proc/net` do. While the network of the program is away, or nobody knows whose the connection is, it is refused. A rule brings all internet of the phone through the app, because Android knows only one set of routes for all; what has no rule goes on directly from here.
-- Limits: Android asks for names on behalf of all programs, so it is mostly unknown who wants one. Notifications and downloads made by Android itself have no rule. Pings of a program with a rule are not answered. Nothing holds when the app is not running, unless Android's own "Block connections without VPN" is on.
+- Names are asked in the network of the program too: Android says for which program its resolver asks. A phone that does not say so asks the usual servers.
+- Limits: notifications and downloads made by Android itself have no rule. Pings of a program with a rule are not answered. Nothing holds when the app is not running, unless Android's own "Block connections without VPN" is on.
 
 ## Build
 

@@ -499,7 +499,7 @@ func (m *Manager) Moved() {
 func (m *Manager) internet(who owner) (string, network) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Names are mostly asked by Android itself, for all programs.
+	// A name that Android asks for without saying for whom goes the usual way.
 	id, _ := m.internetLocked(who)
 	if r := m.running[id]; r != nil {
 		return id, r.network
