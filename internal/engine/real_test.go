@@ -196,7 +196,7 @@ func (a *app) bridgeOn(id string) config.Bridge {
 func newApp(t *testing.T, l *lab) *app {
 	// One that a test before has left behind would hold the adapter and the rules.
 	if onWindows {
-		if out := shell(`Get-CimInstance Win32_Process | Where-Object CommandLine -like '*network-mesh.exe* serve -port 0*' | ForEach-Object { "left from before: $($_.CommandLine)"; Stop-Process -Force $_.ProcessId }`); out != "" {
+		if out := shell(`Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'network-mesh.exe' -and $_.CommandLine -like '* serve -port 0*' } | ForEach-Object { "left from before: $($_.CommandLine)"; Stop-Process -Force $_.ProcessId }`); out != "" {
 			t.Log(out)
 		}
 	}

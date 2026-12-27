@@ -184,8 +184,14 @@ func TestRealLock(t *testing.T) {
 	do := func(windows, linux string) string {
 		return shell(map[bool]string{true: windows, false: linux}[onWindows])
 	}
+	atStart := func() string {
+		file := filepath.Join(t.TempDir(), "start.xml")
+		said := shell("netsh wfp show boottimepolicy file='" + file + "'")
+		b, err := os.ReadFile(file)
+		return fmt.Sprintln(said, err) + strings.ReplaceAll(string(b), "\x00", "")
+	}
 	left := func() string {
-		return do("Get-Service NetworkMeshLock -ErrorAction SilentlyContinue | Out-String; netsh wfp show filters file=- | Select-String 'Network_Mesh protection' | Select-Object -First 3 | Out-String; netsh wfp show boottimepolicy file=- | Select-String 'Network_Mesh protection' | Select-Object -First 3 | Out-String; Select-String 'Network_Mesh servers' C:\\Windows\\System32\\drivers\\etc\\hosts | Out-String",
+		return do("Get-Service NetworkMeshLock -ErrorAction SilentlyContinue | Out-String; netsh wfp show filters file=- | Select-String 'Network_Mesh protection' | Select-Object -First 3 | Out-String; Select-String 'Network_Mesh servers' C:\\Windows\\System32\\drivers\\etc\\hosts | Out-String",
 			"sudo nft list tables | grep network_mesh_lock; ls /etc/network-mesh/lock.* /etc/systemd/system/network-mesh-lock.service 2> /dev/null; true")
 	}
 
@@ -274,9 +280,8 @@ func TestRealLock(t *testing.T) {
 	do("Start-Service NetworkMeshLock", "sudo systemctl start network-mesh-lock")
 	closed("the service has started")
 	if onWindows {
-		out := shell("netsh wfp show boottimepolicy file=- | Select-String 'Network_Mesh protection: nothing else' | Out-String")
-		if out == "" {
-			t.Error("nothing is closed at the start of Windows")
+		if out := atStart(); !strings.Contains(out, "Network_Mesh protection: nothing else") {
+			t.Errorf("nothing is closed at the start of Windows: %d bytes: %s", len(out), out[:min(len(out), 3000)])
 		}
 	} else {
 		shell("sudo nft flush ruleset") // as some firewalls do
@@ -309,6 +314,9 @@ func TestRealLock(t *testing.T) {
 	}
 	if s := lock.Get(); s.On || s.Error != "" {
 		t.Errorf("without the protection: %+v", s)
+	}
+	if onWindows && strings.Contains(atStart(), "Network_Mesh protection") {
+		t.Error("the rules for the start of Windows are left")
 	}
 	if out := left(); out != "" {
 		t.Errorf("left in the system: %s", out)

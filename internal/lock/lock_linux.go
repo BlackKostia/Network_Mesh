@@ -31,6 +31,7 @@ const (
 	runDir    = "/run/network-mesh-lock"
 	openFile  = runDir + "/open"
 	errorFile = runDir + "/error"
+	readyFile = runDir + "/ready" // the service has looked after the rules once
 )
 
 // Get reads the state. Everybody may.
@@ -199,6 +200,7 @@ Conflicts=shutdown.target
 StartLimitIntervalSec=0
 
 [Service]
+Environment=HOME=/root
 ExecStartPre=%s -f %s
 ExecStart=%s lockservice
 Restart=always
@@ -264,19 +266,38 @@ func install(s saved) error {
 	}
 	was, had := load()
 	os.Remove(openFile)
+	os.Remove(readyFile)
 	if err := errors.Join(store(s), write(unitFile, []byte(unit(exe, tool)))); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", unitName}, {"restart", unitName}} {
-		if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
-			err = fmt.Errorf("systemctl %s: %w: %s", args[0], err, bytes.TrimSpace(out))
-			if had == nil {
-				return errors.Join(err, store(was))
-			}
-			return errors.Join(err, remove())
+		if out, oerr := exec.Command("systemctl", args...).CombinedOutput(); oerr != nil {
+			err = fmt.Errorf("systemctl %s: %w: %s", args[0], oerr, bytes.TrimSpace(out))
+			break
 		}
 	}
+	if err == nil {
+		err = ready()
+	}
+	if err != nil {
+		if had == nil {
+			return errors.Join(err, store(was))
+		}
+		return errors.Join(err, remove())
+	}
 	return nil
+}
+
+// ready waits until the service has done its work for the first time.
+func ready() error {
+	for range 100 {
+		if _, err := os.Stat(readyFile); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	out, _ := exec.Command("journalctl", "--no-pager", "-o", "cat", "-n", "3", "-u", unitName).Output()
+	return fmt.Errorf("%s does not run: %s", unitName, bytes.TrimSpace(out))
 }
 
 func remove() error {
@@ -288,7 +309,7 @@ func remove() error {
 		os.Remove(unitFile)
 		exec.Command("systemctl", "daemon-reload").Run()
 	}
-	for _, f := range []string{savedFile, bootFile, openFile, errorFile} {
+	for _, f := range []string{savedFile, bootFile, openFile, errorFile, readyFile} {
 		os.Remove(f)
 	}
 	os.Remove(runDir)
@@ -334,6 +355,7 @@ func RunService() error {
 		}
 		if first { // the time of being open may still run
 			report(nft(rules(s, time.Until(openUntil()))))
+			write(readyFile, nil)
 		}
 		if time.Since(looked) > 20*time.Second {
 			if now, _ := look(s, system); !now.equal(s) {
