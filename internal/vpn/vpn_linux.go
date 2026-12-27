@@ -16,6 +16,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/netbird"
 	"network-mesh/internal/netsetup"
 )
 
@@ -43,6 +44,7 @@ var units = map[string]struct{ kind, unit, dir string }{
 const (
 	ztUnit = "zerotier-one.service"
 	tsUnit = "tailscaled.service"
+	nbUnit = "netbird.service"
 	ztTool = "zerotier-cli"
 )
 
@@ -137,7 +139,7 @@ func networkManager() (out []VPN, devices map[string]bool) {
 
 // services lists the units that systemd knows: running, failed or enabled.
 func services() (out []VPN, enabled map[string]bool) {
-	pattern := []string{ztUnit, tsUnit}
+	pattern := []string{ztUnit, tsUnit, nbUnit}
 	for _, u := range units {
 		pattern = append(pattern, u.unit+"*")
 	}
@@ -205,6 +207,12 @@ func Find(known []string) List {
 		}
 		out = append(out, v)
 	}
+	for _, v := range netBird() {
+		if on, ok := enabled[nbUnit]; ok && !v.Login {
+			v.Auto = autoOf(on)
+		}
+		out = append(out, v)
+	}
 	ids, hidden := configs()
 	if known != nil {
 		hidden = false
@@ -251,6 +259,10 @@ func others(known []VPN, devices map[string]bool) (out []VPN) {
 		m, name := split(v.ID)
 		if m == "wg" {
 			devices[name] = true
+		} else if m == "nb" {
+			for _, d := range v.Devs {
+				devices[d] = true
+			}
 		} else if v.On && m != "zt" && m != "ts" && v.Kind != "WireGuard" && len(v.Devs) == 0 {
 			tunnels++
 			owner = &known[i]
@@ -388,7 +400,9 @@ func Log(id string) ([]string, error) {
 	} else if m == "zt" {
 		args = append(args, "-u", ztUnit)
 	} else if m == "ts" {
-		args = append(args, "-u", "tailscaled.service")
+		args = append(args, "-u", tsUnit)
+	} else if m == "nb" {
+		args = append(args, "-u", nbUnit)
 	} else if m == "nm" {
 		args = append(args, "_SYSTEMD_UNIT=NetworkManager.service", "+", "SYSLOG_IDENTIFIER=nm-openvpn")
 	} else {
@@ -452,6 +466,9 @@ func Set(exe, id string, on bool) error {
 	if id == tsID {
 		return setTailscale(exe, on)
 	}
+	if id == nbID {
+		return setNetBird(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
 	return err
 }
@@ -481,6 +498,9 @@ func Helper(args []string, out io.Writer) error {
 	}
 	if m == "ts" {
 		return wantTailscale(up)
+	}
+	if m == "nb" && !up {
+		return netbird.Down()
 	}
 	u, ok := units[m]
 	if !ok || !nameRE.MatchString(name) {

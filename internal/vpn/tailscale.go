@@ -69,17 +69,23 @@ func tailscaleOf(st *ipnstate.Status) (VPN, bool) {
 	}
 	// What leads through this network is saved with its adapter, so that is
 	// needed also while the network is off.
-	usual := map[string]string{"linux": "tailscale0", "windows": "Tailscale"}[runtime.GOOS]
+	v.Devs = adapterOf(v.On, ips, map[string]string{"linux": "tailscale0", "windows": "Tailscale"}[runtime.GOOS])
+	return v, true
+}
+
+// adapterOf finds the adapter with one of the addresses, or the usual one of a
+// network that is off.
+func adapterOf(on bool, ips map[string]bool, usual string) (devs []string) {
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
-		if v.On && holds(i, ips) || !v.On && i.Name == usual {
-			v.Devs = []string{i.Name}
+		if on && holds(i, ips) || !on && i.Name == usual {
+			devs = []string{i.Name}
 		}
 	}
-	if len(v.Devs) == 0 && !v.On && usual != "" {
-		v.Devs = []string{usual}
+	if len(devs) == 0 && !on && usual != "" {
+		devs = []string{usual}
 	}
-	return v, true
+	return devs
 }
 
 func holds(i net.Interface, ips map[string]bool) bool {

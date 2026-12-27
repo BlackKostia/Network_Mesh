@@ -60,7 +60,7 @@ func (m *Manager) Report() string {
 	return hide(s).Replace(b.String())
 }
 
-var adapterKind = regexp.MustCompile(`^(eth|en|wl|tun|tap|wg|zt|docker|br-|tailscale|tsmany|utun|ppp|veth|virbr|vEthernet|Wi-Fi|Ethernet|ZeroTier|WireGuard|OpenVPN)`)
+var adapterKind = regexp.MustCompile(`^(eth|en|wl|tun|tap|wg|wt|zt|docker|br-|tailscale|tsmany|utun|ppp|veth|virbr|vEthernet|Wi-Fi|Ethernet|ZeroTier|WireGuard|OpenVPN)`)
 
 type hider struct {
 	known *strings.Replacer

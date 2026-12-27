@@ -66,7 +66,8 @@ type Manager struct {
 	vpnDevs    map[string]string // the adapters of those that are on
 	nearby     nearby
 	routers    routers
-	official   officialClient
+	official   officialClient // of Tailscale
+	netbird    officialClient
 	stats      *stats
 	measured   chan struct{} // closed once the statistics are saved
 	files      files
@@ -105,7 +106,7 @@ func New(dir string) (*Manager, error) {
 		kick: make(chan struct{}, 1), done: make(chan struct{}),
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
-		stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery,
+		official: officialClient{from: askTailscale}, netbird: officialClient{from: askNetBird}, stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery,
 	}
 	if err := m.loadComputers(); err != nil {
 		cancel()
@@ -879,7 +880,8 @@ type Peer struct {
 	Exit   bool     `json:"exit"`           // can be an exit node
 	Addr   string   `json:"addr,omitempty"` // for AllApps
 	User   string   `json:"user"`
-	Files  bool     `json:"files"` // takes files directly
+	Files  bool     `json:"files"`          // takes files directly
+	Idle   bool     `json:"idle,omitempty"` // not connected until something needs it, so nobody knows if it is on
 }
 
 // ProfileState is a network with its live status.
@@ -980,7 +982,7 @@ type State struct {
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
 	system, reserves, nearby, filesDir, routers := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states()
-	m.official.get().tell(system)
+	m.tellOfficial(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
 	}

@@ -12,9 +12,10 @@ import (
 	"tailscale.com/ipn/ipnstate"
 )
 
-// Official is what Tailscale's own program on this computer tells about its
-// network. The app does not control that program, only reads its state.
+// Official is what Tailscale's own program or NetBird on this computer tells
+// about its network. The engine does not control them, only reads their state.
 type Official struct {
+	Kind       string    `json:"kind,omitempty"` // "NetBird", or empty for Tailscale
 	ControlURL string    `json:"controlURL"`
 	Tailnet    string    `json:"tailnet"`
 	User       string    `json:"user"`
@@ -43,6 +44,7 @@ var askOfficial = func(ctx context.Context) (*ipnstate.Status, *ipn.Prefs) {
 }
 
 type officialClient struct {
+	from func(context.Context) *Official
 	mu   sync.Mutex
 	at   time.Time
 	busy bool
@@ -63,11 +65,13 @@ func (o *officialClient) get() *Official {
 func (o *officialClient) ask() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	now := officialOf(askOfficial(ctx))
+	now := o.from(ctx)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.at, o.busy, o.last = time.Now(), false, now
 }
+
+func askTailscale(ctx context.Context) *Official { return officialOf(askOfficial(ctx)) }
 
 func officialOf(st *ipnstate.Status, prefs *ipn.Prefs) *Official {
 	if st == nil || st.Self == nil || st.BackendState != ipn.Running.String() {
@@ -107,6 +111,12 @@ func (o *Official) tell(nets []SystemNet) {
 	}
 }
 
+// tellOfficial adds what the programs of other networks tell.
+func (m *Manager) tellOfficial(nets []SystemNet) {
+	m.official.get().tell(nets)
+	m.netbird.get().tell(nets)
+}
+
 // peersOf lists the devices of a network, those that are on first.
 func peersOf(st *ipnstate.Status) []Peer {
 	out := []Peer{}
@@ -115,7 +125,12 @@ func peersOf(st *ipnstate.Status) []Peer {
 			out = append(out, peerOf(st, ps))
 		}
 	}
-	slices.SortFunc(out, func(a, b Peer) int {
+	sortPeers(out)
+	return out
+}
+
+func sortPeers(l []Peer) {
+	slices.SortFunc(l, func(a, b Peer) int {
 		if a.Online != b.Online {
 			if a.Online {
 				return -1
@@ -124,5 +139,4 @@ func peersOf(st *ipnstate.Status) []Peer {
 		}
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.IPs[0], b.IPs[0]))
 	})
-	return out
 }

@@ -24,6 +24,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/netbird"
 )
 
 const (
@@ -192,6 +193,12 @@ func Find([]string) List {
 			out.VPNs[i].Auto = autoOf(v.On) // it returns to what it was
 		}
 	}
+	for _, v := range netBird() {
+		if !v.Login {
+			v.Auto = starts("Netbird")
+		}
+		out.VPNs = append(out.VPNs, v)
+	}
 	if there, on := state(ztService); there {
 		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true, Auto: starts(ztService)}
 		if on {
@@ -277,6 +284,9 @@ func Set(exe, id string, on bool) error {
 	if id == tsID {
 		return setTailscale(exe, on)
 	}
+	if id == nbID {
+		return setNetBird(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
 	return err
 }
@@ -348,6 +358,8 @@ func Helper(args []string, out io.Writer) error {
 		return switchService(ztService, up)
 	case m == "ts":
 		return wantTailscale(up)
+	case m == "nb" && !up:
+		return netbird.Down()
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
 			return stopWireGuard(name)

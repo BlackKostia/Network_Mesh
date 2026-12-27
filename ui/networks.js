@@ -4,13 +4,13 @@
 
 // A side is what the settings store: the ID of a profile, of a VPN ("nm:…"), or
 // an adapter of this computer ("if:eth0").
-const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc|ts):/.test(id);
+const isSystem = (id) => /^(if|nm|wg|ovpn|ovp|nc|ts|nb):/.test(id);
 const ANY = "if:*"; // all networks of this computer
-const KINDS = ["Tailscale", "Headscale", "WireGuard", "OpenVPN", "ZeroTier", "VPN"]; // in this order
-const TOPIC = { Tailscale: "tailscale", Headscale: "headscale", WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier" };
-const profileKind = (p) => p.controlURL && !/^https:\/\/([\w-]+\.)*tailscale\.com(\/|$)/i.test(p.controlURL) ? "Headscale" : "Tailscale";
+const KINDS = ["Tailscale", "Headscale", "WireGuard", "OpenVPN", "ZeroTier", "NetBird", "VPN"]; // in this order
+const TOPIC = { Tailscale: "tailscale", Headscale: "headscale", WireGuard: "wireguard", OpenVPN: "openvpn", ZeroTier: "zerotier", NetBird: "netbird" };
+const profileKind = (p) => p.kind || (p.controlURL && !/^https:\/\/([\w-]+\.)*tailscale\.com(\/|$)/i.test(p.controlURL) ? "Headscale" : "Tailscale");
 // What leads through these is saved with the adapter, because their program has one for all.
-const byAdapter = (x) => x.id === "zt:" || x.id === "ts:";
+const byAdapter = (x) => ["zt:", "ts:", "nb:"].includes(x.id);
 const vpnOf = (id) => host.vpn?.vpns?.find((x) => x.id === id || x.devs?.some((d) => "if:" + d === id));
 
 // networks lists them by kind and name, whatever their state is. The
@@ -30,7 +30,7 @@ function networks() {
   }
   for (const n of state.system) {
     if (taken.has(n.id)) continue;
-    // Tailscale's own program tells about its network as ours do.
+    // Tailscale's own program and NetBird tell about their networks as ours do.
     const o = n.official, kind = o ? profileKind(o) : n.kind || sysKind(n.name), tunnel = KINDS.includes(kind);
     list.push({ id: n.id, side: n.id, official: o, name: o?.tailnet || !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
   }
@@ -150,7 +150,7 @@ function autoRow(n) {
   const how = startsAlone(n), x = n.vpn;
   if (!how) return null;
   const wg = x?.edit && x.kind === "WireGuard";
-  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
   return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
     h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
     n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
@@ -219,8 +219,9 @@ function networkDetails(n) {
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
     x?.canOnly && onlyRow(x),
     s.error && note("bad", s.error),
-    (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o ? "nw_official_t" : "v_fixed_t")),
-    x?.system && note("", t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
+    (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o && !o.kind ? "nw_official_t" : "v_fixed_t")),
+    x?.login && note("warn", t("nb_login_t"), h("div", { className: "row" }, primary(t("login"), () => vpnAct(x.id, "host/vpn", { id: x.id, enabled: true }), vpnBusy.has(x.id)), h("button", { onclick: () => joinNetBird() }, t("nb_key_have")))),
+    x?.system && note("", x.id === "nb:" ? t("nw_system_nb") : t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
     x && !x.fixed && !x.system && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
@@ -328,17 +329,30 @@ const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "o
 
 const addTitle = (kind) => `${t("add_network")}: ${kind}`;
 function addNetwork() {
-  const v = host.vpn, zt = v?.vpns?.find((x) => x.id === "zt:");
+  const v = host.vpn, zt = v?.vpns?.find((x) => x.id === "zt:"), nb = v?.vpns?.find((x) => x.id === "nb:");
   const item = (key, onclick, cls = "") => h("button", { type: "button", className: "topic " + cls, onclick }, h("strong", {}, t("ad_" + key)), h("span", { className: "dim small" }, t("ad_" + key + "_t")));
   dialog(t("add_network"), [h("p", { className: "dim" }, t("ad_ask")), h("div", { className: "topics add-net" },
     item("ts", () => networkForm()), item("hs", () => networkForm(null, true)),
-    v && [item("zt", () => zt ? joinZeroTier(zt) : needZeroTier()), v.canImport && [item("wg", wireguardForm), item("file", importFile, "file")]]),
+    v && [item("zt", () => zt ? joinZeroTier(zt) : needZeroTier()), item("nb", () => !nb ? needNetBird() : nb.login ? joinNetBird() : ($("dialog").close(), showNetwork(nb.id), toast(t("nb_have")))), v.canImport && [item("wg", wireguardForm), item("file", importFile, "file")]]),
     !v ? h("p", { className: "dim small" }, t(far ? "ad_far" : "ad_window"))
       : !v.canImport && h("p", { className: "dim small" }, t(host.os === "darwin" ? "ad_mac" : "ad_no_nm"))], null);
   $("dialog").classList.add("medium");
 }
 
 const needZeroTier = () => dialog("ZeroTier", [h("p", {}, t("ad_zt_need")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => openURL("https://www.zerotier.com/download/") }, t("ad_zt_get")))], null);
+
+const needNetBird = () => dialog("NetBird", [h("p", {}, t("nb_need")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => openURL("https://docs.netbird.io/get-started/install") }, t("nb_get")))], null);
+
+// joinNetBird connects for the first time. Without a key the browser opens.
+function joinNetBird() {
+  dialog(addTitle("NetBird"), [h("p", { className: "dim" }, t("nb_join")),
+    field(t("nb_server"), text("server", "", { className: "mono", placeholder: "https://netbird.example.com" }), t("nb_server_h")),
+    field(t("nb_key"), h("input", { type: "password", name: "key", autocomplete: "off" }), t("nb_key_h"))], async (d) => {
+    await api("host/vpnnetbird", { server: d.get("server"), key: d.get("key") });
+    await refresh(true);
+    showNetwork("nb:");
+  });
+}
 
 function joinZeroTier(x) {
   dialog(addTitle("ZeroTier"), [field(t("zt_id"), text("id", "", { className: "mono", required: true, placeholder: "8056c2e21c000001" }), t("zt_id_h"))], async (d) => {
