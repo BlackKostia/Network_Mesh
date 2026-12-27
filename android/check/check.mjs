@@ -197,7 +197,7 @@ if (!await until("all five networks are on", () => allOn(Object.values(id)), 90)
 const ownLinks = async () => Object.fromEntries((await ask("phone.links")).map(l => [l.kind, l]));
 await until("the phone's own connections are in the list", async () => {
   const l = await ownLinks();
-  return !!l.wifi && ["main", "on"].includes(l.wifi.state) && l.wifi.ips.length > 0 && l.wifi.router !== "" && !!l.mobile && !l.vpn || l;
+  return !!l.wifi && ["main", "on"].includes(l.wifi.state) && l.wifi.ips.length > 0 && /^\d+\./.test(l.wifi.router) && !!l.mobile && !l.vpn || l;
 });
 console.log("own connections", JSON.stringify(await ask("phone.links")));
 await until("the phone has the VPN", async () => (await ask("state")).vpn === true);

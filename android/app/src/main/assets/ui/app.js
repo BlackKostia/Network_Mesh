@@ -94,9 +94,10 @@ async function act(method, args) {
 let drawn = '';
 async function refresh(force) {
   try {
-    state = await ask('state');
+    // Whole at once, because a press can draw the page in between.
+    const [now, links] = await Promise.all([ask('state'), ask('phone.links').catch(() => [])]);
+    state = { ...now, links };
   } catch (e) { return oops(e); }
-  state.links = await ask('phone.links').catch(() => []);
   state.skip = state.skip || [];
   state.apps = state.apps || {};
   if (expected != null && state.on === expected) expected = null;

@@ -72,7 +72,8 @@ class Links(private val c: Context, private val connectivity: ConnectivityManage
         seen.add(dev)
         val x = JSONObject().put("kind", kind).put("dev", dev)
             .put("ips", JSONArray(link.linkAddresses.filter { !it.address.isLinkLocalAddress }.map { it.toString() }))
-            .put("router", link.routes.firstOrNull { it.isDefaultRoute && it.gateway?.isAnyLocalAddress == false }?.gateway?.hostAddress?.substringBefore('%') ?: "")
+            .put("router", link.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway }.filter { !it.isAnyLocalAddress }
+                .minByOrNull { it.address.size }?.hostAddress?.substringBefore('%') ?: "")
             .put("dns", JSONArray(link.dnsServers.mapNotNull { it.hostAddress?.substringBefore('%') }))
         if (kind == "mobile") x.put("name", phone()?.networkOperatorName ?: "")
         return x.traffic(dev)
