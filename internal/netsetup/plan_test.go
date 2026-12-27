@@ -15,6 +15,9 @@ func TestOwner(t *testing.T) {
 	if p.Equal(other) {
 		t.Error("the plan of another configuration is not ours")
 	}
+	if none := (Plan{}); none.Equal(p) || none.Equal(old) {
+		t.Error("a copy without programs has to be able to take the old ones away")
+	}
 	p.Programs, other.Programs = nil, nil
 	if !p.Equal(other) {
 		t.Error("the owner matters only for programs")

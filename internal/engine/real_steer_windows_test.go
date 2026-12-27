@@ -240,6 +240,13 @@ func TestRealSteer(t *testing.T) {
 	a.ready()
 	state("after another copy ran", first, "waiting")
 	never("after another copy ran", one)
+	// The folder of the rules may be gone, so any copy can free the programs,
+	// but only with the administrator.
+	b.run("permit")
+	is("after the administrator took the rules away", one, internet, "direct direct")
+	a.run("permit")
+	state("with the rules again", first, "waiting")
+	never("with the rules again", one)
 
 	set := func(id string, on bool) {
 		t.Helper()
