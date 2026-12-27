@@ -223,7 +223,7 @@ function networkDetails(n) {
     p?.state === "off" && note("", t("off_t")),
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
-    x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "login"), () => answerVPN(x)))),
+    x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "vq_enter"), () => answerVPN(x)))),
     x?.wait && !x.asks && note("", t("vq_wait")),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
@@ -365,9 +365,9 @@ function answerVPN(x) {
     const now = host.vpn?.vpns?.find((o) => o.id === x.id);
     if (now?.asks && now.asks.kind !== q.kind) setTimeout(() => answerVPN(now)); // the code after the password
   });
-  form.querySelector(".actions .primary").textContent = t("login");
+  form.querySelector(".actions .primary").textContent = t("vq_enter");
   if (q.wrong) form.err.textContent = t("e_vpn_login");
-  form.querySelector("input:not([value]), input[value='']")?.focus();
+  [...form.querySelectorAll("input")].find((i) => !i.value)?.focus();
 }
 
 /* Adding a network: the question is what the user has, not what it is called */

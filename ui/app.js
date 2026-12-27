@@ -301,7 +301,7 @@ function attention() {
     else if (p.state === "error") add(true, t("t_net", p.name), t("t_show"), () => showNetwork(p.id));
     else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => showNetwork(p.id));
   }
-  for (const x of !far && host.vpn?.vpns || []) if (x.asks) add(false, t("t_login", x.name), t("login"), () => answerVPN(x));
+  for (const x of !far && host.vpn?.vpns || []) if (x.asks) add(false, t("t_login", x.name), t("vq_enter"), () => answerVPN(x));
   const a = state.allApps;
   if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
