@@ -196,13 +196,14 @@ Section "Uninstall"
   ; Nobody would open the internet again.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
   Pop $0
-  ${If} $0 != 0
-    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
-    Pop $0
-  ${EndIf}
+  StrCpy $R8 $0
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
   Pop $0
   !insertmacro StopProgram
+  ${If} $R8 != 0 ; once more, now that nothing of the program runs
+    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
+    Pop $0
+  ${EndIf}
   nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${EXE}"'
   Pop $0
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TailscaleMany"
