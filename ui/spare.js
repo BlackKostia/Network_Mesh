@@ -123,7 +123,9 @@ function conflictDialog(c) {
   const options = [];
   const ways = [[c.a, true], [c.b, false]].map(([side, wins]) => ({ side, wins, vpn: vpnOf(side.side) })).filter((w) => w.vpn);
   if (c.kind === "system") for (const w of ways) options.push(w.vpn.edit && !w.vpn.id.startsWith("zt:") ? narrow(w) : openVPN(w));
-  if (c.kind === "default") for (const w of ways) options.push(w.vpn.edit && !w.vpn.id.startsWith("zt:")
+  if (c.kind === "default") for (const w of ways) options.push(w.vpn.canOnly
+    ? option(t("v_only_for", w.vpn.name), t("v_only_t"), button(t("v_only_b"), () => vpnAct(w.vpn.id, "host/vpnonly", { id: w.vpn.id, enabled: true })))
+    : w.vpn.edit && !w.vpn.id.startsWith("zt:")
     ? option(t("x_part", w.vpn.name), t("x_part_t"), button(t("x_part_b"), () => partOnly(w.vpn))) : openVPN(w));
   if (c.kind === "mixed" || c.kind === "own") {
     const sample = c.net.split("/")[0].replace(/\.0$/, ".10"), p = netOf(c.b.side);

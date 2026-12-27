@@ -185,6 +185,7 @@ const ICONS = {
   devices: "M4 5h16v10H4zM9 19h6M12 15v4",
   access: "M4 12h11M11 8l4 4-4 4M14 4h5v16h-5",
   bridges: "M3 18h18M6 18V7M18 18V7M6 8c3 6 9 6 12 0M2 12l4-4M22 12l-4-4",
+  auto: "M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5M12 8v4.2l2.8 1.8",
   stats: "M4 4v16h16M8 16v-5M12.5 16V7M17 16v-8",
   check: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5",
@@ -304,6 +305,7 @@ function attention() {
   if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
+  for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
@@ -781,7 +783,7 @@ const usage = (l) => [
 
 // leftover is about changes in the system that nothing else on the page asks for.
 function leftover() {
-  if (!state.net.pending || state.allApps.state === "permit" || state.bridges.some((b) => b.state === "permit")) return "";
+  if (!state.net.pending || state.allApps.state === "permit" || state.bridges.some((b) => b.state === "permit") || state.programs.some((p) => p.state === "permit")) return "";
   const names = state.allApps.state === "on";
   return h("div", { className: "note" }, t(names ? "a_names_new" : "leftover_t"), permitRow(names ? "permit" : "leftover"));
 }
@@ -1399,6 +1401,7 @@ function aboutProgram(watch) {
       h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
       h("dt", {}, t("i_developer")), h("dd", {}, DEVELOPER),
+      h("dt", {}, t("i_ideas")), h("dd", {}, t("i_ideas_who")),
       h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
       h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
       h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),

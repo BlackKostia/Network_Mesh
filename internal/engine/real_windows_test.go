@@ -159,7 +159,7 @@ func TestRealOpenVPN(t *testing.T) {
 		return path
 	}
 	const openvpn = `C:\Program Files\OpenVPN\bin\openvpn.exe`
-	server := write("server.conf", fmt.Sprintf("dev tun\nwindows-driver tap-windows6\ntopology subnet\nserver 10.68.0.0 255.255.255.0\nproto udp\nlocal 127.0.0.1\nport %d\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\nverb 3\n", port))
+	server := write("server.conf", fmt.Sprintf("dev tun\nwindows-driver tap-windows6\ntopology subnet\nserver 10.68.0.0 255.255.255.0\nproto udp\nlocal 127.0.0.1\nport %d\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\npush \"redirect-gateway def1\"\nverb 3\n", port))
 	c := exec.Command(openvpn, "--config", server)
 	c.Dir = dir
 	var said strings.Builder
@@ -203,6 +203,14 @@ func TestRealOpenVPN(t *testing.T) {
 	if v := find(); v.ID == "" || v.On {
 		t.Errorf("after the import: %+v", v)
 	}
+	// The server sends the whole internet through itself. Only chosen programs
+	// may follow that, or this computer would lose its internet.
+	if err := vpn.SetOnly(exe, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if v := find(); !v.CanOnly || !v.Only {
+		t.Errorf("only for chosen programs: %+v", v)
+	}
 	if err := vpn.Set(exe, id, true); err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +222,18 @@ func TestRealOpenVPN(t *testing.T) {
 	})
 	if !slices.ContainsFunc(systemAddrs(), func(a sysAddr) bool { return a.prefix.Addr().String() == "10.68.0.2" && a.iface == find().Devs[0] }) {
 		t.Errorf("%+v does not have the address: %+v", find(), systemAddrs())
+	}
+	eventually(t, "the route that only chosen programs take", func() error {
+		out := shell("Get-NetRoute -AddressFamily IPv4 -InterfaceAlias '" + find().Devs[0] + "' | ForEach-Object { $_.DestinationPrefix + ' ' + $_.RouteMetric }")
+		if !strings.Contains(out, "0.0.0.0/0 9") || strings.Contains(out, "0.0.0.0/1 ") {
+			return errors.New(out)
+		}
+		return nil
+	})
+	if c, err := net.DialTimeout("tcp", "1.1.1.1:443", 10*time.Second); err != nil {
+		t.Errorf("the rest of the computer: %v", err)
+	} else {
+		c.Close()
 	}
 	if lines, err := vpn.Log(id); err != nil || len(lines) < 5 {
 		t.Errorf("log: %d lines, %v", len(lines), err)
@@ -227,6 +247,14 @@ func TestRealOpenVPN(t *testing.T) {
 		}
 		return nil
 	})
+	if err := vpn.SetOnly(exe, id, false); err != nil {
+		t.Error(err)
+	}
+	was, _ := os.ReadFile(file)
+	now, _ := os.ReadFile(filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", name, name+".ovpn"))
+	if find().Only || string(was) != string(now) {
+		t.Errorf("the settings after a change there and back:\n%s", now)
+	}
 	// The end of OpenVPN together with the computer leaves such a log.
 	b, err := os.ReadFile(log)
 	if err != nil {

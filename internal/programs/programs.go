@@ -12,11 +12,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 
+	"network-mesh/internal/command"
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 )
@@ -29,6 +28,7 @@ type App struct {
 	// English.
 	Find    string `json:"find,omitempty"`
 	Browser bool   `json:"browser,omitempty"`
+	icon    string // as the system names it, see Icons
 }
 
 // Options say how to start.
@@ -40,83 +40,17 @@ type Options struct {
 	Check bool
 }
 
-// Split divides a command line into words. Quotes keep spaces together. On
-// Windows, a backslash is part of a path.
-func Split(s string) (out []string, err error) {
-	var word strings.Builder
-	in, quote := false, rune(0)
-	runes := []rune(s)
-	for i := 0; i < len(runes); i++ {
-		c := runes[i]
-		switch {
-		case c == '\\' && runtime.GOOS != "windows" && quote != '\'' && i+1 < len(runes):
-			i++
-			word.WriteRune(runes[i])
-			in = true
-		case quote != 0 && c == quote:
-			quote = 0
-		case quote == 0 && (c == '"' || c == '\''):
-			quote, in = c, true
-		case quote == 0 && (c == ' ' || c == '\t'):
-			if in {
-				out = append(out, word.String())
-				word.Reset()
-			}
-			in = false
-		default:
-			word.WriteRune(c)
-			in = true
-		}
-	}
-	if quote != 0 {
-		return nil, &config.Error{Code: "bad_command"}
-	}
-	if in {
-		out = append(out, word.String())
-	}
-	if len(out) == 0 {
-		return nil, &config.Error{Code: "bad_command"}
-	}
-	return out, nil
-}
-
-// family is how a browser is told what to do.
-type family int
-
-const (
-	other family = iota
-	chromium
-	firefox
-)
-
-var (
-	chromiumRE = regexp.MustCompile(`(?i)^(google-chrome|chrome|chromium|brave|microsoft-edge|msedge|vivaldi|opera|yandex-browser|ungoogled-chromium)([-_].*)?(\.exe)?$`)
-	firefoxRE  = regexp.MustCompile(`(?i)^(firefox|librewolf|waterfox|floorp|zen|zen-browser)([-_].*)?(\.exe)?$`)
-)
-
-func familyOf(names ...string) family {
-	for _, n := range names {
-		switch n = filepath.Base(n); {
-		case chromiumRE.MatchString(n):
-			return chromium
-		case firefoxRE.MatchString(n):
-			return firefox
-		}
-	}
-	return other
-}
-
 // browserArgs gives a browser a profile of its own. Otherwise it would only
 // open a tab in the copy that runs already, outside the rule. An empty proxy
 // means that the browser has a network of its own and needs none.
-func browserArgs(f family, profile, proxy string) ([]string, error) {
-	if f == other {
+func browserArgs(f command.Family, profile, proxy string) ([]string, error) {
+	if f == command.Other {
 		return nil, nil
 	}
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		return nil, err
 	}
-	if f == chromium {
+	if f == command.Chromium {
 		args := []string{"--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check"}
 		if proxy == "" {
 			return append(args, "--no-proxy-server"), nil

@@ -1,8 +1,6 @@
 package vpn
 
 import (
-	"crypto/ecdh"
-	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -450,11 +448,7 @@ func Secrets(id string) (Keys, error) {
 		return Keys{}, err
 	}
 	k := Keys{Private: get[string](p, "wireguard", "private-key"), Shared: map[string]string{}}
-	if b, err := base64.StdEncoding.DecodeString(k.Private); err == nil {
-		if key, err := ecdh.X25519().NewPrivateKey(b); err == nil {
-			k.Public = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-		}
-	}
+	k.Public = publicOf(k.Private)
 	for _, peer := range get[[]map[string]dbus.Variant](p, "wireguard", "peers") {
 		if psk, _ := peer["preshared-key"].Value().(string); psk != "" {
 			k.Shared[peer["public-key"].Value().(string)] = psk

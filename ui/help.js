@@ -13,7 +13,7 @@ const MANUAL = {
         "На сторінці **Мережі** натисніть **Додати** й виберіть, що вам дали:",
         { names: [
           ["Tailscale або Headscale", "Виберіть **Обліковий запис Tailscale** або **Адресу сервера Headscale** та увійдіть. Потім увімкніть **Для всіх програм** на сторінці **Програми й сайти**."],
-          ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard**. Увімкніть перемикач."],
+          ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard** і надішліть показаний ключ тому, хто керує сервером. Увімкніть перемикач."],
           ["OpenVPN", "Так само, але файл .ovpn. Якщо потрібні ім'я та пароль, програма їх запитає."],
           ["ZeroTier", "Встановіть програму ZeroTier, а тут виберіть **Код мережі ZeroTier** і впишіть 16 символів."],
           ["Wi-Fi, Ethernet, Docker", "Додавати не треба. Програма бачить їх сама, вони є у списках мостів і в статистиці."]], plain: true },
@@ -70,7 +70,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "Файл .conf, ключі та мережі через сервер", [
-        ["На сторінці **Мережі** натисніть **Додати**. Якщо є файл .conf, виберіть **Файл налаштувань**, а якщо лише ключі й адреси, **Параметри WireGuard**.", "Увімкніть перемикач.", "Звертайтеся до пристроїв за адресою."],
+        ["На сторінці **Мережі** натисніть **Додати**. Якщо є файл .conf, виберіть **Файл налаштувань**, а якщо його немає, **Параметри WireGuard**.", "Без файлу: скопіюйте показаний публічний ключ і надішліть його тому, хто керує сервером. У відповідь отримаєте адреси й ключ сервера. Вікно тим часом можна закрити.", "Увімкніть перемикач.", "Звертайтеся до пристроїв за адресою."],
         { code: "ssh user@10.9.0.5" },
         "**Особливості**",
         { list: [
@@ -232,13 +232,17 @@ const MANUAL = {
       ["programs", "Одна програма через одну мережу", "Наприклад, окремий браузер для робочого VPN", [
         "Зазвичай VPN змінює шлях для всього комп'ютера. Правило для програми діє інакше: у вибрану мережу йде лише вона.",
         { flow: ["Робочий браузер", "Робочий VPN", "Інтернет"] },
-        ["Увімкніть потрібну мережу або VPN.", "На сторінці **Програми й сайти** натисніть **Додати програму**.", "Знайдіть програму пошуком, наприклад «firefox», виберіть мережу і збережіть.", "Натисніть **Запустити**. Правило діє лише для копії, запущеної звідси або з ярлика."],
+        ["Увімкніть потрібну мережу або VPN.", "На сторінці **Програми й сайти** натисніть **Додати програму**.", "Знайдіть програму пошуком, наприклад «firefox», виберіть мережу і збережіть.", "Натисніть **Запустити**. У Linux і на Mac правило діє для копії, запущеної звідси або з ярлика. У Windows воно діє завжди, хоч як відкрито програму. Виняток: браузери."],
         "**Що піде через мережу**",
         { names: [["Tailscale, Headscale", "Пристрої мережі та мережі за ними. Звичайні сайти програма відкриває напряму або не відкриває зовсім, як ви виберете. Якщо в мережі вибрано вихідний вузол, через нього піде весь інтернет програми."], ["OpenVPN", "Усе, що відкриває програма. Сервер має пускати в інтернет, інакше відкриються лише його мережі."], ["WireGuard", "Усе, що дозволено в **Мережі через нього**. Щоб в інтернет через WireGuard ходила лише ця програма, увімкніть **Пускати через нього весь інтернет**, а в **Додаткові параметри** вимкніть **Створювати маршрути до мереж серверів**."], ["ZeroTier", "Пристрої мережі та її маршрути."], ["Wi-Fi, Ethernet", "Усе. Так програма обходить VPN, увімкнений для всього комп'ютера."]], plain: true },
         "**Надійність**",
-        { list: ["У Linux програма отримує власний мережевий адаптер, тож нічого не йде повз правило. Коли мережу вимкнено, зв'язку немає.", "Запити імен ідуть через ту саму мережу.", "Прав адміністратора це не потребує."] },
+        { list: ["У Linux програма отримує власний мережевий адаптер, тож нічого не йде повз правило. Коли мережу вимкнено, зв'язку немає.", "Запити імен ідуть через ту саму мережу.", "У Linux прав адміністратора це не потребує. Windows один раз запитає дозвіл для кожної нової програми."] },
+        "**Windows**",
+        { list: ["Правило діє для будь-якої програми: гри, месенджера, клієнта пошти. Воно охоплює всі файли з папки програми, тож оновлення йому не шкодять.", "Коли VPN обірвався або Network_Mesh закрито, програма не має зв'язку. Напряму нічого не йде.", "Програма з правилом не бачить і пристроїв домашньої мережі, наприклад принтера: усе йде лише через вибрану мережу.", "Адреси сайтів для всіх програм шукає сама Windows, тому назву сайту може бачити ваш звичайний провайдер. Те, що ви на сайті робите, він не бачить. Браузер, відкритий звідси, шукає адреси через VPN.", "Програми з Microsoft Store поки не підтримуються. Деякі ігри із захистом від шахрайства можуть не прийняти зв'язок через VPN."] },
+        "**Два VPN одночасно**",
+        "Звичайний VPN забирає весь інтернет комп'ютера, а WireGuard у Windows ще й закриває всі інші шляхи. Тому два таких разом не працюють. Відкрийте мережу на сторінці **Мережі** й увімкніть **Лише для вибраних програм**. Після цього робоча програма може йти через один VPN, гра через другий, а решта комп'ютера напряму.",
         "**Браузери** відкриваються в окремому профілі: без ваших закладок і паролів, зате незалежно від звичайного вікна.",
-        { warn: "Програми, встановлені як snap, так не працюють. Виняток: браузери, вони отримують проксі. У Windows і на Mac також використовується проксі, тож надійно правило діє лише для браузерів, крім Safari." },
+        { warn: "Програми, встановлені як snap, так не працюють. Виняток: браузери, вони отримують проксі. На Mac також використовується проксі, тож надійно правило діє лише для браузерів, крім Safari." },
         "У терміналі за тим самим правилом можна запустити будь-що:",
         { code: "network-mesh run \"Робочий браузер\" psql -h db" },
         { go: "access" },
@@ -384,6 +388,7 @@ const MANUAL = {
       ]],
       ["auto", "Трей, автозапуск і служба", "Щоб мережі працювали завжди", [
         { list: ["**Згортати в трей**: після закриття вікна мережі й мости працюють далі.", "**Запускати під час входу**: програма стартує сама, згорнутою.", "**Працювати як служба**: мережі підключаються разом із системою, навіть якщо ніхто не увійшов.", "**Сповіщення**: програма скаже, коли щось перестало працювати."] },
+        "Кругла стрілка з годинником біля назви мережі означає, що мережа вмикається сама після перезавантаження. У самій мережі сказано, як це змінити.",
         { tip: "Для комп'ютера, який постійно тримає мости, виберіть службу." },
         "Це стосується мереж Tailscale і Headscale та мостів. WireGuard, OpenVPN і ZeroTier вмикає сама система:",
         { names: [["WireGuard", "Увімкніть **Підключатися автоматично** в його параметрах."], ["OpenVPN", "Після перезавантаження ввімкніть його перемикачем. У Linux є й інший спосіб: у системних параметрах вашого Wi-Fi або Ethernet, на вкладці «Загальне», увімкніть автоматичне підключення до VPN і виберіть його."], ["ZeroTier", "Стартує разом із системою сам."]], plain: true },
@@ -477,7 +482,7 @@ const MANUAL = {
         "Press **Add** on the **Networks** page and choose what you got:",
         { names: [
           ["Tailscale or Headscale", "Choose **A Tailscale account** or **The address of a Headscale server** and sign in. Then turn on **For all programs** on the **Apps and sites** page."],
-          ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings**. Turn on the switch."],
+          ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings** and send the key shown there to whoever runs the server. Turn on the switch."],
           ["OpenVPN", "The same, with an .ovpn file. If it needs a name and password, the program asks for them."],
           ["ZeroTier", "Install the ZeroTier program, then choose **A ZeroTier network ID** here and enter the 16 characters."],
           ["Wi-Fi, Ethernet, Docker", "Nothing to add. The program sees them by itself and lists them for bridges and in the statistics."]], plain: true },
@@ -534,7 +539,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "The .conf file, keys and networks through the server", [
-        ["Press **Add** on the **Networks** page. With a .conf file choose **A settings file**, with just keys and addresses **WireGuard settings**.", "Turn on the switch.", "Use the addresses of the devices."],
+        ["Press **Add** on the **Networks** page. With a .conf file choose **A settings file**, without one **WireGuard settings**.", "Without a file: copy the public key shown and send it to whoever runs the server. You get the addresses and the key of the server back. You can close the window meanwhile.", "Turn on the switch.", "Use the addresses of the devices."],
         { code: "ssh user@10.9.0.5" },
         "**What is special**",
         { list: [
@@ -696,13 +701,17 @@ const MANUAL = {
       ["programs", "One program through one network", "For example, a separate browser for the VPN at work", [
         "Usually a VPN changes the way for the whole computer. A rule for a program is different: only that program uses the chosen network.",
         { flow: ["Work browser", "VPN at work", "Internet"] },
-        ["Turn on the network or VPN.", "Press **Add program** on the **Apps and sites** page.", "Find the program with the search, for example “firefox”, choose the network, and save.", "Press **Start**. The rule covers only the copy started here or from the shortcut."],
+        ["Turn on the network or VPN.", "Press **Add program** on the **Apps and sites** page.", "Find the program with the search, for example “firefox”, choose the network, and save.", "Press **Start**. On Linux and on a Mac, the rule covers the copy started here or from the shortcut. On Windows it always holds, however the program is opened. Browsers are the exception."],
         "**What goes through the network**",
         { names: [["Tailscale, Headscale", "Devices of the network and networks behind them. The program opens ordinary sites directly or not at all, as you choose. If the network uses an exit node, all internet traffic of the program goes through it."], ["OpenVPN", "Everything that the program opens. The server must let you out to the internet, otherwise only its networks open."], ["WireGuard", "Everything allowed in **Networks through it**. To let only this program use the internet through WireGuard, turn on **Send all internet traffic through it**, and under **More options** turn off **Create routes to the servers' networks**."], ["ZeroTier", "Devices of the network and its routes."], ["Wi-Fi, Ethernet", "Everything. This way a program avoids a VPN that is on for the whole computer."]], plain: true },
         "**How reliable it is**",
-        { list: ["On Linux the program gets a network adapter of its own, so nothing goes around the rule. When the network is off, there is no connection.", "Questions about names go through the same network.", "It needs no administrator rights."] },
+        { list: ["On Linux the program gets a network adapter of its own, so nothing goes around the rule. When the network is off, there is no connection.", "Questions about names go through the same network.", "On Linux it needs no administrator rights. Windows asks for permission once for each new program."] },
+        "**Windows**",
+        { list: ["The rule works for any program: a game, a messenger, a mail client. It covers all files in the program's folder, so updates do it no harm.", "When the VPN drops or Network_Mesh is closed, the program has no connection. Nothing goes out directly.", "A program with a rule doesn't see devices of your home network either, such as a printer: everything goes through the chosen network only.", "Windows itself looks up the addresses of sites for all programs, so your usual provider may see the name of a site. It does not see what you do there. A browser opened from here looks up addresses through the VPN.", "Programs from Microsoft Store are not supported yet. Some games with protection against cheating may refuse a connection through a VPN."] },
+        "**Two VPNs at once**",
+        "An ordinary VPN takes the whole internet of the computer, and WireGuard on Windows also closes every other way. So two of them don't work together. Open the network on the **Networks** page and turn on **Only for chosen programs**. After that, a work program can go through one VPN, a game through the other, and the rest of the computer directly.",
         "**Browsers** open in a separate profile: without your bookmarks and passwords, but independent of the usual window.",
-        { warn: "Programs installed as snaps don't work this way. Browsers are the exception: they get a proxy. Windows and macOS use a proxy too, so the rule is reliable only for browsers there, except Safari." },
+        { warn: "Programs installed as snaps don't work this way. Browsers are the exception: they get a proxy. A Mac uses a proxy too, so the rule is reliable only for browsers there, except Safari." },
         "In a terminal, you can start anything under the same rule:",
         { code: "network-mesh run \"Work browser\" psql -h db" },
         { go: "access" },
@@ -848,6 +857,7 @@ const MANUAL = {
       ]],
       ["auto", "Tray, automatic start and service", "So that networks always work", [
         { list: ["**Hide in the tray**: networks and bridges keep working after you close the window.", "**Start at login**: the program starts by itself, hidden.", "**Run as a service**: networks connect together with the system, even if nobody has logged in.", "**Notifications**: the program tells you when something stops working."] },
+        "The round arrow with a clock next to the name of a network means that it comes up by itself after a restart. The page of the network says how to change that.",
         { tip: "Choose the service for a computer that keeps bridges up all the time." },
         "This is about Tailscale and Headscale networks and bridges. The system itself starts WireGuard, OpenVPN and ZeroTier:",
         { names: [["WireGuard", "Turn on **Connect automatically** in its options."], ["OpenVPN", "After a restart, turn it on with its switch. Linux has another way: in the system's options of your Wi-Fi or Ethernet, on the General tab, turn on automatic connection to a VPN and choose it."], ["ZeroTier", "Starts together with the system by itself."]], plain: true },

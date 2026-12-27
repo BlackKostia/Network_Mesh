@@ -42,6 +42,7 @@ var units = map[string]struct{ kind, unit, dir string }{
 
 const (
 	ztUnit = "zerotier-one.service"
+	tsUnit = "tailscaled.service"
 	ztTool = "zerotier-cli"
 )
 
@@ -78,16 +79,20 @@ func networkManager() (out []VPN, devices map[string]bool) {
 	devices = map[string]bool{}
 	_, err := exec.LookPath(editor)
 	window := err == nil
-	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,NAME", "connection", "show")
+	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,AUTOCONNECT,NAME", "connection", "show")
 	if err != nil {
 		return nil, devices
 	}
+	var below []string // active connections of adapters
 	for line := range strings.Lines(text) {
 		f := fields(strings.TrimRight(line, "\n"))
-		if len(f) != 6 || foreign(f[4]) {
+		if len(f) == 7 && f[2] == "yes" && f[5] == "yes" && f[1] != "vpn" {
+			below = append(below, f[0])
+		}
+		if len(f) != 7 || foreign(f[4]) {
 			continue
 		}
-		v := VPN{ID: "nm:" + f[0], Name: f[5], On: f[2] == "yes", Kind: "WireGuard", Edit: true, Open: window}
+		v := VPN{ID: "nm:" + f[0], Name: f[6], On: f[2] == "yes", Kind: "WireGuard", Auto: autoOf(f[5] == "yes"), Edit: true, Open: window}
 		switch f[1] {
 		case "wireguard":
 			devices[f[3]] = true
@@ -113,18 +118,33 @@ func networkManager() (out []VPN, devices map[string]bool) {
 		}
 		out = append(out, v)
 	}
+	// NetworkManager starts a VPN by itself only together with another
+	// connection, such as Wi-Fi, that names it.
+	if slices.ContainsFunc(out, func(v VPN) bool { return v.Kind != "WireGuard" }) {
+		named := ""
+		for _, id := range below {
+			text, _ := system("nmcli", "-g", "connection.secondaries", "connection", "show", id)
+			named += text
+		}
+		for i, v := range out {
+			if v.Kind != "WireGuard" {
+				out[i].Auto = autoOf(strings.Contains(named, strings.TrimPrefix(v.ID, "nm:")))
+			}
+		}
+	}
 	return out, devices
 }
 
 // services lists the units that systemd knows: running, failed or enabled.
-func services() (out []VPN) {
-	pattern := []string{ztUnit}
+func services() (out []VPN, enabled map[string]bool) {
+	pattern := []string{ztUnit, tsUnit}
 	for _, u := range units {
 		pattern = append(pattern, u.unit+"*")
 	}
 	loaded, _ := system("systemctl", append([]string{"list-units", "--all", "--plain", "--no-legend", "--no-pager"}, pattern...)...)
 	files, _ := system("systemctl", append([]string{"list-unit-files", "--no-legend", "--no-pager"}, pattern...)...)
 	on := map[string]bool{}
+	enabled = map[string]bool{}
 	var names []string
 	for line := range strings.Lines(loaded) {
 		if f := strings.Fields(line); len(f) > 2 {
@@ -135,20 +155,25 @@ func services() (out []VPN) {
 	for line := range strings.Lines(files) {
 		if f := strings.Fields(line); len(f) > 0 {
 			names = append(names, f[0])
+			enabled[f[0]] = len(f) > 1 && f[1] == "enabled"
 		}
 	}
 	for _, n := range names {
 		if n == ztUnit {
-			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n], Edit: true})
+			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n], Edit: true, Auto: autoOf(enabled[n])})
 			continue
 		}
 		for m, u := range units {
 			if name, ok := strings.CutPrefix(strings.TrimSuffix(n, ".service"), u.unit); ok && nameRE.MatchString(name) {
-				out = append(out, VPN{ID: m + ":" + name, Kind: u.kind, Name: name, On: on[n]})
+				v := VPN{ID: m + ":" + name, Kind: u.kind, Name: name, On: on[n], Auto: autoOf(enabled[n])}
+				if m == "ovp" && !enabled[n] {
+					v.Auto = "" // Debian also starts these by another file
+				}
+				out = append(out, v)
 			}
 		}
 	}
-	return out
+	return out, enabled
 }
 
 // configs lists the configurations in a folder that this process may read.
@@ -172,8 +197,14 @@ func configs() (ids []string, hidden bool) {
 // found.
 func Find(known []string) List {
 	out, devices := networkManager()
-	out = append(out, services()...)
-	out = append(out, tailscale()...)
+	list, enabled := services()
+	out = append(out, list...)
+	for _, v := range tailscale() {
+		if enabled[tsUnit] {
+			v.Auto = autoOf(v.On) // it returns to what it was
+		}
+		out = append(out, v)
+	}
 	ids, hidden := configs()
 	if known != nil {
 		hidden = false
@@ -189,7 +220,11 @@ func Find(known []string) List {
 			continue
 		}
 		have[id] = len(out)
-		out = append(out, VPN{ID: id, Kind: u.kind, Name: name})
+		v := VPN{ID: id, Kind: u.kind, Name: name}
+		if m != "ovp" {
+			v.Auto = "no"
+		}
+		out = append(out, v)
 	}
 	// wg-quick by hand leaves no trace in systemd, only the adapter.
 	for i, v := range out {
@@ -319,6 +354,7 @@ func Import(path string) (string, error) {
 		return "", nil
 	}
 	if _, err := system("nmcli", "connection", "modify", "uuid", id, "connection.autoconnect", "no"); err != nil {
+		system("nmcli", "connection", "delete", "uuid", id) // or it would start by itself
 		return "", err
 	}
 	if kind == "wireguard" {

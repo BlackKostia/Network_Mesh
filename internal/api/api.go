@@ -53,6 +53,7 @@ type Programs struct {
 type ProgramsHost struct {
 	Start    func(id string, force bool) error
 	List     func(lang string) []programs.App
+	Icons    func(lang string) map[string]string // by command
 	Shortcut func(id, name string, on bool) error
 	Forget   func(id string) error
 }
@@ -114,10 +115,12 @@ type DesktopHost struct {
 // VPNHost controls the other VPNs of the computer.
 type VPNHost struct {
 	Set  func(id string, on bool) error
-	Scan func() error // asks the administrator to look for more
+	Only func(id string, on bool) error // leaves it to chosen programs
+	Scan func() error                   // asks the administrator to look for more
 	// Import adds a configuration and returns its ID. Without a text, the user
-	// chooses a file.
-	Import   func(name, text string) (string, error)
+	// chooses a file. A key means the one of NewKey, which the text lacks.
+	Import   func(name, text, key string) (string, error)
+	NewKey   func(fresh bool) (string, error) // the public part of a key for a new connection
 	Remove   func(id string) error
 	Log      func(id string) ([]string, error)
 	Mode     func(id string) error // turns a mode on, with its VPNs
@@ -258,15 +261,21 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		post(mux, "host/program", func(r *http.Request, in input) (any, error) { return nil, p.Start(in.ID, in.Force) })
 		post(mux, "host/apps", func(r *http.Request, in input) (any, error) { return p.List(in.Name), nil })
+		post(mux, "host/appicons", func(r *http.Request, in input) (any, error) { return p.Icons(in.Name), nil })
 		post(mux, "host/shortcut", func(r *http.Request, in input) (any, error) { return nil, p.Shortcut(in.ID, in.Name, in.Enabled) })
 		post(mux, "host/forget", func(r *http.Request, in input) (any, error) { return nil, p.Forget(in.ID) })
 	}
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
+		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
-		post(mux, "host/vpnimport", func(r *http.Request, in struct{ Name, Text string }) (any, error) {
-			id, err := v.Import(in.Name, in.Text)
+		post(mux, "host/vpnimport", func(r *http.Request, in struct{ Name, Text, Key string }) (any, error) {
+			id, err := v.Import(in.Name, in.Text, in.Key)
 			return idInput{ID: id}, err
+		})
+		post(mux, "host/vpnnewkey", func(r *http.Request, in struct{ Fresh bool }) (any, error) {
+			key, err := v.NewKey(in.Fresh)
+			return map[string]string{"public": key}, err
 		})
 		post(mux, "host/vpnremove", func(r *http.Request, in idInput) (any, error) { return nil, v.Remove(in.ID) })
 		post(mux, "host/vpnlog", func(r *http.Request, in idInput) (any, error) {

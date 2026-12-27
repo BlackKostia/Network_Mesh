@@ -59,6 +59,7 @@ type Manager struct {
 	names      namesState
 	reserves   reserves
 	programs   programs
+	steering   steering
 	comp       computers
 	conflicts  []Conflict
 	vpnNames   map[string]string // by ID
@@ -335,6 +336,7 @@ func (m *Manager) reconcileLinksLocked() {
 		m.adapter = nil
 		m.adapterGen++
 	}
+	m.steerLocked(have)
 	want := map[string]bool{}
 	virtual := false // whether anything needs the adapter
 	ensure := func(key, sig string, conns []*conn, start func(ctx context.Context, l *link) error) {

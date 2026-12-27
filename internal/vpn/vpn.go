@@ -28,6 +28,13 @@ type VPN struct {
 	// Remove means that the connection can be deleted here although its settings
 	// cannot be changed.
 	Remove bool `json:"remove,omitempty"`
+	// CanOnly means that the connection can be left to chosen programs, and Only
+	// that it is. See SetOnly.
+	CanOnly bool `json:"canOnly,omitempty"`
+	Only    bool `json:"only,omitempty"`
+	// Auto is "yes" if the connection comes up by itself after a restart of the
+	// computer, "no" if somebody has to turn it on, and empty if that is not known.
+	Auto string `json:"auto,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
 	// Devs are the network adapters of a running connection, as far as known.
@@ -47,6 +54,13 @@ var errUnknown = errors.New("this VPN is not there any more")
 
 // Names become part of a command that the administrator runs.
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_=+.-]{0,63}$`)
+
+func autoOf(yes bool) string {
+	if yes {
+		return "yes"
+	}
+	return "no"
+}
 
 func split(id string) (manager, name string) {
 	manager, name, _ = strings.Cut(id, ":")

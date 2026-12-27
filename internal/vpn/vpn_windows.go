@@ -60,6 +60,28 @@ func state(name string) (there, on bool) {
 	return true, err == nil && (st.State == svc.Running || st.State == svc.StartPending)
 }
 
+// starts reports whether Windows starts a service by itself.
+func starts(name string) string {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseServiceHandle(m)
+	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(name), windows.SERVICE_QUERY_CONFIG)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return "no"
+	} else if err != nil {
+		return ""
+	}
+	s := mgr.Service{Name: name, Handle: h}
+	defer s.Close()
+	c, err := s.Config()
+	if err != nil {
+		return ""
+	}
+	return autoOf(c.StartType == mgr.StartAutomatic)
+}
+
 // ztTool is the program behind the service, which is its command line too.
 var (
 	ztTool  string
@@ -128,12 +150,25 @@ func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.ex
 
 var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
 
+// readLog reads the log of an OpenVPN connection. OpenVPN or a virus scanner may
+// hold the file for a moment.
+func readLog(name string) (b []byte, err error) {
+	home, _ := os.UserHomeDir()
+	for range 5 {
+		b, err = os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return b, err
+}
+
 // openvpnOn reads the end of the connection's log, because OpenVPN tells its
 // state to nobody else. After a crash or a power cut the log still says that the
 // connection is on, so its adapter has to be up too.
 func openvpnOn(name string) (dev string, on bool) {
-	home, _ := os.UserHomeDir()
-	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	b, err := readLog(name)
 	if err != nil {
 		return "", false
 	}
@@ -152,8 +187,13 @@ func openvpnOn(name string) (dev string, on bool) {
 // Find lists the VPNs.
 func Find([]string) List {
 	out := List{CanImport: true, VPNs: tailscale()} // or it says which program is missing
+	for i, v := range out.VPNs {
+		if starts("Tailscale") == "yes" {
+			out.VPNs[i].Auto = autoOf(v.On) // it returns to what it was
+		}
+	}
 	if there, on := state(ztService); there {
-		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true}
+		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true, Auto: starts(ztService)}
 		if on {
 			v.Devs = adapters("zerotier")
 		}
@@ -161,11 +201,12 @@ func Find([]string) List {
 	}
 	if exists(programFiles("WireGuard", "wireguard.exe")) {
 		names, ok := scanned()
+		only := registered(onlyValue)
 		out.Hidden = !ok
 		for _, n := range names {
 			if nameRE.MatchString(n) {
 				_, on := state(wgService + n)
-				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true}
+				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true, CanOnly: true, Only: slices.Contains(only, n), Auto: starts(wgService + n)}
 				if on {
 					v.Devs = []string{n}
 				}
@@ -174,8 +215,14 @@ func Find([]string) List {
 		}
 	}
 	if exists(openvpnGUI()) {
-		for name := range openvpnFiles() {
-			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true}
+		for name, file := range openvpnFiles() {
+			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true, CanOnly: true, Auto: "no"}
+			if filepath.Base(filepath.Dir(file)) == "config-auto" {
+				v.Auto = starts("OpenVPNService")
+			}
+			if b, err := os.ReadFile(file); err == nil {
+				v.Only = isOnlyOpenVPN(string(b))
+			}
 			if dev, on := openvpnOn(name); on {
 				v.On, v.Devs = true, []string{dev}
 			}
@@ -285,6 +332,12 @@ func Helper(args []string, out io.Writer) error {
 		return addWireGuard(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
+		m, name := split(args[1])
+		if m != "wg" {
+			return errUnknown
+		}
+		return onlyHelper(name, args[0] == "only")
 	case len(args) != 2 || args[0] != "up" && args[0] != "down":
 		return errors.New("bad request")
 	}
@@ -548,8 +601,7 @@ func Log(id string) ([]string, error) {
 	if m != "ovpn" || filepath.Base(name) != name {
 		return nil, nil
 	}
-	home, _ := os.UserHomeDir()
-	b, err := os.ReadFile(filepath.Join(home, "OpenVPN", "log", name+".log"))
+	b, err := readLog(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

@@ -46,3 +46,6 @@ They show `site/try/demo.js`, a computer with invented networks. After changes o
     site/build.sh /tmp/site
     node site/video/shots.js /tmp/site /tmp/shots
     node site/video/make.js /tmp/site /tmp/video en
+    node site/video/make.js /tmp/site /tmp/video uk
+
+The pages use the pictures as WebP (quality 80) in `site/pages/img`: `pause` there is `router` of `shots.js`, the others keep their names. The posters are the picture at the 4th second of the video. The site takes its pages from `main` and the files from the latest release, so new features go to `main` just before their release.

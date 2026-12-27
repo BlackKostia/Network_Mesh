@@ -118,7 +118,7 @@ function networksPage() {
       if (!x.computer) parts.push("↓ " + speed(x.in || 0));
     }
     return h("div", { className: "net " + look(shown(x)), ...choose(x.id) }, dot(shown(x)),
-      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
+      h("span", { className: "row called" }, h("strong", { className: "cut", title: x.name }, x.name), autoMark(x), x.computer && kindTag(x)), netSwitch(x, "on-") || h("span"),
       h("div", { className: "sub cut small dim" }, parts.flatMap((p, i) => i ? [" · ", p] : [p])));
   };
   const vpns = list.filter((x) => !x.computer), own = list.filter((x) => x.computer);
@@ -126,12 +126,37 @@ function networksPage() {
     h("div", { className: "side", "data-scroll": "side" },
       h("div", { className: "row top" }, h("span", { className: "row" }, h("h1", {}, t("networks")), about("networks")), primary(t("add"), addNetwork)),
       vpns.length ? byKind(vpns).map(([kind, l]) => [h("h3", {}, kind), l.map(line)]) : h("p", { className: "dim small under" }, t("no_networks_t")),
+      autoLegend(vpns),
       scan && h("div", { className: "under" }, scan),
       own.length > 0 && [h("h3", {}, t("nw_computer")), own.map(line)]),
     networkDetails(n));
 }
 
 const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+// startsAlone says whether a network comes up after a restart of the computer:
+// "yes", "login" once the user has signed in, "open" when this program is
+// opened, "no", or nothing if that is not known.
+function startsAlone(n) {
+  if (far || n.computer) return "";
+  if (n.p) return !n.p.enabled ? "no" : host.service ? "yes" : host.login ? "login" : host.window ? "open" : "";
+  return n.vpn?.auto || "";
+}
+const comesBack = (n) => ["yes", "login"].includes(startsAlone(n));
+const autoMark = (n) => comesBack(n) && h("span", { className: "automark", role: "img", title: t("au_" + startsAlone(n)), "aria-label": t("au_" + startsAlone(n)) }, icon("auto"));
+const autoLegend = (list) => list.some(comesBack) && h("p", { className: "autolegend dim small" }, icon("auto"), h("span", {}, t("au_legend")));
+
+// autoRow tells the same in words, with the way to change it.
+function autoRow(n) {
+  const how = startsAlone(n), x = n.vpn;
+  if (!how) return null;
+  const wg = x?.edit && x.kind === "WireGuard";
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
+    h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
+    n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
+      : wg && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
+}
+
 // netSwitch turns any network on and off. What another program holds has none.
 function netSwitch(n, prefix) {
   if (n.p) return toggle(prefix + n.id, n.p.enabled, (on) => act("profile/enable", { id: n.id, enabled: on }), n.name);
@@ -192,6 +217,7 @@ function networkDetails(n) {
     p?.state === "off" && note("", t("off_t")),
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
+    x?.canOnly && onlyRow(x),
     s.error && note("bad", s.error),
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o ? "nw_official_t" : "v_fixed_t")),
     x?.system && note("", t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
@@ -202,6 +228,7 @@ function networkDetails(n) {
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
       who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+    autoRow(n),
     contents(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),
     traffic(n),
@@ -210,6 +237,17 @@ function networkDetails(n) {
     s.id && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")), vpnFacts(s)));
 }
 let detailsOpen = false;
+
+// onlyRow leaves a VPN to chosen programs, so that a second one can work too.
+function onlyRow(x) {
+  const sw = toggle("only:" + x.id, !!x.only, (on) => vpnAct(x.id, "host/vpnonly", { id: x.id, enabled: on }), t("v_only"));
+  sw.disabled = vpnBusy.has(x.id);
+  const mine = state.programs.filter((p) => vpnOf(p.net)?.id === x.id);
+  return h("section", { className: "tile block" }, h("div", { className: "row" },
+    h("div", { className: "grow" }, h("strong", {}, t("v_only")), h("div", { className: "dim small" }, t(x.only ? "v_only_on" : "v_only_t"))), sw),
+  x.only && h("p", { className: "small" }, mine.length ? t("v_only_list", mine.map((p) => p.name).join(", ")) : t("v_only_none"), " ",
+    h("button", { className: "link", onclick: () => go("access") }, t("v_only_choose"))));
+}
 
 async function editVPN(x) {
   await loadVPN(x);
@@ -330,20 +368,43 @@ async function imported({ id }) {
   else toast(t("ad_ready", x.name));
 }
 
-function wireguardForm() {
+async function wireguardForm() {
+  let key = ""; // the public part; the private one stays in the program
+  try { key = (await api("host/vpnnewkey", {})).public; } catch (e) { toast(e.message); }
   const mono = { className: "mono" }, area = h("textarea", { name: "whole", className: "mono", rows: 7, spellcheck: false, placeholder: "[Interface]\nPrivateKey = …" });
+  const shown = h("code", { className: "mono" }, key);
+  const priv = h("input", { type: "password", name: "private", className: "mono", autocomplete: "off", required: true, disabled: !!key });
+  const mine = h("div", { className: "mykey" }, h("div", { className: "row" }, shown, h("button", { type: "button", onclick: () => copy(key) }, t("copy"))),
+    h("p", { className: "dim small" }, t("ad_key_h")),
+    h("button", { type: "button", className: "quiet", onclick: () => { fresh.hidden = false; } }, t("ad_key_fresh")));
+  // A second click, because the other side may have the old key already.
+  const fresh = h("div", { className: "note", hidden: true }, t("ad_key_fresh_q"), h("div", { className: "row" },
+    h("button", { type: "button", onclick: async () => {
+      try { key = (await api("host/vpnnewkey", { fresh: true })).public; } catch (e) { return toast(e.message); }
+      shown.textContent = key;
+      fresh.hidden = true;
+    } }, t("ad_key_fresh_yes")), h("button", { type: "button", onclick: () => { fresh.hidden = true; } }, t("cancel"))));
+  const own = h("details", { open: !key, ontoggle: () => {
+    priv.disabled = !own.open || paste.open;
+    mine.hidden = own.open || !key;
+    fresh.hidden = true;
+  } }, h("summary", {}, t("ad_key_own")), h("div", {}, field(t("v_private"), priv)));
+  mine.hidden = !key;
   const parts = h("div", { style: "display:grid;gap:14px" },
+    h("div", { className: "field" }, h("span", {}, t("ad_key")), mine, fresh, own),
+    h("p", { className: "dim small" }, t("ad_from_server")),
     field(t("v_addresses"), text("address", "", { ...mono, required: true, placeholder: "10.9.0.2/24" })),
-    field(t("v_private"), h("input", { type: "password", name: "private", className: "mono", autocomplete: "off", required: true })),
     field(t("v_public") + " " + t("ad_of_server"), text("public", "", { ...mono, required: true })),
     field(t("v_endpoint"), text("endpoint", "", { ...mono, required: true, placeholder: "vpn.example.com:51820" })),
     field(t("v_allowed"), text("allowed", "", { ...mono, required: true, placeholder: "10.9.0.0/24" }), t("ad_allowed_h")),
     h("details", {}, h("summary", {}, t("f_more")), h("div", {}, field(t("v_dns"), text("dns", "", { ...mono, placeholder: "10.9.0.1" })),
       field(t("v_shared"), h("input", { type: "password", name: "shared", className: "mono", autocomplete: "off" }), t("v_shared_h")),
-      field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")))));
+      field(t("v_alive"), h("input", { type: "number", name: "alive", value: 25, min: 0, max: 65535 }), t("v_alive_h")),
+      h("div", { className: "two" }, field("MTU", h("input", { type: "number", name: "mtu", min: 576, max: 65535, placeholder: t("v_any") }), t("ad_mtu_h")),
+        field(t("v_port"), h("input", { type: "number", name: "port", min: 1, max: 65535, placeholder: t("v_any") }), t("ad_port_h"))))));
   const paste = h("details", { ontoggle: () => {
     parts.hidden = paste.open;
-    for (const e of parts.querySelectorAll("input")) e.disabled = paste.open;
+    for (const e of parts.querySelectorAll("input")) e.disabled = paste.open || e === priv && !own.open;
   } }, h("summary", {}, t("ad_paste")), h("div", {}, area));
   dialog(addTitle("WireGuard"), [field(t("f_name"), text("name", "", { required: true, placeholder: "office", maxLength: 15 }), t("ad_name_h")), parts, paste], async (d) => {
     const v = (k) => (d.get(k) || "").trim(), line = (k, x) => x ? `${k} = ${x}\n` : "";
@@ -351,12 +412,13 @@ function wireguardForm() {
     let conf = paste.open ? v("whole") + "\n" : "";
     if (paste.open && !/\[Interface\]/i.test(conf)) throw new Error(t("ad_no_conf"));
     if (!paste.open) {
-      const key = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
+      const valid = (k) => { if (v(k) && !/^[A-Za-z0-9+/]{43}=$/.test(v(k))) throw new Error(t("e_vpn_key")); return v(k); };
       for (const a of [...words(v("address")), ...words(v("allowed")), ...words(v("dns"))]) if (!isAddress(a)) throw new Error(t("e_vpn_address", a));
       if (!/^\S+:\d+$/.test(v("endpoint"))) throw new Error(t("e_vpn_endpoint", v("endpoint")));
-      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", key("private")) + line("DNS", words(v("dns")).join(", "))
-        + "\n[Peer]\n" + line("PublicKey", key("public")) + line("PresharedKey", key("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
+      conf = "[Interface]\n" + line("Address", words(v("address")).join(", ")) + line("PrivateKey", valid("private")) + line("DNS", words(v("dns")).join(", ")) + line("MTU", v("mtu")) + line("ListenPort", v("port"))
+        + "\n[Peer]\n" + line("PublicKey", valid("public")) + line("PresharedKey", valid("shared")) + line("Endpoint", v("endpoint")) + line("AllowedIPs", words(v("allowed")).join(", ")) + line("PersistentKeepalive", v("alive"));
     }
-    await imported(await api("host/vpnimport", { name: v("name"), text: conf }));
+    await imported(await api("host/vpnimport", { name: v("name"), text: conf, key: paste.open || own.open ? "" : key }));
   });
+  $("dialog").classList.add("medium");
 }

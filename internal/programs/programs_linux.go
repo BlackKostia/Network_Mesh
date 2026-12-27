@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"network-mesh/internal/command"
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 )
@@ -93,7 +94,7 @@ func Run(dir, id string, o Options, ready func()) (code int, err error) {
 	}
 	words := o.Args
 	if len(words) == 0 {
-		if words, err = Split(ans.Program.Command); err != nil {
+		if words, err = command.Split(ans.Program.Command); err != nil {
 			return 0, err
 		}
 	}
@@ -101,14 +102,14 @@ func Run(dir, id string, o Options, ready func()) (code int, err error) {
 	if err != nil {
 		return 0, err
 	}
-	fam := familyOf(name, words[0], path)
+	fam := command.FamilyOf(name, words[0], path)
 	if k == snap {
-		if fam == other {
+		if fam == command.Other {
 			return 0, &config.Error{Code: "snap_program", Detail: name}
 		}
 		return runProxied(l, ans, path, words, fam, filepath.Join(os.Getenv("HOME"), "snap", name, "common", "network-mesh-"+ans.Program.ID), ready)
 	}
-	if fam == other && o.Check && runsAlready(path) {
+	if fam == command.Other && o.Check && runsAlready(path) {
 		return 0, &config.Error{Code: "program_runs", Detail: ans.Program.Name}
 	}
 	args := words[1:]
@@ -131,13 +132,13 @@ func Run(dir, id string, o Options, ready func()) (code int, err error) {
 	}
 	code, err = runInside(dir, l, ans.Program.ID, append([]string{path}, args...), ready)
 	var ce *config.Error
-	if errors.As(err, &ce) && ce.Code == "no_namespace" && fam != other && k == plain {
+	if errors.As(err, &ce) && ce.Code == "no_namespace" && fam != command.Other && k == plain {
 		return runProxied(l, ans, path, words, fam, profileDir(dir, ans.Program.ID), ready)
 	}
 	return code, err
 }
 
-func runProxied(l *link, ans engine.Answer, path string, words []string, fam family, profile string, ready func()) (int, error) {
+func runProxied(l *link, ans engine.Answer, path string, words []string, fam command.Family, profile string, ready func()) (int, error) {
 	ans, err := l.ask(engine.Ask{Program: ans.Program.ID, Proxy: true})
 	if err != nil {
 		return 0, err

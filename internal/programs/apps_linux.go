@@ -16,13 +16,17 @@ func dataHome() string {
 	return filepath.Join(os.Getenv("HOME"), ".local", "share")
 }
 
+// menuDirs are the folders in which programs describe themselves.
+func menuDirs() []string {
+	dirs := append([]string{dataHome()}, filepath.SplitList(cmp.Or(os.Getenv("XDG_DATA_DIRS"), "/usr/local/share:/usr/share"))...)
+	return append(dirs, "/var/lib/flatpak/exports/share", filepath.Join(dataHome(), "flatpak/exports/share"), "/var/lib/snapd/desktop")
+}
+
 // Installed lists the programs of the application menu.
 func Installed(lang string) []App {
-	dirs := append([]string{dataHome()}, filepath.SplitList(cmp.Or(os.Getenv("XDG_DATA_DIRS"), "/usr/local/share:/usr/share"))...)
-	dirs = append(dirs, "/var/lib/flatpak/exports/share", filepath.Join(dataHome(), "flatpak/exports/share"), "/var/lib/snapd/desktop")
 	seen := map[string]bool{}
 	out := []App{}
-	for _, d := range dirs {
+	for _, d := range menuDirs() {
 		files, _ := filepath.Glob(filepath.Join(d, "applications", "*.desktop"))
 		for _, f := range files {
 			id := filepath.Base(f)
@@ -59,6 +63,7 @@ func parseEntry(file, lang string) (a App, ok bool) {
 	}
 	a = App{Name: cmp.Or(v["Name["+lang+"]"], v["Name"]), Command: cleanExec(v["Exec"])}
 	a.Find = strings.TrimSpace(strings.Join([]string{v["Name"], v["GenericName"], v["GenericName["+lang+"]"], v["Keywords"], v["Keywords["+lang+"]"]}, " "))
+	a.icon = v["Icon"]
 	a.Browser = slices.Contains(strings.Split(v["Categories"], ";"), "WebBrowser")
 	// A program for the terminal has no window of its own to start in.
 	return a, a.Name != "" && a.Command != "" && v["Type"] == "Application" && v["NoDisplay"] != "true" && v["Hidden"] != "true" && v["Terminal"] != "true"

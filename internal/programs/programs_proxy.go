@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 
+	"network-mesh/internal/command"
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
 )
@@ -26,7 +27,7 @@ func start(dir, id string, args []string) (*exec.Cmd, error) {
 	}
 	words := args
 	if len(words) == 0 {
-		if words, err = Split(ans.Program.Command); err != nil {
+		if words, err = command.Split(ans.Program.Command); err != nil {
 			return nil, err
 		}
 	}
@@ -34,7 +35,7 @@ func start(dir, id string, args []string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, &config.Error{Code: "no_program", Detail: words[0]}
 	}
-	extra, err := browserArgs(familyOf(path, plainName(path)), profileDir(dir, ans.Program.ID), ans.Proxy)
+	extra, err := browserArgs(command.FamilyOf(path, plainName(path)), profileDir(dir, ans.Program.ID), ans.Proxy)
 	if err != nil {
 		return nil, err
 	}
