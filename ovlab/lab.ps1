@@ -13,29 +13,13 @@ mkdir "$dst\bin","$dst\config","$dst\log" -Force | Out-Null
 foreach ($n in 'openvpn.exe','openvpnserv.exe','tapctl.exe','*.dll') { Get-ChildItem $exe.Directory -Filter $n | Copy-Item -Destination "$dst\bin" }
 "== used"; Get-ChildItem $dst\bin | Format-Table Name,Length; Get-ChildItem $dst\bin | ForEach-Object { (Get-AuthenticodeSignature $_.FullName).Status.ToString() + ' ' + $_.Name }
 "== drivers"
-$wi = New-Object -ComObject WindowsInstaller.Installer
-$db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($msi, 0))
-function Rows($q, $cols) { $v = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($q)); $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null) | Out-Null
-  while ($r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)) { (1..$cols | ForEach-Object { $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, @($_)) }) -join ' | ' } }
-"-- tables"; (Rows 'SELECT Name FROM _Tables' 1) -join ' '
-"-- features"; Rows 'SELECT Feature, Title, Level FROM Feature' 3
-"-- binaries"; Rows 'SELECT Name FROM `Binary`' 1
-"-- media"; Rows 'SELECT DiskId, Cabinet FROM Media' 2
-"-- driver files"; Rows 'SELECT File, Component_, FileName FROM File' 3 | Select-String 'inf|sys|cat|dco|tap'
-"-- actions"; Rows 'SELECT Action, Type, Source FROM CustomAction' 3
-mkdir $lab\dark -Force | Out-Null
-$v = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @('SELECT Name, Data FROM `Binary`')); $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null) | Out-Null
-while ($r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)) {
-  $n = $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, @(1)); $z = $r.GetType().InvokeMember('DataSize', 'GetProperty', $null, $r, @(2))
-  $d = $r.GetType().InvokeMember('ReadStream', 'InvokeMethod', $null, $r, @(2, $z, 2)); [IO.File]::WriteAllBytes("$lab\dark\$n", [Text.Encoding]::Latin1.GetBytes($d)); "$n $z" }
-"-- releases"; foreach ($r in 'ovpn-dco-win','tap-windows6') { (curl.exe -s -H "Authorization: Bearer $env:GH_TOKEN" "https://api.github.com/repos/OpenVPN/$r/releases?per_page=3" | ConvertFrom-Json) | ForEach-Object { $_.tag_name; $_.assets | ForEach-Object { '   ' + $_.browser_download_url } } }
-"-- install only the drivers"
-Start-Process msiexec -ArgumentList "/i `"$msi`" /qn ADDLOCAL=Drivers,Drivers.OvpnDco,Drivers.TAPWindows6 /l*v `"$lab\i.log`"" -Wait
-Select-String $lab\i.log -Pattern 'Installation success|error status|Feature:' | ForEach-Object Line
-pnputil /enum-drivers | Select-String -Context 2,5 'ovpn|tap0901|oemvista'
-Get-ChildItem 'C:\Program Files\OpenVPN' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName
-Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -match 'OpenVPN' | Format-List DisplayName,PSChildName,SystemComponent
-Get-ChildItem $lab\x -Recurse -Filter *.inf | ForEach-Object { pnputil /add-driver $_.FullName }
+curl.exe -sSfL -o $lab\dco.zip "https://github.com/OpenVPN/ovpn-dco-win/releases/download/2.8.15/ovpn-dco-win-2.8.15-$arch.zip"
+curl.exe -sSfL -o $lab\tap.zip https://github.com/OpenVPN/tap-windows6/releases/download/9.27.0/dist.win10.zip
+Expand-Archive $lab\dco.zip $lab\dco; Expand-Archive $lab\tap.zip $lab\tap
+Get-ChildItem $lab\dco,$lab\tap -Recurse -File | ForEach-Object { '{0,9} {1}' -f $_.Length, $_.FullName.Substring($lab.Length) }
+Get-ChildItem $lab\dco -Recurse -Filter *.inf | Where-Object { $_.FullName -notmatch 'win7' } | ForEach-Object { pnputil /add-driver $_.FullName }
+Get-ChildItem $lab\tap -Recurse -Filter *.inf | Where-Object { $_.FullName -match $arch } | ForEach-Object { pnputil /add-driver $_.FullName }
+'adapters before: ' + @(Get-NetAdapter -IncludeHidden | Where-Object InterfaceDescription -match 'openvpn|tap-').Count
 $inst = '$NetworkMesh'
 $k = "HKLM:\SOFTWARE\OpenVPN$inst"; New-Item $k -Force | Out-Null; Set-Item $k $dst
 Set-ItemProperty $k exe_path "$dst\bin\openvpn.exe"; Set-ItemProperty $k config_dir "$dst\config"; Set-ItemProperty $k log_dir "$dst\log"
@@ -68,7 +52,8 @@ function Try-Case($name, $extra) {
   try { while ($sw.Elapsed.TotalSeconds -lt 30) {
     $l = $rd.ReadLine(); if ($l -match '^>(PASSWORD|STATE|FATAL|HOLD)') { "  mgmt $l" }
     if ($l -match '^>HOLD') { $wr.WriteLine('hold release') }
-    if ($l -match "^>PASSWORD:Need 'Auth'") { $wr.WriteLine('username "Auth" "kostia"'); $wr.WriteLine('password "Auth" "secret word"') }
+    if ($l -match "^>PASSWORD:Need 'Auth'") { $wr.WriteLine('username "Auth" "kostia"') }
+    if ($l -match "^SUCCESS: 'Auth' username") { $wr.WriteLine('password "Auth" "secret word"') }
     if ($l -match ',CONNECTED,|^>FATAL') { break } } } catch { "$_" }
   'connected after {0:n1} s' -f $sw.Elapsed.TotalSeconds
   Start-Sleep 2
@@ -87,5 +72,7 @@ function Try-Case($name, $extra) {
 Try-Case 'modern' ''
 Try-Case 'tap-fallback' 'disable-dco'
 Try-Case 'two-options' "allow-compression yes`ncomp-lzo no"
+"`n== remove"; Stop-Service NetworkMeshOpenVPN; Get-Service NetworkMeshOpenVPN | Format-Table Name,Status
+Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -match 'OpenVPN' | Format-List DisplayName
 New-Item $lab\done -Force | Out-Null; Start-Sleep 2; Get-Content $lab\srv.txt,$lab\srv.err -Tail 10
 exit 0
