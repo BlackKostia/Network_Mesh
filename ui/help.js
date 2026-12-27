@@ -161,6 +161,14 @@ const MANUAL = {
         { warn: "Якщо короткому імені відповідає і пристрій у вашій домашній мережі, користуйтеся повним іменем." },
         { go: "access" },
       ]],
+      ["lock", "Закрити інтернет, коли VPN вимкнено", "Захист усього комп'ютера від обриву VPN", [
+        "Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет напряму. З увімкненим захистом **Без VPN немає інтернету** цього не станеться.",
+        ["Під'єднайте VPN і перевірте, що сайти відкриваються.", "Відкрийте **Програми й сайти** і ввімкніть **Без VPN немає інтернету**.", "Виберіть, через які VPN можна виходити, і підтвердьте пароль адміністратора."],
+        { list: ["Захист діє, навіть якщо ви самі вимкнули VPN, закрили Network_Mesh або перезавантажили комп'ютер.", "Пристрої домашньої мережі доступні, як і раніше.", "Імена сайтів теж питаються лише через VPN.", "До вашого комп'ютера з інтернету теж ніхто не під'єднається, крім як через VPN.", "У чужому Wi-Fi домашньою вважається його мережа. Якщо браузер бере з неї проксі сам, сайти підуть через цей проксі. Щоб цього не сталося, вимкніть у налаштуваннях системи автоматичне визначення проксі."] },
+        "**Wi-Fi у готелі чи кафе.** Щоб відкрилася сторінка входу, натисніть **Відкрити інтернет на 10 хвилин**. Потім він закриється сам.",
+        { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
+        { go: "access" },
+      ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
         ["Відкрийте **Пристрої** й почніть вводити ім'я, адресу або мережу.", "**Перевірити** показує, чи відповідає пристрій.", "**Під'єднатися** відкриває SSH або віддалений стіл Windows саме через ту мережу, у якій є пристрій. Програма запам'ятає користувача."],
         "Відкриється звичайна програма комп'ютера, і пароль запитає вона. Для віддаленого стола в Linux потрібен freerdp або Remmina, на Mac програма Windows App з App Store.",
@@ -643,6 +651,14 @@ const MANUAL = {
         { list: ["The rest of the internet goes the way it did before.", "The routes of WireGuard, OpenVPN, ZeroTier and the official Tailscale don't change.", "TCP, UDP and ping work.", "When the program is closed, the system goes back to normal by itself."] },
         "**An antivirus or another VPN blocks names.** On Windows the program first sets them up again by itself, and then writes the names that it knows into the hosts file of the system. If the antivirus does not allow that either, it has to allow Network_Mesh: find the list of trusted programs or exceptions in its settings and add network-mesh.exe. Only you do this, the program does not get around protection.",
         { warn: "If a device in your home network has the same short name, use the full name." },
+        { go: "access" },
+      ]],
+      ["lock", "Close the internet while the VPN is off", "Protection of the whole computer when a VPN drops", [
+        "When a VPN drops, a computer usually goes on directly without a word. With **No internet without a VPN** turned on, this does not happen.",
+        ["Connect the VPN and check that sites open.", "Open **Apps and sites** and turn on **No internet without a VPN**.", "Choose the VPNs that may lead outside and confirm with the administrator's password."],
+        { list: ["It holds even if you turn the VPN off yourself, close Network_Mesh or restart the computer.", "Devices of your home network stay reachable.", "The names of sites are asked only through the VPN too.", "Nobody reaches your computer from the internet either, except through the VPN.", "In somebody else's Wi-Fi, its network counts as the home network. If the browser takes a proxy from it by itself, sites go through that proxy. To avoid this, turn off the automatic detection of a proxy in the settings of the system."] },
+        "**Wi-Fi in a hotel or a café.** To see its sign-in page, press **Open the internet for 10 minutes**. Then it closes by itself.",
+        { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
       ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [

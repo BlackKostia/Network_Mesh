@@ -115,6 +115,7 @@ object Updates {
                 Log.e("NetworkMesh", "update", e)
                 fail(e.message ?: e.toString())
             } finally {
+                prefs(c).edit().remove("install").apply()
                 busy = false
             }
         }

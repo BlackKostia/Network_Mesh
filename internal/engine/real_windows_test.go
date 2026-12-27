@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/lock"
 	"network-mesh/internal/vpn"
 )
 
@@ -267,11 +268,81 @@ func TestRealOpenVPN(t *testing.T) {
 		t.Errorf("on after a crash: %+v", v)
 	}
 	os.WriteFile(log, b, 0o600)
+	lockOpenVPN(t, exe, id)
 	if err := vpn.Remove(id); err != nil {
 		t.Error(err)
 	}
 	if v := find(); v.ID != "" || fileExists(filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", name)) {
 		t.Errorf("still there: %+v", v)
+	}
+}
+
+// lockOpenVPN closes the internet without this VPN. Its server leads nowhere, so
+// what goes into the VPN gets no answer, and what is closed fails at once.
+func lockOpenVPN(t *testing.T, exe, id string) {
+	refused := func(want bool) func() error {
+		return func() error {
+			c, err := net.DialTimeout("tcp", "1.1.1.1:443", 3*time.Second)
+			if err == nil {
+				c.Close()
+				return errors.New("it gets out")
+			}
+			if errors.Is(err, windows.WSAEACCES) != want {
+				return err
+			}
+			return nil
+		}
+	}
+	defer func() {
+		if err := lock.Set(exe, nil); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := lock.Set(exe, []string{id}); err != nil {
+		t.Error(err)
+		return
+	}
+	eventually(t, "closed while OpenVPN is off", refused(true))
+	if err := vpn.Set(exe, id, true); err != nil {
+		t.Error(err)
+		return
+	}
+	eventually(t, "open through OpenVPN", refused(false))
+	if err := vpn.Set(exe, id, false); err != nil {
+		t.Error(err)
+	}
+	eventually(t, "closed after OpenVPN", refused(true))
+
+	// Whoever changes the file cannot open one more server with it.
+	file := filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", "nm-ovpn", "nm-ovpn.ovpn")
+	was, err := os.ReadFile(file)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	defer os.WriteFile(file, was, 0o600)
+	if err := os.WriteFile(file, append(slices.Clone(was), "\nremote 1.1.1.1 443 tcp\n"...), 0o600); err != nil {
+		t.Error(err)
+	}
+	if s := lock.Get(); !slices.Equal(s.Changed, []string{id}) {
+		t.Errorf("after a change: %+v", s)
+	}
+	for range 25 {
+		time.Sleep(time.Second)
+		if err := refused(true)(); err != nil {
+			t.Fatalf("a changed file opens a server: %v", err)
+		}
+	}
+	if err := lock.Set(exe, []string{id}); err != nil {
+		t.Error(err)
+	}
+	if c, err := net.DialTimeout("tcp", "1.1.1.1:443", 5*time.Second); err != nil {
+		t.Errorf("the administrator has agreed to the new server: %v", err)
+	} else {
+		c.Close()
+	}
+	if s := lock.Get(); len(s.Changed) > 0 {
+		t.Errorf("after the administrator agreed: %+v", s)
 	}
 }
 

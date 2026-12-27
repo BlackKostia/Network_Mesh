@@ -128,10 +128,10 @@ class MainActivity : ComponentActivity() {
         Updates.visible = true
         Updates.askNow(this)
         val prefs = Updates.prefs(this)
-        // Android may restart the program when the user allows it to install.
+        // Android may end the program when the user allows it to install, also a
+        // moment after it is back on the screen. So the wish stays until it is done.
         val since = System.currentTimeMillis() - prefs.getLong("install", 0)
         if (since in 0..600_000 && packageManager.canRequestPackageInstalls()) Updates.install(applicationContext)
-        prefs.edit().remove("install").apply()
         // The first time, once the pages are there.
         if (!prefs.getBoolean("icon", false)) web.postDelayed({
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !prefs.getBoolean("icon", false)) {
