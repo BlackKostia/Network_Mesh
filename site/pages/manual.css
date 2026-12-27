@@ -1,0 +1,53 @@
+/* The manual: style.css and what a long text with pictures needs. */
+html { scroll-padding-top: 20px; }
+.top.small { padding-bottom: 48px; }
+.top.small h1 { font-size: clamp(32px, 4.6vw, 48px); padding-top: 30px; max-width: none; }
+.toc { list-style: none; padding: 0; margin-top: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; }
+.toc a { display: block; padding: 10px 0; border-top: 1px solid #2e5a49; text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+
+.manual section { padding-top: 68px; }
+.manual h3 { margin-top: 34px; }
+.manual p, .manual li { max-width: 68ch; }
+.manual p { margin-top: 12px; }
+.manual h2 + p { color: var(--ink); }
+.manual :is(ol, ul) { padding-left: 24px; margin-top: 12px; }
+.manual li + li { margin-top: 8px; }
+.manual ol li::marker { color: var(--accent); font-weight: 650; }
+.manual b { font-weight: 650; }
+.part { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 24px 56px; align-items: start; }
+.part > img { margin-top: 34px; }
+.manual img { border: 1px solid var(--line); border-radius: 10px; }
+.manual img.whole { margin-top: 26px; }
+.large { display: block; cursor: zoom-in; } /* on a phone the text in it is too small */
+.manual code { overflow-wrap: anywhere; }
+.phones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 26px; max-width: 900px; }
+.phones p { font-size: 16px; color: var(--dim); }
+.result { color: var(--dim); }
+.result b { color: var(--ink); }
+.care { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+.manual .facts { margin-top: 18px; }
+.manual .facts th { width: 34%; }
+.manual .facts td { color: var(--ink); }
+.manual details { border-top: 1px solid var(--line); }
+.manual details:last-of-type { border-bottom: 1px solid var(--line); }
+.manual summary { cursor: pointer; font-weight: 650; padding: 14px 0; }
+.manual details > :last-child { margin-bottom: 22px; }
+.manual details p:first-of-type { margin-top: 0; }
+
+@media (max-width: 820px) {
+  .manual .facts th { width: auto; }
+  .toc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .part { grid-template-columns: minmax(0, 1fr); }
+  .part > img { margin-top: 0; max-width: 460px; }
+  .manual section { padding-top: 52px; }
+}
+@media (max-width: 560px) {
+  .toc, .phones { grid-template-columns: minmax(0, 1fr); }
+  .phones img { max-width: 300px; }
+}
+@media print {
+  .top { background: none; color: #000; }
+  .toc a { border-color: #ccc; }
+  .part, .phones { break-inside: avoid; }
+}

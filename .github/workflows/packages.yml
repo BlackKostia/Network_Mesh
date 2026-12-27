@@ -6,7 +6,7 @@ name: Packages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [packaging/**, site/**, ui/**, build.sh, .github/workflows/packages.yml]
+    paths: [packaging/**, site/**, ui/**, android/app/src/main/assets/ui/**, build.sh, .github/workflows/packages.yml]
 
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
           "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps chromium
           site/build.sh "$RUNNER_TEMP/site"
           NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/shots.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
+          NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/manual.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
 
   linux:
     runs-on: ubuntu-24.04
