@@ -33,7 +33,7 @@ Depends: libc6 (>= $libc), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, ipro
 Conflicts: tailscale-many
 Replaces: tailscale-many
 Provides: tailscale-many
-Recommends: pkexec | policykit-1, iptables, nftables, libayatana-appindicator3-1
+Recommends: pkexec | policykit-1, iptables, nftables, iputils-ping | inetutils-ping, libayatana-appindicator3-1
 Description: manager of Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks
  Keeps several Tailscale or Headscale networks connected at the same time,
  turns WireGuard, OpenVPN, ZeroTier and NetBird connections on and off and changes
