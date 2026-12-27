@@ -240,6 +240,7 @@ function render() {
   const scroll = [...document.querySelectorAll("[data-scroll]")].map((e) => [e.dataset.scroll, e.scrollTop]);
 
   document.documentElement.lang = state.settings.language;
+  useTheme((own || state).settings.theme || "", host);
   const todo = attention().length;
   $("nav").replaceChildren(
     h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
@@ -249,6 +250,7 @@ function render() {
         icon(p), h("span", { className: "grow cut" }, t(p)), p === "home" && todo > 0 && h("span", { className: "count", title: t("h_todo") }, String(todo)))).filter(Boolean));
 
   document.body.classList.toggle("mini", mini());
+  document.documentElement.classList.toggle("round", mini() && !!host.round);
   if (mini()) {
     $("nav").replaceChildren();
     $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), trialNote(), miniPage()].filter(Boolean));
@@ -1465,6 +1467,9 @@ function settingsPage() {
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
           host.asks != null && hostOpt("asks", t("s_asks"), t("s_asks_h")),
         ],
+        h("div", { className: "field", role: "group", "aria-label": t("s_theme") }, h("span", {}, t("s_theme")),
+          h("div", { className: "row theme" }, ["", "light", "dark"].map((v) =>
+            h("button", { id: "set-theme-" + v, className: "choice", "aria-pressed": String((s.theme || "") === v), onclick: () => set({ theme: v }) }, t("s_theme_" + v))))),
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
             [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),

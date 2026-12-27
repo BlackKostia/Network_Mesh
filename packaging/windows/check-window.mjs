@@ -50,6 +50,20 @@ for (const id of await page.$$eval("nav button", l => l.map(b => b.id))) {
   await page.screenshot({ path: `shots/${id}.png` });
 }
 
+// Light and dark, also after the page is loaded anew.
+await page.click("#nav-settings");
+for (const [theme, bright] of [["dark", false], ["light", true]]) {
+  await page.click("#set-theme-" + theme);
+  await until("the page is " + theme, () => page.evaluate(t => document.documentElement.dataset.theme === t, theme));
+  await sleep(1000);
+  check("the program keeps it: " + theme, (await call("state")).settings.theme === theme);
+  const [r] = await page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number));
+  check("its colors: " + theme, r > 128 === bright, String(r));
+  await page.screenshot({ path: `shots/theme-${theme}.png` });
+}
+await page.click("#set-theme-");
+await until("as the system again", async () => !(await call("state")).settings.theme);
+
 // The log is easier to reach than the artifact.
 for (const id of ["nav-home", "nav-networks"]) {
   await page.click("#" + id);

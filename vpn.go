@@ -68,6 +68,12 @@ func (w *window) onlyVPN(id string, on bool) error {
 	return declined(err)
 }
 
+func (w *window) aloneVPN(id string) error {
+	err := vpn.EndTwin(w.target.Exe, id)
+	w.findVPNs()
+	return declined(err)
+}
+
 func (w *window) answerVPN(id string, a ovpn.Answer) error {
 	err := vpn.Answer(id, a)
 	w.findVPNs()

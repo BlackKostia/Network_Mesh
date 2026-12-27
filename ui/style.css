@@ -1,18 +1,18 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f4f5f3; --panel: #ffffff; --sunk: #ebeeea; --line: #dcdfd9;
   --ink: #1b211d; --dim: #5d6760; --accent: #1f5f4a; --on-accent: #ffffff;
   --ok: #1d7a4b; --warn: #8f5a00; --bad: #b3261e;
   --ok-bg: #e0f1e7; --warn-bg: #f9ecd2; --bad-bg: #fbe5e2;
   font: 14px/1.45 "Segoe UI", "Noto Sans", Ubuntu, Cantarell, system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #151917; --panel: #1e2421; --sunk: #272e2a; --line: #353e39;
-    --ink: #e8ece9; --dim: #a0aba4; --accent: #7fcfae; --on-accent: #0f2219;
-    --ok: #7bd3a1; --warn: #eebd62; --bad: #ff9c92;
-    --ok-bg: #1d3a2b; --warn-bg: #3d301480; --bad-bg: #48211d;
-  }
+/* theme.js sets it, by the choice in the settings. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151917; --panel: #1e2421; --sunk: #272e2a; --line: #353e39;
+  --ink: #e8ece9; --dim: #a0aba4; --accent: #7fcfae; --on-accent: #0f2219;
+  --ok: #7bd3a1; --warn: #eebd62; --bad: #ff9c92;
+  --ok-bg: #1d3a2b; --warn-bg: #3d301480; --bad-bg: #48211d;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -98,6 +98,7 @@ hr { margin: 0; }
 .note .row { margin-top: 9px; flex-wrap: wrap; }
 
 .switch { appearance: none; width: 36px; height: 20px; border-radius: 99px; background: var(--dim); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
+:root[data-theme="dark"] .switch:not(:checked) { background: #66726b; }
 .switch::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { left: 19px; background: var(--on-accent); }
@@ -376,7 +377,7 @@ button.primary.danger { background: var(--bad); border-color: var(--bad); color:
 
 /* Statistics. The two colors differ for every kind of color vision. */
 :root { --in: #257de0; --out: #f47230; }
-@media (prefers-color-scheme: dark) { :root { --in: #338ced; --out: #e76624; } }
+:root[data-theme="dark"] { --in: #338ced; --out: #e76624; }
 .stats .choices { margin: 0 4px 4px; gap: 4px; }
 .stats .choice { padding: 3px 9px; font-size: 13px; }
 .stats .net { padding: 7px 10px; }
@@ -465,6 +466,9 @@ dialog.medium { width: min(620px, 94vw); }
 
 /* The small window by the clock */
 body.mini { border: 1px solid var(--line); display: flex; flex-direction: column; }
+/* The window ends at the same curve, see corners_linux.go. */
+.round { background: var(--line); }
+.round body.mini { border-radius: 10px; }
 body.mini #nav { display: none; }
 body.mini #main { flex: 1; min-height: 0; }
 .quick { flex: 1; min-height: 0; display: flex; flex-direction: column; }

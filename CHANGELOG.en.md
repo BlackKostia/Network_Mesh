@@ -2,10 +2,18 @@
 
 ## Next version
 
+- A dark theme, a light one, or the same as the system: "Settings", "Appearance". The frame of the window changes together with the pages
+- Linux: the corners of the window are slightly round on all sides, and the title bar has the colors of the program. The quick window by the clock is round as well
+- Linux: the program recognises the dark theme of the system also where it stayed light before, for example in Linux Mint with colored themes
+- Android: a dark theme, a light one, or the same as the phone: "More", "Appearance"
 - Android: the "Networks" page now also has the connections of the phone itself: Wi-Fi, mobile data, cable, hotspot and the VPN of another app. It shows which one is in use, whether it has internet, its address, router and DNS
 - Windows asks for permission only once, when the program is installed or updated. After that, networks, rules for programs, “No internet without a VPN” and updates work without questions. A confirmation remains where it protects you: to show WireGuard keys, to turn on remote desktop, to turn on work before anyone logs in. Other programs that run in your name can now change networks through Network_Mesh without a question too. To have Windows ask each time, turn that on in “Settings”
 - Windows: when you change the server or other lines of an OpenVPN network, the saved password is forgotten, and the program asks for it again
 - Windows: a WireGuard network that was added in the program comes on more reliably right after it was turned off or changed, also on computers with ARM
+- Windows: WireGuard networks that already run as a service are listed in "Networks" at once, without "Find all". So are those whose file is not in the folder of the WireGuard program: you can turn them on and off and lead bridges and programs through them
+- Windows: if the same WireGuard network runs twice, the program warns you and lets you keep it only in Network_Mesh
+- Windows: you can see when a WireGuard network is connected but nothing has come from it yet
+- Windows: "Only for chosen programs" no longer takes away the way to the devices of a WireGuard network
 
 ## 0.26.1
 

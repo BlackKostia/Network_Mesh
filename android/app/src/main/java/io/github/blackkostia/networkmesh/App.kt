@@ -35,6 +35,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Theme.tell(this)
         worker = Handler(HandlerThread("worker").apply { start() }.looper)
         val dir = filesDir.resolve("core").apply { mkdirs() }
         Core.app = this

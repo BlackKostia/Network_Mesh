@@ -49,6 +49,7 @@ static void miniChange(GtkWindow *w, MiniArgs *a) {
 			if (area.y > whole.y && area.y + area.height == whole.y + whole.height) y = area.y + a->gap; // at the top
 		}
 		gtk_window_resize(w, width, height);
+		if (a->mini) a->height = height;
 		a->x = MAX(x, area.x);
 		a->y = MAX(y, area.y);
 		gtk_window_move(w, a->x, a->y);
@@ -79,14 +80,48 @@ static gboolean miniEnd(MiniArgs *a) {
 	return G_SOURCE_REMOVE;
 }
 
+static gboolean miniFull(gpointer data) {
+	MiniArgs *a = data;
+	GtkWindow *w = miniWindow();
+	if (w) {
+		miniChange(w, a);
+		gtk_widget_set_opacity(GTK_WIDGET(w), 1);
+	}
+	return miniEnd(a);
+}
+
+// miniAgain does the same for a window that was hidden, once it is shown.
+static gboolean miniAgain(gpointer data) {
+	MiniArgs *a = data;
+	GtkWindow *w = miniWindow();
+	if (w && gtk_window_get_decorated(w)) { // not the small one again
+		if (!gtk_window_is_maximized(w)) miniChange(w, a);
+		gtk_widget_set_opacity(GTK_WIDGET(w), 1);
+	}
+	g_free(a);
+	return G_SOURCE_REMOVE;
+}
+
+static void miniMapped(GtkWidget *w, gpointer data) {
+	g_signal_handlers_disconnect_by_func(w, miniMapped, data);
+	g_timeout_add(150, miniAgain, data);
+}
+
 // miniSettle moves the shown window if the desktop has put it elsewhere, and
 // lets it be seen only then.
 static gboolean miniSettle(gpointer data) {
 	MiniArgs *a = data;
 	GtkWindow *w = miniWindow();
 	GdkWindow *g = w ? gtk_widget_get_window(GTK_WIDGET(w)) : NULL;
-	int x, y;
+	int x, y, width, height;
 	if (g) {
+		// Some desktops take the shadow away from the size, though it is gone.
+		gtk_window_get_size(w, &width, &height);
+		if (height < a->height && a->again-- > 0) {
+			gtk_window_resize(w, a->width, a->height);
+			gdk_window_move(g, a->x, a->y);
+			return G_SOURCE_CONTINUE;
+		}
 		gdk_window_get_root_origin(g, &x, &y);
 		if ((x != a->x || y != a->y) && a->again-- > 0) {
 			gdk_window_move(g, a->x, a->y);
@@ -113,7 +148,19 @@ static gboolean miniApply(gpointer data) {
 	GtkWindow *w = miniWindow();
 	if (!w) return miniEnd(a);
 	if (!a->mini) {
+		if (gtk_window_get_titlebar(w) && gtk_widget_get_mapped(GTK_WIDGET(w))) {
+			// When the shadow comes back, some desktops make the window larger
+			// by it. So the size comes after that, and nobody sees it change.
+			gtk_widget_set_opacity(GTK_WIDGET(w), 0);
+			gtk_window_set_decorated(w, TRUE);
+			g_timeout_add(150, miniFull, a);
+			return G_SOURCE_REMOVE;
+		}
 		miniChange(w, a);
+		if (gtk_window_get_titlebar(w)) {
+			gtk_widget_set_opacity(GTK_WIDGET(w), 0);
+			g_signal_connect(w, "map", G_CALLBACK(miniMapped), g_memdup2(a, sizeof(*a)));
+		}
 		return miniEnd(a);
 	}
 	a->again = 5;

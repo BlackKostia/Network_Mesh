@@ -347,6 +347,16 @@ for (const x of ["devices", "internet", "more", "networks"]) {
   await sleep(300);
   shot("page-" + x);
 }
+// Android opens the page anew in the other colors, back on the same tab.
+for (const [theme, dark] of [["dark", true], ["light", false], ["", false]]) {
+  await js(`tab = "more"; draw(); chooseLook(); document.querySelectorAll('#sheet [role=radio]')[${["", "light", "dark"].indexOf(theme)}].click()`);
+  await sleep(3000);
+  await openApp();
+  const got = await js("JSON.stringify([look, document.documentElement.dataset.theme, tab])");
+  check("the look: " + (theme || "as the phone"), got === JSON.stringify([theme, dark ? "dark" : "light", "more"]) || (theme === "" && JSON.parse(got)[0] === ""), got);
+  shot("look-" + (theme || "phone"));
+}
+
 console.log("memory", memory(), "MB");
 
 // The user closes the app: the VPN stays.
