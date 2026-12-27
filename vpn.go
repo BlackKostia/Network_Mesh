@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -16,6 +17,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/netsetup"
 	"network-mesh/internal/vpn"
 )
 
@@ -39,8 +41,11 @@ func (w *window) watchVPNs() {
 }
 
 func declined(err error) error {
-	if errors.Is(err, elevate.ErrDeclined) {
+	switch {
+	case errors.Is(err, elevate.ErrDeclined):
 		return &config.Error{Code: "no_admin"}
+	case err != nil && strings.Contains(err.Error(), netsetup.ErrNotInstalled.Error()): // the administrator's part gives text
+		return &config.Error{Code: "not_installed"}
 	}
 	return err
 }
@@ -192,10 +197,20 @@ func (w *window) vpnList() *vpn.List {
 	return &out
 }
 
+func getVPN(id string) (vpn.Settings, error) {
+	s, err := vpn.Get(id)
+	return s, declined(err)
+}
+
+func vpnSecrets(id string) (vpn.Keys, error) {
+	k, err := vpn.Secrets(id)
+	return k, declined(err)
+}
+
 func (w *window) saveVPN(s vpn.Settings) error {
 	err := vpn.Save(s)
 	w.findVPNs()
-	return err
+	return declined(err)
 }
 
 func (w *window) confirmVPN(id string, keep bool) error {
@@ -205,7 +220,7 @@ func (w *window) confirmVPN(id string, keep bool) error {
 	}
 	err := vpn.Undo(id)
 	w.findVPNs()
-	return err
+	return declined(err)
 }
 
 func (w *window) zeroTier(args []string) ([]vpn.ZTNetwork, error) {

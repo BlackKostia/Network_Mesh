@@ -1283,7 +1283,7 @@ function siteForm(s, preset) {
     const p = state.profiles.find((p) => p.lastSuffix && host.endsWith("." + p.lastSuffix));
     if (p && !s && !preset && !net.touched) net.value = p.id;
   });
-  dialog(t(s ? "why_title" : "why_title_new"), [
+  dialog(t(s ? "w_title" : "w_title_new"), [
     field(t("w_url"), url, t("w_url_h")),
     field(t("w_net"), net),
     networks().length > 1 && field(t("w_backup"), sideSelect("backup", v.backup ?? "", "one", undefined, t("w_no_backup")), t("w_backup_h")),
