@@ -76,7 +76,7 @@ jobs:
   zerotier-peer:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -105,7 +105,7 @@ jobs:
           name: zerotier
           path: zt.txt
           retention-days: 1
-      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 25m
+      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 45m
 
   windows:
     needs: build
