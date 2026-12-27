@@ -101,6 +101,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
 	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
 		Quit:    w.quit,
+		Changes: changes,
 		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
 		Info: func() api.Info {
 			return api.Info{

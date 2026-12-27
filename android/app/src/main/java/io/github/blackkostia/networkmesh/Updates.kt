@@ -60,6 +60,7 @@ object Updates {
         val found = JSONObject(Core.call("update")).optJSONObject("ok")
         return JSONObject().put("version", BuildConfig.VERSION_NAME).put("auto", auto(c)).put("busy", busy).put("test", BuildConfig.DEBUG)
             .put("found", found ?: JSONObject.NULL).put("problem", problem ?: JSONObject.NULL)
+            .put("from", prefs(c).getString("news", null) ?: JSONObject.NULL)
     }
 
     /** Asks GitHub. Returns the error, or null. */
@@ -88,7 +89,10 @@ object Updates {
         val before = prefs(c).getString("version", null)
         if (before == BuildConfig.VERSION_NAME) return
         prefs(c).edit().putString("version", BuildConfig.VERSION_NAME).apply()
-        if (before != null) notify(c, c.getString(R.string.update_done, BuildConfig.VERSION_NAME), "", null)
+        if (before == null) return
+        // The pages say what is new since the version whose news the user has seen.
+        if (!prefs(c).contains("news")) prefs(c).edit().putString("news", before).apply()
+        notify(c, c.getString(R.string.update_done, BuildConfig.VERSION_NAME), "", null)
     }
 
     private fun notify(c: Context, title: String, text: String, action: String?) {

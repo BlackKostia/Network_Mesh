@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
             "update" -> {
                 val act = args.optString("act")
                 if (act == "auto") Updates.setAuto(this, args.getBoolean("on"))
+                if (act == "seen") Updates.prefs(this).edit().remove("news").apply()
                 if (act == "install" && mayInstall()) Updates.install(applicationContext)
                 val show = showUpdate
                 showUpdate = false

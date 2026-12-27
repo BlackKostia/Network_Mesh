@@ -550,3 +550,14 @@ dialog .body { display: contents; }
 .notices details { border-bottom: 1px solid var(--line); }
 .notices summary { display: flex; gap: 12px; align-items: baseline; padding: 7px 4px; cursor: pointer; }
 .notices pre { max-height: 300px; overflow: auto; margin: 0 0 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.changes { border-top: 1px solid var(--line); }
+.changes.one { border: 0; }
+.changes > details { border-bottom: 1px solid var(--line); }
+.changes > details > summary { padding: 10px 4px; color: inherit; }
+.changes summary h2 { display: inline; }
+.changes summary .tag { margin-left: 10px; padding: 2px 8px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); font-size: 12px; }
+.changes > details > div { margin: 0 4px 14px; }
+.changes ul { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
+.changes li { overflow-wrap: anywhere; }
+.changes .others ul { margin-top: 9px; }
