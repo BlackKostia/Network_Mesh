@@ -359,8 +359,8 @@ func Helper(args []string, out io.Writer) error {
 		return errors.Join(resumeTunnels(), resumeOpenVPN())
 	case len(args) == 1 && args[0] == "clear":
 		return errors.Join(clearTunnels(), clearOpenVPN())
-	case len(args) == 3 && args[0] == "edit":
-		return openEditing(args[1], args[2])
+	case len(args) == 3 && (args[0] == "edit" || args[0] == "editall" || args[0] == "keys"):
+		return openEditing(args[0], args[1], args[2])
 	case len(args) == 2 && args[0] == "add":
 		return addWireGuard(args[1])
 	case len(args) == 2 && args[0] == "addovpn":

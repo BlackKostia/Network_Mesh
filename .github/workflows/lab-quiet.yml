@@ -1,0 +1,48 @@
+# Experiment only, will be removed: a real Windows 11 that asks for confirmations.
+name: Lab quiet
+on:
+  push:
+    branches: [claude/project-thread-r1lal4]
+permissions:
+  contents: read
+concurrency:
+  group: lab-quiet
+  cancel-in-progress: true
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start Windows
+        run: |
+          ls -l /dev/kvm; df -h / /mnt; free -g; nproc
+          docker pull -q dockurr/windows
+      - name: Build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
+          mkdir -p oem shared
+          cp dist/network-mesh-setup-*.exe lab/* oem/
+          go run ./packaging/sign/check sign "$RUNNER_TEMP/key" dist/network-mesh-setup-*.exe > oem/proof.txt
+          GOOS=windows go test -c -tags headless -o oem/real.test.exe ./internal/engine
+          chmod 777 shared
+      - name: Windows
+        run: |
+          sudo mkdir -p /mnt/vm
+          docker run -d --name win -e VERSION=11 -e RAM_SIZE=10G -e CPU_CORES=4 -e DISK_SIZE=40G -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+            -v /mnt/vm:/storage -v "$PWD/oem:/oem" -v "$PWD/shared:/shared" --stop-timeout 5 dockurr/windows
+          for i in $(seq 480); do
+            [ -f shared/done.txt ] && break
+            [ $((i % 12)) = 0 ] && { date; docker logs --tail 2 win; tail -c 300 shared/log.txt 2>/dev/null; }
+            sleep 10
+          done
+          docker logs --tail 40 win || true
+          echo; echo ===== log; cat shared/log.txt
+          grep -q '^ok' shared/done.txt

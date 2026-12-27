@@ -16,21 +16,28 @@ func ask(id string, o order) (answer, error) {
 	if _, ours := findOwnOpenVPN(name); m != "wg" && !(m == "ovpn" && ours) {
 		return answer{}, errUnknown
 	}
-	s, err := begun(id)
+	key := id
+	if o.Do == "keys" {
+		if s := sessionOf(id); s == nil || !s.all {
+			key += onlyKeys
+		}
+	}
+	s, err := begun(key)
 	if err != nil {
 		return answer{}, err
 	}
-	a, err := s.ask(id, o)
+	a, err := s.ask(key, o)
 	if err == errGone {
-		if s, err = begun(id); err == nil {
-			a, err = s.ask(id, o)
+		if s, err = begun(key); err == nil {
+			a, err = s.ask(key, o)
 		}
 	}
 	return a, err
 }
 
-// Get reads the settings of a connection. The administrator has to
-// allow it, once for as long as the user works on them.
+// Get reads the settings of a connection. If the installed program may not do it
+// by itself, the administrator has to allow it, once for as long as the user
+// works on them.
 func Get(id string) (Settings, error) {
 	a, err := ask(id, order{Do: "get"})
 	if err != nil || a.Settings == nil {
@@ -39,7 +46,7 @@ func Get(id string) (Settings, error) {
 	return *a.Settings, nil
 }
 
-// Secrets reads its keys.
+// Secrets reads its keys. The administrator has to allow it.
 func Secrets(id string) (Keys, error) {
 	a, err := ask(id, order{Do: "keys"})
 	if err != nil || a.Keys == nil {
