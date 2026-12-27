@@ -58,3 +58,47 @@ func TestPaths(t *testing.T) {
 		}
 	}
 }
+
+// Whoever can turn a link in a user's folder must not choose programs of others.
+func TestTurnedLink(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(folder(windows.FOLDERID_ProgramFiles), "Windows Defender")
+	if _, err := os.Stat(other); err != nil {
+		other = filepath.Join(folder(windows.FOLDERID_ProgramFiles), "Internet Explorer")
+	}
+	mine, link := filepath.Join(dir, "mine"), filepath.Join(dir, "link")
+	if err := os.Mkdir(mine, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mine, "x.exe"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	turn := func(to string) {
+		os.Remove(link)
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, to).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	turn(mine)
+	path := filepath.Join(link, "x.exe")
+	if !Stays(path) {
+		t.Error("a link within the user's folder is refused")
+	}
+	w := NewWatch(path)
+	defer w.Close()
+	if l := w.Files(); !slices.ContainsFunc(l, func(f string) bool { return strings.EqualFold(f, Real(path)) }) {
+		t.Errorf("%q is not in %q", Real(path), l)
+	}
+	turn(other)
+	if Stays(path) {
+		t.Errorf("%q leads to %q", path, Real(path))
+	}
+	for _, f := range w.Files() {
+		if Under(other, f) || Under(other, Real(f)) && Real(f) != Real(path) {
+			t.Errorf("%q is a program of others", f)
+		}
+	}
+	if u := Real(dir); zone(dir) != zone(u) || zone(u) == "" {
+		t.Errorf("%q is in %q, %q in %q", dir, zone(dir), u, zone(u))
+	}
+}

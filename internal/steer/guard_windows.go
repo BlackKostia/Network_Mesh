@@ -32,7 +32,7 @@ func (g Guarded) Equal(o Guarded) bool {
 const perRule = 100
 
 // Guard replaces the guarded programs. Without any, nothing is left in Windows.
-func Guard(programs []Guarded) error {
+func Guard(programs []Guarded) (err error) {
 	s, err := wf.New(&wf.Options{Name: "Network_Mesh"})
 	if err != nil {
 		return err
@@ -52,6 +52,14 @@ func Guard(programs []Guarded) error {
 		s.AddProvider(&wf.Provider{ID: guardProvider, Name: "Network_Mesh", Persistent: true}) // may be there
 		s.AddSublayer(&wf.Sublayer{ID: guardLayer, Name: "Network_Mesh: programs with a way of their own", Provider: guardProvider, Persistent: true, Weight: 0xfff0})
 	}
+	var added []wf.RuleID
+	defer func() {
+		if err != nil { // or each try would leave more of them
+			for _, id := range added {
+				s.DeleteRule(id)
+			}
+		}
+	}()
 	for _, p := range programs {
 		var apps []*wf.Match // any of them
 		for _, f := range p.Files {
@@ -64,11 +72,14 @@ func Guard(programs []Guarded) error {
 			}
 		}
 		for some := range slices.Chunk(apps, perRule) {
-			if err := guard(s, some, p.Adapters); err != nil {
+			ids, err := guard(s, some, p.Adapters)
+			added = append(added, ids...)
+			if err != nil {
 				return err
 			}
 		}
 	}
+	added = nil              // they are complete, so they stay whatever comes
 	for _, id := range old { // only now, so that there is no gap
 		if err := s.DeleteRule(id); err != nil {
 			return err
@@ -81,16 +92,20 @@ func Guard(programs []Guarded) error {
 	return nil
 }
 
-func guard(s *wf.Session, apps []*wf.Match, adapters []uint64) error {
+func guard(s *wf.Session, apps []*wf.Match, adapters []uint64) (added []wf.RuleID, err error) {
 	add := func(l wf.LayerID, name string, weight uint64, action wf.Action, more ...*wf.Match) error {
 		id, err := windows.GenerateGUID()
 		if err != nil {
 			return err
 		}
-		return s.AddRule(&wf.Rule{
+		err = s.AddRule(&wf.Rule{
 			ID: wf.RuleID(id), Name: "Network_Mesh: " + name, Layer: l, Sublayer: guardLayer, Provider: guardProvider, Persistent: true,
 			Weight: weight, Action: action, Conditions: append(slices.Clone(apps), more...),
 		})
+		if err == nil {
+			added = append(added, wf.RuleID(id))
+		}
+		return err
 	}
 	for _, l := range []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthRecvAcceptV6} {
 		self := netip.MustParsePrefix("127.0.0.0/8")
@@ -98,16 +113,16 @@ func guard(s *wf.Session, apps []*wf.Match, adapters []uint64) error {
 			self = netip.MustParsePrefix("::1/128")
 		}
 		if err := add(l, "this computer", 3, wf.ActionPermit, &wf.Match{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypeEqual, Value: self}); err != nil {
-			return err
+			return added, err
 		}
 		for _, a := range adapters {
 			if err := add(l, "its own way", 2, wf.ActionPermit, &wf.Match{Field: wf.FieldIPLocalInterface, Op: wf.MatchTypeEqual, Value: a}); err != nil {
-				return err
+				return added, err
 			}
 		}
 		if err := add(l, "no other way", 1, wf.ActionBlock); err != nil {
-			return err
+			return added, err
 		}
 	}
-	return nil
+	return added, nil
 }

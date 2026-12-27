@@ -56,6 +56,43 @@ func Under(dir, path string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, `\`)+`\`)
 }
 
+// zone tells which part of the computer a path is in. Different people may
+// change different parts: the folder of one user, that of a program in
+// ProgramData, those of installed programs, Windows, and the rest.
+func zone(path string) string {
+	parts := strings.Split(path, `\`)
+	for n := min(len(parts), 4); n > 2; n-- { // the names may be short ones
+		p, err := windows.UTF16PtrFromString(strings.Join(parts[:n], `\`))
+		if err != nil {
+			break
+		}
+		b := make([]uint16, 1<<15)
+		if got, err := windows.GetLongPathName(p, &b[0], uint32(len(b))); err == nil && got > 0 && got < uint32(len(b)) {
+			path = strings.Join(append([]string{windows.UTF16ToString(b[:got])}, parts[n:]...), `\`)
+			break
+		}
+	}
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_Windows, windows.FOLDERID_ProgramFiles, windows.FOLDERID_ProgramFilesX86, windows.FOLDERID_ProgramFilesX64} {
+		if f := folder(id); Under(f, path) {
+			return strings.ToLower(f)
+		}
+	}
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_UserProfiles, windows.FOLDERID_ProgramData} {
+		if f := folder(id); Under(f, path) {
+			rest, _, _ := strings.Cut(strings.TrimPrefix(path[len(f):], `\`), `\`)
+			return strings.ToLower(filepath.Join(f, rest))
+		}
+	}
+	return ""
+}
+
+// Stays reports whether a path leads to a place in its own part of the
+// computer. Whoever can turn a link in one part must not decide about
+// programs in another.
+func Stays(path string) bool { return staysAt(path, Real(path)) }
+
+func staysAt(path, real string) bool { return zone(path) == zone(real) }
+
 // Real returns the path under which Windows knows a running program: without
 // links and without short names such as RUNNER~1.
 func Real(path string) string {
@@ -195,7 +232,12 @@ func (w *Watch) Close() {
 // now and then.
 func (w *Watch) Files() []string {
 	real := Real(w.path)
+	stays := staysAt(w.path, real)
 	w.mu.Lock()
+	if !stays { // a link was turned to programs of others
+		defer w.mu.Unlock()
+		return w.files
+	}
 	if real != w.real {
 		w.turn(real)
 	}

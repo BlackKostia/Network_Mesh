@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,6 +35,9 @@ const (
 	// lastResort is the metric of a route that nothing takes by itself. Windows
 	// lets a socket use an adapter only if the adapter leads to the address.
 	lastResort = 9000
+	// The app repeats its order twice a minute. One that is silent for longer
+	// hangs, and must not hold up the whole computer.
+	silence = 2 * time.Minute
 )
 
 var (
@@ -155,6 +159,10 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 			if err != nil {
 				return
 			}
+			if !fromApp(c) {
+				c.Close()
+				continue
+			}
 			h.servePrograms(c, luid, g)
 		}
 	})
@@ -173,6 +181,22 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 	h.drop()
 	wg.Wait()
 	return nil
+}
+
+// fromApp reports whether a program of the same folder, which only
+// administrators can change, is at the other end of a pipe. The
+// traffic of the whole computer goes there, not only that of one user.
+func fromApp(c net.Conn) bool {
+	p, ok := c.(interface{ Fd() uintptr })
+	if !ok {
+		return false
+	}
+	var pid uint32
+	if windows.GetNamedPipeClientProcessId(windows.Handle(p.Fd()), &pid) != nil {
+		return false
+	}
+	own, err := os.Executable()
+	return err == nil && strings.EqualFold(filepath.Dir(steer.Path(pid)), filepath.Dir(steer.Real(own)))
 }
 
 // guards keeps the rules of Windows up to date. A program that updates itself
@@ -344,12 +368,15 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			r.luid.DeleteRoute(r.dst, r.next)
 		}
 	}()
-	o := ProgramsOrder{Idle: true}
+	o, heard := ProgramsOrder{Idle: true}, time.Now()
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	for {
 		select {
 		case <-tick.C:
+			if time.Since(heard) > silence {
+				o.Idle = true
+			}
 		case b, ok := <-orders:
 			if !ok {
 				return
@@ -358,7 +385,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			if json.Unmarshal(b, &next) != nil {
 				continue
 			}
-			o = next
+			o, heard = next, time.Now()
 			g.keep(o.Programs)
 			g.sync()
 		}

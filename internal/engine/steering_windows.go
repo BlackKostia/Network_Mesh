@@ -78,6 +78,9 @@ func steeredPrograms(c config.Config) []netsetup.Program {
 	var out []netsetup.Program
 	for _, p := range c.Programs {
 		path := programFile(p)
+		if path != "" && !fromStore(path) && !steer.Stays(path) {
+			path = steer.Real(path) // the administrator shall see what it is about
+		}
 		if path == "" || fromStore(path) || slices.ContainsFunc(out, func(o netsetup.Program) bool { return strings.EqualFold(o.Path, path) }) {
 			continue
 		}
@@ -235,6 +238,10 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 	}
 	g := &m.steering
 	file := steer.Path(pid)
+	same := func() bool { return true }
+	if network == "udp" {
+		same = stillOwner(src, dst, pid)
+	}
 	r, ok := g.ruleOf(file)
 	if !ok {
 		index := netsetup.Usual(dst.Addr())
@@ -244,12 +251,12 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		w := wayThrough(int(index))
 		w.Valid = func() bool {
 			_, ruled := g.ruleOf(file)
-			return !ruled && (network == "tcp" || netsetup.Usual(dst.Addr()) == index)
+			return !ruled && same() && (network == "tcp" || netsetup.Usual(dst.Addr()) == index)
 		}
 		return w
 	}
 	cnt := m.programs.counters(r.id)
-	w := &steer.Way{Valid: func() bool { now, ok := g.ruleOf(file); return ok && now == r }}
+	w := &steer.Way{Valid: func() bool { now, ok := g.ruleOf(file); return ok && now == r && same() }}
 	w.Dial = func(ctx context.Context, dst netip.AddrPort) (net.Conn, error) {
 		c, err := m.dialProgram(ctx, r.id, "tcp", dst.Addr().String(), dst.Port())
 		cnt.setErr(err)
@@ -280,6 +287,22 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		return &countedPackets{PacketConn: c, cnt: cnt}, nil
 	}
 	return w
+}
+
+// stillOwner reports whether a UDP port belongs to the same process as before.
+// Another program may get the port soon after, and must not get its way too.
+// Asking for each packet would take too long.
+func stillOwner(src, dst netip.AddrPort, pid uint32) func() bool {
+	var mu sync.Mutex
+	asked, yes := time.Now(), true
+	return func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if yes && time.Since(asked) > time.Second {
+			asked, yes = time.Now(), steer.Owner("udp", src, dst) == pid
+		}
+		return yes
+	}
 }
 
 // wayThrough uses one adapter whatever the routes say.

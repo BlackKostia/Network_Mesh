@@ -172,6 +172,9 @@ func HelperArg(arg string) error {
 	}
 	defer m.Disconnect()
 	if err := removeService(m); err != nil {
+		if arg == "remove" { // nobody would come back to free the programs
+			err = errors.Join(err, steer.Guard(nil))
+		}
 		return err
 	}
 	resetForwarding() // if the service could not
@@ -237,7 +240,8 @@ func HelperArg(arg string) error {
 		}
 	}
 	k.DeleteValue(planValue)
-	return errors.Join(errors.New("the network adapter did not appear"), removeService(m))
+	// Without the plan nothing would ever take the rules of the guard away.
+	return errors.Join(errors.New("the network adapter did not appear"), removeService(m), steer.Guard(nil))
 }
 
 func removeService(m *mgr.Mgr) error {
@@ -364,6 +368,8 @@ func hold(stop <-chan struct{}) error {
 	}
 	if len(a.Plan.Programs) > 0 {
 		parts = append(parts, holdPrograms)
+	} else { // nobody else would free a program whose rule is gone
+		go retry(func() error { return steer.Guard(nil) })
 	}
 	end, done := make(chan struct{}), make(chan error, len(parts))
 	for _, f := range parts {
