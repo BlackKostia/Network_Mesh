@@ -213,14 +213,18 @@ func Find([]string) List {
 	}
 	mine, mineOnly := owned()
 	for _, n := range mine {
-		out.VPNs = append(out.VPNs, wg(ownService, n, slices.Contains(mineOnly, n)))
+		v := wg(ownService, n, slices.Contains(mineOnly, n))
+		_, v.Twin = state(wgService + n)
+		out.VPNs = append(out.VPNs, v)
 	}
 	services := wireguardServices()
 	shown := slices.Clone(mine)
 	if hasWireGuard() {
 		names, ok := scanned()
 		for n, file := range services { // whatever is on needs no scan
-			if inWireGuardDir(file) && !hasName(names, n) {
+			if !inWireGuardDir(file) { // shown below, whatever else has its name
+				names = slices.DeleteFunc(names, func(x string) bool { return strings.EqualFold(x, n) })
+			} else if !hasName(names, n) {
 				names = append(names, n)
 			}
 		}
@@ -265,9 +269,31 @@ func Find([]string) List {
 			out.VPNs = append(out.VPNs, v)
 		}
 	}
+	markQuiet(out.VPNs)
 	out.VPNs = sorted(out.VPNs)
 	out.Needs = needsHere(out.VPNs)
 	return out
+}
+
+// markQuiet finds the WireGuard connections through which nothing has come back.
+// WireGuard counts as on even if its server is gone.
+func markQuiet(l []VPN) {
+	var devs []string
+	for _, v := range l {
+		if v.Kind == "WireGuard" {
+			devs = append(devs, v.Devs...)
+		}
+	}
+	if devs == nil {
+		return
+	}
+	for _, c := range netsetup.Counters(devs) {
+		if c.In == 0 && c.Out > 0 {
+			for i := range l {
+				l[i].Quiet = l[i].Quiet || l[i].Kind == "WireGuard" && slices.Contains(l[i].Devs, c.Name)
+			}
+		}
+	}
 }
 
 // Scan asks the administrator to find configurations in protected folders. They
@@ -384,6 +410,8 @@ func Helper(args []string, out io.Writer) error {
 		return addOpenVPN(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && args[0] == "alone":
+		return endTwin(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
@@ -425,15 +453,24 @@ func Helper(args []string, out io.Writer) error {
 // WireGuard encrypts the files in its folder whenever its own window is open.
 var wireguardSuffixes = []string{".conf.dpapi", ".conf"}
 
+// wireguardFile returns the file of a connection that can be managed here. One
+// that a service has from another folder is not: see serviceFile.
 func wireguardFile(name string) string {
-	for _, dir := range []string{ownDir(), wireguardDir()} {
+	in := func(dir string) string {
 		for _, suffix := range wireguardSuffixes {
 			if f := filepath.Join(dir, name+suffix); exists(f) {
 				return f
 			}
 		}
+		return ""
 	}
-	return ""
+	if f := in(ownDir()); f != "" {
+		return f
+	}
+	if file, there := serviceFile(name); there && !inWireGuardDir(file) {
+		return ""
+	}
+	return in(wireguardDir())
 }
 
 // scan leaves the names of the WireGuard connections for Find.
@@ -474,6 +511,20 @@ func wireguardServices() map[string]string {
 		}
 	}
 	return out
+}
+
+// serviceFile returns the file that the official program's service for a
+// connection has, and whether there is such a service.
+func serviceFile(name string) (file string, there bool) {
+	if there, _ = state(wgService + name); !there {
+		return "", false
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "", true
+	}
+	defer windows.CloseServiceHandle(m)
+	return tunnelFile(commandOf(m, wgService+name)), true
 }
 
 // commandOf returns the command line of a service.
@@ -600,7 +651,7 @@ func remove(id string) error {
 		return errUnknown
 	}
 	if wireguardFile(name) == "" { // the file stays with whoever made the service
-		if wireguardServices()[name] == "" {
+		if file, _ := serviceFile(name); file == "" {
 			return errUnknown
 		}
 		return errors.Join(switchService(wgService+name, false), deleteService(wgService+name))

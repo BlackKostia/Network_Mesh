@@ -20,6 +20,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
 	"network-mesh/internal/netsetup"
 )
 
@@ -100,6 +101,30 @@ func serviceOf(name string) string {
 		return ownService + name
 	}
 	return wgService + name
+}
+
+// EndTwin removes the service of another program that runs a connection of ours a
+// second time. Both have the same key, so the server answers now the one, now the
+// other. The file of that service stays.
+func EndTwin(exe, id string) error {
+	_, err := elevate.Run(exe, "helper", "vpn", "alone", id)
+	return coded(err)
+}
+
+func endTwin(id string) error {
+	m, name := split(id)
+	if m != "wg" || !nameRE.MatchString(name) || !isOwned(name) {
+		return errUnknown
+	}
+	if there, _ := state(wgService + name); there {
+		if err := errors.Join(switchService(wgService+name, false), deleteService(wgService+name)); err != nil {
+			return err
+		}
+	}
+	if _, on := state(ownService + name); !on {
+		return nil
+	}
+	return restartWireGuard(name) // it may have started without its address
 }
 
 func hasWireGuard() bool { return exists(programFiles("WireGuard", "wireguard.exe")) }

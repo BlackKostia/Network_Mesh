@@ -781,6 +781,18 @@ func TestRealWireGuardService(t *testing.T) {
 	if v, there := find(); !there || !v.On || v.Edit || !v.Remove || v.Auto != "yes" || !slices.Equal(v.Devs, []string{name}) {
 		t.Errorf("running: %+v %v", v, there)
 	}
+	// Any program can change this file, so the protection must not follow it.
+	if w, err := vpn.WayOf(id); err != nil || !w.ByUser || len(w.Servers) != 1 {
+		t.Errorf("its way: %+v %v", w, err)
+	}
+	// Another one with this name in the program's folder changes nothing.
+	wireguard(t, name, "10.67.1")
+	if _, err := vpn.Scan(exe); err != nil {
+		t.Fatal(err)
+	}
+	if v, there := find(); !there || v.Edit {
+		t.Errorf("beside one of the official program: %+v %v", v, there)
+	}
 	for _, on := range []bool{false, true} {
 		if err := vpn.Set(exe, id, on); err != nil {
 			t.Fatal(on, err)
@@ -794,9 +806,9 @@ func TestRealWireGuardService(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone = true
-	eventually(t, "removed", func() error {
-		if v, there := find(); there {
-			return fmt.Errorf("%+v", v)
+	eventually(t, "only the one of the official program is left", func() error {
+		if v, there := find(); !there || v.On || !v.Edit {
+			return fmt.Errorf("%+v %v", v, there)
 		}
 		return nil
 	})
@@ -807,10 +819,47 @@ func TestRealWireGuardService(t *testing.T) {
 	// One of the official program is there without a search too.
 	wireguard(t, name, "10.67.0")
 	service("/installtunnelservice", `C:\Program Files\WireGuard\Data\Configurations\`+name+".conf")
-	defer vpn.Remove(id)
-	if v, there := find(); !there || !v.Edit || !v.Open {
+	if v, there := find(); !there || !v.On || !v.Edit || !v.Open {
 		t.Errorf("of the official program: %+v %v", v, there)
 	}
+	if err := vpn.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+
+	// The same one in this program and as a service.
+	_, file = farWireGuard(t, name, "10.67.0")
+	if got, err := vpn.Import(file); err != nil || got != id {
+		t.Fatal(got, err)
+	}
+	defer vpn.Remove(id)
+	if v, _ := find(); v.Twin {
+		t.Errorf("alone: %+v", v)
+	}
+	service("/installtunnelservice", file)
+	gone = false
+	if err := vpn.Set(exe, id, true); err != nil {
+		t.Log("beside the service:", err)
+	}
+	if v, _ := find(); !v.Twin {
+		t.Errorf("twice: %+v", v)
+	}
+	if err := vpn.EndTwin(exe, id); err != nil {
+		t.Fatal(err)
+	}
+	gone = true
+	if err := vpn.Set(exe, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := find(); v.Twin || !v.On {
+		t.Errorf("alone again: %+v", v)
+	}
+	expect(t, "alone again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
+	eventually(t, "something came back", func() error {
+		if v, _ := find(); v.Quiet {
+			return fmt.Errorf("%+v", v)
+		}
+		return nil
+	})
 }
 
 // TestRealForwarding makes sure that a bridge opens its device to a network of

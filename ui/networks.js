@@ -225,6 +225,8 @@ function networkDetails(n) {
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
     x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "vq_enter"), () => answerVPN(x)))),
     x?.wait && !x.asks && note("", t("vq_wait")),
+    x?.twin && note("warn", h("p", {}, t("v_twin")), h("div", { className: "row" }, h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnalone", { id: x.id }) }, t("v_twin_b")))),
+    on && !x?.twin && quietLong(x) && note("", t("v_quiet")),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
       h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
@@ -249,6 +251,14 @@ function networkDetails(n) {
 }
 let detailsOpen = false;
 
+// quietLong waits a while before it says that nothing comes back, because a
+// connection that has just started is quiet too.
+const quietSince = {};
+function quietLong(x) {
+  if (!x?.quiet) { if (x) delete quietSince[x.id]; return false; }
+  return Date.now() - (quietSince[x.id] ||= Date.now()) > 20000;
+}
+
 // onlyRow leaves a VPN to chosen programs, so that a second one can work too.
 function onlyRow(x) {
   const sw = toggle("only:" + x.id, !!x.only, (on) => vpnAct(x.id, "host/vpnonly", { id: x.id, enabled: on }), t("v_only"));
@@ -256,6 +266,7 @@ function onlyRow(x) {
   const mine = state.programs.filter((p) => vpnOf(p.net)?.id === x.id);
   return h("section", { className: "tile block" }, h("div", { className: "row" },
     h("div", { className: "grow" }, h("strong", {}, t("v_only")), h("div", { className: "dim small" }, t(x.only ? "v_only_on" : "v_only_t"))), sw),
+  x.only && mine.some((p) => /[\\/](cmd|powershell|pwsh|windowsterminal|wt)\.exe(["\s]|$)/i.test(p.command)) && h("p", { className: "small dim" }, t("v_only_shell")),
   x.only && h("p", { className: "small" }, mine.length ? t("v_only_list", mine.map((p) => p.name).join(", ")) : t("v_only_none"), " ",
     h("button", { className: "link", onclick: () => go("access") }, t("v_only_choose"))));
 }

@@ -136,6 +136,8 @@ type DesktopHost struct {
 type VPNHost struct {
 	Set  func(id string, on bool) error
 	Only func(id string, on bool) error // leaves it to chosen programs
+	// Alone ends the second one of a connection that runs twice.
+	Alone func(id string) error
 	// Answer gives a connection what its server asks for, and Forget drops the
 	// login that it remembers.
 	Answer func(id string, a ovpn.Answer) error
@@ -298,6 +300,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
 		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
+		post(mux, "host/vpnalone", func(r *http.Request, in idInput) (any, error) { return nil, v.Alone(in.ID) })
 		post(mux, "host/vpnanswer", func(r *http.Request, in struct {
 			ID string
 			ovpn.Answer

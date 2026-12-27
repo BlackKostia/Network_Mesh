@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"golang.zx2c4.com/wireguard/windows/conf/dpapi"
 )
@@ -38,18 +40,29 @@ func WayOf(id string) (Way, error) {
 	if m != "wg" || !nameRE.MatchString(name) {
 		return Way{}, errUnknown
 	}
-	file := wireguardFile(name)
+	file, others := wireguardFile(name), false
 	if file == "" {
-		file = wireguardServices()[name]
+		file, _ = serviceFile(name)
+		if others = true; !localRE.MatchString(file) { // another computer could keep us waiting
+			return Way{}, errUnknown
+		}
 	}
-	b, err := os.ReadFile(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return Way{}, err
 	}
-	if filepath.Ext(file) == ".dpapi" {
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	if err != nil {
+		return Way{}, err
+	}
+	if strings.EqualFold(filepath.Ext(file), ".dpapi") {
 		if b, err = dpapi.Decrypt(b, name); err != nil {
 			return Way{}, err
 		}
 	}
-	return Way{Devs: []string{name}, Servers: wireguardServers(string(b))}, nil
+	return Way{Devs: []string{name}, Servers: wireguardServers(string(b)), ByUser: others}, nil
 }
+
+// localRE is a whole path on a drive.
+var localRE = regexp.MustCompile(`^[A-Za-z]:\\[^:]+$`)

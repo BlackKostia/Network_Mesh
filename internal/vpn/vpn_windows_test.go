@@ -45,6 +45,14 @@ func TestTunnelFile(t *testing.T) {
 	}
 }
 
+func TestLocalPath(t *testing.T) {
+	for path, want := range map[string]bool{`D:\vpn\home.conf`: true, `\\server\vpn\home.conf`: false, `\\?\UNC\server\x.conf`: false, `home.conf`: false, `D:home.conf`: false, `D:\a.conf:b.conf`: false, ``: false} {
+		if localRE.MatchString(path) != want {
+			t.Errorf("%s: %v", path, !want)
+		}
+	}
+}
+
 func TestOnlyAdmins(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.conf")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
