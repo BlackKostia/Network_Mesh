@@ -46,3 +46,11 @@ func TestBegin(t *testing.T) {
 		}
 	}
 }
+
+func TestOfTunnel(t *testing.T) {
+	for adapter, want := range map[string]bool{"home": true, "Home": true, "home 2": true, "home 2 3": false, "home2": false, "my home": false, "hxme": false} {
+		if got := ofTunnel(adapter, "home"); got != want {
+			t.Errorf("%s: %v", adapter, got)
+		}
+	}
+}

@@ -315,6 +315,7 @@ func RunTunnel(name string) error {
 		return errUnknown
 	}
 	conf.PresetRootDirectory(ownDir())
+	removeLeftovers(name)
 	return tunnel.Run(wireguardFile(name))
 }
 
