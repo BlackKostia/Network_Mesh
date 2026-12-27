@@ -213,18 +213,39 @@ func Find([]string) List {
 	}
 	mine, mineOnly := owned()
 	for _, n := range mine {
-		out.VPNs = append(out.VPNs, wg(ownService, n, slices.Contains(mineOnly, n)))
+		v := wg(ownService, n, slices.Contains(mineOnly, n))
+		v.Twin = twin(n)
+		out.VPNs = append(out.VPNs, v)
 	}
+	services := wireguardServices()
+	shown := slices.Clone(mine)
 	if hasWireGuard() {
 		names, ok := scanned()
+		for n, file := range services { // whatever is on needs no scan
+			if !inWireGuardDir(file) { // shown below, whatever else has its name
+				names = slices.DeleteFunc(names, func(x string) bool { return strings.EqualFold(x, n) })
+			} else if !hasName(names, n) {
+				names = append(names, n)
+			}
+		}
 		only := registered(onlyValue)
 		out.Hidden = !ok
 		for _, n := range names {
-			if nameRE.MatchString(n) && !slices.Contains(mine, n) {
+			if nameRE.MatchString(n) && !hasName(mine, n) {
 				v := wg(wgService, n, slices.Contains(only, n))
 				v.Open = true
 				out.VPNs = append(out.VPNs, v)
+				shown = append(shown, n)
 			}
+		}
+	}
+	for n, file := range services {
+		if nameRE.MatchString(n) && !hasName(shown, n) {
+			v := wg(wgService, n, false)
+			// Its file belongs to whoever made the service. If the service does
+			// not name one, it is a part of another program.
+			v.Edit, v.CanOnly, v.Remove = false, false, file != ""
+			out.VPNs = append(out.VPNs, v)
 		}
 	}
 	for _, o := range ownOpenVPNs() {
@@ -248,9 +269,31 @@ func Find([]string) List {
 			out.VPNs = append(out.VPNs, v)
 		}
 	}
+	markQuiet(out.VPNs)
 	out.VPNs = sorted(out.VPNs)
 	out.Needs = needsHere(out.VPNs)
 	return out
+}
+
+// markQuiet finds the WireGuard connections through which nothing has come back.
+// WireGuard counts as on even if its server is gone.
+func markQuiet(l []VPN) {
+	var devs []string
+	for _, v := range l {
+		if v.Kind == "WireGuard" {
+			devs = append(devs, v.Devs...)
+		}
+	}
+	if devs == nil {
+		return
+	}
+	for _, c := range netsetup.Counters(devs) {
+		if c.In == 0 && c.Out > 0 {
+			for i := range l {
+				l[i].Quiet = l[i].Quiet || l[i].Kind == "WireGuard" && slices.Contains(l[i].Devs, c.Name)
+			}
+		}
+	}
 }
 
 // Scan asks the administrator to find configurations in protected folders. They
@@ -367,6 +410,8 @@ func Helper(args []string, out io.Writer) error {
 		return addOpenVPN(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && args[0] == "alone":
+		return endTwin(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
@@ -408,15 +453,24 @@ func Helper(args []string, out io.Writer) error {
 // WireGuard encrypts the files in its folder whenever its own window is open.
 var wireguardSuffixes = []string{".conf.dpapi", ".conf"}
 
+// wireguardFile returns the file of a connection that can be managed here. One
+// that a service has from another folder is not: see serviceFile.
 func wireguardFile(name string) string {
-	for _, dir := range []string{ownDir(), wireguardDir()} {
+	in := func(dir string) string {
 		for _, suffix := range wireguardSuffixes {
 			if f := filepath.Join(dir, name+suffix); exists(f) {
 				return f
 			}
 		}
+		return ""
 	}
-	return ""
+	if f := in(ownDir()); f != "" {
+		return f
+	}
+	if file, there := serviceFile(name); there && !inWireGuardDir(file) {
+		return ""
+	}
+	return in(wireguardDir())
 }
 
 // scan leaves the names of the WireGuard connections for Find.
@@ -438,6 +492,81 @@ func scan() error {
 	return k.SetStringsValue("WireGuard", names)
 }
 
+// wireguardServices returns the file of each connection that has a service of
+// the official program, or of another one that names them in the same way.
+// Everybody may ask for this. The file can be anywhere, and the text is empty if
+// the service does not tell it.
+func wireguardServices() map[string]string {
+	h, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT|windows.SC_MANAGER_ENUMERATE_SERVICE)
+	if err != nil {
+		return nil
+	}
+	m := mgr.Mgr{Handle: h}
+	defer m.Disconnect()
+	names, _ := m.ListServices()
+	out := map[string]string{}
+	for _, service := range names {
+		if len(service) > len(wgService) && strings.EqualFold(service[:len(wgService)], wgService) {
+			out[service[len(wgService):]] = tunnelFile(commandOf(h, service))
+		}
+	}
+	return out
+}
+
+// serviceFile returns the file that the official program's service for a
+// connection has, and whether there is such a service.
+func serviceFile(name string) (file string, there bool) {
+	if there, _ = state(wgService + name); !there {
+		return "", false
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "", true
+	}
+	defer windows.CloseServiceHandle(m)
+	return tunnelFile(commandOf(m, wgService+name)), true
+}
+
+// commandOf returns the command line of a service.
+func commandOf(m windows.Handle, service string) string {
+	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(service), windows.SERVICE_QUERY_CONFIG)
+	if err != nil {
+		return ""
+	}
+	s := mgr.Service{Name: service, Handle: h}
+	defer s.Close()
+	c, err := s.Config()
+	if err != nil {
+		return ""
+	}
+	return c.BinaryPathName
+}
+
+// tunnelFile finds the file in the command line of a tunnel's service.
+func tunnelFile(command string) string {
+	words, err := windows.DecomposeCommandLine(command)
+	if err != nil {
+		return ""
+	}
+	for _, w := range slices.Backward(words) {
+		for _, suffix := range wireguardSuffixes {
+			if len(w) > len(suffix) && strings.EqualFold(w[len(w)-len(suffix):], suffix) {
+				return w
+			}
+		}
+	}
+	return ""
+}
+
+func inWireGuardDir(file string) bool {
+	return file != "" && strings.EqualFold(filepath.Dir(file), wireguardDir())
+}
+
+// hasName compares as Windows does.
+func hasName(names []string, name string) bool {
+	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+}
+
 // addWireGuard copies a configuration to where only the administrator and the
 // system can read it.
 func addWireGuard(path string) error {
@@ -449,7 +578,7 @@ func addWireGuard(path string) error {
 	if err := checkWireGuard(name, string(b)); err != nil {
 		return err
 	}
-	if wireguardFile(name) != "" {
+	if there, _ := state(wgService + name); there || wireguardFile(name) != "" {
 		return fmt.Errorf("%s: %s", taken, name)
 	}
 	exe, err := installed()
@@ -518,8 +647,14 @@ func remove(id string) error {
 			}
 		}
 	}
-	if m != "wg" || wireguardFile(name) == "" {
+	if m != "wg" {
 		return errUnknown
+	}
+	if wireguardFile(name) == "" { // the file stays with whoever made the service
+		if file, _ := serviceFile(name); file == "" {
+			return errUnknown
+		}
+		return errors.Join(switchService(wgService+name, false), deleteService(wgService+name))
 	}
 	if there, _ := state(serviceOf(name)); there {
 		if err := stopWireGuard(name); err != nil {
