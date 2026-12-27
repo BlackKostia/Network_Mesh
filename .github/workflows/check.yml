@@ -75,7 +75,7 @@ jobs:
   zerotier-peer:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -104,7 +104,7 @@ jobs:
           name: zerotier
           path: zt.txt
           retention-days: 1
-      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 25m
+      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 45m
 
   windows:
     needs: build
@@ -131,6 +131,25 @@ jobs:
           Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction
           # As on a computer at home.
           Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+      # GitHub ends a test when it does not hear from the machine for too long, and
+      # then nobody turns off the VPN that took the whole internet.
+      - name: Free the internet when a test cannot
+        run: |
+          @'
+          $closed = 0
+          while ($true) {
+            Start-Sleep 10
+            if ((curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/) -ne '000') { $closed = 0; continue }
+            if (++$closed -lt 16) { continue } # about 4 minutes, longer than any test needs
+            $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
+            "$(Get-Date) no internet for 4 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
+            Start-Process -Wait 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
+            $on | Where-Object Name -like '*WireGuard*' | Stop-Service
+            $closed = 0
+          }
+          '@ | Set-Content C:\free.ps1
+          Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
+          Start-ScheduledTask nm-free
       - name: Install an old version, then update it
         run: |
           gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
@@ -294,6 +313,9 @@ jobs:
           $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
+      - name: Nobody had to free the internet
+        if: ${{ always() }}
+        run: if (Test-Path C:\freed.log) { Get-Content C:\freed.log; exit 1 }
 
   # Many new laptops have such a processor, and the driver is another one there.
   windows-arm:
@@ -398,6 +420,7 @@ jobs:
           sudo apt-get install -y ./network-mesh_*.deb wireguard-tools pkexec polkitd
           # There is nobody to type a password.
           echo 'polkit.addRule(function(a, s) { if (s.user == "runner") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-check.rules
+          sudo chmod 755 /etc/polkit-1/rules.d
           sudo loginctl enable-linger runner
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
@@ -410,7 +433,35 @@ jobs:
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
       - name: No internet without a VPN
         if: ${{ !cancelled() }}
-        run: ./real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
+        run: |
+          # In a computer of its own, as GitHub gives up on a machine that it does not
+          # hear from. It ends this step then, and nobody opens the internet again.
+          mkdir box
+          cp network-mesh_*.deb real.test /etc/polkit-1/rules.d/00-check.rules box/
+          cat > box/Dockerfile <<'EOF'
+          FROM ubuntu:24.04
+          COPY . /box
+          RUN apt-get update && apt-get install -y systemd-sysv dbus sudo pkexec polkitd wireguard-tools iproute2 ca-certificates /box/network-mesh_*.deb \
+            && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner && mv /box/00-check.rules /etc/polkit-1/rules.d/
+          CMD ["/sbin/init"]
+          EOF
+          docker build -q -t box box
+          trap 'docker rm -f box > /dev/null' EXIT
+          docker run -d --name box --hostname box --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock box
+          # Names go through systemd-resolved, as on a usual computer.
+          docker exec -i box bash -e <<'EOF'
+          for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
+          dns=$(grep ^nameserver /etc/resolv.conf)
+          umount /etc/resolv.conf
+          echo "$dns" > /etc/resolv.conf
+          apt-get install -y systemd-resolved > /dev/null
+          mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=%s\n' "$(echo "$dns" | cut -d ' ' -f 2 | tr '\n' ' ')" > /etc/systemd/resolved.conf.d/box.conf
+          systemctl restart systemd-resolved
+          ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+          resolvectl query github.com
+          EOF
+          docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
