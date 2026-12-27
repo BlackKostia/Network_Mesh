@@ -184,11 +184,14 @@ func TestRealLock(t *testing.T) {
 	do := func(windows, linux string) string {
 		return shell(map[bool]string{true: windows, false: linux}[onWindows])
 	}
+	// Windows lists these rules without their names. The IDs are those of
+	// lock.ruleID.
+	const startRule = "<valuename>{3c103"
 	atStart := func() string {
 		file := filepath.Join(t.TempDir(), "start.xml")
 		said := shell("netsh wfp show boottimepolicy file='" + file + "'")
 		b, err := os.ReadFile(file)
-		return fmt.Sprintln(said, err) + strings.ReplaceAll(string(b), "\x00", "")
+		return fmt.Sprintln(said, err) + strings.ToLower(strings.ReplaceAll(string(b), "\x00", ""))
 	}
 	left := func() string {
 		return do("Get-Service NetworkMeshLock -ErrorAction SilentlyContinue | Out-String; netsh wfp show filters file=- | Select-String 'Network_Mesh protection' | Select-Object -First 3 | Out-String; Select-String 'Network_Mesh servers' C:\\Windows\\System32\\drivers\\etc\\hosts | Out-String",
@@ -323,13 +326,16 @@ func TestRealLock(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	closed("the service has started")
 	if onWindows {
-		if out := atStart(); !strings.Contains(out, "Network_Mesh protection: nothing else") {
-			t.Errorf("nothing is closed at the start of Windows: %d bytes: %s", len(out), out[:min(len(out), 3000)])
+		out := atStart()
+		if n := strings.Count(out, startRule); n < 10 {
+			t.Errorf("%d rules for the start of Windows: %d bytes: %s", n, len(out), out[:min(len(out), 3000)])
+		} else {
+			t.Logf("%d rules for the start of Windows", n)
 		}
 	} else {
-		shell("sudo nft flush ruleset") // as some firewalls do
+		shell("sudo nft delete table inet network_mesh_lock") // as firewalls that clear everything
 		time.Sleep(4 * time.Second)
-		closed("after a firewall removed all rules")
+		closed("after somebody removed the rules")
 	}
 
 	if err := lock.Open(exe, true); err != nil {
@@ -358,7 +364,7 @@ func TestRealLock(t *testing.T) {
 	if s := lock.Get(); s.On || s.Error != "" {
 		t.Errorf("without the protection: %+v", s)
 	}
-	if onWindows && strings.Contains(atStart(), "Network_Mesh protection") {
+	if onWindows && strings.Contains(atStart(), startRule) {
 		t.Error("the rules for the start of Windows are left")
 	}
 	if out := left(); out != "" {
