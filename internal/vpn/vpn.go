@@ -49,6 +49,11 @@ type VPN struct {
 	Saved bool `json:"saved,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
+	// Twin means that a service of another program runs a connection with the
+	// same name beside this one. See EndTwin.
+	Twin bool `json:"twin,omitempty"`
+	// Quiet means that something was sent, but nothing has come back so far.
+	Quiet bool `json:"quiet,omitempty"`
 	// Devs are the network adapters of a running connection, as far as known.
 	Devs []string `json:"devs,omitempty"`
 }

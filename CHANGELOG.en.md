@@ -11,6 +11,10 @@
 - The program is fully bilingual, and a new language is now easy to add. At its first start it speaks the language of your system (it used to be always Ukrainian), and it writes dates and times as in your country.
 - The user manual on the site is now in English too, with pictures of the English program.
 - Android: from Android 13 on, you can choose the language of the app apart from that of the phone: "More", "Language".
+- Windows: WireGuard networks that already run as a service are listed in "Networks" at once, without "Find all". So are those whose file is not in the folder of the WireGuard program: you can turn them on and off and lead bridges and programs through them
+- Windows: if the same WireGuard network runs twice, the program warns you and lets you keep it only in Network_Mesh
+- Windows: you can see when a WireGuard network is connected but nothing has come from it yet
+- Windows: "Only for chosen programs" no longer takes away the way to the devices of a WireGuard network
 
 ## 0.26.1
 

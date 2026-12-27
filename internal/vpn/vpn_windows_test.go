@@ -29,6 +29,30 @@ func TestCheckWireGuard(t *testing.T) {
 	}
 }
 
+func TestTunnelFile(t *testing.T) {
+	for command, want := range map[string]string{
+		`"C:\Program Files\WireGuard\wireguard.exe" /tunnelservice "C:\Program Files\WireGuard\Data\Configurations\home.conf.dpapi"`: `C:\Program Files\WireGuard\Data\Configurations\home.conf.dpapi`,
+		`"C:\Program Files\WireGuard\wireguard.exe" /tunnelservice D:\vpn\Office.CONF`:                                               `D:\vpn\Office.CONF`,
+		`C:\other\vpn.exe -service office`: "",
+		"":                                 "",
+	} {
+		if got := tunnelFile(command); got != want {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+	if !inWireGuardDir(strings.ToUpper(wireguardDir())+`\x.conf`) || inWireGuardDir(`D:\vpn\x.conf`) || inWireGuardDir("") {
+		t.Error("the folder of the official program")
+	}
+}
+
+func TestLocalPath(t *testing.T) {
+	for path, want := range map[string]bool{`D:\vpn\home.conf`: true, `\\server\vpn\home.conf`: false, `\\?\UNC\server\x.conf`: false, `home.conf`: false, `D:home.conf`: false, `D:\a.conf:b.conf`: false, ``: false} {
+		if localRE.MatchString(path) != want {
+			t.Errorf("%s: %v", path, !want)
+		}
+	}
+}
+
 func TestOnlyAdmins(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.conf")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
