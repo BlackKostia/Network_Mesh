@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/rand/v2"
 	"net"
 	"net/netip"
@@ -26,6 +27,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/vpn"
 )
 
 // The filters stay in Windows whatever becomes of the service. It only keeps
@@ -191,6 +193,21 @@ func install(s saved) error {
 		return netsetup.ErrNotInstalled
 	}
 	was, had := load()
+	if had != nil {
+		// Later there may be no way to get it: a first WireGuard network could
+		// not be added while the internet is closed. Without it, everything but
+		// WireGuard still works.
+		got := make(chan error, 1)
+		go func() { got <- vpn.FetchDriver(exe) }()
+		select {
+		case err := <-got:
+			if err != nil {
+				log.Print(err)
+			}
+		case <-time.After(20 * time.Second): // the internet is still open
+			log.Print("the driver of WireGuard takes too long")
+		}
+	}
 	if err := start(exe, s); err != nil {
 		if had == nil { // the choice of before still holds
 			return errors.Join(err, start(exe, was))

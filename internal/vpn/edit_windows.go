@@ -19,7 +19,13 @@ func ask(id string, o order) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	return s.ask(id, o)
+	a, err := s.ask(id, o)
+	if err == errGone {
+		if s, err = begun(id); err == nil {
+			a, err = s.ask(id, o)
+		}
+	}
+	return a, err
 }
 
 // Get reads the settings of a WireGuard connection. The administrator has to

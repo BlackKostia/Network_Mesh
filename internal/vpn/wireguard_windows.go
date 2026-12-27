@@ -113,7 +113,7 @@ func startWireGuard(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := fetchWireGuard(exe); err != nil {
+	if err := FetchDriver(exe); err != nil {
 		return err
 	}
 	m, err := mgr.Connect()
@@ -231,7 +231,9 @@ func installed() (string, error) {
 	return exe, err
 }
 
-func fetchWireGuard(exe string) error {
+// FetchDriver gets the driver of WireGuard, unless it is there. exe is this
+// program in its protected folder.
+func FetchDriver(exe string) error {
 	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll"); err != nil {
 		return fmt.Errorf("%s: %w", noDriver, err)
 	}

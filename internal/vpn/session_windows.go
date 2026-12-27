@@ -188,17 +188,22 @@ func begun(id string) (*session, error) {
 	return s, nil
 }
 
+// errGone means that the service had ended before the order, for example because
+// the installer has stopped it. So a new one can have the order.
+var errGone error = &config.Error{Code: "vpn_session"}
+
 func (s *session) ask(id string, o order) (a answer, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.dead {
-		return a, &config.Error{Code: "vpn_session"}
+		return a, errGone
 	}
 	s.conn.SetDeadline(time.Now().Add(4 * time.Minute)) // two restarts of a tunnel
-	if err = json.NewEncoder(s.conn).Encode(o); err == nil {
-		err = s.in.Decode(&a)
+	if json.NewEncoder(s.conn).Encode(o) != nil {
+		drop(id, s)
+		return a, errGone
 	}
-	if err != nil {
+	if err = s.in.Decode(&a); err != nil {
 		log.Printf("changing a VPN: %v", err)
 		drop(id, s)
 		return a, &config.Error{Code: "vpn_session"}
