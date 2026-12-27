@@ -20,6 +20,8 @@ Start-Process -Wait $setup /S; $b = Quiet
 Start-Process -Wait $exe 'helper quiet on'; $c = Quiet
 Say "service after off: $a, after an update: $b, after on: $c (False False True)"
 if ($a -or $b -or -not $c) { Say failed done }
+New-Item -Force -ItemType Directory 'C:\Program Files\OpenVPN\config' | Out-Null
+'client' | Set-Content 'C:\Program Files\OpenVPN\config\nm-other.ovpn'
 $pw = ConvertTo-SecureString 'Plain-User1' -AsPlainText -Force
 New-LocalUser plain -Password $pw | Out-Null
 Add-LocalGroupMember -SID S-1-5-32-545 -Member plain

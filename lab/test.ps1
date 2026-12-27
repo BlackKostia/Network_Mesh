@@ -13,7 +13,8 @@ function Run($name, $file, $test, $cred) {
   if ($cred) { $a.Credential = $cred }
   $p = Start-Process @a; $null = $p.Handle; $p.WaitForExit()
   Say "--- $name, exit code $($p.ExitCode)`n$((Get-Content -Encoding utf8 "C:\Users\Public\nm\$name.txt", "C:\Users\Public\nm\$name.err") -join "`n")"
-  if ($p.ExitCode -ne 0 -or (Select-String -Quiet 'SKIP|no tests' "C:\Users\Public\nm\$name.txt")) { $script:ok = $false }
+  # The exit code of a program of another user is not told.
+  if (-not (Select-String -Quiet '^PASS' "C:\Users\Public\nm\$name.txt") -or (Select-String -Quiet 'SKIP|no tests' "C:\Users\Public\nm\$name.txt")) { $script:ok = $false }
 }
 $env:NM_QUIET = 'refuse'
 Copy-Item "$dir\real.test.exe" C:\Users\Public\nm\outside.exe

@@ -634,70 +634,82 @@ func checkWireGuard(name, text string) error {
 	return nil
 }
 
-func remove(id string) error {
+// isOwn reports whether a connection was added in this program. Everybody may
+// ask for this.
+func isOwn(id string) bool {
 	m, name := split(id)
-	if !nameRE.MatchString(name) && m == "wg" || filepath.Base(name) != name {
+	switch m {
+	case "wg":
+		return nameRE.MatchString(name) && isOwned(name)
+	case "ovpn":
+		_, ours := findOwnOpenVPN(name)
+		return ours
+	}
+	return false
+}
+
+// remove deletes a connection of this program, and no other: Windows does not
+// ask the user about it, see elevate.Quiet.
+func remove(id string) error {
+	if !isOwn(id) {
+		return errUnknown
+	}
+	m, name := split(id)
+	if m == "ovpn" {
+		o, ok := findOwnOpenVPN(name)
+		if !ok {
+			return errUnknown
+		}
+		return o.delete()
+	}
+	// The official program may have one with the same name, which stays.
+	return removeWireGuard(name, ownDir())
+}
+
+// removeOther deletes a connection of another program, which cannot be made
+// again from here. It has its own word so that Windows always asks the user about
+// it: it must not get into the list of what is done without a question.
+func removeOther(id string) error {
+	m, name := split(id)
+	if isOwn(id) || filepath.Base(name) != name {
 		return errUnknown
 	}
 	if m == "ovpn" {
-		if o, ok := findOwnOpenVPN(name); ok {
-			return o.delete()
-		}
 		for _, dir := range openvpnFolders()[1:] {
 			if f := filepath.Join(dir, name+".ovpn"); exists(f) {
 				return os.Remove(f)
 			}
 		}
-	}
-	if m != "wg" {
 		return errUnknown
 	}
-	if ofOther(name) {
-		return errUnknown // only removeOther, which Windows asks about
+	if m != "wg" || !nameRE.MatchString(name) {
+		return errUnknown
 	}
-	if wireguardFile(name) == "" { // the service has lost its file
+	if wireguardFile(name) == "" { // the file, if there is one, stays with whoever made the service
 		if file, _ := serviceFile(name); file == "" {
 			return errUnknown
 		}
 		return errors.Join(switchService(wgService+name, false), deleteService(wgService+name))
 	}
+	if err := removeWireGuard(name, wireguardDir()); err != nil {
+		return err
+	}
+	return scan()
+}
+
+// removeWireGuard ends a connection and deletes its files in dir.
+func removeWireGuard(name, dir string) error {
 	if there, _ := state(serviceOf(name)); there {
 		if err := stopWireGuard(name); err != nil {
 			return err
 		}
 	}
-	// The official program may have one with the same name, which stays.
-	dir := filepath.Dir(wireguardFile(name))
 	for _, suffix := range append([]string{onlyMark}, wireguardSuffixes...) {
 		if err := os.Remove(filepath.Join(dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	if dir == ownDir() {
-		return nil
-	}
-	return scan()
-}
-
-// ofOther reports whether a connection is only a service that somebody has made
-// with a file outside the official program's folder. Everybody may ask for this.
-func ofOther(name string) bool {
-	file, there := serviceFile(name)
-	return there && !inWireGuardDir(file) && !isOwned(name)
-}
-
-// removeOther removes such a service, which cannot be made again from here. Its
-// file stays. It has its own word so that Windows always asks the user about it:
-// it must not get into the list of what is done without a question.
-func removeOther(id string) error {
-	m, name := split(id)
-	if m != "wg" || !nameRE.MatchString(name) || !ofOther(name) {
-		return errUnknown
-	}
-	if file, _ := serviceFile(name); file == "" {
-		return errUnknown
-	}
-	return errors.Join(switchService(wgService+name, false), deleteService(wgService+name))
+	return nil
 }
 
 // Import takes a file of WireGuard or OpenVPN.
@@ -816,9 +828,9 @@ func Remove(id string) error {
 			return os.Remove(file)
 		}
 	}
-	word := "remove"
-	if m == "wg" && ofOther(name) {
-		word = "removeother"
+	word := "removeother"
+	if isOwn(id) {
+		word = "remove"
 	}
 	_, err = elevate.Run(exe, "helper", "vpn", word, id)
 	return err

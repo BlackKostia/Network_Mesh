@@ -143,6 +143,18 @@ func TestRealQuiet(t *testing.T) {
 	step("add OpenVPN", func() (err error) { ovID, err = vpn.Import(ov); return err })
 	step("remove OpenVPN", func() error { return vpn.Remove(ovID) })
 
+	// One of another program, which was there before the test.
+	const other = `C:\Program Files\OpenVPN\config\nm-other.ovpn`
+	if err := vpn.Remove("ovpn:nm-other"); !errors.Is(err, elevate.ErrDeclined) {
+		t.Errorf("removing one of another program: %v", err)
+	}
+	if n := asked(); n != 1 {
+		t.Errorf("%d questions for one of another program", n)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Error(err)
+	}
+
 	// The service has ended by itself then.
 	time.Sleep(2*time.Minute + 15*time.Second)
 	if out := shell("(Get-Service NetworkMeshQuiet).Status"); !strings.Contains(out, "Stopped") {
