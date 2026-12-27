@@ -73,6 +73,10 @@ function statsPage() {
     statsDetails(r));
 }
 
+// countedAt names the computer that the numbers of an adapter or a network of
+// the program belong to. People take them for the traffic of the whole network.
+const countedAt = () => far ? t("x_that_pc", farName()) : t("x_this_pc");
+
 function statsDetails(r) {
   const b = r.bridge, rates = statsPeriod === "live" || statsPeriod === "hour";
   // What goes into a bridge's first network is what comes in from the second.
@@ -84,10 +88,12 @@ function statsDetails(r) {
   if (r.id === stats.rows.find((x) => x.points.length)?.id) measureActive(r.id.slice(2), devices);
   return h("div", { className: "page", "data-scroll": "stats" + r.id },
     h("div", { className: "head" }, h("div", { className: "grow" },
-      h("div", { className: "row" }, dot(r.state), h("h1", { className: "cut", title: r.title }, r.title), r.kind && h("span", { className: "kind" }, r.kind)))),
+      h("div", { className: "row" }, dot(r.state), h("h1", { className: "cut", title: r.title }, r.title), r.kind && h("span", { className: "kind" }, r.kind)),
+      /^[ni]:/.test(r.id) && h("div", { className: "dim" }, countedAt()))),
     r.unknown ? h("div", { className: "note" }, t("x_none_t")) : [
       h("section", { className: "tile" },
         h("div", { className: "figures" }, figure("in", names[0], r.sumIn, r.in, "↓"), figure("out", names[1], r.sumOut, r.out, "↑")),
+        h("p", { className: "small dim counted" }, t({ n: "x_only_net", i: "x_only_pc", b: "x_only_bridge", f: "x_only_port" }[r.id[0]])),
         h("div", { className: "small dim" }, t(rates ? "x_rate" : "x_amount")),
         h("div", { id: "chart", className: "chart" }),
         h("div", { id: "chart-gap", className: "small dim row", hidden: true }, h("i", { className: "key gap" }), t("x_gap")),
