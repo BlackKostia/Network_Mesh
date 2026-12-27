@@ -125,6 +125,20 @@ class App : Application() {
         Process.killProcess(Process.myPid())
     }
 
+    /** Gives [done] the phone's own connections, on the worker. */
+    fun ownLinks(done: (JSONArray) -> Unit) {
+        worker.post {
+            done(try {
+                Links(this, connectivity).list(networks, links, best())
+            } catch (e: Exception) { // it only fills a list, and phones of some makers have surprises
+                Log.w("NetworkMesh", "connections", e)
+                JSONArray()
+            })
+        }
+    }
+
+    private fun best() = networks.maxByOrNull { rank(it.value) }?.key
+
     private val tell = Runnable { tell() }
 
     /** Several changes come together, for example a new address and new servers. */
@@ -144,7 +158,7 @@ class App : Application() {
     }
 
     private fun tell() {
-        val best = networks.maxByOrNull { rank(it.value) }?.key
+        val best = best()
         val link = best?.let { links[it] ?: connectivity.getLinkProperties(it) }
         val list = JSONArray()
         try {

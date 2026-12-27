@@ -47,7 +47,9 @@ function phone() { // runs in the page
       net("office", "Офіс", "wireguard", "10.20.0.21", [], { canExit: true }), net("trip", "VPN для подорожей", "wireguard", "10.60.0.21", [], { canExit: true }), net("game", "Друзі", "zerotier", "10.147.20.21", [])],
     devices: [{ id: "d1", net: "game", name: "Ігровий сервер", host: "10.147.20.31", dns: "game.game.tsm", addr: "198.18.0.40" }],
   };
-  const answers = { state, "phone.update": { version: "", auto: true }, ping: 24,
+  const links = [{ kind: "wifi", dev: "wlan0", state: "main", ips: ["192.168.1.23/24"], router: "192.168.1.1", dns: ["192.168.1.1"], metered: false },
+    { kind: "mobile", state: "idle" }];
+  const answers = { state, "phone.links": links, "phone.update": { version: "", auto: true }, ping: 24,
     "phone.apps": [["bank", "Банк"], ["firefox", "Firefox"], ["photos", "Галерея"], ["mail", "Пошта"], ["telegram", "Telegram"], ["tv", "Телебачення"]].map(([id, name]) => ({ id, name })) };
   window.Android = { ask: (id, method) => setTimeout(() => answer(id, JSON.stringify({ ok: answers[method] ?? null })), 5) };
 }

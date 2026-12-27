@@ -247,8 +247,15 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
                 done()
             }
+            "links" -> (application as App).ownLinks { answer(id, JSONObject().put("ok", it).toString()) }
             "settings" -> {
-                startActivity(Intent(if (args.optString("page") == "vpn") Settings.ACTION_VPN_SETTINGS else Settings.ACTION_WIRELESS_SETTINGS))
+                startActivity(Intent(when (args.optString("page")) {
+                    "vpn" -> Settings.ACTION_VPN_SETTINGS
+                    "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                    // The panel has the switch for mobile data on every phone.
+                    "mobile" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+                    else -> Settings.ACTION_WIRELESS_SETTINGS
+                }))
                 done()
             }
             "copy" -> {

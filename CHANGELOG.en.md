@@ -1,5 +1,10 @@
 # Changes
 
+## Next version
+
+- Android: the "Networks" page now also has the connections of the phone itself: Wi-Fi, mobile data, cable, hotspot and the VPN of another app. It shows which one is in use, whether it has internet, its address, router and DNS
+- Windows: a WireGuard network that was added in the program comes on more reliably right after it was turned off or changed, also on computers with ARM
+
 ## 0.26.1
 
 - Windows: a new WireGuard driver. With the old one, the computer sometimes stopped with a blue screen when a WireGuard network that was added in the program itself was turned on or changed. If you have such a network, please update
