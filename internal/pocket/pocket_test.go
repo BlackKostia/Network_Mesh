@@ -556,6 +556,19 @@ func TestAllAtOnce(t *testing.T) {
 		fmt.Fprintln(c, "two")
 		if line, err := r.ReadString('\n'); line != "wireguard two\n" {
 			t.Errorf("after a move: %q, %v", line, err)
+			// It happens on busy Macs, and nobody knows yet why.
+			got, err := say(apps, "tcp", waitName(t, apps, "nas.ofis.tsm")+":80")
+			t.Logf("a new connection: %q, %v", got, err)
+			m.mu.Lock()
+			w := m.running[g].network.(*wgNet)
+			m.mu.Unlock()
+			text, _ := w.dev.Load().IpcGet()
+			for l := range strings.Lines(text) {
+				if !strings.Contains(l, "key=") {
+					t.Log(strings.TrimSpace(l))
+				}
+			}
+			t.Log(w.logLines())
 		}
 		waitOn(t, m, w, h, g, o)
 		expect(t, apps, "tcp", waitName(t, apps, "nas.zavod.tsm")+":80", "openvpn hi")

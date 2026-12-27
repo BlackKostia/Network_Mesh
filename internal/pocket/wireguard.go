@@ -336,7 +336,14 @@ func (w *wgNet) run(ctx context.Context) {
 			w.smu.Lock()
 			w.started = time.Now()
 			w.smu.Unlock()
-			dev.BindUpdate()
+			// It keeps its port, which another program may have taken by now. The
+			// second try takes any port; without it nothing would go out anymore.
+			if err := dev.BindUpdate(); err != nil {
+				w.logf("%v", err)
+				if err = dev.BindUpdate(); err != nil {
+					w.logf("%v", err)
+				}
+			}
 			known, resolved, probed = resolve(), time.Now(), time.Time{}
 			go w.knock(ctx)
 		}
