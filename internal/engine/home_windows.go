@@ -171,7 +171,9 @@ func (m *Manager) homeLocked(agreed bool) {
 	h, s := m.cfg.Home, &m.steering.home
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.now, s.set = homeLink{}, h != nil
+	// Windows may still be set up for devices after they are gone from the
+	// settings, until the administrator agrees.
+	s.now, s.set = homeLink{}, h != nil || agreed
 	if h == nil {
 		s.status, s.open, s.seen = "", time.Time{}, nil
 		return

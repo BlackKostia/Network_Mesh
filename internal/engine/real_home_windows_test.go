@@ -157,10 +157,15 @@ func TestRealHome(t *testing.T) {
 	is("the app is back", "nm-home nm-home")
 
 	shell("taskkill /F /FI 'SERVICES eq NetworkMeshNet'")
-	never("the service has crashed")
+	for range 6 { // Windows starts it again soon
+		if got := asDevice(tv); strings.Contains(got, "direct") || strings.Contains(got, "HTTP") {
+			t.Errorf("the service has crashed: %q", got)
+		}
+	}
 	is("the service is back", "nm-home nm-home")
 
 	a.must("home/set", map[string]any{"home": nil}, nil)
+	is("turned off", "nothing nothing")
 	never("turned off")
 	a.run("permit")
 	never("after turning off")
