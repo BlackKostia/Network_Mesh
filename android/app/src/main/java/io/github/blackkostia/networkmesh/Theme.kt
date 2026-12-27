@@ -6,7 +6,7 @@ import android.content.res.Configuration
 import android.os.Build
 
 /** Light, dark, or as the phone has it. */
-object Look {
+object Theme {
     fun chosen(c: Context): String = Updates.prefs(c).getString("theme", null) ?: ""
 
     fun isDark(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

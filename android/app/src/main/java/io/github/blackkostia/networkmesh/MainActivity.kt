@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        Look.own(base)?.let { applyOverrideConfiguration(it) }
+        Theme.own(base)?.let { applyOverrideConfiguration(it) }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         // After a choice of the colors the page is back where that was.
         val back = System.currentTimeMillis() - lookChosen in 0..5_000
         lookChosen = 0
-        web.loadUrl("$HOME/index.html?theme=${Look.chosen(this)}&dark=${Look.isDark(this)}" + if (back) "&tab=more" else "")
+        web.loadUrl("$HOME/index.html?theme=${Theme.chosen(this)}&dark=${Theme.isDark(this)}" + if (back) "&tab=more" else "")
         if (saved == null) opened(intent)
     }
 
@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
             "theme" -> {
                 lookChosen = System.currentTimeMillis()
                 done()
-                Look.choose(this, args.getString("theme"))
+                Theme.choose(this, args.getString("theme"))
             }
             "icon" -> answer(id, JSONObject().put("ok", addIcon()).toString())
             "update" -> {
