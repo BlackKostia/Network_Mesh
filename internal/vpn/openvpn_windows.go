@@ -3,6 +3,7 @@ package vpn
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,11 +12,13 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -637,7 +640,7 @@ func fetchOpenVPN() error {
 			return err
 		}
 	}
-	if err := run(system32("msiexec.exe"), "/a", filepath.Join(next, "o.msi"), "/qn", "TARGETDIR="+filepath.Join(next, "msi")); err != nil {
+	if err := unpackInstaller(filepath.Join(next, "o.msi"), filepath.Join(next, "msi")); err != nil {
 		return err
 	}
 	from := filepath.Join(next, "msi", "OpenVPN")
@@ -668,6 +671,20 @@ func fetchOpenVPN() error {
 		time.Sleep(500 * time.Millisecond)
 	}
 	return err
+}
+
+// unpackInstaller only takes the files out of an installer. Windows wants the
+// quotes around the folder alone: with any others it shows its help in a window
+// that nobody sees, and waits.
+func unpackInstaller(file, dir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	c := exec.CommandContext(ctx, system32("msiexec.exe"))
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CmdLine: `msiexec /a "` + file + `" /qn TARGETDIR="` + dir + `"`}
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("the installer of OpenVPN: %w", err)
+	}
+	return nil
 }
 
 // unpackDriver takes the files for this Windows out of an archive of drivers.
