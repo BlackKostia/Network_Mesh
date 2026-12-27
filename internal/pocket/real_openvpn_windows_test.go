@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/lock"
 	"network-mesh/internal/ovpn"
 	"network-mesh/internal/vpn"
 )
@@ -263,6 +265,17 @@ func TestRealOwnOpenVPN(t *testing.T) {
 		works("after the end of " + name)
 	}
 
+	// The computer sleeps: the engine and the service stand still, and the
+	// server has given up long before they go on.
+	helpers := power(`(Get-CimInstance Win32_Service -Filter "Name LIKE 'NetworkMeshOpenVPN$%' AND State='Running'").ProcessId; (Get-Process openvpn).Id`)
+	freeze(t, strings.Fields(helpers), true)
+	time.Sleep(75 * time.Second)
+	freeze(t, strings.Fields(helpers), false)
+	works("after a sleep")
+
+	lockedOpenVPN(t, one)
+	works("after the lock")
+
 	if err := vpn.SetOnly(exe, one.id, true); err != nil {
 		t.Fatal(err)
 	}
@@ -348,6 +361,72 @@ func TestRealOwnOpenVPN(t *testing.T) {
 	if files, _ := filepath.Glob(openvpnFolder + `\nets\n-*`); len(files) > 0 {
 		t.Errorf("left: %v", files)
 	}
+}
+
+// freeze stops processes where they are, as the sleep of a computer does.
+func freeze(t *testing.T, pids []string, on bool) {
+	t.Helper()
+	if len(pids) < 2 {
+		t.Errorf("only %v run", pids)
+	}
+	// These processes belong to another account.
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err == nil {
+		p := windows.Tokenprivileges{PrivilegeCount: 1}
+		p.Privileges[0].Attributes = windows.SE_PRIVILEGE_ENABLED
+		windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr("SeDebugPrivilege"), &p.Privileges[0].Luid)
+		windows.AdjustTokenPrivileges(token, false, &p, 0, nil, nil)
+		token.Close()
+	}
+	name := map[bool]string{true: "NtSuspendProcess", false: "NtResumeProcess"}[on]
+	for _, s := range pids {
+		pid, err := strconv.ParseUint(s, 10, 32)
+		if err != nil {
+			t.Fatal(pids, err)
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, uint32(pid))
+		if err != nil {
+			t.Fatal(pid, err)
+		}
+		if r, _, _ := windows.NewLazySystemDLL("ntdll.dll").NewProc(name).Call(uintptr(h)); r != 0 {
+			t.Errorf("%s: %#x", name, r)
+		}
+		windows.CloseHandle(h)
+	}
+}
+
+// lockedOpenVPN closes the internet except through this network. The network
+// itself does not lead there, so what is let into it gets no answer, and what
+// is closed fails at once.
+func lockedOpenVPN(t *testing.T, o ownOpenVPN) {
+	t.Helper()
+	defer func() {
+		if err := lock.Set(o.exe, nil); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := lock.Set(o.exe, []string{o.id}); err != nil {
+		t.Error(err)
+		return
+	}
+	closed := func() error {
+		c, err := net.DialTimeout("tcp", "1.1.1.1:443", 3*time.Second)
+		if err == nil {
+			c.Close()
+			return errors.New("it gets out")
+		}
+		if !errors.Is(err, windows.WSAEACCES) {
+			return err
+		}
+		return nil
+	}
+	until(t, "closed around the network", closed)
+	o.says("while the rest is closed", "10.50.0.5:80", "inside hi")
+	o.set(false)
+	until(t, "closed while the network is off", closed)
+	o.set(true)
+	o.until("is on while the rest is closed", isOn)
+	o.says("connected while the rest is closed", "10.50.0.5:80", "inside hi")
 }
 
 const plainNote = `C:\Users\Public\nm-plain.txt`
