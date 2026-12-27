@@ -31,6 +31,7 @@ import (
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/journal"
+	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
@@ -114,7 +115,9 @@ func main() {
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":
-			err = netsetup.Reapply()
+			err = errors.Join(netsetup.Reapply(), lock.Reapply())
+		case "lock":
+			err = lock.Helper(flag.Args()[2:])
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
@@ -124,6 +127,8 @@ func main() {
 		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
+	case "lockservice": // started by the system, see lock.Set
+		err = lock.RunService()
 	case "vpnservice": // for a moment, see vpn.SetOnly
 		err = vpn.RunService(flag.Args()[1:])
 	case "run":
@@ -156,7 +161,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" {
 		showError(err.Error())
 	}
 	os.Exit(1)
@@ -170,18 +175,18 @@ func open(dir string) (*engine.Manager, func(), error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, nil, err
 	}
-	lock := flock.New(filepath.Join(dir, "lock"))
-	if ok, err := lock.TryLock(); err != nil {
+	held := flock.New(filepath.Join(dir, "lock"))
+	if ok, err := held.TryLock(); err != nil {
 		return nil, nil, err
 	} else if !ok {
 		return nil, nil, errRunning
 	}
 	m, err := engine.New(dir)
 	if err != nil {
-		lock.Unlock()
+		held.Unlock()
 		return nil, nil, err
 	}
-	return m, func() { m.Close(); lock.Unlock() }, nil
+	return m, func() { m.Close(); held.Unlock() }, nil
 }
 
 // openWait is open for a program that takes over from a copy that is closing.

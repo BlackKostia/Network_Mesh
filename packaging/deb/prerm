@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
+    # Nobody would open the internet again.
+    /usr/bin/network-mesh helper lock set || true
     # Take back the virtual adapter, its routes and the port redirects.
     echo '{}' | /usr/bin/network-mesh helper || true
     pkill -x network-mesh || true

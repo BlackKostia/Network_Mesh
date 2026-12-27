@@ -91,6 +91,15 @@ func hostsFile() (string, error) {
 // setHosts writes our part of the hosts file. If somebody protects the file,
 // it stays as it is: that is for the user to decide.
 func setHosts(hosts map[string]string) error {
+	return setPart(hosts, hostsBegin, hostsEnd)
+}
+
+// SetServers does so for the servers of VPNs.
+func SetServers(hosts map[string]string) error {
+	return setPart(hosts, serversBegin, serversEnd)
+}
+
+func setPart(hosts map[string]string, begin, last string) error {
 	path, err := hostsFile()
 	if err != nil {
 		return err
@@ -99,7 +108,7 @@ func setHosts(hosts map[string]string) error {
 	if err != nil && (!errors.Is(err, os.ErrNotExist) || len(hosts) == 0) {
 		return err
 	}
-	b, err := withHosts(old, hosts)
+	b, err := withPart(old, hosts, begin, last)
 	if err != nil || string(b) == string(old) {
 		return err
 	}

@@ -175,6 +175,9 @@ jobs:
           ./steer.test.exe '-test.run=^(TestPaths|TestGuard)$' '-test.v' '-test.timeout=2m'
           if ($LASTEXITCODE) { exit 1 }
           ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=12m'
+      - name: No internet without a VPN
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealLock$' '-test.v' '-test.timeout=9m'
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
@@ -239,8 +242,22 @@ jobs:
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |
+          # The internet is closed without a VPN. An update leaves it so, and
+          # without the program it is free again.
+          function Test-Web { [bool](curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/ | Where-Object { $_ -ne '000' }) }
+          $wg = 'C:\Program Files\WireGuard'
+          $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
+          "[Interface]`nPrivateKey = $(& "$wg\wg.exe" genkey)`nAddress = 10.74.0.1/24`n[Peer]`nPublicKey = $(& "$wg\wg.exe" genkey | & "$wg\wg.exe" pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.1:51820" | Set-Content "$dir\nm-last.conf"
+          Start-Process -Wait $env:NM_REAL_EXE @('helper', 'lock', 'set', 'wg:nm-last', '""')
+          (Get-ItemProperty HKLM:\Software\Network_Mesh).Error
+          $closed = -not (Test-Web)
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          $kept = -not (Test-Web) -and (Get-Service NetworkMeshLock).Status -eq 'Running'
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
-          $left = @(Get-Service TailscaleMany,NetworkMeshNet -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
+          "closed: $closed, after an update: $kept, free without the program: $(Test-Web)"
+          if (-not $closed -or -not $kept -or -not (Test-Web)) { exit 1 }
+          if (netsh wfp show filters file=- | Select-String 'Network_Mesh protection') { throw 'filters are left' }
+          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
 
@@ -327,6 +344,9 @@ jobs:
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
+      - name: No internet without a VPN
+        if: ${{ !cancelled() }}
+        run: ./real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
@@ -388,6 +408,18 @@ jobs:
       - name: Uninstall
         if: ${{ !cancelled() }}
         run: |
+          # The internet is closed without a VPN. An update leaves it so, and
+          # without the program it is free again.
+          web() { curl -s -o /dev/null -m 5 http://1.1.1.1/; }
+          printf '[Interface]\nPrivateKey = %s\nAddress = 10.74.0.1/24\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.1:51820\n' "$(wg genkey)" "$(wg genkey | wg pubkey)" | sudo install -m 600 /dev/stdin /etc/wireguard/nm-last.conf
+          sudo "$NM_REAL_EXE" helper lock set wg:nm-last ''
+          ! web || exit 1
+          sudo dpkg -i newer/*.deb
+          ! web || exit 1
+          systemctl is-active network-mesh-lock
           sudo apt-get remove -y network-mesh
+          web
+          ! sudo nft list tables | grep network_mesh || exit 1
+          ! systemctl cat network-mesh-lock || exit 1
           ! ip link show tsmany0
           ! sudo iptables -S | grep tailscale-many

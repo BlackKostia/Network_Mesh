@@ -306,6 +306,7 @@ function attention() {
   for (const b of state.bridges)
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
   for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
+  if (!far && ["down", "part", "names", "error", "open"].includes(lockState())) add(lockState() !== "open", t("t_lock_" + lockState()), t("t_show"), () => go("access"));
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
@@ -1200,7 +1201,7 @@ function accessPage() {
   return h("div", { className: "page", "data-scroll": "access" },
     title("access", t("a_t"), "access"),
     leftover(),
-    h("div", { className: "ways" }, state.allApps.supported && appsSection(), programsSection(), sitesSection(), portsSection()));
+    h("div", { className: "ways" }, !far && host.lock && lockSection(), state.allApps.supported && appsSection(), programsSection(), sitesSection(), portsSection()));
 }
 
 const way = (name, look, sw, text, ...rest) => h("section", { className: "way" },

@@ -29,6 +29,7 @@ func (w *window) findVPNs() {
 	}
 	l := vpn.Find(known)
 	w.vpns.Store(&l)
+	w.findLock(l)
 }
 
 func (w *window) watchVPNs() {

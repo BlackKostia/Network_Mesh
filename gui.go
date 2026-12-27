@@ -65,6 +65,7 @@ type window struct {
 	browser  atomic.Bool // the system uses our proxy settings
 	proxyMu  sync.Mutex  // held while the proxy settings of the system change
 	vpns     atomic.Pointer[vpn.List]
+	locked   atomic.Pointer[api.Lock]
 	release  atomic.Pointer[update.Release] // a newer version
 	updating atomic.Bool
 	updated  bool // an older service has been replaced
@@ -104,7 +105,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
-				VPN: w.vpnList(), Update: w.updateInfo(), Programs: w.programsInfo(),
+				VPN: w.vpnList(), Lock: w.locked.Load(), Update: w.updateInfo(), Programs: w.programsInfo(),
 			}
 		},
 		Mini: func(full bool) {
@@ -125,7 +126,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenFolder: openFolder,
 		Desktop:    w.desktopHost(),
 		VPN: &api.VPNHost{
-			Set: w.setVPN, Only: w.onlyVPN, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
+			Set: w.setVPN, Only: w.onlyVPN, Lock: w.lockVPNs, Free: w.freeInternet, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
 			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
 		},

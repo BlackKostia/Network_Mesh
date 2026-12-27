@@ -2,9 +2,7 @@ package engine
 
 import (
 	"fmt"
-	"io"
 	"net"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,130 +11,16 @@ import (
 	"testing"
 	"time"
 
-	wgconn "github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
-	"github.com/tailscale/wireguard-go/tun/netstack"
-	"tailscale.com/types/key"
-
 	"network-mesh/internal/config"
 	"network-mesh/internal/vpn"
 )
-
-// Copies of this file play the programs that have rules.
-func init() {
-	do := os.Getenv("NM_REAL_DO")
-	if do == "" {
-		return
-	}
-	for _, d := range strings.Fields(do) {
-		network, addr, _ := strings.Cut(d, "/")
-		fmt.Println(asProgram(network, addr))
-	}
-	os.Exit(0)
-}
-
-const dnsQuery = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
-
-// asProgram says who answers: a VPN by its name, a device, or the real server.
-func asProgram(network, addr string) string {
-	c, err := net.DialTimeout(network, addr, 4*time.Second)
-	if err != nil {
-		return "nothing"
-	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(4 * time.Second))
-	q := "GET / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n"
-	if network == "udp" {
-		q = dnsQuery
-	}
-	io.WriteString(c, q)
-	b := make([]byte, 1500)
-	n, err := c.Read(b)
-	s := string(b[:n])
-	switch {
-	case err != nil:
-		return "nothing"
-	case strings.HasPrefix(s, "HTTP") || strings.HasPrefix(s, dnsQuery[:2]):
-		return "direct"
-	}
-	who, _, _ := strings.Cut(s, " ")
-	return who
-}
-
-// wholeVPN is a WireGuard connection as providers hand it out: it takes the
-// whole internet. Its other end answers for 1.1.1.1 with its name.
-func wholeVPN(t *testing.T, name, network string) {
-	t.Helper()
-	mine, theirs := key.NewNode(), key.NewNode()
-	ip := netip.MustParseAddr("1.1.1.1")
-	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(network + ".2"), ip}, nil, 1420)
-	if err != nil {
-		t.Fatal(err)
-	}
-	myPort, port := freeUDPPort(t), freeUDPPort(t)
-	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, name+" peer: "))
-	t.Cleanup(dev.Close)
-	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=127.0.0.1:%d\n",
-		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), myPort)); err != nil {
-		t.Fatal(err)
-	}
-	if err := dev.Up(); err != nil {
-		t.Fatal(err)
-	}
-	ln, err := stack.ListenTCPAddrPort(netip.AddrPortFrom(ip, 80))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer c.Close()
-				c.Read(make([]byte, 1000))
-				io.WriteString(c, name)
-			}()
-		}
-	}()
-	pc, err := stack.ListenUDPAddrPort(netip.AddrPortFrom(ip, 53))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		b := make([]byte, 2000)
-		for {
-			_, from, err := pc.ReadFrom(b)
-			if err != nil {
-				return
-			}
-			pc.WriteTo([]byte(name), from)
-		}
-	}()
-	file := filepath.Join(t.TempDir(), name+".conf")
-	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n",
-		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), port)
-	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	helper := func(args ...string) {
-		t.Helper()
-		// As vpn.Import does, which would start this test instead of the program.
-		if out, err := exec.Command(realExe(t), append([]string{"helper", "vpn"}, args...)...).CombinedOutput(); err != nil {
-			t.Errorf("%v: %v: %s", args, err, out)
-		}
-	}
-	helper("add", file)
-	t.Cleanup(func() { helper("remove", "wg:"+name) })
-}
 
 // TestRealSteer sends programs through two VPNs at once, each of which takes
 // the whole internet, and turns off one thing after another.
 func TestRealSteer(t *testing.T) {
 	exe := realExe(t)
-	wholeVPN(t, "nm-one", "10.71.0")
-	wholeVPN(t, "nm-two", "10.72.0")
+	wholeVPN(t, "nm-one", "10.71.0", "")
+	wholeVPN(t, "nm-two", "10.72.0", "")
 	l := realLab(t)
 	a := newApp(t, l)
 

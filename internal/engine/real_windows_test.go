@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/lock"
 	"network-mesh/internal/vpn"
 )
 
@@ -267,12 +268,50 @@ func TestRealOpenVPN(t *testing.T) {
 		t.Errorf("on after a crash: %+v", v)
 	}
 	os.WriteFile(log, b, 0o600)
+	lockOpenVPN(t, exe, id)
 	if err := vpn.Remove(id); err != nil {
 		t.Error(err)
 	}
 	if v := find(); v.ID != "" || fileExists(filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", name)) {
 		t.Errorf("still there: %+v", v)
 	}
+}
+
+// lockOpenVPN closes the internet without this VPN. Its server leads nowhere, so
+// what goes into the VPN gets no answer, and what is closed fails at once.
+func lockOpenVPN(t *testing.T, exe, id string) {
+	refused := func(want bool) func() error {
+		return func() error {
+			c, err := net.DialTimeout("tcp", "1.1.1.1:443", 3*time.Second)
+			if err == nil {
+				c.Close()
+				return errors.New("it gets out")
+			}
+			if errors.Is(err, windows.WSAEACCES) != want {
+				return err
+			}
+			return nil
+		}
+	}
+	defer func() {
+		if err := lock.Set(exe, nil); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := lock.Set(exe, []string{id}); err != nil {
+		t.Error(err)
+		return
+	}
+	eventually(t, "closed while OpenVPN is off", refused(true))
+	if err := vpn.Set(exe, id, true); err != nil {
+		t.Error(err)
+		return
+	}
+	eventually(t, "open through OpenVPN", refused(false))
+	if err := vpn.Set(exe, id, false); err != nil {
+		t.Error(err)
+	}
+	eventually(t, "closed after OpenVPN", refused(true))
 }
 
 // certificates makes ca.crt and the certificates and keys of a server and a

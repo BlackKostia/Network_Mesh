@@ -29,6 +29,9 @@ const maxOrder = 60000
 const (
 	hostsBegin = "\r\n# Network_Mesh begin (removed when its mode for all programs is off)\r\n"
 	hostsEnd   = "# Network_Mesh end\r\n"
+	// The servers of VPNs, while the internet is closed without them.
+	serversBegin = "\r\n# Network_Mesh servers begin (removed when its protection is off)\r\n"
+	serversEnd   = "# Network_Mesh servers end\r\n"
 )
 
 var errHostsEncoding = errors.New("the hosts file is not a plain text file")
@@ -85,19 +88,23 @@ func ruleGroups(names []string) (out [][]string) {
 // withHosts replaces our part of the hosts file and leaves every other byte as
 // it is. Names that the file already has stay with their owner.
 func withHosts(file []byte, hosts map[string]string) ([]byte, error) {
+	return withPart(file, hosts, hostsBegin, hostsEnd)
+}
+
+func withPart(file []byte, hosts map[string]string, begin, last string) ([]byte, error) {
 	if bytes.HasPrefix(file, []byte{0xff, 0xfe}) || bytes.HasPrefix(file, []byte{0xfe, 0xff}) || bytes.IndexByte(file, 0) >= 0 {
 		return nil, errHostsEncoding
 	}
 	for {
-		i := bytes.Index(file, []byte(hostsBegin))
+		i := bytes.Index(file, []byte(begin))
 		if i < 0 {
 			break
 		}
-		n := bytes.Index(file[i:], []byte(hostsEnd))
+		n := bytes.Index(file[i:], []byte(last))
 		if n < 0 { // somebody has cut it; only the mark is surely ours
-			n = len(hostsBegin) - len(hostsEnd)
+			n = len(begin) - len(last)
 		}
-		file = slices.Concat(file[:i], file[i+n+len(hostsEnd):])
+		file = slices.Concat(file[:i], file[i+n+len(last):])
 	}
 	theirs := map[string]bool{}
 	for line := range strings.Lines(string(file)) {
@@ -118,5 +125,5 @@ func withHosts(file []byte, hosts map[string]string) ([]byte, error) {
 		return file, nil
 	}
 	slices.Sort(lines)
-	return slices.Concat(file, []byte(hostsBegin), []byte(strings.Join(lines, "")), []byte(hostsEnd)), nil
+	return slices.Concat(file, []byte(begin), []byte(strings.Join(lines, "")), []byte(last)), nil
 }
