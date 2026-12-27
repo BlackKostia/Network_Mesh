@@ -335,6 +335,15 @@ func (s *Session) Stop() {
 	}
 }
 
+// Reconnect has the engine connect anew, for example after the computer slept.
+func (s *Session) Reconnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status.On {
+		s.send("signal SIGUSR1")
+	}
+}
+
 // Fail notes why the engine could not even start.
 func (s *Session) Fail(why string) {
 	s.mu.Lock()

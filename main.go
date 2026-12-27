@@ -135,6 +135,8 @@ func main() {
 		err = vpn.RunService(flag.Args()[1:])
 	case "vpntunnel": // started by Windows, one WireGuard connection
 		err = vpn.RunTunnel(flag.Arg(1))
+	case "vpnlead": // started by Windows, one OpenVPN connection
+		err = vpn.RunOpenVPN(flag.Arg(1))
 	case "run":
 		err = runProgram(*dir, flag.Args()[1:])
 	case "url":
@@ -167,7 +169,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "vpntunnel" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)

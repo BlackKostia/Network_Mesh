@@ -1,0 +1,330 @@
+package pocket
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/ovpn"
+	"network-mesh/internal/vpn"
+)
+
+const openvpnFolder = `C:\Program Files\Network_Mesh\OpenVPN`
+
+func power(line string) string {
+	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", line).CombinedOutput()
+	if err != nil {
+		return strings.TrimSpace(string(out)) + " [" + err.Error() + "]"
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// until waits for something that takes a while on a real computer.
+func until(t *testing.T, what string, f func() error) {
+	t.Helper()
+	err := f()
+	for end := time.Now().Add(40 * time.Second); err != nil && time.Now().Before(end); err = f() {
+		time.Sleep(300 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+}
+
+// talk says something to a host of a test network, see host.
+func talk(addr string) (string, error) {
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	fmt.Fprintln(c, "hi")
+	return bufio.NewReader(c).ReadString('\n')
+}
+
+// ownOpenVPN is a connection in the installed program.
+type ownOpenVPN struct {
+	*testing.T
+	exe, id string
+}
+
+func (o ownOpenVPN) find() vpn.VPN {
+	o.Helper()
+	l := vpn.Find(nil)
+	i := slices.IndexFunc(l.VPNs, func(v vpn.VPN) bool { return v.ID == o.id })
+	if i < 0 {
+		o.Fatalf("%s is not in %+v", o.id, l.VPNs)
+	}
+	return l.VPNs[i]
+}
+
+func (o ownOpenVPN) set(on bool) {
+	o.Helper()
+	start := time.Now()
+	if err := vpn.Set(o.exe, o.id, on); err != nil {
+		o.Fatalf("%s on %v: %v\n%s", o.id, on, err, power("Get-WinEvent -LogName System,Application -MaxEvents 30 | Format-List TimeCreated,ProviderName,Message"))
+	}
+	o.Logf("%s on %v after %v", o.id, on, time.Since(start))
+}
+
+func (o ownOpenVPN) until(what string, ok func(vpn.VPN) bool) vpn.VPN {
+	o.Helper()
+	var v vpn.VPN
+	until(o.T, o.id+" "+what, func() error {
+		if v = o.find(); !ok(v) {
+			return fmt.Errorf("%+v %+v", v, v.Asks)
+		}
+		return nil
+	})
+	return v
+}
+
+func isOn(v vpn.VPN) bool    { return v.On && len(v.Devs) == 1 }
+func isOff(v vpn.VPN) bool   { return !v.On && v.Wait == "" }
+func isAsked(v vpn.VPN) bool { return v.Asks != nil }
+
+func (o ownOpenVPN) says(when, addr, want string) {
+	o.Helper()
+	until(o.T, addr+" "+when, func() error {
+		got, err := talk(addr)
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(got, want) {
+			return fmt.Errorf("%q", got)
+		}
+		return nil
+	})
+}
+
+// TestRealOwnOpenVPN uses OpenVPN on a computer that has no other program for
+// it. The servers are here, but their networks exist only in this process, so
+// whatever answers has come through a tunnel.
+func TestRealOwnOpenVPN(t *testing.T) {
+	exe := os.Getenv("NM_REAL_EXE")
+	if exe == "" {
+		t.Skip("NM_REAL_EXE is not set")
+	}
+	if _, err := os.Stat(`C:\Program Files\OpenVPN`); err == nil {
+		t.Error("the official program is there already, so this proves less")
+	}
+	vpn.Program = func() (string, error) { return exe, nil }
+	defer func() {
+		if !t.Failed() {
+			return
+		}
+		logs, _ := filepath.Glob(openvpnFolder + `\logs\*\log.txt`)
+		for _, f := range logs {
+			b, _ := os.ReadFile(f)
+			t.Logf("%s:\n%s", f, b)
+		}
+		t.Log(power("Get-Service NetworkMesh* | Format-Table Name,Status; Get-NetAdapter -IncludeHidden | Format-Table Name,InterfaceDescription,Status; Get-Process openvpn* | Format-Table Name,Id; icacls '" + openvpnFolder + `\*'; Get-WinEvent -LogName System,Application -MaxEvents 30 | Format-List TimeCreated,ProviderName,Message`))
+	}()
+	dir := t.TempDir()
+	add := func(name, text string) ownOpenVPN {
+		t.Helper()
+		file := filepath.Join(dir, name+".ovpn")
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		id, err := vpn.Import(file)
+		if err != nil || id != "ovpn:"+name {
+			t.Fatal(id, err)
+		}
+		t.Cleanup(func() { vpn.Remove(id) })
+		t.Logf("%s is added after %v", name, time.Since(start))
+		return ownOpenVPN{t, exe, id}
+	}
+
+	u, text := newOpenVPN(t, []netip.Prefix{netip.MustParsePrefix("10.50.0.0/24")}, "plant.example")
+	host(t, u, "10.8.0.1", "gateway", "plant.example")
+	host(t, u, "10.50.0.5", "inside", "")
+	one := add("Робота (офіс)", text+"up C:\\Windows\\System32\\calc.exe\n")
+	var ce *config.Error
+	if _, err := vpn.Import(filepath.Join(dir, "Робота (офіс).ovpn")); !errors.As(err, &ce) || ce.Code != "vpn_name_taken" {
+		t.Errorf("the same name again: %v", err)
+	}
+	if v := one.find(); !isOff(v) || !v.Remove || !v.CanOnly || v.Auto != "no" {
+		t.Errorf("new: %+v", v)
+	}
+	if out := power("icacls '" + openvpnFolder + `\nets\*'`); strings.Contains(out, "Users") || strings.Contains(out, "Everyone") {
+		t.Error("others can read the keys:", out)
+	}
+
+	// The login: a wrong one, then the right one.
+	one.set(true)
+	if v := one.until("asks", isAsked); v.Asks.Kind != "login" || v.On || v.Asks.Wrong {
+		t.Errorf("%+v %+v", v, v.Asks)
+	}
+	if err := vpn.Answer(one.id, ovpn.Answer{User: "kostia", Password: "wrong", Remember: true}); err != nil {
+		t.Fatal(err)
+	}
+	one.until("asks again", func(v vpn.VPN) bool { return v.Asks != nil && v.Asks.Wrong && v.Asks.User == "kostia" })
+	if err := vpn.Answer(one.id, ovpn.Answer{User: "kostia", Password: "secret word", Remember: true}); err != nil {
+		t.Fatal(err)
+	}
+	v := one.until("is on", isOn)
+	if !v.Saved || v.Auto != "yes" {
+		t.Errorf("%+v", v)
+	}
+	works := func(when string) {
+		t.Helper()
+		one.says(when, "10.8.0.1:80", "gateway hi")
+		one.says(when, "10.50.0.5:80", "inside hi")
+	}
+	works("at first")
+	until(t, "names of the network", func() error {
+		if a, err := net.LookupHost("x.plant.example"); err != nil || !slices.Contains(a, "10.8.0.1") {
+			return fmt.Errorf("%v %v", a, err)
+		}
+		return nil
+	})
+	lines, err := vpn.Log(one.id)
+	if err != nil || len(lines) < 5 {
+		t.Errorf("log: %d lines, %v", len(lines), err)
+	}
+	log := strings.Join(lines, "\n")
+	t.Logf("%s through %v", one.id, v.Devs)
+	if !strings.Contains(log, "ovpn-dco device") {
+		t.Errorf("not the fast driver:\n%s", log)
+	}
+	if out := power(`Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User }`); !strings.EqualFold(out, "LOCAL SERVICE") {
+		t.Errorf("the engine runs as %q", out)
+	}
+
+	// A second one at the same time, with a login in a file.
+	u2, text2 := newOpenVPNAt(t, "10.9.0", []netip.Prefix{netip.MustParsePrefix("10.51.0.0/24")}, "home.example")
+	host(t, u2, "10.51.0.5", "second", "")
+	os.WriteFile(filepath.Join(dir, "login.txt"), []byte("kostia\r\nsecret word\r\n"), 0o600)
+	two := add("nm-two", strings.Replace(text2, "auth-user-pass", "auth-user-pass login.txt", 1))
+	two.set(true)
+	if w := two.until("is on", isOn); w.Devs[0] == v.Devs[0] {
+		t.Errorf("both through %v", w.Devs)
+	}
+	two.says("next to the first", "10.51.0.5:80", "second hi")
+	works("next to the second")
+
+	// A connection that has to go through the other driver.
+	u3, text3 := newOpenVPNAt(t, "10.10.0", []netip.Prefix{netip.MustParsePrefix("10.52.0.0/24")}, "tap.example")
+	host(t, u3, "10.52.0.5", "third", "")
+	three := add("nm-tap", strings.Replace(text3, "auth-user-pass", "auth-user-pass login.txt\ndisable-dco", 1))
+	three.set(true)
+	three.until("is on", isOn)
+	three.says("through the other driver", "10.52.0.5:80", "third hi")
+	three.set(false)
+
+	// Off and on again needs nobody.
+	one.set(false)
+	if v := one.until("is off", isOff); v.Auto != "no" {
+		t.Errorf("%+v", v)
+	}
+	if s, err := talk("10.50.0.5:80"); err == nil {
+		t.Errorf("off, but there is %q", s)
+	}
+	two.says("after the first is off", "10.51.0.5:80", "second hi")
+	one.set(true)
+	one.until("is on with the remembered login", isOn)
+	works("again")
+
+	helper := func(word string) {
+		t.Helper()
+		if out, err := exec.Command(exe, "helper", "vpn", word).CombinedOutput(); err != nil {
+			t.Errorf("%s: %v: %s", word, err, out)
+		}
+	}
+	two.set(false)
+	helper("pause")
+	one.until("is paused", isOff)
+	helper("resume")
+	one.until("is back after an update", isOn)
+	works("after an update")
+	if v := two.find(); !isOff(v) {
+		t.Errorf("an update has turned on what was off: %+v", v)
+	}
+
+	// The service of this program and OpenVPN's own one die.
+	for _, name := range []string{"openvpn", "openvpnserv"} {
+		power("Stop-Process -Force -Name " + name)
+		one.until("is on after the end of "+name, func(v vpn.VPN) bool { return isOn(v) })
+		works("after the end of " + name)
+	}
+
+	if err := vpn.SetOnly(exe, one.id, true); err != nil {
+		t.Fatal(err)
+	}
+	if v := one.until("is on again", isOn); !v.Only {
+		t.Errorf("only for chosen programs: %+v", v)
+	}
+	until(t, "the route that only chosen programs take", func() error {
+		if out := power("Get-NetRoute -AddressFamily IPv4 -InterfaceAlias '" + one.find().Devs[0] + "' | ForEach-Object { $_.DestinationPrefix + ' ' + $_.RouteMetric }"); !strings.Contains(out, "0.0.0.0/0 9") {
+			return errors.New(out)
+		}
+		return nil
+	})
+	if err := vpn.SetOnly(exe, one.id, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := one.until("is on for all", isOn); v.Only {
+		t.Errorf("%+v", v)
+	}
+
+	// A login that is forgotten is asked for again.
+	if err := vpn.ForgetLogin(one.id); err != nil {
+		t.Error(err)
+	}
+	one.set(false)
+	one.set(true)
+	one.until("asks after the login is forgotten", isAsked)
+	one.set(false)
+	one.until("is off instead of an answer", isOff)
+
+	if err := vpn.Remove(one.id); err != nil {
+		t.Fatal(err)
+	}
+	if left := power("Get-Service 'NetworkMeshOpenVPN$*' | ForEach-Object Name"); strings.Contains(left, "$n-") {
+		t.Errorf("left: %s", left)
+	}
+	if files, _ := filepath.Glob(openvpnFolder + `\nets\n-*`); len(files) > 0 {
+		t.Errorf("left: %v", files)
+	}
+}
+
+// TestRealOldOpenVPN connects to a server of long ago, which OpenVPN's engine
+// itself plays, and to things that cannot work.
+func TestRealOldOpenVPN(t *testing.T) {
+	exe := os.Getenv("NM_REAL_EXE")
+	if exe == "" {
+		t.Skip("NM_REAL_EXE is not set")
+	}
+	vpn.Program = func() (string, error) { return exe, nil }
+	dir := t.TempDir()
+	_, text := newOpenVPN(t, nil, "x.example")
+	file := filepath.Join(dir, "nm-nobody.ovpn")
+	os.WriteFile(file, []byte(strings.Replace(text, "remote-cert-tls server", "remote-cert-tls server\ntls-version-min 9.9", 1)), 0o600)
+	id, err := vpn.Import(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vpn.Remove(id)
+	var ce *config.Error
+	if err := vpn.Set(exe, id, true); !errors.As(err, &ce) || ce.Code != "vpn_failed" || !strings.Contains(ce.Detail, "tls-version-min") {
+		t.Errorf("a wrong file: %v", err)
+	}
+	o := ownOpenVPN{t, exe, id}
+	time.Sleep(22 * time.Second)
+	if v := o.find(); !isOff(v) || v.Auto != "no" {
+		t.Errorf("after an error: %+v", v)
+	}
+}

@@ -333,6 +333,11 @@ func pemOf(kind string, b []byte) string {
 
 // newOpenVPN runs an OpenVPN server that asks for a password too.
 func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, string) {
+	return newOpenVPNAt(t, "10.8.0", push, domain)
+}
+
+// newOpenVPNAt does so in another range of addresses.
+func newOpenVPNAt(t *testing.T, at string, push []netip.Prefix, domain string) (*ustack, string) {
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
 	caDER, _ := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
@@ -357,7 +362,7 @@ func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	gw := netip.MustParseAddr("10.8.0.1")
+	gw := netip.MustParseAddr(at + ".1")
 	s, err := ovpn.NewServer(ovpn.ServerOptions{
 		Mode:        ovpn.ModeTLS,
 		Transport:   ovpn.ServerTransportOptions{PacketConn: pc, Protocol: "udp"},
@@ -370,7 +375,7 @@ func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, stri
 			}
 			return nil
 		}},
-		Tunnel: ovpn.ServerTunnelOptions{AddressPools: []netip.Prefix{netip.MustParsePrefix("10.8.0.0/24")}, Topology: "subnet", LocalAddress: []netip.Prefix{netip.PrefixFrom(gw, 24)}, VPNGateway: gw},
+		Tunnel: ovpn.ServerTunnelOptions{AddressPools: []netip.Prefix{netip.MustParsePrefix(at + ".0/24")}, Topology: "subnet", LocalAddress: []netip.Prefix{netip.PrefixFrom(gw, 24)}, VPNGateway: gw},
 		Push:   ovpn.ServerPushOptions{Routes: push, DNS: []netip.Addr{gw}, SearchDomains: []string{domain}},
 		Logger: ovLog{&journal{}},
 	})

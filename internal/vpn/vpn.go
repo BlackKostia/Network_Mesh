@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"network-mesh/internal/ovpn"
 )
 
 // VPN is one connection of another program.
@@ -39,6 +41,12 @@ type VPN struct {
 	// Auto is "yes" if the connection comes up by itself after a restart of the
 	// computer, "no" if somebody has to turn it on, and empty if that is not known.
 	Auto string `json:"auto,omitempty"`
+	// Wait is what a connection is doing that is turned on but not connected
+	// yet, in OpenVPN's words, and Asks what it wants to know before.
+	Wait string         `json:"wait,omitempty"`
+	Asks *ovpn.Question `json:"asks,omitempty"`
+	// Saved means that a login is remembered.
+	Saved bool `json:"saved,omitempty"`
 	// Trial counts the seconds until a change that nobody confirms is undone.
 	Trial int `json:"trial,omitempty"`
 	// Devs are the network adapters of a running connection, as far as known.

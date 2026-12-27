@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -408,10 +409,55 @@ func Old(conf, modules string) string {
 		add = line([]string{"providers", modules, "default"})
 	}
 	if ciphers == "" {
-		ciphers = "DEFAULT"
+		ciphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
 	}
-	if !slices.ContainsFunc(strings.Split(ciphers, ":"), func(c string) bool { return strings.EqualFold(c, cipher) }) {
-		ciphers += ":" + cipher
+	for _, more := range []string{cipher, "AES-256-CBC", "AES-128-CBC"} {
+		if !slices.ContainsFunc(strings.Split(ciphers, ":"), func(c string) bool { return strings.EqualFold(c, more) }) && len(ciphers)+len(more) < 126 {
+			ciphers += ":" + more
+		}
 	}
 	return conf + add + line([]string{"data-ciphers", ciphers}) + line([]string{"data-ciphers-fallback", cipher})
+}
+
+var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
+
+// Device finds the adapter that the engine has opened last, by its log.
+func Device(log string) string {
+	if all := openedRE.FindAllStringSubmatch(log, -1); len(all) > 0 {
+		return all[len(all)-1][1]
+	}
+	return ""
+}
+
+// TooOld reports whether the log says that the server cannot agree on a cipher,
+// see Old.
+func TooOld(log string) bool {
+	return strings.Contains(log, "failed to negotiate cipher with server") || strings.Contains(log, "Data channel cipher negotiation failed")
+}
+
+// NoDriver reports whether an engine has ended because it found no adapter or
+// no driver for one.
+func NoDriver(why string) bool {
+	return strings.Contains(why, "driver is missing") || strings.Contains(why, "adapters on this system") || strings.Contains(why, "Cannot allocate TUN/TAP dev")
+}
+
+var stampRE = regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (us=\d+ )?`)
+
+// Reason finds in the log why the engine has ended.
+func Reason(log string) string {
+	last := ""
+	for l := range strings.Lines(log) {
+		l = strings.TrimSpace(stampRE.ReplaceAllString(l, ""))
+		low := strings.ToLower(l)
+		if strings.HasPrefix(l, "MANAGEMENT") || strings.HasPrefix(l, "Exiting due to") || strings.HasPrefix(low, "warning") || strings.HasPrefix(low, "note") {
+			continue
+		}
+		for _, w := range []string{"error", "cannot", "failed", "unrecognized", "auth_failed"} {
+			if strings.Contains(low, w) {
+				last = l
+				break
+			}
+		}
+	}
+	return last
 }

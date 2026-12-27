@@ -214,3 +214,13 @@ func TestKeyPassword(t *testing.T) {
 		t.Errorf("%+v", l.saved)
 	}
 }
+
+func TestOldServer(t *testing.T) {
+	l := newLab(t, "providers legacy default\ndata-ciphers BF-CBC\ncipher BF-CBC\n")
+	l.connect(Login{}, "")
+	l.until("refused", func(Status) bool { b, _ := os.ReadFile(l.dir + "/client.conf.log"); return TooOld(string(b)) })
+	l.session.Stop()
+	time.Sleep(time.Second)
+	l.connect(Login{}, Old("cipher BF-CBC\n", "legacy"))
+	l.until("on", on)
+}

@@ -1,0 +1,42 @@
+# Only while the work on this branch goes on.
+name: OpenVPN lab
+on:
+  push:
+    branches: [claude/project-thread-vhkikf]
+permissions:
+  contents: read
+concurrency:
+  group: ovlab
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: |
+          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
+          GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
+      - uses: actions/upload-artifact@v7
+        with: { name: lab, path: "dist/network-mesh-setup-*.exe\ndist/ovpn.test.exe", retention-days: 1 }
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2025, windows-2022, windows-11-arm] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    env:
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: lab }
+      - run: Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+      - run: ./ovpn.test.exe '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=10m'

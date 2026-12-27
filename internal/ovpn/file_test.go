@@ -117,9 +117,9 @@ func TestUnknown(t *testing.T) {
 
 func TestOld(t *testing.T) {
 	for conf, want := range map[string][]string{
-		"remote a\ncipher AES-128-CBC\n": {"data-ciphers DEFAULT:AES-128-CBC", "data-ciphers-fallback AES-128-CBC"},
-		"remote a\n":                     {`providers "C:\\a b\\legacy.dll" default`, "data-ciphers DEFAULT:BF-CBC", "data-ciphers-fallback BF-CBC"},
-		"cipher AES-256-CBC\ndata-ciphers AES-256-GCM:aes-256-cbc\n": {"data-ciphers AES-256-GCM:aes-256-cbc", "data-ciphers-fallback AES-256-CBC"},
+		"remote a\ncipher AES-128-CBC\n": {"data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC", "data-ciphers-fallback AES-128-CBC"},
+		"remote a\n":                     {`providers "C:\\a b\\legacy.dll" default`, "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:BF-CBC:AES-256-CBC:AES-128-CBC", "data-ciphers-fallback BF-CBC"},
+		"cipher AES-256-CBC\ndata-ciphers AES-256-GCM:aes-256-cbc\n": {"data-ciphers AES-256-GCM:aes-256-cbc:AES-128-CBC", "data-ciphers-fallback AES-256-CBC"},
 	} {
 		got := strings.Split(strings.TrimSpace(strings.TrimPrefix(Old(conf, `C:\a b\legacy.dll`), conf)), "\n")
 		if !slices.Equal(got, want) {

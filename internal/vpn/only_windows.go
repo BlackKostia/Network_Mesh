@@ -21,11 +21,12 @@ import (
 // A running one connects anew.
 func SetOnly(exe, id string, on bool) error {
 	m, name := split(id)
-	switch m {
-	case "wg":
+	_, ours := findOwnOpenVPN(name)
+	switch {
+	case m == "wg" || m == "ovpn" && ours:
 		_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "only", false: "whole"}[on], id)
 		return coded(err)
-	case "ovpn":
+	case m == "ovpn":
 		file, ok := openvpnFiles()[name]
 		if !ok {
 			return errUnknown
