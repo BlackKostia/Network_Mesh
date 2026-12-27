@@ -1,7 +1,5 @@
-$out = '\\host.lan\Data'
-function Say($t) { "$(Get-Date -Format s) $t" | Out-File -Append -Encoding utf8 "$out\log.txt" }
-foreach ($i in 1..30) { if (Test-Path $out) { break }; Start-Sleep 2 }
-if (Test-Path "$out\done.txt") { exit }
+. C:\OEM\say.ps1
+if (Test-Path C:\Users\Public\nm) { exit } # it has run
 Say "test: $((whoami /groups | Select-String 'S-1-16-|S-1-5-32-544') -join ' | ')"
 Say "EnableLUA $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 $dir = 'C:\Program Files\Network_Mesh'
@@ -15,7 +13,7 @@ function Run($name, $file, $test, $cred) {
   if ($cred) { $a.Credential = $cred }
   $p = Start-Process @a; $null = $p.Handle; $p.WaitForExit()
   Say "--- $name, exit code $($p.ExitCode)`n$((Get-Content -Encoding utf8 "C:\Users\Public\nm\$name.txt", "C:\Users\Public\nm\$name.err") -join "`n")"
-  if ($p.ExitCode -ne 0) { $script:ok = $false }
+  if ($p.ExitCode -ne 0 -or (Select-String -Quiet 'SKIP|no tests' "C:\Users\Public\nm\$name.txt")) { $script:ok = $false }
 }
 $env:NM_QUIET = 'refuse'
 Copy-Item "$dir\real.test.exe" C:\Users\Public\nm\outside.exe
@@ -26,4 +24,4 @@ $env:NM_QUIET = 'admin'
 Run 'the administrator' "$dir\real.test.exe" TestRealQuiet
 Say ((Get-CimInstance Win32_Process | Where-Object Name -match 'network-mesh|consent' | ForEach-Object { "$($_.Name) $($_.SessionId) $($_.CommandLine)" }) -join "`n")
 Say (whoami /groups | Select-String Label)
-if ($ok) { 'ok' } else { 'failed' } | Set-Content "$out\done.txt"
+if ($ok) { Say ok done } else { Say failed done }
