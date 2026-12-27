@@ -1,6 +1,6 @@
 # Network_Mesh
 
-[English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (80 с)](site/pages/img/demo.uk.mp4)
+[English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Посібник](https://blackkostia.github.io/Network_Mesh/uk/manual/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (80 с)](site/pages/img/demo.uk.mp4)
 
 Програма для Linux, Windows, macOS й Android, яка збирає в одному вікні всі ваші мережі: Tailscale, Headscale, WireGuard, OpenVPN і ZeroTier.
 
