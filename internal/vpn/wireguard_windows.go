@@ -263,7 +263,10 @@ func installed() (string, error) {
 func FetchDriver(exe string, wait time.Duration) error {
 	sum := filepath.Join(filepath.Dir(exe), "wireguard.dll.sum")
 	before, had := os.ReadFile(sum)
-	err := fetchDriver(exe, wait)
+	err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll", wait)
+	if err != nil {
+		err = fmt.Errorf("%s: %w", noDriver, err)
+	}
 	if now, there := os.ReadFile(sum); had != nil || there != nil || bytes.Equal(before, now) {
 		return err
 	}
@@ -301,13 +304,6 @@ func beginService(name string) error {
 	}
 	defer s.Close()
 	return begin(s)
-}
-
-func fetchDriver(exe string, wait time.Duration) error {
-	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll", wait); err != nil {
-		return fmt.Errorf("%s: %w", noDriver, err)
-	}
-	return nil
 }
 
 // RunTunnel is the service of one connection.
@@ -356,7 +352,7 @@ func resumeTunnels() error {
 	err = eachService(ownService, func(name string) error {
 		if !any {
 			any = true
-			if err := fetchDriver(exe, 20*time.Second); err != nil { // the tunnels are off meanwhile
+			if err := FetchDriver(exe, 20*time.Second); err != nil { // the tunnels are off meanwhile
 				log.Print(err)
 			}
 		}
