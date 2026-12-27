@@ -164,7 +164,8 @@ jobs:
           Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
           & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
           $code = $LASTEXITCODE
-          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe'
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
           exit $code
       - name: WireGuard
         if: ${{ !cancelled() }}
@@ -292,7 +293,8 @@ jobs:
           Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
           & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
           $code = $LASTEXITCODE
-          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe'
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
           exit $code
 
   window:

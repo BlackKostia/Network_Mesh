@@ -17,6 +17,8 @@ RequestExecutionLevel admin
 !define OLD_NAME "Tailscale Many"
 !define OLD_EXE "tailscale-many.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany"
+; The WireGuard networks of the program, see internal/vpn/wireguard_windows.go.
+!define NETS "$PROGRAMFILES64\Network_Mesh\WireGuard"
 !define EDGE "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${NAME}"
@@ -91,9 +93,12 @@ Function Launch
 FunctionEnd
 
 !macro StopProgram
-  ; WireGuard networks run in this program. One that does not know them has none.
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn pause'
-  Pop $0
+  ; WireGuard networks run in this program. An old version does not know this
+  ; order and would wait for somebody to close a message, but has none of them.
+  ${If} ${FileExists} "${NETS}\*.conf*"
+    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn pause'
+    Pop $0
+  ${EndIf}
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop TailscaleMany'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'
@@ -222,7 +227,6 @@ Section "Uninstall"
   Delete "$INSTDIR\wireguard.dll*"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\update"
-  !define NETS "$PROGRAMFILES64\Network_Mesh\WireGuard"
   ${If} ${FileExists} "${NETS}\*.conf*"
   ${AndIf} ${Cmd} `MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "$(DropNets)" /SD IDNO IDYES`
     RMDir /r "${NETS}"

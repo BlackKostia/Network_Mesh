@@ -87,11 +87,11 @@ func TestRealOwnWireGuard(t *testing.T) {
 	mtu := func(when string, want int) {
 		t.Helper()
 		eventually(t, "the MTU "+when, func() error {
-			i, err := net.InterfaceByName(name)
-			if err == nil && i.MTU != want {
-				err = fmt.Errorf("%d, want %d", i.MTU, want)
+			// Go's own number is that of the adapter, which stays.
+			if got := shell("(Get-NetIPInterface -InterfaceAlias '" + name + "' -AddressFamily IPv4).NlMtu"); strings.TrimSpace(got) != fmt.Sprint(want) {
+				return fmt.Errorf("%s, want %d", got, want)
 			}
-			return err
+			return nil
 		})
 	}
 	set(true)
