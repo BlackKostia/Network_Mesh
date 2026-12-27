@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -26,6 +25,7 @@ import (
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/netbird"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/ovpn"
 )
 
 const (
@@ -150,8 +150,6 @@ func openvpnFiles() map[string]string {
 
 func openvpnGUI() string { return programFiles("OpenVPN", "bin", "openvpn-gui.exe") }
 
-var openedRE = regexp.MustCompile(`device \[([^\]\r\n]+)\] opened`)
-
 // readLog reads the log of an OpenVPN connection. OpenVPN or a virus scanner may
 // hold the file for a moment.
 func readLog(name string) (b []byte, err error) {
@@ -180,9 +178,7 @@ func openvpnOn(name string) (dev string, on bool) {
 	if up <= down {
 		return "", false
 	}
-	if all := openedRE.FindAllStringSubmatch(text, -1); len(all) > 0 {
-		dev = all[len(all)-1][1]
-	}
+	dev = ovpn.Device(text)
 	return dev, slices.Contains(adapters(""), dev)
 }
 
@@ -231,8 +227,14 @@ func Find([]string) List {
 			}
 		}
 	}
+	for _, o := range ownOpenVPNs() {
+		out.VPNs = append(out.VPNs, o.vpn())
+	}
 	if exists(openvpnGUI()) {
 		for name, file := range openvpnFiles() {
+			if _, ours := findOwnOpenVPN(name); ours {
+				continue
+			}
 			v := VPN{ID: "ovpn:" + name, Kind: "OpenVPN", Name: name, Open: true, Remove: true, CanOnly: true, Auto: "no"}
 			if filepath.Base(filepath.Dir(file)) == "config-auto" {
 				v.Auto = starts("OpenVPNService")
@@ -277,6 +279,9 @@ func run(name string, args ...string) error {
 func Set(exe, id string, on bool) error {
 	word := map[bool]string{true: "up", false: "down"}[on]
 	m, name := split(id)
+	if o, ours := findOwnOpenVPN(name); m == "ovpn" && ours {
+		return o.set(exe, on)
+	}
 	if m == "ovpn" {
 		for _, v := range Find(nil).VPNs {
 			if v.ID == id {
@@ -349,21 +354,26 @@ func Helper(args []string, out io.Writer) error {
 	case len(args) == 1 && args[0] == "scan":
 		return scan()
 	case len(args) == 1 && args[0] == "pause":
-		return pauseTunnels()
+		return errors.Join(pauseTunnels(), pauseOpenVPN())
 	case len(args) == 1 && args[0] == "resume":
-		return resumeTunnels()
+		return errors.Join(resumeTunnels(), resumeOpenVPN())
 	case len(args) == 1 && args[0] == "clear":
-		return clearTunnels()
+		return errors.Join(clearTunnels(), clearOpenVPN())
 	case len(args) == 3 && args[0] == "edit":
 		return openEditing(args[1], args[2])
 	case len(args) == 2 && args[0] == "add":
 		return addWireGuard(args[1])
+	case len(args) == 2 && args[0] == "addovpn":
+		return addOpenVPN(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
+		if m == "ovpn" {
+			return onlyOpenVPNHelper(name, args[0] == "only")
+		}
 		if m != "wg" {
 			return errUnknown
 		}
@@ -374,6 +384,12 @@ func Helper(args []string, out io.Writer) error {
 	up := args[0] == "up"
 	m, name := split(args[1])
 	switch {
+	case m == "ovpn" && up:
+		return upOpenVPN(name)
+	case m == "ovpn":
+		if o, ok := findOwnOpenVPN(name); ok {
+			return o.end(svc.Stop)
+		}
 	case m == "zt":
 		return switchService(ztService, up)
 	case m == "ts":
@@ -493,6 +509,9 @@ func remove(id string) error {
 		return errUnknown
 	}
 	if m == "ovpn" {
+		if o, ok := findOwnOpenVPN(name); ok {
+			return o.delete()
+		}
 		for _, dir := range openvpnFolders()[1:] {
 			if f := filepath.Join(dir, name+".ovpn"); exists(f) {
 				return os.Remove(f)
@@ -520,7 +539,7 @@ func remove(id string) error {
 	return scan()
 }
 
-// Import takes a WireGuard file, and gives one of OpenVPN to that program.
+// Import takes a file of WireGuard or OpenVPN.
 func Import(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -545,11 +564,21 @@ func Import(path string) (string, error) {
 		_, err = elevate.Run(exe, "helper", "vpn", "add", path)
 		return "wg:" + name, coded(err)
 	}
+	_, ours := findOwnOpenVPN(name)
+	if ours || exists(openvpnGUI()) && openvpnFiles()[name] != "" {
+		return "", &config.Error{Code: "vpn_name_taken", Detail: name}
+	}
+	files, err := prepareOpenVPN(path, string(b))
+	if !errors.Is(err, ovpn.ErrStore) {
+		if err != nil {
+			return "", err
+		}
+		return importOpenVPN(name, files)
+	}
+	// The key is on a card or among the user's certificates, which only
+	// OpenVPN's own program can reach.
 	if !exists(openvpnGUI()) {
 		return "", &config.Error{Code: "vpn_no_app", Detail: "OpenVPN"}
-	}
-	if openvpnFiles()[name] != "" {
-		return "", &config.Error{Code: "vpn_name_taken", Detail: name}
 	}
 	// A folder of its own, as OpenVPN makes it, because files such as ca.crt often
 	// have the same name.
@@ -605,7 +634,8 @@ func Remove(id string) error {
 		return err
 	}
 	m, name := split(id)
-	if file := openvpnFiles()[name]; m == "ovpn" && file != "" {
+	_, ours := findOwnOpenVPN(name)
+	if file := openvpnFiles()[name]; m == "ovpn" && file != "" && !ours {
 		if _, on := openvpnOn(name); on {
 			if err := Set(exe, id, false); err != nil {
 				return err
@@ -635,7 +665,13 @@ func Log(id string) ([]string, error) {
 	if m != "ovpn" || filepath.Base(name) != name {
 		return nil, nil
 	}
-	b, err := readLog(name)
+	var b []byte
+	var err error
+	if o, ours := findOwnOpenVPN(name); ours {
+		b, err = os.ReadFile(o.log())
+	} else {
+		b, err = readLog(name)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

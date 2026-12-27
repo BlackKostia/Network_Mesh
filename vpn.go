@@ -18,6 +18,7 @@ import (
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/ovpn"
 	"network-mesh/internal/vpn"
 )
 
@@ -35,8 +36,13 @@ func (w *window) findVPNs() {
 }
 
 func (w *window) watchVPNs() {
-	for ; ; time.Sleep(5 * time.Second) {
+	for {
 		w.findVPNs()
+		pause := 5 * time.Second
+		if slices.ContainsFunc(w.vpns.Load().VPNs, func(v vpn.VPN) bool { return v.Wait != "" }) {
+			pause = time.Second
+		}
+		time.Sleep(pause)
 	}
 }
 
@@ -60,6 +66,18 @@ func (w *window) onlyVPN(id string, on bool) error {
 	err := vpn.SetOnly(w.target.Exe, id, on)
 	w.findVPNs()
 	return declined(err)
+}
+
+func (w *window) answerVPN(id string, a ovpn.Answer) error {
+	err := vpn.Answer(id, a)
+	w.findVPNs()
+	return err
+}
+
+func (w *window) forgetVPN(id string) error {
+	err := vpn.ForgetLogin(id)
+	w.findVPNs()
+	return err
 }
 
 // importVPN adds a connection. With key, the public part of the key that waits

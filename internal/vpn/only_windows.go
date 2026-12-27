@@ -21,11 +21,12 @@ import (
 // A running one connects anew.
 func SetOnly(exe, id string, on bool) error {
 	m, name := split(id)
-	switch m {
-	case "wg":
+	_, ours := findOwnOpenVPN(name)
+	switch {
+	case m == "wg" || m == "ovpn" && ours:
 		_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "only", false: "whole"}[on], id)
 		return coded(err)
-	case "ovpn":
+	case m == "ovpn":
 		file, ok := openvpnFiles()[name]
 		if !ok {
 			return errUnknown
@@ -148,7 +149,13 @@ func RunService(args []string) error {
 	case len(args) == 2:
 		return svc.Run(systemService, rewriter{args[0], args[1]})
 	case len(args) == 3 && args[0] == "edit" && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
-		return svc.Run(editService+args[1], &editing{name: args[1], pipe: args[2]})
+		return svc.Run(editService+args[1], &editing{subject: wgSubject{args[1]}, pipe: args[2]})
+	case len(args) == 3 && args[0] == "editovpn" && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
+		for _, o := range ownOpenVPNs() {
+			if o.key == args[1] {
+				return svc.Run(editService+"ovpn$"+o.key, &editing{subject: o, pipe: args[2]})
+			}
+		}
 	}
 	return errUnknown
 }

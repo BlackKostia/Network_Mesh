@@ -39,6 +39,9 @@ type Settings struct {
 	CertPassword string            `json:"certPassword,omitempty"`
 	Options      map[string]string `json:"options"` // all others, by NetworkManager's names
 
+	// Text are the other lines of the file, where this program itself keeps it.
+	Text string `json:"text,omitempty"`
+
 	WireGuard *WireGuard `json:"wireguard"`
 }
 

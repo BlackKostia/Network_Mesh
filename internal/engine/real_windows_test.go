@@ -181,15 +181,21 @@ func TestRealOpenVPN(t *testing.T) {
 	}()
 	file := write(name+".ovpn", fmt.Sprintf("client\ndev tun\nproto udp\nremote 127.0.0.1 %d\nnobind\nremote-cert-tls server\nca ca.crt\ncert client.crt\nkey client.key\nverb 3\n", port))
 
-	os.Rename(filepath.Join(dir, "client.key"), filepath.Join(dir, "away"))
+	// As its own window imports a file. Network_Mesh itself no longer gives it any.
+	own := filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", name)
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{name + ".ovpn", "ca.crt", "client.crt", "client.key"} {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err == nil {
+			err = os.WriteFile(filepath.Join(own, f), b, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	var ce *config.Error
-	if _, err := vpn.Import(file); !errors.As(err, &ce) || ce.Code != "vpn_part" {
-		t.Errorf("a missing key: %v", err)
-	}
-	os.Rename(filepath.Join(dir, "away"), filepath.Join(dir, "client.key"))
-	if got, err := vpn.Import(file); err != nil || got != id {
-		t.Fatalf("import: %q %v", got, err)
-	}
 	if _, err := vpn.Import(file); !errors.As(err, &ce) || ce.Code != "vpn_name_taken" {
 		t.Errorf("a second time: %v", err)
 	}

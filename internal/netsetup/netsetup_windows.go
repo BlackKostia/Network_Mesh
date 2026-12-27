@@ -293,24 +293,33 @@ func FetchDriver(path, url, sum, member string) error {
 	return nil
 }
 
-func fetchDriver(path, url, sum, member string) error {
+// Download gets a file whose checksum is known.
+func Download(url, sum string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer r.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if got := sha256.Sum256(b); hex.EncodeToString(got[:]) != sum {
-		return fmt.Errorf("the file from %s is not the expected one (%s)", url, r.Status)
+		return nil, fmt.Errorf("the file from %s is not the expected one (%s)", url, r.Status)
+	}
+	return b, nil
+}
+
+func fetchDriver(path, url, sum, member string) error {
+	b, err := Download(url, sum)
+	if err != nil {
+		return err
 	}
 	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {

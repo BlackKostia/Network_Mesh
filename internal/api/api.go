@@ -21,6 +21,7 @@ import (
 	"network-mesh/internal/engine"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/notices"
+	"network-mesh/internal/ovpn"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -130,9 +131,13 @@ type DesktopHost struct {
 type VPNHost struct {
 	Set  func(id string, on bool) error
 	Only func(id string, on bool) error // leaves it to chosen programs
-	Lock func(ids []string) error       // no internet without these; none turns that off
-	Free func(on bool) error            // lets everything through for a while
-	Scan func() error                   // asks the administrator to look for more
+	// Answer gives a connection what its server asks for, and Forget drops the
+	// login that it remembers.
+	Answer func(id string, a ovpn.Answer) error
+	Forget func(id string) error
+	Lock   func(ids []string) error // no internet without these; none turns that off
+	Free   func(on bool) error      // lets everything through for a while
+	Scan   func() error             // asks the administrator to look for more
 	// Import adds a configuration and returns its ID. Without a text, the user
 	// chooses a file. A key means the one of NewKey, which the text lacks.
 	Import   func(name, text, key string) (string, error)
@@ -287,6 +292,13 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
 		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
+		post(mux, "host/vpnanswer", func(r *http.Request, in struct {
+			ID string
+			ovpn.Answer
+		}) (any, error) {
+			return nil, v.Answer(in.ID, in.Answer)
+		})
+		post(mux, "host/vpnforget", func(r *http.Request, in idInput) (any, error) { return nil, v.Forget(in.ID) })
 		post(mux, "host/lock", func(r *http.Request, in struct{ VPNs []string }) (any, error) { return nil, v.Lock(in.VPNs) })
 		post(mux, "host/lockfree", func(r *http.Request, in idInput) (any, error) { return nil, v.Free(in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })

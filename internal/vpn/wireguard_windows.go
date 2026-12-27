@@ -49,6 +49,8 @@ func coded(err error) error {
 		return nil
 	case strings.Contains(err.Error(), noDriver):
 		return &config.Error{Code: "vpn_driver"}
+	case strings.Contains(err.Error(), noEngine):
+		return &config.Error{Code: "vpn_engine"}
 	case strings.Contains(err.Error(), noServer):
 		return &config.Error{Code: "vpn_no_server"}
 	case strings.Contains(err.Error(), taken):
