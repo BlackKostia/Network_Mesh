@@ -141,11 +141,8 @@ func TestRealOwnWireGuard(t *testing.T) {
 	mtu("after the program has ended", 1310)
 	works("after the program has ended")
 	s.WireGuard.MTU = 1330
-	if err := vpn.Save(s); err != nil { // the old session is gone, which it may notice only now
-		code("a lost session", "vpn_session", err)
-		if err := vpn.Save(s); err != nil {
-			t.Fatal(err)
-		}
+	if err := vpn.Save(s); err != nil { // the old session is gone
+		t.Fatal(err)
 	}
 	mtu("before the time is over", 1330)
 	time.Sleep(vpn.TrialSeconds * time.Second)
