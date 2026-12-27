@@ -2,6 +2,7 @@ package elevate
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"testing"
 )
 
@@ -9,6 +10,10 @@ func TestQuiet(t *testing.T) {
 	const me = "S-1-5-21-1-2-3-1001"
 	plan := func(sid string) string {
 		return base64.StdEncoding.EncodeToString([]byte(`{"sid":"` + sid + `","plan":{}}`))
+	}
+	guard := func(path string) string {
+		b, _ := json.Marshal(map[string]any{"sid": me, "plan": map[string]any{"programs": []any{map[string]any{"path": path, "guard": true}}}})
+		return base64.StdEncoding.EncodeToString(b)
 	}
 	for _, c := range []struct {
 		want bool
@@ -21,6 +26,10 @@ func TestQuiet(t *testing.T) {
 		{true, []string{"helper", "vpn", "zt", "join", "0000000000000001"}},
 		{true, []string{"helper", "lock", "set"}},
 		{true, []string{"helper", "net", plan(me)}},
+		{true, []string{"helper", "net", guard(`C:\Program Files\Game\game.exe`)}},
+		{false, []string{"helper", "net", guard(`c:\programdata\Microsoft\Windows Defender\MsMpEng.exe`)}},
+		{false, []string{"helper", "net", guard(`C:\PROGRA~3\x.exe`)}},
+		{false, []string{"helper", "net", guard(`\\?\C:\Windows\System32\svchost.exe`)}},
 		{true, []string{"install-update", "file", "proof"}},
 
 		{false, nil},

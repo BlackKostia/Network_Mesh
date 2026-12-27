@@ -30,6 +30,7 @@ import (
 	"network-mesh/internal/api"
 	"network-mesh/internal/autostart"
 	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/journal"
 	"network-mesh/internal/netsetup"
@@ -108,7 +109,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			return api.Info{
 				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
-				CanProxy: w.canProxy, Browser: w.browser.Load(),
+				Asks: asks(), CanProxy: w.canProxy, Browser: w.browser.Load(),
 				VPN: w.vpnList(), Lock: w.locked.Load(), Update: w.updateInfo(), Programs: w.programsInfo(),
 			}
 		},
@@ -128,6 +129,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		},
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
 		SetService: w.setService,
+		SetAsks:    func(on bool) error { return declined(elevate.SetAsks(w.target.Exe, on)) },
 		SetBrowser: w.setBrowser,
 		Connect:    w.connectTo,
 		SaveFile:   w.saveFile,
@@ -316,6 +318,14 @@ func (w *window) setService(on bool) error {
 		}
 	}
 	return errors.Join(errors.New("the service did not start"), autostart.RemoveService(w.target), w.connect(true))
+}
+
+// asks is nil where there is nothing to choose.
+func asks() *bool {
+	if on, can := elevate.Asks(); can {
+		return &on
+	}
+	return nil
 }
 
 func proxyFile(s engine.State) string {

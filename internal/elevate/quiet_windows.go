@@ -143,10 +143,64 @@ func Protected(exe string) bool {
 	return err == nil && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(dir)+`\`)
 }
 
-// Setup registers the service for exe or removes it. The installer calls it.
-func Setup(exe string, on bool) error {
+// Asks reports whether Windows asks before each change. can is false if this
+// user cannot choose that here.
+func Asks() (asks, can bool) {
+	exe, err := os.Executable()
+	if err != nil || !Protected(exe) || !limited(windows.GetCurrentProcessToken()) || alwaysAsk() {
+		return true, false
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return true, false
+	}
+	defer windows.CloseServiceHandle(m)
+	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(quietService), windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return true, true
+	}
+	windows.CloseServiceHandle(h)
+	return false, true
+}
+
+// SetAsks changes that, after a question.
+func SetAsks(exe string, on bool) error {
+	_, err := Run(exe, "helper", "quiet", map[bool]string{true: "off", false: "on"}[on])
+	return err
+}
+
+// askValue is there if the user wants the questions, so that an update does not
+// take them away again.
+const askValue = "AskAlways"
+
+// Setup is the administrator's part: "install" and "remove" are for the
+// installer, "on" and "off" for the user's choice.
+func Setup(exe, action string) error {
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, reportKey, registry.QUERY_VALUE|registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	switch action {
+	case "install":
+		_, _, err := k.GetIntegerValue(askValue)
+		return register(exe, errors.Is(err, registry.ErrNotExist))
+	case "on":
+		if err := k.DeleteValue(askValue); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return err
+		}
+		return register(exe, true)
+	case "off":
+		return errors.Join(k.SetDWordValue(askValue, 1), register(exe, false))
+	case "remove":
+		return register(exe, false)
+	}
+	return errors.New("bad request")
+}
+
+func register(exe string, on bool) error {
 	if on && !Protected(exe) {
-		return errors.New("the program has to be installed for this")
+		return errors.New("the program has to be installed for this") // or anybody could change what it starts
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -208,6 +262,7 @@ func (q *quiet) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.
 		return false, 1
 	}
 	defer ln.Close()
+	clearClosed()
 	st <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	came, gone := make(chan struct{}), make(chan struct{})
 	quit := make(chan struct{})
@@ -290,8 +345,8 @@ func (q *quiet) admit(c net.Conn, r request) (windows.Token, error) {
 	if !Ours(c, windows.GetNamedPipeClientProcessId) {
 		return 0, errors.New("the program that asks is not from this folder")
 	}
-	if passwordWanted() {
-		return 0, errors.New("the rules of this computer want a password")
+	if alwaysAsk() {
+		return 0, errors.New("this computer is set to ask always")
 	}
 	user, err := caller(c)
 	if err != nil {
@@ -305,14 +360,7 @@ func (q *quiet) admit(c net.Conn, r request) (windows.Token, error) {
 	if !Quiet(r.Args, who.User.Sid.String()) || carries(r.Args) != (r.File != nil) {
 		return 0, errors.New("this needs a question")
 	}
-	// An administrator works with one half of the rights and has the other half
-	// for what is confirmed. Nobody else has such a pair.
-	const limited = 3 // TokenElevationTypeLimited
-	var kind, n uint32
-	if err := windows.GetTokenInformation(user, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), 4, &n); err != nil {
-		return 0, err
-	}
-	if kind != limited {
+	if !limited(user) {
 		return 0, errors.New("the user is not an administrator")
 	}
 	linked, err := user.GetLinkedToken()
@@ -337,16 +385,28 @@ func (q *quiet) admit(c net.Conn, r request) (windows.Token, error) {
 	return full, err
 }
 
-// passwordWanted reports whether somebody has set Windows to ask administrators
-// for their password, which is a wish that this program respects.
-func passwordWanted() bool {
+// limited reports whether these are the rights of an administrator who has the
+// other half of them for what is confirmed. Nobody else has such a pair.
+func limited(t windows.Token) bool {
+	const tokenElevationTypeLimited = 3
+	var kind, n uint32
+	err := windows.GetTokenInformation(t, windows.TokenElevationType, (*byte)(unsafe.Pointer(&kind)), 4, &n)
+	return err == nil && kind == tokenElevationTypeLimited
+}
+
+// alwaysAsk reports whether somebody has set Windows to ask administrators for
+// their password, or about everything. This program respects such a wish.
+func alwaysAsk() bool {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, registry.QUERY_VALUE|registry.WOW64_64KEY)
 	if err != nil {
-		return false
+		return !errors.Is(err, registry.ErrNotExist)
 	}
 	defer k.Close()
 	n, _, err := k.GetIntegerValue("ConsentPromptBehaviorAdmin")
-	return err == nil && (n == 1 || n == 3)
+	if err != nil {
+		return !errors.Is(err, registry.ErrNotExist)
+	}
+	return n >= 1 && n <= 4 // 5 is the usual one, 0 never asks
 }
 
 var impersonate = windows.NewLazySystemDLL("advapi32.dll").NewProc("ImpersonateNamedPipeClient")
@@ -431,6 +491,20 @@ func perform(token windows.Token, r request) (string, error) {
 	return await(pi.Process)
 }
 
+const closedName = "network-mesh-ask-"
+
+// clearClosed removes the folders of a service that was ended in the middle.
+func clearClosed() {
+	windir, err := windows.GetSystemWindowsDirectory()
+	if err != nil {
+		return
+	}
+	left, _ := filepath.Glob(filepath.Join(windir, "Temp", closedName+"*"))
+	for _, d := range left {
+		os.RemoveAll(d) // of a link, only the link
+	}
+}
+
 // closedDir makes a folder that only administrators can open.
 func closedDir() (string, error) {
 	windir, err := windows.GetSystemWindowsDirectory()
@@ -447,7 +521,7 @@ func closedDir() (string, error) {
 	}
 	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
 	sa.Length = uint32(unsafe.Sizeof(sa))
-	dir := filepath.Join(windir, "Temp", "network-mesh-"+strings.Trim(id.String(), "{}"))
+	dir := filepath.Join(windir, "Temp", closedName+strings.Trim(id.String(), "{}"))
 	return dir, windows.CreateDirectory(windows.StringToUTF16Ptr(dir), &sa)
 }
 

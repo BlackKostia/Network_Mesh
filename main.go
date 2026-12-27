@@ -129,8 +129,11 @@ func main() {
 			err = errors.Join(netsetup.Reapply(), lock.Reapply())
 		case "lock":
 			err = lock.Helper(flag.Args()[2:])
-		case "quiet": // from the installer for Windows
-			err = quiet(flag.Arg(2))
+		case "quiet": // in Windows, see elevate.Quiet
+			var exe string
+			if exe, err = os.Executable(); err == nil {
+				err = elevate.Setup(exe, flag.Arg(2))
+			}
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
@@ -176,18 +179,6 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-}
-
-// quiet sets up or removes the service that spares the user questions.
-func quiet(action string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if action != "install" && action != "remove" {
-		return errors.New("use: helper quiet install or helper quiet remove")
-	}
-	return elevate.Setup(exe, action == "install")
 }
 
 func fatal(err error) {

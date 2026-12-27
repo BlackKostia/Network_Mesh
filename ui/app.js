@@ -1463,6 +1463,7 @@ function settingsPage() {
           opt("notify", t("s_notify"), t("s_notify_h")),
           hostOpt("login", t("s_login"), t("s_login_h")),
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
+          host.asks != null && hostOpt("asks", t("s_asks"), t("s_asks_h")),
         ],
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },

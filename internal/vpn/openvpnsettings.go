@@ -223,6 +223,8 @@ func openvpnSettings(name, conf string, login ovpn.Login) Settings {
 	return s
 }
 
+func plainLines(text string) string { return strings.TrimSpace(strings.ReplaceAll(text, "\r", "")) }
+
 // openvpnChanged puts changed settings into a file and its login. there reports
 // whether a file stands beside it. As in a new file, nothing gets in that runs a
 // program.
@@ -280,6 +282,11 @@ func openvpnChanged(name, conf string, login ovpn.Login, s Settings, there func(
 	}
 	for _, d := range s.Search {
 		out.WriteString("dhcp-option DOMAIN " + strings.TrimPrefix(d, "~") + "\n")
+	}
+	// Whoever may change where the connection leads, or how the server proves who
+	// it is, must not get the saved passwords in this way.
+	if newRemote || s.User != login.User || plainLines(s.Text) != plainLines(was.Text) {
+		login.Password, login.Key = "", ""
 	}
 	if s.User != login.User || s.Password != "" {
 		login.User = s.User

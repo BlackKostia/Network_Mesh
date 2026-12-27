@@ -13,6 +13,14 @@ $dir = 'C:\Program Files\Network_Mesh'
 Copy-Item C:\OEM\real.test.exe "$dir\real.test.exe"
 Say ((sc.exe qc NetworkMeshQuiet) -join "`n")
 Say ((sc.exe sdshow NetworkMeshQuiet) -join "`n")
+# Whoever wants the questions keeps them after an update.
+$exe = "$dir\network-mesh.exe"
+function Quiet { [bool](Get-Service NetworkMeshQuiet -ErrorAction SilentlyContinue) }
+Start-Process -Wait $exe 'helper quiet off'; $a = Quiet
+Start-Process -Wait $setup /S; $b = Quiet
+Start-Process -Wait $exe 'helper quiet on'; $c = Quiet
+Say "service after off: $a, after an update: $b, after on: $c (False False True)"
+if ($a -or $b -or -not $c) { 'failed' | Set-Content "$out\done.txt" }
 $pw = ConvertTo-SecureString 'Plain-User1' -AsPlainText -Force
 New-LocalUser plain -Password $pw | Out-Null
 Add-LocalGroupMember -SID S-1-5-32-545 -Member plain

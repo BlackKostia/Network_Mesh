@@ -62,6 +62,9 @@ func TestRealQuiet(t *testing.T) {
 	if windows.GetCurrentProcessToken().IsElevated() {
 		t.Fatal("this runs with all rights already")
 	}
+	if asks, can := elevate.Asks(); asks || !can {
+		t.Errorf("asks %v, can choose %v", asks, can)
+	}
 	asked := countQuestions(t)
 	step := func(what string, f func() error) {
 		t.Helper()
@@ -157,7 +160,7 @@ func TestRealQuiet(t *testing.T) {
 			t.Errorf("%q: %v %v", args, done, err)
 		}
 	}
-	if left, _ := filepath.Glob(`C:\Windows\Temp\network-mesh-*`); len(left) > 0 {
+	if left, _ := filepath.Glob(`C:\Windows\Temp\network-mesh-ask-*`); len(left) > 0 {
 		t.Errorf("left: %v", left)
 	}
 
@@ -195,6 +198,9 @@ func TestRealQuiet(t *testing.T) {
 func TestRealNotQuiet(t *testing.T) {
 	if os.Getenv("NM_QUIET") != "refuse" {
 		t.Skip("needs a Windows that asks")
+	}
+	if asks, can := elevate.Asks(); !asks || can {
+		t.Errorf("asks %v, can choose %v", asks, can)
 	}
 	if out, done, err := elevate.Quietly("helper", "vpn", "scan"); done || err != nil {
 		t.Errorf("%q %v %v", out, done, err)

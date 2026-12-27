@@ -3,6 +3,7 @@ package elevate
 import (
 	"encoding/base64"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -30,15 +31,36 @@ func Quiet(args []string, sid string) bool {
 	case "net":
 		// The plan names the user who may use the adapter.
 		b, err := base64.StdEncoding.DecodeString(rest[0])
-		var plan struct {
-			SID string `json:"sid"`
+		var in struct {
+			SID  string `json:"sid"`
+			Plan struct {
+				Programs []struct {
+					Path  string `json:"path"`
+					Guard bool   `json:"guard"`
+				} `json:"programs"`
+			} `json:"plan"`
 		}
-		return len(rest) == 1 && err == nil && json.Unmarshal(b, &plan) == nil && sid != "" && plan.SID == sid
+		if len(rest) != 1 || err != nil || json.Unmarshal(b, &in) != nil || sid == "" || in.SID != sid {
+			return false
+		}
+		for _, p := range in.Plan.Programs {
+			if p.Guard && (!usualPlace.MatchString(p.Path) || systemPlace.MatchString(p.Path)) {
+				return false
+			}
+		}
+		return true
 	case "vpn":
 		return slices.Contains([]string{"add", "addovpn", "down", "edit", "only", "remove", "scan", "start", "up", "whole", "zt"}, rest[0])
 	}
 	return false
 }
+
+// Nobody cuts off a part of Windows or an antivirus, which lives in ProgramData,
+// without a question. A short name such as PROGRA~3 could hide such a place.
+var (
+	usualPlace  = regexp.MustCompile(`(?i)^[a-z]:\\([^\\/~]+\\)*[^\\/~]+$`)
+	systemPlace = regexp.MustCompile(`(?i)^[a-z]:\\(windows|programdata)\\`)
+)
 
 // carries reports whether the last argument is a file of the user, which is
 // passed on with what is in it. Otherwise the administrator's part would read
