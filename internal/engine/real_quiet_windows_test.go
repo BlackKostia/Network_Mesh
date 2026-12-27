@@ -155,7 +155,7 @@ func TestRealQuiet(t *testing.T) {
 	step("remove", func() error { return vpn.Remove(id) })
 
 	// What is not in the list is not done.
-	for _, args := range [][]string{{"helper", "desktop", "on"}, {"helper", "vpn", "clear"}, {"helper", "net", "remove"}} {
+	for _, args := range [][]string{{"helper", "desktop", "on"}, {"helper", "vpn", "clear"}, {"helper", "vpn", "removeother", "wg:nm-none"}, {"helper", "vpn", "alone", "wg:nm-none"}, {"helper", "net", "remove"}} {
 		if _, done, err := elevate.Quietly(args...); done || err != nil {
 			t.Errorf("%q: %v %v", args, done, err)
 		}

@@ -14,7 +14,8 @@ import (
 // rights it does not have: no command of its own, no file that only the
 // administrator can read or change, no key. sid is the user who asks.
 //
-// Everything else keeps its question: showing the keys of a network, opening the
+// Everything else keeps its question: showing the keys of a network, removing a
+// connection of another program ("removeother" and "alone"), opening the
 // desktop to other computers, and the background service, which gets rights to a
 // folder.
 func Quiet(args []string, sid string) bool {
