@@ -89,7 +89,7 @@ func lookupNode(st *ipnstate.Status, host string) (string, bool) {
 
 func allAppsPermitted(c config.Config, have netsetup.Plan) bool {
 	c.Bridges, c.Programs = nil, nil
-	want := Plan(c)
+	want := Plan("", c) // without programs
 	return want.DNS != "" && want.DNS == have.DNS && want.Addr == have.Addr && slices.Contains(have.Routes, c.Settings.PoolNet)
 }
 

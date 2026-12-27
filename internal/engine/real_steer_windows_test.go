@@ -223,6 +223,31 @@ func TestRealSteer(t *testing.T) {
 	never("while the VPN is off", two)
 	is("while the VPN is off", other, internet, "direct direct")
 
+	// Another configuration of the same user knows nothing of these rules.
+	a.kill()
+	b := &app{t: t, exe: a.exe, dir: filepath.Join(t.TempDir(), "another")}
+	if err := os.MkdirAll(b.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b.start()
+	defer b.kill()
+	eventually(t, "the other copy runs", func() error { return b.call("state", nil, new(State)) })
+	time.Sleep(8 * time.Second)
+	never("while another copy runs", one)
+	is("while another copy runs", other, internet, "direct direct")
+	b.kill()
+	a.start()
+	a.ready()
+	state("after another copy ran", first, "waiting")
+	never("after another copy ran", one)
+	// The folder of the rules may be gone, so any copy can free the programs,
+	// but only with the administrator.
+	b.run("permit")
+	is("after the administrator took the rules away", one, internet, "direct direct")
+	a.run("permit")
+	state("with the rules again", first, "waiting")
+	never("with the rules again", one)
+
 	set := func(id string, on bool) {
 		t.Helper()
 		if err := vpn.Set(exe, id, on); err != nil {

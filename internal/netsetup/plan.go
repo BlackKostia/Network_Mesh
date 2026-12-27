@@ -56,6 +56,18 @@ type Plan struct {
 	// Programs go their own way through an adapter of their own. Only Windows
 	// needs that.
 	Programs []Program `json:"programs,omitempty"`
+	// Owner is the configuration that Programs belong to. Another one of the
+	// same user must not carry them on, because it does not know their rules.
+	Owner string `json:"owner,omitempty"`
+}
+
+// ProgramsOf returns the programs of the plan as far as they belong to owner.
+// Plans of older versions do not say whose they are.
+func (p Plan) ProgramsOf(owner string) []Program {
+	if p.Owner != "" && p.Owner != owner {
+		return nil
+	}
+	return p.Programs
 }
 
 // Program is one whose connections the app carries on.
@@ -74,7 +86,8 @@ func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 && len(p.P
 // Equal reports whether two plans ask for the same.
 func (p Plan) Equal(o Plan) bool {
 	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports) &&
-		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short && slices.Equal(p.Programs, o.Programs)
+		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short && slices.Equal(p.Programs, o.Programs) &&
+		(len(p.Programs) == 0 || p.Owner == "" || o.Owner == "" || p.Owner == o.Owner)
 }
 
 var domainRE = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -136,6 +149,9 @@ func (p Plan) Check() error {
 	}
 	if len(p.Programs) > 0 && !CanSteer {
 		return errors.New("this system does not need programs in the plan")
+	}
+	if len(p.Owner) > 64 {
+		return errors.New("bad owner")
 	}
 	for _, x := range p.Programs {
 		if !validProgram(x.Path) {
