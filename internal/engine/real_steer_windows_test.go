@@ -146,6 +146,7 @@ func TestRealSteer(t *testing.T) {
 		set("wg:nm-one", false)
 		state("after the VPN was turned off", first, "waiting")
 		is("after the VPN was turned off", other, internet, "direct direct")
+		time.Sleep(5 * time.Second) // GitHub has to hear from the machine now and then
 		set("wg:nm-one", true)
 		state("when a VPN takes everything again", first, "greedy")
 		time.Sleep(5 * time.Second)
