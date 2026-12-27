@@ -30,6 +30,7 @@ import (
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/home"
 	"network-mesh/internal/journal"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
@@ -126,9 +127,11 @@ func main() {
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":
-			err = errors.Join(netsetup.Reapply(), lock.Reapply())
+			err = errors.Join(netsetup.Reapply(), lock.Reapply(), home.Reapply())
 		case "lock":
 			err = lock.Helper(flag.Args()[2:])
+		case "home":
+			err = home.Helper(flag.Args()[2:])
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
@@ -140,6 +143,8 @@ func main() {
 		err = netsetup.RunService()
 	case "lockservice": // started by the system, see lock.Set
 		err = lock.RunService()
+	case "homeservice": // started by the system, see home.Set
+		err = home.RunService()
 	case "vpnservice": // for a moment, see vpn.SetOnly and vpn.Get
 		err = vpn.RunService(flag.Args()[1:])
 	case "vpntunnel": // started by Windows, one WireGuard connection
@@ -178,7 +183,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "vpntunnel" && a != "vpnlead" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)

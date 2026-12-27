@@ -8,6 +8,12 @@ if [ "$1" = remove ]; then
         systemctl daemon-reload || true
         nft delete table inet network_mesh_lock || true
     }
+    /usr/bin/network-mesh helper home off || {
+        systemctl disable --now network-mesh-home.service || true
+        rm -f /etc/systemd/system/network-mesh-home.service /etc/network-mesh/home.* || true
+        systemctl daemon-reload || true
+        nft delete table ip network_mesh_home || true
+    }
     # Take back the virtual adapter, its routes and the port redirects.
     echo '{}' | /usr/bin/network-mesh helper || true
     pkill -x network-mesh || true

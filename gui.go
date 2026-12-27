@@ -109,7 +109,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
-				VPN: w.vpnList(), Lock: w.locked.Load(), Update: w.updateInfo(), Programs: w.programsInfo(),
+				VPN: w.vpnList(), Lock: w.locked.Load(), Home: w.homeState(), Update: w.updateInfo(), Programs: w.programsInfo(),
 			}
 		},
 		Mini: func(full bool) {
@@ -142,6 +142,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			Get: getVPN, Secrets: vpnSecrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
 			Provide: w.provideVPN, Again: func() (string, error) { return w.importFile(w.waitingFile()) },
 		},
+		Home: w.homeHost(),
 		Programs: &api.ProgramsHost{
 			Start: func(id string, force bool) error { return programs.Start(exe, dir, id, force) }, List: programs.Installed, Icons: programs.Icons,
 			Shortcut: func(id, name string, on bool) error { return programs.Shortcut(exe, dir, id, name, on) },
