@@ -85,11 +85,22 @@ func (s *system) prefixes(all bool) (out []netip.Prefix) {
 // local are the home and office networks that the phone is in.
 func (s *system) local() []netip.Prefix {
 	list := s.prefixes(false)
-	for i := range list {
-		list[i] = list[i].Masked()
+	for i, p := range list {
+		list[i] = p.Masked()
+		// The Wi-Fi says itself how large it is. It gets no more than the range
+		// for private networks.
+		for _, r := range private {
+			if r.Contains(p.Addr()) && r.Bits() > p.Bits() {
+				list[i] = r
+			}
+		}
 	}
 	return list
 }
+
+// private are the ranges of netip.Addr.IsPrivate.
+var private = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("fc00::/7")}
 
 func (s *system) servers() (out []netip.AddrPort) {
 	for _, d := range s.get().DNS {
