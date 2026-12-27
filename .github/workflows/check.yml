@@ -1,4 +1,4 @@
-# Temporary: looks for the reason why this step fell silent once.
+# Temporary: looks for the reason why two steps fell silent once.
 name: Check
 
 on:
@@ -7,16 +7,16 @@ on:
 permissions:
   contents: read
   actions: read
-  statuses: write
+  checks: write
 
 jobs:
-  probe:
+  linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        n: [1, 2, 3, 4]
     env:
       GH_TOKEN: ${{ github.token }}
       NM_REAL_EXE: /usr/bin/network-mesh
@@ -31,52 +31,100 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ./network-mesh_*.deb wireguard-tools pkexec polkitd
           echo 'polkit.addRule(function(a, s) { if (s.user == "runner") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-check.rules
-          sudo loginctl enable-linger runner
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+          sudo chmod 755 /etc/polkit-1/rules.d
           chmod +x real.test
-      - name: All programs, bridges and the service
-        run: ./real.test -test.run '^TestRealAllApps$' -test.v -test.timeout 15m
       - name: WireGuard
-        if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
       - name: No internet without a VPN
-        if: ${{ !cancelled() }}
         run: |
-          cat > /tmp/watch.sh <<'S'
-          #!/bin/bash
-          # Runs beside the runner and tells GitHub itself what it sees.
-          say() { curl -s -m 20 -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/statuses/$SHA" -d "$(jq -n --arg d "${2:0:138}" --arg c "probe-$N/$1" '{state:"success",context:$c,description:$d}')"; }
-          exec >> /tmp/watch.log 2>&1
-          for i in $(seq 100); do
-            sleep 6
-            if [ -e /tmp/lock.done ]; then break; fi
-            if [ $i -ge 50 ] && [ $((i % 10)) = 0 ]; then
-              date
-              ps -eo pid,ppid,etimes,stat,wchan:20,args --forest | grep -v '\[' | tail -80
-              nft list ruleset; ip route show table all | head -40; wg show; cat /etc/network-mesh/lock.json /run/network-mesh-lock/*
-              journalctl --no-pager -n 40 -u network-mesh-lock
-              pkill -QUIT -x real.test
-            fi
-          done
-          said=$(cat /tmp/lock.done 2>/dev/null || echo hung)
-          for k in 1 2 3; do
-            curl -s -m 5 -o /dev/null http://1.1.1.1/ && web=open || web=closed
-            sleep 5
-          done
-          systemctl disable --now network-mesh-lock; nft delete table inet network_mesh_lock; wg-quick down nm-lock
-          sleep 5
-          say end "test: $said, internet before the clean-up: $web, $(date +%T), $(tail -1 /tmp/lock.log)"
-          for m in 1 2 3; do sleep 60; say "alive$m" "$(date +%T) $(pgrep -c Runner) runner processes, $(tail -c 100 /tmp/lock.log)"; done
-          S
-          sudo systemd-run --unit=nm-watch --setenv=GH_TOKEN="$GH_TOKEN" --setenv=REPO="$GITHUB_REPOSITORY" --setenv=SHA="$GITHUB_SHA" --setenv=N=${{ matrix.n }} bash /tmp/watch.sh
-          code=0
-          ./real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m > /tmp/lock.log 2>&1 || code=$?
-          echo "$code $(date +%T)" > /tmp/lock.done
-          cat /tmp/lock.log
+          # In a computer of its own, as GitHub gives up on a machine that it does not
+          # hear from. It ends this step then, and nobody opens the internet again.
+          mkdir box
+          cp network-mesh_*.deb real.test /etc/polkit-1/rules.d/00-check.rules box/
+          cat > box/Dockerfile <<'EOF'
+          FROM ubuntu:24.04
+          COPY . /box
+          RUN apt-get update && apt-get install -y systemd-sysv dbus sudo pkexec polkitd wireguard-tools iproute2 ca-certificates /box/network-mesh_*.deb \
+            && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner && mv /box/00-check.rules /etc/polkit-1/rules.d/
+          CMD ["/sbin/init"]
+          EOF
+          docker build -q -t box box
+          docker run -d --name box --hostname box --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock box
+          # Names go through systemd-resolved, as on a usual computer.
+          docker exec -i box bash -e <<'EOF'
+          for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
+          dns=$(grep ^nameserver /etc/resolv.conf)
+          umount /etc/resolv.conf
+          echo "$dns" > /etc/resolv.conf
+          apt-get install -y systemd-resolved > /dev/null
+          mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=%s\n' "$(echo "$dns" | cut -d ' ' -f 2 | tr '\n' ' ')" > /etc/systemd/resolved.conf.d/box.conf
+          systemctl restart systemd-resolved
+          ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+          resolvectl query github.com
+          EOF
+          docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          run-id: 52094942719
+          github-token: ${{ github.token }}
+      - name: Install
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          choco install wireguard -y --no-progress | Select-Object -Last 2
+      - name: Watch
+        run: |
+          @'
+          $log = 'C:\watch.log'
+          function Web { (curl.exe -s -o NUL -m 3 -w '%{http_code}' http://1.1.1.1/) -ne '000' }
+          $end = (Get-Date).AddMinutes(11)
+          while ((Get-Date) -lt $end -and -not (Test-Path C:\steer.done)) {
+            $p = (Get-Process real.test, network-mesh, Runner.Worker, Runner.Listener, one, two, other -ErrorAction SilentlyContinue | Group-Object Name | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '
+            $s = (Get-Service 'WireGuardTunnel*', 'NetworkMesh*', TailscaleMany -ErrorAction SilentlyContinue | Where-Object Status -eq Running | ForEach-Object Name) -join ' '
+            "$(Get-Date -Format HH:mm:ss) web=$(Web) $p | $s" | Add-Content $log
+            Start-Sleep 3
+          }
+          "done: $(Test-Path C:\steer.done) web=$(Web)" | Add-Content $log
+          Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.DestinationPrefix -match '/[0-2]$' } | Format-Table -AutoSize DestinationPrefix,NextHop,RouteMetric,InterfaceAlias | Out-String | Add-Content $log
+          foreach ($n in 'nm-one', 'nm-two') { & 'C:\Program Files\WireGuard\wireguard.exe' /uninstalltunnelservice $n }
+          Start-Sleep 8
+          "after the VPNs are gone: web=$(Web)" | Add-Content $log
+          if (-not (Web)) { Start-Process -Wait $env:EXE @('helper', 'net', 'remove'); Start-Sleep 5; "after the service is gone: web=$(Web)" | Add-Content $log }
+          Get-ChildItem C:\actions-runner, D:\a\_diag, C:\ -Filter 'Runner_*.log' -Recurse -Depth 4 -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Tail 80 | Add-Content $log }
+          $text = (Get-Content -Raw $log) + "`n" + (Get-Content -Raw C:\steer.log -ErrorAction SilentlyContinue)
+          if ($text.Length -gt 60000) { $text = $text.Substring($text.Length - 60000) }
+          $body = @{ name = "seen-$env:N"; head_sha = $env:SHA; status = 'completed'; conclusion = 'neutral'; output = @{ title = 'seen'; summary = "done: $(Test-Path C:\steer.done)"; text = $text } } | ConvertTo-Json -Depth 5
+          foreach ($i in 1..5) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:REPO/check-runs" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null; break } catch { Start-Sleep 20 } }
+          '@ | Set-Content C:\watch.ps1
+          "`$env:GH_TOKEN='$env:GH_TOKEN'; `$env:REPO='$env:GITHUB_REPOSITORY'; `$env:SHA='$env:GITHUB_SHA'; `$env:N='${{ matrix.n }}'; `$env:EXE='$env:NM_REAL_EXE'; & C:\watch.ps1" | Set-Content C:\start.ps1
+          Register-ScheduledTask -TaskName nm-watch -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute pwsh.exe -Argument '-NoProfile -File C:\start.ps1') | Out-Null
+          Start-ScheduledTask nm-watch
+      - name: Programs with a VPN of their own
+        env: { NM_GUARD: 1 }
+        run: |
+          ./steer.test.exe '-test.run=^(TestPaths|TestGuard)$' '-test.v' '-test.timeout=2m'
+          if ($LASTEXITCODE) { exit 1 }
+          ./real.test.exe '-test.run=^TestRealSteer$' '-test.v' '-test.timeout=12m' 2>&1 | Tee-Object C:\steer.log
+          $code = $LASTEXITCODE
+          Get-Date > C:\steer.done
           exit $code
       - name: What was seen
         if: ${{ always() }}
-        run: |
-          cat /tmp/lock.log /tmp/lock.done /tmp/watch.log
-          tail -n 60 "$(ls -t ~/actions-runner/*/_diag/Runner_*.log ~/actions-runner/cached/_diag/Runner_*.log /home/runner/actions-runner/_diag/Runner_*.log 2>/dev/null | head -1)" || find / -name 'Runner_*.log' 2>/dev/null | head
+        run: Get-Content C:\watch.log
