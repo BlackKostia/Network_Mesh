@@ -56,9 +56,10 @@ func Quiet(args []string, sid string) bool {
 }
 
 // Nobody cuts off a part of Windows or an antivirus, which lives in ProgramData,
-// without a question. A short name such as PROGRA~3 could hide such a place.
+// without a question. A short name such as PROGRA~3 could hide such a place,
+// and so could a dot or a space at the end of a name, which Windows ignores.
 var (
-	usualPlace  = regexp.MustCompile(`(?i)^[a-z]:\\([^\\/~]+\\)*[^\\/~]+$`)
+	usualPlace  = regexp.MustCompile(`(?i)^[a-z]:(\\[^\\/~:]*[^\\/~:. ])+$`)
 	systemPlace = regexp.MustCompile(`(?i)^[a-z]:\\(windows|programdata)\\`)
 )
 
