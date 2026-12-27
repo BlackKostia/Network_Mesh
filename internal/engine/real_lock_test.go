@@ -223,8 +223,18 @@ func TestRealLock(t *testing.T) {
 			t.Error("cannot free the computer: ", err)
 		}
 	})
+	// Without the driver, no WireGuard network could be added later.
+	driver := filepath.Join(filepath.Dir(exe), "wireguard.dll")
+	if onWindows {
+		if err := os.Remove(driver); err != nil && !os.IsNotExist(err) {
+			t.Error(err)
+		}
+	}
 	if err := lock.Set(exe, []string{id}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(driver); onWindows && err != nil {
+		t.Error("closed without the driver of WireGuard: ", err)
 	}
 	t.Logf("closed after %v", time.Since(start))
 	closed := func(when string) {
