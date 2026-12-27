@@ -1,5 +1,9 @@
 # Changes
 
+## 0.26.1
+
+- Windows: a new WireGuard driver. With the old one, the computer sometimes stopped with a blue screen when a WireGuard network that was added in the program itself was turned on or changed. If you have such a network, please update
+
 ## 0.26.0
 
 - Windows: OpenVPN networks no longer need a separate program. Add an .ovpn file, turn the network on, and it works, after a restart too. Inside is the real OpenVPN engine, so old servers and files with unusual settings work as well
