@@ -101,7 +101,7 @@ function statsDetails(r) {
       r.id.startsWith("n:") && deviceTraffic(r, devices),
       r.id.startsWith("i:") && h("p", { className: "dim small under-tile" }, t(isTunnel(r) ? "x_vpn_t" : "x_sys_t")),
     ],
-    h("div", { className: "row wrap foot" }, h("span", { className: "dim small grow" }, stats.since ? t("x_since", new Date(stats.since).toLocaleString(state.settings.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : ""),
+    h("div", { className: "row wrap foot" }, h("span", { className: "dim small grow" }, stats.since ? t("x_since", new Date(stats.since).toLocaleString(region(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : ""),
       !far && h("button", { className: "small", onclick: () => confirmBox(t("x_clear_t"), t("x_clear"), async () => { await api("stats/clear", {}); }) }, t("x_clear"))));
 }
 
@@ -146,8 +146,8 @@ function deviceTraffic(r, devices) {
 
 /* The chart */
 
-const clock = (ms, seconds) => new Date(ms).toLocaleTimeString(state.settings.language, { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined });
-const dayName = (ms) => new Date(ms).toLocaleDateString(state.settings.language, { day: "numeric", month: "short" });
+const clock = (ms, seconds) => new Date(ms).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined });
+const dayName = (ms) => new Date(ms).toLocaleDateString(region(), { day: "numeric", month: "short" });
 const pointName = (ms) => statsPeriod === "month" ? dayName(ms) : statsPeriod === "day" ? `${clock(ms)}–${clock(ms + 36e5)}` : clock(ms, statsPeriod === "live");
 
 // A point of the hour is an amount, which its measured seconds make a speed.

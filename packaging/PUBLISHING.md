@@ -1,5 +1,7 @@
 # Publishing
 
+[Українською](PUBLISHING.uk.md)
+
 ## Setting up, once
 
 1. **The signing key.** Run `packaging/repo/new-key.sh` on your own computer and follow what it prints: the key goes into the secret `SIGNING_KEY` of this repository, and a copy into a safe place.
@@ -47,5 +49,7 @@ They show `site/try/demo.js`, a computer with invented networks. After changes o
     node site/video/shots.js /tmp/site /tmp/shots
     node site/video/make.js /tmp/site /tmp/video en
     node site/video/make.js /tmp/site /tmp/video uk
+    node site/video/manual.js /tmp/site /tmp/manual en
+    node site/video/manual.js /tmp/site /tmp/manual uk
 
 The pages use the pictures as WebP (quality 80) in `site/pages/img`: `pause` there is `router` of `shots.js`, the others keep their names. The posters are the picture at the 4th second of the video. The site takes its pages from `main` and the files from the latest release, so new features go to `main` just before their release.

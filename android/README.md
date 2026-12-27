@@ -1,5 +1,7 @@
 # Network_Mesh for Android
 
+[Українською](README.uk.md)
+
 Android allows one VPN at a time. The app takes that place and keeps several networks inside it: Tailscale and Headscale accounts, WireGuard, OpenVPN and ZeroTier, all on at once. Android 8.0 or newer.
 
 ## How it works

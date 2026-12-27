@@ -1,4 +1,10 @@
 "use strict";
+/* The languages of the program and their texts. One more goes into files of
+   its own, see TRANSLATING.md. A text that it lacks is shown in English. */
+const LANGUAGES = { uk: "Українська", en: "English" }; // each by its own name
+// browserLanguage is for the moments before the program has told its own.
+const browserLanguage = () => navigator.languages.map((l) => l.toLowerCase().split("-")[0]).find((l) => LANGUAGES[l]) || "en";
+
 const STRINGS = {
   uk: {
     rt_internet: "Інтернет", rt_has_net: "Є інтернет", rt_gone: "Не в мережі", rt_no_net: "Без інтернету", rt_no_net_until: "Без інтернету до {0}", rt_no_net_left: "Без інтернету ще {0}",
@@ -211,7 +217,7 @@ const STRINGS = {
     e_bridge_same_network: "Виберіть дві різні мережі.", e_bad_port: "Порт має бути числом від 1 до 65535.", e_bad_target: "Вкажіть ім'я пристрою або IP-адресу.",
     e_port_taken: "Порт {0} вже використовується.", e_device_bridge_taken: "Перша мережа вже має міст на весь пристрій.", e_subnet_required: "Вкажіть підмережу.",
     e_bad_subnet: "Підмережа {0} не підходить. Приклад: 192.168.1.0/24.", e_subnet_taken: "Підмережа {0} вже є в іншому мості.", e_bad_listen_host: "Вкажіть IP-адресу, на якій слухати.",
-    e_unknown_network: "Цієї мережі вже немає.", e_not_found: "Цього запису вже немає.", e_bad_url: "Програма не може відкрити цю адресу.",
+    e_site_offline: "Мережа «{0}» зараз не підключена.", e_unknown_network: "Цієї мережі вже немає.", e_not_found: "Цього запису вже немає.", e_bad_url: "Програма не може відкрити цю адресу.",
     l_permit: "Потрібен дозвіл", permit: "Надати доступ", permit_wait: "Чекаю на підтвердження…",
     permit_t: "Цьому мосту потрібен віртуальний мережевий адаптер. Його створює адміністратор, тому система запитає пароль. Налаштування збережеться й після перезавантаження.",
     permit_port: "Порти до 1024 відкриває лише адміністратор, тому система запитає пароль. Налаштування збережеться й після перезавантаження.",
@@ -241,7 +247,7 @@ const STRINGS = {
     e_other_proxy: "У системі вже налаштовано інший проксі. Програма його не змінює. Вимкніть його в налаштуваннях системи й спробуйте ще раз.",
     help: "Довідка", map: "Карта", map_t: "Мости проходять через цей комп'ютер. Натисніть на міст, щоб перевірити його, або на мережу, щоб відкрити її.", map_more: "і ще {0}", map_any: "Усі його мережі", map_gone: "Зараз немає", map_on: "Працює", map_wait: "Чекає", map_error: "Помилка", map_off: "Вимкнено",
     yes: "так", no: "ні", v_settings: "Налаштування", v_trial: "Перевірка змін", v_trial_t: "Нові налаштування застосовано. Перевірте, чи все працює. Якщо не підтвердити, за {0} с повернуться попередні.", v_keep: "Залишити нові", v_undo: "Повернути попередні",
-    v_fixed_t: "Цю мережу ввімкнула інша програма, тому змінити чи вимкнути її можна лише там. Користуватися нею тут можна повністю.", v_file_t: "Налаштування цієї мережі лежать у файлі, який змінює лише адміністратор. Щоб змінювати їх тут, додайте цей файл кнопкою «Додати».", v_own_t: "Налаштування ZeroTier змінюються у вікні самої програми ZeroTier.",
+    v_fixed_t: "Цю мережу ввімкнула інша програма, тому змінити чи вимкнути її можна лише там. Користуватися нею тут можна повністю.", v_service_t: "Цю мережу запускає окрема служба Windows. Увімкнути й вимкнути її можна тут, а її файл лежить у того, хто створив службу. Щоб змінювати налаштування тут, видаліть мережу зі списку (її файл залишиться) і додайте цей файл кнопкою «Додати».", v_file_t: "Налаштування цієї мережі лежать у файлі, який змінює лише адміністратор. Щоб змінювати їх тут, додайте цей файл кнопкою «Додати».", v_own_t: "Налаштування ZeroTier змінюються у вікні самої програми ZeroTier.",
     starting: "Запускається…", starting_t: "Зачекайте кілька секунд.", reload: "Оновити", unsaved: "Є незбережені зміни. Натисніть Esc ще раз, щоб закрити без збереження.", remove_t: "Видалити «{0}»? Скасувати це не можна.", u_later: "Пізніше",
     v_none: "Вимкнено", v_more_routes: "Додаткові маршрути", v_main: "Основне", v_traffic: "Що йде через VPN", v_system: "Відкрити системне вікно", v_all_net: "Пускати через нього весь інтернет", v_shared_h: "Необов'язковий (preshared key).", v_search: "Домени", v_search_h: "Імена з цих доменів шукатимуться через DNS цього VPN.", v_search_basic: "Їх можна не писати: замість nas.home.example досить nas.",
     v_all_dns: "Усі DNS-запити через цей VPN", v_all_dns_h: "Якщо вимкнути, VPN відповідатиме лише за свої домени.", v_take_dns: "Брати DNS-сервери від VPN", v_take_routes: "Брати мережі від VPN", v_show_keys: "Показати ключі", v_mine: "Публічний ключ цього комп'ютера", v_mine_h: "Його вказують на іншому боці.",
@@ -257,7 +263,7 @@ const STRINGS = {
     u_new: "Доступна нова версія {0}", u_install: "Встановити", u_busy: "Встановлюю…", u_busy_h: "Програма закриється й відкриється вже оновленою.", u_notes: "Що нового", u_page: "Завантажити", u_none: "У вас найновіша версія.",
     n_done: "Network_Mesh оновлено до версії {0}", n_new: "Нове для вас", n_yours: "Ваша версія", n_others: "Для інших систем ({0})", n_next: "Що нового у версії {0}", n_page: "Сторінка на GitHub",
     broken: "Цю сторінку не вдалося показати", broken_t: "Це помилка програми. Мережі й мости працюють далі, інші сторінки теж. Надішліть, будь ласка, звіт.",
-    i_t: "Про програму", i_developer: "Розробник", i_ideas: "Додаткові ідеї та допомога в розробці", i_ideas_who: "Сизько Олександр Вікторович", i_mail: "Пошта", i_code: "Код програми", i_license: "Ліцензія", i_parts: "Складові та їхні ліцензії", i_parts_show: "Показати список", i_parts_t: "Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.", i_marks: "WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам, і програма з ними не пов'язана.", i_report: "Повідомити про проблему",
+    i_t: "Про програму", i_developer: "Розробник", i_developer_who: "Недбайло Костянтин Геннадійович", i_ideas: "Додаткові ідеї та допомога в розробці", i_ideas_who: "Сизько Олександр Вікторович", i_mail: "Пошта", i_code: "Код програми", i_license: "Ліцензія", i_parts: "Складові та їхні ліцензії", i_parts_show: "Показати список", i_parts_t: "Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.", i_marks: "WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам, і програма з ними не пов'язана.", i_report: "Повідомити про проблему",
     u_title: "Версія {0}", u_check: "Перевірити оновлення", u_auto: "Стежити за оновленнями", u_auto_h: "Програма кілька разів на день питає на GitHub про нову версію. Встановлює її лише за вашою згодою.",
     modes: "Режими", check: "Діагностика", connect: "Під'єднатися",
     b_who: "Хто може користуватися", b_who_all: "Усі, кого пускають правила мережі", b_who_some: "Лише вибрані", b_addresses: "Також ці адреси або підмережі (необов'язково)", b_gone: "видалений пристрій",
@@ -517,6 +523,9 @@ const STRINGS = {
     g_unfit_t: "Для цієї програми правило не діє: це частина самої Windows, або файл програми не знайдено.",
     g_wait_t: "Мережу «{0}» вимкнено, тому програма зараз не має зв'язку. Напряму нічого не йде.",
     t_program: "Програма «{0}»: {1}",
+    v_twin: "На комп'ютері працює ще одна служба WireGuard з такою самою назвою. Якщо в них той самий ключ, зв'язок обривається або його зовсім немає. Можна залишити лише мережу з Network_Mesh: зайву службу буде видалено, а її файл налаштувань залишиться.", v_twin_b: "Залишити лише тут",
+    v_quiet: "Із цієї мережі ще нічого не надійшло. Якщо її пристрої не відкриваються, перевірте адресу сервера, його порт і ключі, і чи сервер увімкнений.",
+    v_only_shell: "Програми, які ви запускаєте в командному рядку, наприклад ping, ідуть звичайним шляхом. Їх треба вибирати окремо.",
     v_only: "Лише для вибраних програм", v_only_for: "Залишити «{0}» вибраним програмам", v_only_b: "Лише для вибраних програм",
     v_only_t: "VPN не чіпатиме решту комп'ютера, тож поруч зможе працювати ще один. Windows запитає дозвіл, а з'єднання перезапуститься.",
     v_only_on: "Решта комп'ютера ходить в інтернет як звичайно.", v_only_list: "Через цей VPN: {0}.", v_only_none: "Ще жодна програма не ходить через цей VPN.", v_only_choose: "Вибрати програми",
@@ -748,7 +757,7 @@ const STRINGS = {
     e_bridge_same_network: "Choose two different networks.", e_bad_port: "A port is a number from 1 to 65535.", e_bad_target: "Enter a device name or an IP address.",
     e_port_taken: "Port {0} is already in use.", e_device_bridge_taken: "The first network already has a whole-device bridge.", e_subnet_required: "Enter a subnet.",
     e_bad_subnet: "Subnet {0} can't be used. Example: 192.168.1.0/24.", e_subnet_taken: "Subnet {0} is already in another bridge.", e_bad_listen_host: "Enter the IP address to listen on.",
-    e_unknown_network: "This network no longer exists.", e_not_found: "This entry no longer exists.", e_bad_url: "The program can't open this address.",
+    e_site_offline: "The network “{0}” is not connected now.", e_unknown_network: "This network no longer exists.", e_not_found: "This entry no longer exists.", e_bad_url: "The program can't open this address.",
     l_permit: "Permission needed", permit: "Allow", permit_wait: "Waiting for confirmation…",
     permit_t: "This bridge needs a virtual network adapter. Only an administrator can create it, so the system will ask for a password. The setup survives a restart.",
     permit_port: "Only an administrator can open ports below 1024, so the system will ask for a password. The setup survives a restart.",
@@ -778,7 +787,7 @@ const STRINGS = {
     e_other_proxy: "The system already uses another proxy, and the program leaves it alone. Turn it off in the system settings and try again.",
     help: "Help", map: "Map", map_t: "Bridges go through this computer. Click a bridge to test it, or a network to open it.", map_more: "and {0} more", map_any: "All its networks", map_gone: "Not there now", map_on: "Works", map_wait: "Waits", map_error: "Error", map_off: "Off",
     yes: "yes", no: "no", v_settings: "Settings", v_trial: "Checking changes", v_trial_t: "The new settings are in use. Check that everything works. Without your word the old ones return in {0} s.", v_keep: "Keep the new ones", v_undo: "Bring back the old ones",
-    v_fixed_t: "Another program has turned this network on, so it can only be changed or turned off there. You can use it here in full.", v_file_t: "The settings of this network are in a file that only the administrator changes. To change them here, add that file with the “Add” button.", v_own_t: "The settings of ZeroTier are in its own window.",
+    v_fixed_t: "Another program has turned this network on, so it can only be changed or turned off there. You can use it here in full.", v_service_t: "A separate Windows service runs this network. You can turn it on and off here, but its file is with whoever made the service. To change the settings here, remove the network from the list (its file stays) and add that file with the “Add” button.", v_file_t: "The settings of this network are in a file that only the administrator changes. To change them here, add that file with the “Add” button.", v_own_t: "The settings of ZeroTier are in its own window.",
     starting: "Starting…", starting_t: "Wait a few seconds.", reload: "Refresh", unsaved: "There are unsaved changes. Press Esc again to close without saving.", remove_t: "Remove “{0}”? This cannot be undone.", u_later: "Later",
     v_none: "Off", v_more_routes: "More routes", v_main: "General", v_traffic: "What goes through the VPN", v_system: "Open the system's window", v_all_net: "Send all internet traffic through it", v_shared_h: "Optional (preshared key).", v_search: "Domains", v_search_h: "Names in these domains are looked up with the DNS of this VPN.", v_search_basic: "They can be left out: nas is enough instead of nas.home.example.",
     v_all_dns: "All DNS requests through this VPN", v_all_dns_h: "When off, the VPN answers only for its own domains.", v_take_dns: "Take DNS servers from the VPN", v_take_routes: "Take networks from the VPN", v_show_keys: "Show keys", v_mine: "Public key of this computer", v_mine_h: "The other side needs it.",
@@ -794,7 +803,7 @@ const STRINGS = {
     u_new: "Version {0} is available", u_install: "Install", u_busy: "Installing…", u_busy_h: "The program closes and opens again updated.", u_notes: "What's new", u_page: "Download", u_none: "You have the latest version.",
     n_done: "Network_Mesh was updated to version {0}", n_new: "New for you", n_yours: "Your version", n_others: "For other systems ({0})", n_next: "What's new in version {0}", n_page: "Page on GitHub",
     broken: "This page could not be shown", broken_t: "This is a mistake in the program. Networks and bridges go on working, and so do the other pages. Please send a report.",
-    i_t: "About", i_developer: "Developer", i_ideas: "Additional ideas and help with development", i_ideas_who: "Oleksandr Syzko", i_mail: "Email", i_code: "Source code", i_license: "License", i_parts: "Components and their licenses", i_parts_show: "Show the list", i_parts_t: "The program contains open works of other authors. Click a name to read its license.", i_marks: "WireGuard is a registered trademark of Jason A. Donenfeld. Other names belong to their owners too, and the program is not affiliated with them.", i_report: "Report a problem",
+    i_t: "About", i_developer: "Developer", i_developer_who: "Kostiantyn Nedbailo", i_ideas: "Additional ideas and help with development", i_ideas_who: "Oleksandr Syzko", i_mail: "Email", i_code: "Source code", i_license: "License", i_parts: "Components and their licenses", i_parts_show: "Show the list", i_parts_t: "The program contains open works of other authors. Click a name to read its license.", i_marks: "WireGuard is a registered trademark of Jason A. Donenfeld. Other names belong to their owners too, and the program is not affiliated with them.", i_report: "Report a problem",
     u_title: "Version {0}", u_check: "Look for updates", u_auto: "Watch for updates", u_auto_h: "The program asks GitHub about a new version a few times a day. It installs one only when you agree.",
     modes: "Modes", check: "Diagnostics", connect: "Connect",
     b_who: "Who may use it", b_who_all: "Everyone the network's rules allow", b_who_some: "Only chosen ones", b_addresses: "Also these addresses or subnets (optional)", b_gone: "removed device",
@@ -1054,6 +1063,9 @@ const STRINGS = {
     g_unfit_t: "The rule does not work for this program: it is a part of Windows itself, or its file was not found.",
     g_wait_t: "The network “{0}” is off, so the program has no connection now. Nothing goes out directly.",
     t_program: "Program “{0}”: {1}",
+    v_twin: "Another WireGuard service with the same name runs on this computer. If both have the same key, the connection breaks off or does not work at all. You can keep only the network of Network_Mesh: the other service is removed, and its settings file stays.", v_twin_b: "Keep it only here",
+    v_quiet: "Nothing has come from this network yet. If its devices do not open, check the address of the server, its port and the keys, and whether the server is on.",
+    v_only_shell: "Programs that you start in the command prompt, such as ping, go the usual way. They have to be chosen separately.",
     v_only: "Only for chosen programs", v_only_for: "Leave “{0}” to chosen programs", v_only_b: "Only for chosen programs",
     v_only_t: "The VPN leaves the rest of the computer alone, so another one can work beside it. Windows asks for permission, and the connection starts again.",
     v_only_on: "The rest of the computer reaches the internet the usual way.", v_only_list: "Through this VPN: {0}.", v_only_none: "No program goes through this VPN yet.", v_only_choose: "Choose programs",

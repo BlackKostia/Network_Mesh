@@ -1,5 +1,7 @@
 # Code signing policy
 
+[Українською](CODE_SIGNING.uk.md)
+
 **The Windows releases are not signed yet.** We are preparing an application to SignPath Foundation. Once it is accepted, releases will be signed as follows: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## What is signed

@@ -33,6 +33,7 @@ import (
 	"tailscale.com/tsnet"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/lang"
 )
 
 // InviteState is an invitation with its live status.
@@ -555,16 +556,13 @@ var inviteText = map[string]map[string][2]string{
 }
 
 func (s *inviteServer) page(w http.ResponseWriter, r *http.Request, v config.Invite, what string, code int) {
-	lang := "en"
-	if strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "uk") {
-		lang = "uk"
-	}
-	text := inviteText[lang]
+	language := lang.Accepted(r.Header.Get("Accept-Language"))
+	text := inviteText[language]
 	d := struct {
 		Lang, Title, Text, Name, Service, Command, Until, Button string
 		Expires                                                  int64
 		Ask                                                      bool
-	}{Lang: lang, Title: text[what][0], Text: text[what][1], Button: text["until"][1], Ask: what == "ask" || what == "file"}
+	}{Lang: language, Title: text[what][0], Text: text[what][1], Button: text["until"][1], Ask: what == "ask" || what == "file"}
 	if what == "file" {
 		d.Button = text["get"][1]
 	}

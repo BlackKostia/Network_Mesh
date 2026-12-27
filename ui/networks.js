@@ -225,6 +225,8 @@ function networkDetails(n) {
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
     x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "vq_enter"), () => answerVPN(x)))),
     x?.wait && !x.asks && note("", t("vq_wait")),
+    x?.twin && note("warn", h("p", {}, t("v_twin")), h("div", { className: "row" }, h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnalone", { id: x.id }) }, t("v_twin_b")))),
+    on && !x?.twin && quietLong(x) && note("", t("v_quiet")),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
       h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
@@ -232,13 +234,13 @@ function networkDetails(n) {
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o && !o.kind ? "nw_official_t" : "v_fixed_t")),
     x?.login && note("warn", t("nb_login_t"), h("div", { className: "row" }, primary(t("login"), () => vpnAct(x.id, "host/vpn", { id: x.id, enabled: true }), vpnBusy.has(x.id)), h("button", { onclick: () => joinNetBird() }, t("nb_key_have")))),
     x?.system && note("", x.id === "nb:" ? t("nw_system_nb") : t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
-    x && !x.fixed && !x.system && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
+    x && !x.fixed && !x.system && !x.edit && !x.open && (host.os !== "windows" || x.kind !== "WireGuard" || x.remove) && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : host.os === "windows" ? "v_service_t" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
       who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
-      who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+      who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(region()) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
     autoRow(n),
     contents(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),
@@ -249,6 +251,14 @@ function networkDetails(n) {
 }
 let detailsOpen = false;
 
+// quietLong waits a while before it says that nothing comes back, because a
+// connection that has just started is quiet too.
+const quietSince = {};
+function quietLong(x) {
+  if (!x?.quiet) { if (x) delete quietSince[x.id]; return false; }
+  return Date.now() - (quietSince[x.id] ||= Date.now()) > 20000;
+}
+
 // onlyRow leaves a VPN to chosen programs, so that a second one can work too.
 function onlyRow(x) {
   const sw = toggle("only:" + x.id, !!x.only, (on) => vpnAct(x.id, "host/vpnonly", { id: x.id, enabled: on }), t("v_only"));
@@ -256,6 +266,7 @@ function onlyRow(x) {
   const mine = state.programs.filter((p) => vpnOf(p.net)?.id === x.id);
   return h("section", { className: "tile block" }, h("div", { className: "row" },
     h("div", { className: "grow" }, h("strong", {}, t("v_only")), h("div", { className: "dim small" }, t(x.only ? "v_only_on" : "v_only_t"))), sw),
+  x.only && mine.some((p) => /[\\/](cmd|powershell|pwsh|windowsterminal|wt)\.exe(["\s]|$)/i.test(p.command)) && h("p", { className: "small dim" }, t("v_only_shell")),
   x.only && h("p", { className: "small" }, mine.length ? t("v_only_list", mine.map((p) => p.name).join(", ")) : t("v_only_none"), " ",
     h("button", { className: "link", onclick: () => go("access") }, t("v_only_choose"))));
 }

@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 )
@@ -10,8 +11,12 @@ import (
 // it takes nothing by itself. These functions change its settings so and back.
 
 // onlyWireGuard sets or removes Table = off, with which WireGuard changes no
-// routes and closes nothing.
+// routes and closes nothing. One that leads only to its own devices takes nothing
+// from the others, and without its routes nobody would reach them.
 func onlyWireGuard(text string, on bool) string {
+	if on && !takesMuch(text) {
+		return text
+	}
 	var out strings.Builder
 	in := false // [Interface]
 	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {
@@ -86,6 +91,25 @@ func eachAllowed(text string, change func([]string) []string) string {
 		out.WriteString(line)
 	}
 	return out.String()
+}
+
+// takesMuch reports whether a WireGuard connection leads to the whole internet
+// or a large part of it, which can also be written as many smaller networks.
+func takesMuch(text string) bool {
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(line, "#")
+		k, v, _ := strings.Cut(line, "=")
+		if !strings.EqualFold(strings.TrimSpace(k), "AllowedIPs") {
+			continue
+		}
+		for a := range strings.SplitSeq(v, ",") {
+			p, err := netip.ParsePrefix(strings.TrimSpace(a))
+			if err == nil && (p.Addr().Is4() && p.Bits() < 8 || p.Addr().Is6() && p.Bits() < 7) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 const (

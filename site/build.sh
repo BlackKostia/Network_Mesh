@@ -10,11 +10,11 @@ cd "$(dirname "$0")"
 version=${2:-$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)}
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
-sed -i "/releases\/download/s/VERSION/$version/g" "$out/index.html" "$out/uk/index.html"
+find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g" {} +
 cp ../icons/app.svg "$out/icon.svg"
 cp ../icons/app.png "$out/icon.png"
 cp ../ui/*.js ../ui/*.css ../ui/icon.png ../CHANGELOG*.md try/*.js try/*.css "$out/try/"
-sed 's|<script src="i18n.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|
+sed 's|<script src="help.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|
   s|<link rel="stylesheet" href="style.css">|&\n<link rel="stylesheet" href="phone.css">|; s|<script src="app.js"></script>|&\n<script src="phone.js"></script>|' ../ui/index.html > "$out/try/index.html"
 for f in demo.js phone.css phone.js; do
   grep -q "$f" "$out/try/index.html" || { echo "ui/index.html has changed: $f was not added" >&2; exit 1; }

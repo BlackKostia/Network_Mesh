@@ -4,9 +4,13 @@ let moving = "", state = null, host = {}, lastJSON = "", page = "home", selected
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => {
-  const s = STRINGS[(own || state)?.settings.language || "uk"][key] ?? key;
+  const s = STRINGS[(own || state)?.settings.language || browserLanguage()]?.[key] ?? STRINGS.en[key] ?? key;
   return s.replace(/\{(\d)\}/g, (_, i) => args[i]);
 };
+
+// region is how dates and times are written: as in the user's country, if the
+// system has the language of the program too.
+const region = () => navigator.languages.find((l) => l.toLowerCase().split("-")[0] === state.settings.language) || state.settings.language;
 
 // h builds an element. Text always goes in as text, never as HTML, because
 // device and network names come from other people.
@@ -304,7 +308,7 @@ function attention() {
     if (p.state === "login") add(false, t("t_login", p.name), t("login"), () => openURL(p.authURL));
     else if (p.state === "approval") add(false, t("t_approval", p.name), t("t_show"), () => showNetwork(p.id));
     else if (p.state === "error") add(true, t("t_net", p.name), t("t_show"), () => showNetwork(p.id));
-    else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(state.settings.language)), t("t_show"), () => showNetwork(p.id));
+    else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(region())), t("t_show"), () => showNetwork(p.id));
   }
   for (const x of !far && host.vpn?.vpns || []) if (x.asks) add(false, t("t_login", x.name), t("vq_enter"), () => answerVPN(x));
   const a = state.allApps;
@@ -925,7 +929,7 @@ const words = (s) => (s || "").split(/[,\s]+/).filter(Boolean);
 const NODE = "node:";
 const allowName = (net, a) => !a.startsWith(NODE) ? a.replace(/\/(32|128)$/, "") : netOf(net)?.peers.find((d) => NODE + d.id === a)?.name || t("b_gone");
 function when(time) {
-  const d = new Date(time), lang = state.settings.language, clock = { hour: "2-digit", minute: "2-digit" };
+  const d = new Date(time), lang = region(), clock = { hour: "2-digit", minute: "2-digit" };
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, clock) : d.toLocaleString(lang, { day: "2-digit", month: "2-digit", ...clock });
 }
 
@@ -1389,7 +1393,7 @@ async function setHost(key, on) {
   refresh(true);
 }
 
-const DEVELOPER = "Недбайло Костянтин Геннадійович", MAIL = "ChessPlayerSedoy@gmail.com", CODE = "https://github.com/BlackKostia/Network_Mesh";
+const MAIL = "ChessPlayerSedoy@gmail.com", CODE = "https://github.com/BlackKostia/Network_Mesh";
 
 // showReport shows everything that would go to the developer. The user sends it,
 // not the program.
@@ -1425,7 +1429,7 @@ function aboutProgram(watch) {
     h("div", { className: "row" }, h("img", { src: "icon.png", width: 48, height: 48, alt: "" }),
       h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
-      h("dt", {}, t("i_developer")), h("dd", {}, DEVELOPER),
+      h("dt", {}, t("i_developer")), h("dd", {}, t("i_developer_who")),
       h("dt", {}, t("i_ideas")), h("dd", {}, t("i_ideas_who")),
       h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
       h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
@@ -1474,7 +1478,7 @@ function settingsPage() {
             h("button", { id: "set-theme-" + v, className: "choice", "aria-pressed": String((s.theme || "") === v), onclick: () => set({ theme: v }) }, t("s_theme_" + v))))),
         h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
           h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
-            [["uk", "Українська"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
+            Object.entries(LANGUAGES).map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
         h("div", { className: "field" }, h("span", {}, t("a_title")),
           h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
           h("span", { className: "dim small" }, t("a_h"))),

@@ -20,6 +20,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
 	"network-mesh/internal/netsetup"
 )
 
@@ -102,13 +103,48 @@ func serviceOf(name string) string {
 	return wgService + name
 }
 
+// twin reports whether a service of another program runs a connection with the
+// same name as one of ours. Without a file, the service is not one that somebody
+// has made from the same settings.
+func twin(name string) bool {
+	_, on := state(wgService + name)
+	if !on {
+		return false
+	}
+	file, _ := serviceFile(name)
+	return file != ""
+}
+
+// EndTwin removes that service. Its file stays. Two with the same key would take
+// the answers of the server from each other.
+func EndTwin(exe, id string) error {
+	_, err := elevate.Run(exe, "helper", "vpn", "alone", id)
+	return coded(err)
+}
+
+func endTwin(id string) error {
+	m, name := split(id)
+	if m != "wg" || !nameRE.MatchString(name) || !isOwned(name) {
+		return errUnknown
+	}
+	if twin(name) {
+		if err := errors.Join(switchService(wgService+name, false), deleteService(wgService+name)); err != nil {
+			return err
+		}
+	}
+	if _, on := state(ownService + name); !on {
+		return nil
+	}
+	return restartWireGuard(name) // it may have started without its address
+}
+
 func hasWireGuard() bool { return exists(programFiles("WireGuard", "wireguard.exe")) }
 
 // startWireGuard turns a connection on, now and at each start of the computer.
 func startWireGuard(name string) error {
 	file := wireguardFile(name)
-	if file == "" {
-		return errUnknown
+	if file == "" { // only its service knows where the file is
+		return beginService(wgService + name)
 	}
 	if !isOwned(name) {
 		return run(programFiles("WireGuard", "wireguard.exe"), "/installtunnelservice", file)
@@ -201,6 +237,9 @@ func beginOnce(s starter) error {
 func stopWireGuard(name string) error {
 	if err := switchService(serviceOf(name), false); err != nil {
 		return err
+	}
+	if wireguardFile(name) == "" {
+		return nil // without its service, nothing could turn it on again
 	}
 	if !isOwned(name) {
 		return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)

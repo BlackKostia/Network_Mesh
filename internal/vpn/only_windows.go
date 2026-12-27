@@ -105,6 +105,14 @@ func register(value, name string, on bool) error {
 	return k.SetStringsValue(value, names)
 }
 
+// isOnly reports whether a WireGuard connection is left to chosen programs.
+func isOnly(name string) bool {
+	if isOwned(name) {
+		return exists(filepath.Join(ownDir(), name+onlyMark))
+	}
+	return slices.Contains(registered(onlyValue), name)
+}
+
 // onlyHelper is the administrator's part for WireGuard.
 func onlyHelper(name string, on bool) error {
 	if !nameRE.MatchString(name) || wireguardFile(name) == "" {

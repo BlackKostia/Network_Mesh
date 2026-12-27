@@ -35,10 +35,10 @@ Installers:
 EOT
 manifest defaultLocale "$id.locale.en-US.yaml" <<EOT
 PackageLocale: en-US
-Publisher: Недбайло Костянтин Геннадійович
+Publisher: Kostiantyn Nedbailo
 PublisherUrl: https://github.com/BlackKostia
 PublisherSupportUrl: $repo/issues
-Author: Недбайло Костянтин Геннадійович
+Author: Kostiantyn Nedbailo
 PackageName: Network_Mesh
 PackageUrl: $repo
 License: GPL-3.0

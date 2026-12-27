@@ -11,7 +11,7 @@ const RT_TESTED = ["openwrt"]; // the older TP-Links only on their real software
 const rtKind = (id) => RT_KINDS.find(([k]) => k === id)?.[1] ?? id;
 
 const routersIn = (n) => (state.routers || []).filter((r) => isNet(n, r.net));
-const rtLang = () => state.settings.language;
+const rtLang = () => region();
 // rtTime says when: the time, with the date if it is not within a day.
 function rtTime(when) {
   const d = new Date(when), hm = { hour: "2-digit", minute: "2-digit" };
