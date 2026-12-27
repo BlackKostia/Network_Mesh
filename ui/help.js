@@ -565,7 +565,7 @@ const MANUAL = {
           "One file is meant for one device. If the same key works on two computers, both keep losing the connection.",
           "If the connection disappears after a pause, set **Keep alive, s** to 25.",
           "The other side has to know this computer's public key. The **Edit** window shows it."] },
-        "On Windows, first install the WireGuard program. You can add, turn on and remove a network here, and change its options in the window of WireGuard. If you don't see a connection, press **Find all**.",
+        "On Windows, the WireGuard program is not needed: you add, turn on, change and remove a network here. If you already have it, its networks work and are changed here too. If you don't see one of them, press **Find all**. Before you uninstall the WireGuard program, export its networks to files and add them here, because it takes its networks with it.",
         "On a Mac, connections are added and changed in the WireGuard app from the App Store, and here is the switch. Files of wg-quick from Homebrew are listed too and need the password.",
         { go: "networks" },
       ]],
