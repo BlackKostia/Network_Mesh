@@ -81,6 +81,7 @@ function deviceStatus(d) {
   const p = pings[d.key];
   if (d.net.state !== "on") return ["off", t("dv_net_off")];
   if (p) return [p.look, p.text];
+  if (d.peer?.idle) return ["off", t("dv_idle")];
   if (d.peer) return [d.online ? "on" : "off", t(!d.online ? "offline" : d.peer.direct ? "direct" : "online")];
   if (d.client && !d.client.online) return ["off", t("rt_gone")];
   if (d.from === "near" && d.near.last) return ["off", t("dv_was", when(d.near.last))];
@@ -159,7 +160,7 @@ function seekForm() {
 function deviceRow(d) {
   const [st, words] = deviceStatus(d), ip = d.ips[0] || "", [kind, sure] = kindOf(d);
   const about = [d.os, ...aboutNear(d), ["manual", "settings"].includes(d.from) && t("dv_from_" + d.from), d.routes.length && t("routes", d.routes.join(", ")), reserveOf(d) && t("r_has")].filter(Boolean);
-  return h("tr", { className: d.online ? "" : "offline" },
+  return h("tr", { className: d.online || d.peer?.idle ? "" : "offline" },
     h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
       h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
     h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), ip && ip !== d.address && h("div", { className: "dim small mono" }, ip)),

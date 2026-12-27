@@ -43,7 +43,7 @@ PackageName: Network_Mesh
 PackageUrl: $repo
 License: GPL-3.0
 LicenseUrl: $repo/blob/main/LICENSE
-ShortDescription: Connects several Tailscale and Headscale networks at once, controls WireGuard, OpenVPN and ZeroTier, and builds bridges between them.
+ShortDescription: Connects several Tailscale and Headscale networks at once, controls WireGuard, OpenVPN, ZeroTier and NetBird, and builds bridges between them.
 Moniker: network-mesh
 Tags:
 - bridge
@@ -53,6 +53,7 @@ Tags:
 - vpn
 - wireguard
 - zerotier
+- netbird
 ReleaseNotesUrl: $repo/releases/tag/v$version
 EOT
 manifest locale "$id.locale.uk-UA.yaml" <<EOT
@@ -60,6 +61,6 @@ PackageLocale: uk-UA
 Publisher: Недбайло Костянтин Геннадійович
 PackageName: Network_Mesh
 License: GPL-3.0
-ShortDescription: Тримає підключеними кілька мереж Tailscale і Headscale, керує WireGuard, OpenVPN і ZeroTier та будує мости між ними.
+ShortDescription: Тримає підключеними кілька мереж Tailscale і Headscale, керує WireGuard, OpenVPN, ZeroTier і NetBird та будує мости між ними.
 EOT
 echo "$dir"

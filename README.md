@@ -1,6 +1,6 @@
 # Network_Mesh
 
-**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
+**All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
 [Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
 
@@ -10,7 +10,7 @@ The networks in the picture are invented.
 
 ## What it is for
 
-- **Home, work and friends at once.** Stay in several networks without switching between them: Tailscale networks under different accounts, Headscale, WireGuard, OpenVPN and ZeroTier. Each has one switch and shows its speed, its devices and what goes through it. The network of Tailscale's own app is in the list too.
+- **Home, work and friends at once.** Stay in several networks without switching between them: Tailscale networks under different accounts, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird. Each has one switch and shows its speed, its devices and what goes through it. The network of Tailscale's own app is in the list too.
 - **All devices in one list.** Open the computer at home or the printer at work by its name, in any program. “Find nearby” shows the phones, televisions, printers and cameras in your Wi-Fi.
 - **Files without a cloud.** Send photos straight to your phone or another computer in a Tailscale or Headscale network. For everybody else there is a link or a QR code. The file comes from your computer, not from somebody's server.
 - **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
@@ -67,7 +67,7 @@ There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCom
 
 “For all programs” carries IPv4 only: TCP, UDP and ping. On Linux, names need systemd-resolved; without it the addresses still work.
 
-A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
+A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
 ### Settings of other VPNs
 
@@ -77,9 +77,10 @@ A bridge opens a port, a whole device or a subnet, between any kinds of networks
 | Add and remove WireGuard | Yes | Yes | In its own app |
 | Add and remove OpenVPN | Yes | Yes | In its own app |
 | Join and leave ZeroTier networks | Yes | Yes | Yes |
+| Sign in to NetBird, with the browser or a setup key | Yes | Yes, not tried in a real network yet | Not tried yet |
 | Change the settings of WireGuard and OpenVPN | Yes | In their own apps | In their own apps |
 
-The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier everywhere. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
+The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier and NetBird everywhere. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 
@@ -133,4 +134,4 @@ Go, with a window made with [Wails](https://wails.io) and an interface in plain 
 
 [GNU GPL v3](LICENSE). Made by Kostiantyn Nedbailo ([BlackKostia](https://github.com/BlackKostia)).
 
-An independent project, not affiliated with Tailscale, WireGuard, OpenVPN or ZeroTier. The names belong to their owners.
+An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. The names belong to their owners.

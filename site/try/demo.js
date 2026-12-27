@@ -22,9 +22,12 @@
   });
   const link = (state, total, bytes) => ({ state, total, bytes, active: state === "on" ? 1 : 0 });
   // Which adapter a VPN has while it is on.
-  const adapters = { "nm:office": "wg0", "nm:client": "tun0", "zt:": "ztexample1", "ts:": "tailscale0" };
+  const adapters = { "nm:office": "wg0", "nm:client": "tun0", "zt:": "ztexample1", "ts:": "tailscale0", "nb:": "wt0" };
   const systemNets = [
     { id: "if:docker0", name: "docker0", ips: ["172.17.0.1"], subnets: ["172.17.0.0/16"] },
+    { id: "if:wt0", name: "wt0", ips: ["100.92.0.1"], subnets: ["100.92.0.0/16"], official: { kind: "NetBird", controlURL: "https://api.netbird.io:443", tailnet: "NetBird", user: "", self: "my-laptop.netbird.cloud", keyEnds: null, names: false, peers: [
+      { name: "studio-pc", dns: "studio-pc.netbird.cloud", ips: ["100.92.0.12"], os: "", online: true, direct: true, routes: ["192.168.60.0/24"], id: "b1", user: "" },
+      { name: "media-box", dns: "media-box.netbird.cloud", ips: ["100.92.0.15"], os: "", online: false, idle: true, direct: false, routes: [], id: "b2", user: "" }] } },
     { id: "if:tailscale0", name: "tailscale0", ips: ["100.64.9.1"], subnets: [], official: { controlURL: "https://controlplane.tailscale.com", tailnet: "family.example.com", user: "family@example.com", self: "my-laptop.family-example.ts.net", keyEnds: inDays(96), names: true, peers: [
       device("family", "grandma-pc", "windows", "100.64.9.10"), device("family", "parents-pc", "windows", "100.64.9.11", { direct: false })] } },
     { id: "if:tun0", name: "tun0", ips: ["10.80.0.6"], subnets: ["10.80.0.0/16"] },
@@ -125,6 +128,7 @@
     { id: "nm:client", auto: "no", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
     { id: "zt:", auto: "yes", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
     { id: "ts:", auto: "yes", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
+    { id: "nb:", auto: "yes", kind: "NetBird", name: "NetBird", on: true, system: true, devs: ["wt0"] },
   ];
   const host = {
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
@@ -158,7 +162,7 @@
     const k = seed(id), x = ms / 1000;
     return Math.max(0.05, 0.55 + 0.3 * Math.sin(x / (17 + k % 9) + k) + 0.2 * Math.sin(x / 5.3 + k * 2) + 0.12 * Math.sin(x / 2.1 + k * 3));
   };
-  const SIZE = { "n:home": [2.4e6, 6.1e5], "n:work": [8.2e5, 3.4e5], "n:lab": [4.6e4, 9e3], "i:wg0": [3.1e5, 1.2e5], "i:tun0": [1.4e5, 3e4], "i:ztexample1": [2.2e4, 1.6e4], "i:tailscale0": [1.2e5, 3.6e4], "i:wlan0": [3.9e6, 1.1e6], "i:docker0": [8.4e4, 5e4], "b:b1": [2e3, 6.4e4], "b:b2": [9e3, 3.8e4], "f:f1": [1.6e5, 2.4e4] };
+  const SIZE = { "n:home": [2.4e6, 6.1e5], "n:work": [8.2e5, 3.4e5], "n:lab": [4.6e4, 9e3], "i:wg0": [3.1e5, 1.2e5], "i:tun0": [1.4e5, 3e4], "i:ztexample1": [2.2e4, 1.6e4], "i:tailscale0": [1.2e5, 3.6e4], "i:wt0": [6.1e4, 1.4e4], "i:wlan0": [3.9e6, 1.1e6], "i:docker0": [8.4e4, 5e4], "b:b1": [2e3, 6.4e4], "b:b2": [9e3, 3.8e4], "f:f1": [1.6e5, 2.4e4] };
   const speedOf = (id, ms) => (SIZE[id] || [3e4, 1.4e4]).map((n, i) => Math.round(n * wave(id + i, ms)));
   const isOn = (id) => {
     const key = id.slice(2);

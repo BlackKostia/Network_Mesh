@@ -14,6 +14,7 @@ import (
 
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/launchd"
+	"network-mesh/internal/netbird"
 	"network-mesh/internal/netsetup"
 )
 
@@ -121,7 +122,7 @@ func wireguardNames() (out []string, hidden bool) {
 // Find lists the VPNs. known are the configurations that an earlier Scan has
 // found.
 func Find(known []string) List {
-	out := tailscale()
+	out := append(tailscale(), netBird()...)
 	for _, s := range systemServices() {
 		if !strings.Contains(strings.ToLower(s.program), "tailscale") {
 			out = append(out, s.vpn())
@@ -188,7 +189,7 @@ func others(known []VPN, tunnels []string) (out []VPN) {
 		for _, d := range v.Devs {
 			have[d] = true
 		}
-		if v.On && len(v.Devs) == 0 && v.Kind != "ZeroTier" && v.ID != tsID {
+		if v.On && len(v.Devs) == 0 && v.Kind != "ZeroTier" && v.ID != tsID && v.ID != nbID {
 			unknown++
 		}
 	}
@@ -240,6 +241,9 @@ func Set(exe, id string, on bool) error {
 	if id == tsID {
 		return setTailscale(exe, on)
 	}
+	if id == nbID {
+		return setNetBird(exe, on)
+	}
 	_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "up", false: "down"}[on], id)
 	return err
 }
@@ -265,6 +269,8 @@ func Helper(args []string, out io.Writer) error {
 	switch m, name := split(args[1]); {
 	case m == "ts":
 		return wantTailscale(up)
+	case m == "nb" && !up:
+		return netbird.Down()
 	case m == "zt" && up:
 		return launchd.Start(ztJob)
 	case m == "zt":

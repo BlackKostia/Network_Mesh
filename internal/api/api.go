@@ -130,6 +130,7 @@ type VPNHost struct {
 	Confirm  func(id string, keep bool) error // ends the trial of a change
 	Open     func(id string) error            // shows the settings in another window
 	ZeroTier func(args []string) ([]vpn.ZTNetwork, error)
+	NetBird  func(server, key string) error // connects for the first time
 }
 
 // Remote is a device to open in a remote access program.
@@ -289,6 +290,9 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		post(mux, "host/vpnconfirm", func(r *http.Request, in idInput) (any, error) { return nil, v.Confirm(in.ID, in.Enabled) })
 		post(mux, "host/vpnopen", func(r *http.Request, in idInput) (any, error) { return nil, v.Open(in.ID) })
 		post(mux, "host/vpnzt", func(r *http.Request, in struct{ Args []string }) (any, error) { return v.ZeroTier(in.Args) })
+		post(mux, "host/vpnnetbird", func(r *http.Request, in struct{ Server, Key string }) (any, error) {
+			return nil, v.NetBird(strings.TrimSpace(in.Server), strings.TrimSpace(in.Key))
+		})
 	}
 	post(mux, "host/update", func(r *http.Request, in struct{ Install bool }) (any, error) {
 		f := host.CheckUpdate

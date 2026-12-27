@@ -106,12 +106,12 @@ func (m *Manager) nameOfNet(id string) string {
 		return n
 	}
 	name, _ := config.SystemInterface(id)
-	if o := m.official.get(); o != nil && name != "" {
+	if name != "" && (m.official.get() != nil || m.netbird.get() != nil) {
 		nets := systemNets()
-		o.tell(nets)
+		m.tellOfficial(nets)
 		for _, n := range nets {
 			if n.Name == name && n.Official != nil {
-				return cmp.Or(o.Tailnet, name)
+				return cmp.Or(n.Official.Tailnet, name)
 			}
 		}
 	}
@@ -199,7 +199,7 @@ func (d *diagnosis) answers(m *Manager, id string) {
 	}
 }
 
-var vpnName = regexp.MustCompile(`(?i)^(zt|zerotier|wg|wireguard|tun|tap|tailscale|openvpn)`)
+var vpnName = regexp.MustCompile(`(?i)^(zt|zerotier|wg|wireguard|tun|tap|tailscale|openvpn|wt\d)`)
 
 // findVPNs is replaced by tests.
 var findVPNs = func() []vpn.VPN { return vpn.Find(nil).VPNs }

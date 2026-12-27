@@ -8,7 +8,7 @@ const MANUAL = {
   uk: [
     ["Початок", [
       ["start", "Почати", "Перші кроки для вашого типу мережі", [
-        "Network_Mesh збирає в одному вікні всі мережі цього комп'ютера: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, а також Wi-Fi, Ethernet і Docker. Їх можна вмикати, користуватися ними одночасно та з'єднувати мостами.",
+        "Network_Mesh збирає в одному вікні всі мережі цього комп'ютера: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, а також Wi-Fi, Ethernet і Docker. Їх можна вмикати, користуватися ними одночасно та з'єднувати мостами.",
         { flow: ["Ваші програми", "Network_Mesh", "Усі ваші мережі", "Пристрої"] },
         "На сторінці **Мережі** натисніть **Додати** й виберіть, що вам дали:",
         { names: [
@@ -16,6 +16,7 @@ const MANUAL = {
           ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard** і надішліть показаний ключ тому, хто керує сервером. Увімкніть перемикач."],
           ["OpenVPN", "Так само, але файл .ovpn. Якщо потрібні ім'я та пароль, програма їх запитає."],
           ["ZeroTier", "Встановіть програму ZeroTier, а тут виберіть **Код мережі ZeroTier** і впишіть 16 символів."],
+          ["NetBird", "Встановіть програму NetBird. Якщо вона вже підключена, мережа з'явиться сама. Якщо ні, виберіть **Обліковий запис або ключ NetBird**."],
           ["Wi-Fi, Ethernet, Docker", "Додавати не треба. Програма бачить їх сама, вони є у списках мостів і в статистиці."]], plain: true },
         "Підключення WireGuard та OpenVPN, які вже є в меню мережі системи, з'являться самі.",
         { tip: "Не знаєте, чого чекати від своєї мережі? Подивіться тему **Що вміє кожна мережа**." },
@@ -23,11 +24,11 @@ const MANUAL = {
       ]],
       ["kinds", "Що вміє кожна мережа", "Порівняння в одній таблиці", [
         "У Network_Mesh усі мережі рівноправні: мости, сайти, порти, пристрої, режими й запасні шляхи працюють з кожною. Відмінності йдуть від самих технологій.",
-        { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier", "Wi-Fi, Ethernet, Docker"],
+        { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Кілька одночасно", "Так, навіть з однаковими адресами", "Так, якщо їхні адреси різні", "Так"],
           ["Доступ із програм цього комп'ютера", "Після ввімкнення «Для всіх програм»", "Відразу, коли VPN увімкнено", "Відразу"],
           ["Звертатися за іменем", "Так", "Якщо VPN має свій DNS. Інакше за адресою", "Якщо ім'я знає ваш маршрутизатор"],
-          ["Список пристроїв", "Повідомляє сама мережа", "З налаштувань або додані вами", "Знайдені поруч або додані вами"],
+          ["Список пристроїв", "Повідомляє сама мережа", "NetBird повідомляє. Решта з налаштувань або додані вами", "Знайдені поруч або додані вами"],
           ["Сайти, локальні порти, «Під'єднатися»", "Так", "Так", "Так"],
           ["Сайт в інтернеті через неї", "Якщо є вихідний вузол", "Якщо дозволяє сервер", "Так"],
           ["Мости", "Так", "Так", "Так"],
@@ -109,6 +110,18 @@ const MANUAL = {
           "Перемикач вмикає або вимикає весь ZeroTier. Окрему мережу можна лише покинути, а щоб повернутися, потрібен її ID.",
           "Адреси й маршрути задає власник мережі. Їх приймає перемикач **Адреси й маршрути від мережі**.",
           "DNS від мережі ZeroTier у Linux поки що не підтримує, тому там звертайтеся за адресою."] },
+        { go: "networks" },
+      ]],
+      ["netbird", "NetBird", "Вхід, ключ, пристрої", [
+        ["Встановіть програму NetBird.", "На сторінці **Мережі** натисніть **Додати**, потім **Обліковий запис або ключ NetBird**.", "Залиште поля порожніми, щоб увійти в браузері. Якщо вам дали ключ (setup key) або адресу власного сервера, впишіть їх."],
+        "Якщо NetBird на цьому комп'ютері вже підключено, додавати нічого не треба: мережа з'явиться сама, разом зі своїми пристроями.",
+        "**Особливості**",
+        { list: [
+          "Мережу тримає сама програма NetBird. Перемикач тут робить те саме, що її власний, для всього комп'ютера.",
+          "Одночасно NetBird підключає одну мережу. Іншу вибирають у його профілях.",
+          "«Підключиться, коли знадобиться» означає, що NetBird ще не з'єднувався з цим пристроєм. Натисніть **Перевірити**, щоб дізнатися, чи він на зв'язку.",
+          "Після перезавантаження комп'ютера NetBird підключається знову, навіть якщо тут його вимкнули. Це змінюється в самому NetBird, у параметрі Connect on Startup.",
+          "Якщо NetBird підключив інший користувач комп'ютера, вимкнути його можна з паролем адміністратора, а його пристроїв може бути не видно."] },
         { go: "networks" },
       ]],
       ["local", "Wi-Fi, Ethernet і Docker", "Мережі самого комп'ютера", [
@@ -366,6 +379,7 @@ const MANUAL = {
           ["WireGuard", "Адреси, ключі та мережі через сервер. Може підключатися автоматично разом із системою."],
           ["OpenVPN", "Сервер, користувач, пароль, маршрути й DNS."],
           ["ZeroTier", "Вмикається цілком. Свої мережі показує лише адміністратору, тому потрібен пароль."],
+          ["NetBird", "Те саме, що перемикач у програмі NetBird. Якщо потрібен вхід, відкриється браузер."],
           ["Wi-Fi, Ethernet, Docker", "Стоять окремо внизу списку. Вмикає їх система."]], plain: true },
         { list: ["Мережа без перемикача ввімкнена іншою програмою, наприклад у терміналі. Вимкнути її можна лише там.", "Якщо налаштування лежать у файлі адміністратора, кнопки **Змінити** немає. Додайте цей файл кнопкою **Додати**.", "Якщо якоїсь мережі не видно, натисніть **Знайти всі** під списком."] },
         { go: "networks" },
@@ -477,7 +491,7 @@ const MANUAL = {
   en: [
     ["Getting started", [
       ["start", "Start", "First steps for your kind of network", [
-        "Network_Mesh brings all networks of this computer into one window: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, and also Wi-Fi, Ethernet and Docker. You can turn them on, use them at the same time and link them with bridges.",
+        "Network_Mesh brings all networks of this computer into one window: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, and also Wi-Fi, Ethernet and Docker. You can turn them on, use them at the same time and link them with bridges.",
         { flow: ["Your programs", "Network_Mesh", "All your networks", "Devices"] },
         "Press **Add** on the **Networks** page and choose what you got:",
         { names: [
@@ -485,6 +499,7 @@ const MANUAL = {
           ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings** and send the key shown there to whoever runs the server. Turn on the switch."],
           ["OpenVPN", "The same, with an .ovpn file. If it needs a name and password, the program asks for them."],
           ["ZeroTier", "Install the ZeroTier program, then choose **A ZeroTier network ID** here and enter the 16 characters."],
+          ["NetBird", "Install the NetBird program. If it is already connected, the network appears by itself. If not, choose **A NetBird account or setup key**."],
           ["Wi-Fi, Ethernet, Docker", "Nothing to add. The program sees them by itself and lists them for bridges and in the statistics."]], plain: true },
         "WireGuard and OpenVPN connections that are already in the system's network menu appear by themselves.",
         { tip: "Not sure what to expect from your network? See **What each network can do**." },
@@ -492,11 +507,11 @@ const MANUAL = {
       ]],
       ["kinds", "What each network can do", "A comparison in one table", [
         "All networks are equal in Network_Mesh: bridges, sites, ports, devices, modes and spare ways work with each of them. The differences come from the technologies themselves.",
-        { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier", "Wi-Fi, Ethernet, Docker"],
+        { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Several at once", "Yes, even with the same addresses", "Yes, if their addresses differ", "Yes"],
           ["Access from programs of this computer", "After you turn on “For all programs”", "Right away while the VPN is on", "Right away"],
           ["Use of names", "Yes", "If the VPN has its own DNS. Otherwise by address", "If your router knows the name"],
-          ["List of devices", "The network tells", "From the settings or added by you", "Found nearby or added by you"],
+          ["List of devices", "The network tells", "NetBird tells. The others from the settings or added by you", "Found nearby or added by you"],
           ["Sites, local ports, “Connect”", "Yes", "Yes", "Yes"],
           ["A site on the internet through it", "With an exit node", "If the server allows it", "Yes"],
           ["Bridges", "Yes", "Yes", "Yes"],
@@ -578,6 +593,18 @@ const MANUAL = {
           "The switch turns all of ZeroTier on or off. A single network can only be left, and you need its ID to come back.",
           "The owner of the network sets addresses and routes. The switch **Addresses and routes from the network** accepts them.",
           "ZeroTier does not support DNS from the network on Linux yet, so use addresses there."] },
+        { go: "networks" },
+      ]],
+      ["netbird", "NetBird", "Sign-in, setup key, devices", [
+        ["Install the NetBird program.", "Press **Add** on the **Networks** page, then **A NetBird account or setup key**.", "Leave the fields empty to sign in with the browser. If you were given a setup key or the address of an own server, enter them."],
+        "If NetBird is already connected on this computer, there is nothing to add: the network appears by itself, with its devices.",
+        "**What is special**",
+        { list: [
+          "The NetBird program itself holds the network. The switch here does the same as its own, for the whole computer.",
+          "NetBird connects one network at a time. Choose another one in its profiles.",
+          "“Connects when needed” means that NetBird has not connected to this device yet. Press **Test** to find out if it is there.",
+          "After a restart of the computer NetBird connects again, even if you have turned it off here. To change that, use Connect on Startup in NetBird itself.",
+          "If another user of the computer has connected NetBird, turning it off needs the administrator's password, and its devices may not be shown."] },
         { go: "networks" },
       ]],
       ["local", "Wi-Fi, Ethernet and Docker", "Networks of the computer itself", [
@@ -835,6 +862,7 @@ const MANUAL = {
           ["WireGuard", "Addresses, keys and the networks through the server. Can connect automatically together with the system."],
           ["OpenVPN", "Server, user, password, routes and DNS."],
           ["ZeroTier", "Turned on as a whole. It shows its networks only to the administrator, so it needs the password."],
+          ["NetBird", "The same as the switch in the NetBird program. If it needs a sign-in, the browser opens."],
           ["Wi-Fi, Ethernet, Docker", "Listed separately at the bottom. The system turns them on."]], plain: true },
         { list: ["A network without a switch was turned on by another program, for example in a terminal. It can only be turned off there.", "Settings that lie in an administrator's file have no **Edit** button. Add that file with **Add**.", "If a network is missing, press **Find all** under the list."] },
         { go: "networks" },
