@@ -144,6 +144,16 @@ function phone() { // runs in the page
     await dialog("timetable");
     await close();
 
+    await page.click("#nav-access");
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.evaluate(() => programForm());
+    await wait(1500);
+    await page.locator(".apptiles button", { hasText: "Firefox" }).first().click();
+    await page.locator(".netcard", { hasText: "Офіс" }).click();
+    await dialog("program");
+    await close();
+    await page.setViewportSize({ width: 1000, height: 560 });
+
     await page.click("#nav-check");
     await page.fill("#why-text", "tv");
     await page.click(".why form button");
