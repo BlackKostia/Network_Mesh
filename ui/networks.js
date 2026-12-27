@@ -150,11 +150,11 @@ function autoRow(n) {
   const how = startsAlone(n), x = n.vpn;
   if (!how) return null;
   const wg = x?.edit && x.kind === "WireGuard";
-  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? x.ask ? "au_wg_on_h" : "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
   return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
     h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
     n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
-      : wg && h("button", { disabled: !x.ask && !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
+      : wg && !x.ask && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
 }
 
 // netSwitch turns any network on and off. What another program holds has none.

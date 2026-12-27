@@ -540,7 +540,8 @@ dialog .body { display: contents; }
 .autolegend .icon { color: var(--accent); }
 .quick .autolegend { padding: 4px 0; }
 .quick .called .link { flex: 0 1 auto; }
-.autorow { gap: 12px; }
+.autorow { gap: 12px; flex-wrap: wrap; }
+.autorow > .grow { flex-basis: 170px; } /* the button goes below rather than over the words */
 .autorow > .icon { color: var(--dim); width: 20px; height: 20px; }
 .autorow.yes > .icon { color: var(--accent); }
 
