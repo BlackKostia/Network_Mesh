@@ -108,6 +108,15 @@ func Start(label string) (err error) {
 	return err
 }
 
+// Wake runs a daemon that has a description, whether it is loaded or not. It
+// has to run as root.
+func Wake(label string) error {
+	if target := "system/" + label; launchctl("print", target) == nil {
+		return launchctl("kickstart", target)
+	}
+	return Start(label)
+}
+
 // Install replaces a daemon and starts it. It has to run as root.
 func (j Job) Install() error {
 	if err := Stop(j.Label); err != nil {

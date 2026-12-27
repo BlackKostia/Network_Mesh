@@ -301,6 +301,7 @@
       return { id: save(state.invites, { ...v, listenPort: 41232, state: "on", url: v.via.startsWith("public:") ? "https://network-mesh.home-example.ts.net/example" : "http://network-mesh.home-example.ts.net:41232/example" }) };
     },
     "invite/remove": ({ id }) => { state.invites = state.invites.filter((v) => v.id !== id); },
+    notices: sorry, // the real list belongs to the installed program
     "invite/qr": sorry, // the window then shows the link alone
     "computers/find": async () => { await later(600); return [{ net: garage.net, node: "n1", name: garage.name, device: L("any code works in this demo", "у цій демонстрації підійде будь-який код"), version: "VERSION", known: state.computers.list.length > 0 }]; },
     "computers/pair": () => { state.computers.list = [garage]; return { id: garage.id }; },

@@ -33,6 +33,7 @@ import (
 	"network-mesh/internal/journal"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/notices"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -60,6 +61,7 @@ const usage = `Network_Mesh %s
   network-mesh share NETWORK        let another computer control this one through
                                       a Tailscale network; prints the code for it
   network-mesh url                  print the address of a running "serve" or service
+  network-mesh licenses             print the licenses of the works of others in it
 
   -hidden   start in the tray
   -dir DIR  data directory (before the command), default %s
@@ -129,8 +131,10 @@ func main() {
 		err = netsetup.RunService()
 	case "lockservice": // started by the system, see lock.Set
 		err = lock.RunService()
-	case "vpnservice": // for a moment, see vpn.SetOnly
+	case "vpnservice": // for a moment, see vpn.SetOnly and vpn.Get
 		err = vpn.RunService(flag.Args()[1:])
+	case "vpntunnel": // started by Windows, one WireGuard connection
+		err = vpn.RunTunnel(flag.Arg(1))
 	case "run":
 		err = runProgram(*dir, flag.Args()[1:])
 	case "url":
@@ -138,6 +142,8 @@ func main() {
 		if r, err = findRemote(*dir); err == nil {
 			fmt.Println(r.openURL())
 		}
+	case "licenses":
+		err = notices.Print(os.Stdout)
 	case "share":
 		err = share(*dir, flag.Arg(1))
 	case "nc":
@@ -161,7 +167,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "vpntunnel" {
 		showError(err.Error())
 	}
 	os.Exit(1)

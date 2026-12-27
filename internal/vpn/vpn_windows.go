@@ -25,6 +25,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/netbird"
+	"network-mesh/internal/netsetup"
 )
 
 const (
@@ -206,17 +207,26 @@ func Find([]string) List {
 		}
 		out.VPNs = append(out.VPNs, v)
 	}
-	if exists(programFiles("WireGuard", "wireguard.exe")) {
+	wg := func(service, n string, only bool) VPN {
+		_, on := state(service + n)
+		v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Edit: true, Ask: true, Remove: true, CanOnly: true, Only: only, Auto: starts(service + n)}
+		if on {
+			v.Devs = []string{n}
+		}
+		return v
+	}
+	mine, mineOnly := owned()
+	for _, n := range mine {
+		out.VPNs = append(out.VPNs, wg(ownService, n, slices.Contains(mineOnly, n)))
+	}
+	if hasWireGuard() {
 		names, ok := scanned()
 		only := registered(onlyValue)
 		out.Hidden = !ok
 		for _, n := range names {
-			if nameRE.MatchString(n) {
-				_, on := state(wgService + n)
-				v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Open: true, Remove: true, CanOnly: true, Only: slices.Contains(only, n), Auto: starts(wgService + n)}
-				if on {
-					v.Devs = []string{n}
-				}
+			if nameRE.MatchString(n) && !slices.Contains(mine, n) {
+				v := wg(wgService, n, slices.Contains(only, n))
+				v.Open = true
 				out.VPNs = append(out.VPNs, v)
 			}
 		}
@@ -237,6 +247,7 @@ func Find([]string) List {
 		}
 	}
 	out.VPNs = sorted(out.VPNs)
+	out.Needs = needsHere(out.VPNs)
 	return out
 }
 
@@ -288,7 +299,7 @@ func Set(exe, id string, on bool) error {
 		return setNetBird(exe, on)
 	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
-	return err
+	return coded(err)
 }
 
 // switchService starts or stops a service and waits until it has done so.
@@ -329,7 +340,6 @@ func switchService(name string, on bool) error {
 
 // Helper does the administrator's part.
 func Helper(args []string, out io.Writer) error {
-	wireguard := programFiles("WireGuard", "wireguard.exe")
 	switch {
 	case len(args) > 0 && args[0] == "zt":
 		if err := findZeroTier(); err != nil {
@@ -338,10 +348,20 @@ func Helper(args []string, out io.Writer) error {
 		return ztHelper(args[1:], out)
 	case len(args) == 1 && args[0] == "scan":
 		return scan()
+	case len(args) == 1 && args[0] == "pause":
+		return pauseTunnels()
+	case len(args) == 1 && args[0] == "resume":
+		return resumeTunnels()
+	case len(args) == 1 && args[0] == "clear":
+		return clearTunnels()
+	case len(args) == 3 && args[0] == "edit":
+		return openEditing(args[1], args[2])
 	case len(args) == 2 && args[0] == "add":
 		return addWireGuard(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && args[0] == "start":
+		return startHelper(args[1])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
 		if m != "wg" {
@@ -364,9 +384,7 @@ func Helper(args []string, out io.Writer) error {
 		if !up {
 			return stopWireGuard(name)
 		}
-		if f := wireguardFile(name); f != "" {
-			return run(wireguard, "/installtunnelservice", f)
-		}
+		return startWireGuard(name)
 	}
 	return errUnknown
 }
@@ -375,9 +393,11 @@ func Helper(args []string, out io.Writer) error {
 var wireguardSuffixes = []string{".conf.dpapi", ".conf"}
 
 func wireguardFile(name string) string {
-	for _, suffix := range wireguardSuffixes {
-		if f := filepath.Join(wireguardDir(), name+suffix); exists(f) {
-			return f
+	for _, dir := range []string{ownDir(), wireguardDir()} {
+		for _, suffix := range wireguardSuffixes {
+			if f := filepath.Join(dir, name+suffix); exists(f) {
+				return f
+			}
 		}
 	}
 	return ""
@@ -402,8 +422,8 @@ func scan() error {
 	return k.SetStringsValue("WireGuard", names)
 }
 
-// addWireGuard copies a configuration to where only the administrator and
-// WireGuard itself can read it.
+// addWireGuard copies a configuration to where only the administrator and the
+// system can read it.
 func addWireGuard(path string) error {
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	b, err := os.ReadFile(path)
@@ -414,34 +434,39 @@ func addWireGuard(path string) error {
 		return err
 	}
 	if wireguardFile(name) != "" {
-		return fmt.Errorf("there is a network named %q already", name)
+		return fmt.Errorf("%s: %s", taken, name)
 	}
-	// WireGuard makes these folders when its window opens for the first time.
-	dir := wireguardDir()
-	for _, d := range []string{filepath.Dir(dir), dir} {
-		if exists(d) {
-			continue
-		}
-		if err := errors.Join(os.Mkdir(d, 0o700), onlyAdmins(d)); err != nil {
-			return err
-		}
+	exe, err := installed()
+	if err != nil {
+		return err
+	}
+	if err := FetchDriver(exe); err != nil { // better now than when it is needed
+		return err
+	}
+	dir := ownDir()
+	if err := errors.Join(os.MkdirAll(dir, 0o700), setRights(dir, ownDirRights)); err != nil {
+		return err
 	}
 	file := filepath.Join(dir, name+".conf")
 	err = errors.Join(os.WriteFile(file, nil, 0o600), onlyAdmins(file))
 	if err == nil {
 		err = os.WriteFile(file, b, 0o600) // the key only after nobody else can read it
 	}
+	if err == nil {
+		err = asSystem(name, "seal")
+	}
 	if err != nil {
 		os.Remove(file)
-		return err
 	}
-	return scan()
+	return err
 }
 
 // onlyAdmins lets nobody but administrators and the system open a file or a
 // folder with what comes into it.
-func onlyAdmins(path string) error {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+func onlyAdmins(path string) error { return setRights(path, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)") }
+
+func setRights(path, rights string) error {
+	sd, err := windows.SecurityDescriptorFromString(rights)
 	if err != nil {
 		return err
 	}
@@ -462,15 +487,6 @@ func checkWireGuard(name, text string) error {
 	return nil
 }
 
-// stopWireGuard turns a connection off. WireGuard only marks its service as
-// deleted if that cannot stop at the moment, and then the connection stays on.
-func stopWireGuard(name string) error {
-	if err := switchService(wgService+name, false); err != nil {
-		return err
-	}
-	return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)
-}
-
 func remove(id string) error {
 	m, name := split(id)
 	if !nameRE.MatchString(name) && m == "wg" || filepath.Base(name) != name {
@@ -486,20 +502,25 @@ func remove(id string) error {
 	if m != "wg" || wireguardFile(name) == "" {
 		return errUnknown
 	}
-	if there, _ := state(wgService + name); there {
+	if there, _ := state(serviceOf(name)); there {
 		if err := stopWireGuard(name); err != nil {
 			return err
 		}
 	}
-	for f := wireguardFile(name); f != ""; f = wireguardFile(name) {
-		if err := os.Remove(f); err != nil {
+	// The official program may have one with the same name, which stays.
+	dir := filepath.Dir(wireguardFile(name))
+	for _, suffix := range append([]string{onlyMark}, wireguardSuffixes...) {
+		if err := os.Remove(filepath.Join(dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+	}
+	if dir == ownDir() {
+		return nil
 	}
 	return scan()
 }
 
-// Import gives a file to WireGuard or OpenVPN.
+// Import takes a WireGuard file, and gives one of OpenVPN to that program.
 func Import(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -507,21 +528,22 @@ func Import(path string) (string, error) {
 	}
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	if strings.Contains(string(b), "[Interface]") {
-		if !exists(programFiles("WireGuard", "wireguard.exe")) {
-			return "", &config.Error{Code: "vpn_no_app", Detail: "WireGuard"}
-		}
 		if err := checkWireGuard(name, string(b)); err != nil {
 			return "", err
 		}
-		if known, _ := scanned(); slices.Contains(known, name) {
+		known, _ := scanned()
+		if isOwned(name) || hasWireGuard() && slices.ContainsFunc(known, func(n string) bool { return strings.EqualFold(n, name) }) {
 			return "", &config.Error{Code: "vpn_name_taken", Detail: name}
 		}
-		exe, err := os.Executable()
+		exe, err := Program()
 		if err != nil {
 			return "", err
 		}
+		if !netsetup.Protected(exe) {
+			return "", &config.Error{Code: "not_installed"}
+		}
 		_, err = elevate.Run(exe, "helper", "vpn", "add", path)
-		return "wg:" + name, err
+		return "wg:" + name, coded(err)
 	}
 	if !exists(openvpnGUI()) {
 		return "", &config.Error{Code: "vpn_no_app", Detail: "OpenVPN"}
@@ -578,7 +600,7 @@ func openvpnParts(text string) (out []string) {
 
 // Remove deletes a connection.
 func Remove(id string) error {
-	exe, err := os.Executable()
+	exe, err := Program()
 	if err != nil {
 		return err
 	}

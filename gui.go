@@ -66,6 +66,8 @@ type window struct {
 	proxyMu  sync.Mutex  // held while the proxy settings of the system change
 	vpns     atomic.Pointer[vpn.List]
 	locked   atomic.Pointer[api.Lock]
+	waiting  atomic.Value                   // the file of a connection whose program is missing
+	provides sync.Mutex                     // held while such a program is being installed
 	release  atomic.Pointer[update.Release] // a newer version
 	updating atomic.Bool
 	updated  bool // an older service has been replaced
@@ -128,7 +130,8 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		VPN: &api.VPNHost{
 			Set: w.setVPN, Only: w.onlyVPN, Lock: w.lockVPNs, Free: w.freeInternet, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
 			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
-			Get: vpn.Get, Secrets: vpn.Secrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
+			Get: getVPN, Secrets: vpnSecrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
+			Provide: w.provideVPN, Again: func() (string, error) { return w.importFile(w.waitingFile()) },
 		},
 		Programs: &api.ProgramsHost{
 			Start: func(id string, force bool) error { return programs.Start(exe, dir, id, force) }, List: programs.Installed, Icons: programs.Icons,
@@ -142,6 +145,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		InstallUpdate: w.installUpdate,
 		Permit:        w.permit,
 	})
+	nameWindows()
 	err = wails.Run(&options.App{
 		Title:             "Network_Mesh",
 		Width:             size.Width,
@@ -171,6 +175,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)
 			}
+			setWindowIcons(w.target)
 			go func() {
 				// Without this, hiding instead of closing would also ignore a
 				// system shutdown.

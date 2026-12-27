@@ -247,7 +247,7 @@ func Find(known []string) List {
 	}
 	out = append(out, others(out, devices)...)
 	_, err := exec.LookPath("nmcli")
-	return List{sorted(out), hidden, err == nil}
+	return List{VPNs: sorted(out), Hidden: hidden, CanImport: err == nil, Needs: needsHere(out, enabled)}
 }
 
 // others lists running tunnels that none of the known managers holds, such as
@@ -485,6 +485,12 @@ func Helper(args []string, out io.Writer) error {
 	}
 	if len(args) > 0 && args[0] == "zt" {
 		return ztHelper(args[1:], out)
+	}
+	if len(args) == 2 && args[0] == "install" {
+		return installHelper(args[1])
+	}
+	if len(args) == 2 && args[0] == "start" {
+		return startHelper(args[1])
 	}
 	if len(args) != 2 || args[0] != "up" && args[0] != "down" {
 		return errors.New("bad request")

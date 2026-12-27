@@ -17,6 +17,8 @@ RequestExecutionLevel admin
 !define OLD_NAME "Tailscale Many"
 !define OLD_EXE "tailscale-many.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany"
+; The WireGuard networks of the program, see internal/vpn/wireguard_windows.go.
+!define NETS "$PROGRAMFILES64\Network_Mesh\WireGuard"
 !define EDGE "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${NAME}"
@@ -51,6 +53,8 @@ LangString Program ${LANG_ENGLISH} "Program"
 LangString Program ${LANG_UKRAINIAN} "Програма"
 LangString Desktop ${LANG_ENGLISH} "Desktop shortcut"
 LangString Desktop ${LANG_UKRAINIAN} "Ярлик на робочому столі"
+LangString DropNets ${LANG_ENGLISH} "Delete the WireGuard networks added in ${NAME}, with their keys, too?$\r$\n$\r$\nIf you choose No, they are back after ${NAME} is installed again."
+LangString DropNets ${LANG_UKRAINIAN} "Видалити також мережі WireGuard, додані в ${NAME}, разом із ключами?$\r$\n$\r$\nЯкщо вибрати «Ні», вони повернуться, коли ви знову встановите ${NAME}."
 LangString OldWindows ${LANG_ENGLISH} "${NAME} needs 64-bit Windows 10 or later."
 LangString OldWindows ${LANG_UKRAINIAN} "${NAME} потребує 64-розрядної Windows 10 або новішої."
 LangString WebView ${LANG_ENGLISH} "Installing Microsoft WebView2, which shows the window..."
@@ -89,6 +93,12 @@ Function Launch
 FunctionEnd
 
 !macro StopProgram
+  ; WireGuard networks run in this program. An old version does not know this
+  ; order and would wait for somebody to close a message, but has none of them.
+  ${If} ${FileExists} "${NETS}\*.conf*"
+    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn pause'
+    Pop $0
+  ${EndIf}
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop TailscaleMany'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'
@@ -165,6 +175,10 @@ Section "$(Program)"
   nsExec::ExecToLog '"$SYSDIR\net.exe" start NetworkMeshLock'
   Pop $0
 
+  ; The WireGuard networks that were on.
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn resume'
+  Pop $0
+
   ; Moves an existing service to this copy and starts it. Without a service it
   ; does nothing.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
@@ -197,6 +211,8 @@ Section "Uninstall"
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
   Pop $0
   StrCpy $R8 $0
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn clear'
+  Pop $0
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
   Pop $0
   !insertmacro StopProgram
@@ -221,9 +237,14 @@ Section "Uninstall"
   SetShellVarContext all
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"
-  Delete "$INSTDIR\wintun.dll"
+  Delete "$INSTDIR\wintun.dll*"
+  Delete "$INSTDIR\wireguard.dll*"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\update"
+  ${If} ${FileExists} "${NETS}\*.conf*"
+  ${AndIf} ${Cmd} `MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "$(DropNets)" /SD IDNO IDYES`
+    RMDir /r "${NETS}"
+  ${EndIf}
   RMDir "$INSTDIR" ; only if nothing else is there
   DeleteRegKey HKLM "${UNINST_KEY}"
   DeleteRegKey HKLM "SOFTWARE\Network_Mesh"

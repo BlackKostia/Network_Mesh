@@ -1,0 +1,354 @@
+package vpn
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+	"golang.zx2c4.com/wireguard/windows/conf"
+	"golang.zx2c4.com/wireguard/windows/conf/dpapi"
+	"golang.zx2c4.com/wireguard/windows/services"
+	"golang.zx2c4.com/wireguard/windows/tunnel"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/netsetup"
+)
+
+// WireGuard connections that are added here need no other program. Each has a
+// service of its own, in which this program runs WireGuard's own library. What
+// somebody has in the official program stays there and runs there.
+
+const (
+	ownService  = "NetworkMeshWireGuard$"
+	editService = "NetworkMeshEdit$"
+
+	// The signed driver, in the version that belongs to the library in go.mod.
+	// Its checksum is in the library's build.bat.
+	driverURL = "https://download.wireguard.com/wireguard-nt/wireguard-nt-1.0.zip"
+	driverSum = "d44f53300e47b44c53e77ee4c495cf061d06b5739f28872432ee1596107a302d"
+)
+
+// Errors of the administrator's part arrive as text. These words in it lead
+// back to a message that the user understands.
+const (
+	noDriver = "the WireGuard driver could not be downloaded"
+	noServer = "the name of the server was not found"
+	taken    = "there is a network with this name already"
+)
+
+func coded(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case strings.Contains(err.Error(), noDriver):
+		return &config.Error{Code: "vpn_driver"}
+	case strings.Contains(err.Error(), noServer):
+		return &config.Error{Code: "vpn_no_server"}
+	case strings.Contains(err.Error(), taken):
+		_, name, _ := strings.Cut(err.Error(), taken+": ")
+		return &config.Error{Code: "vpn_name_taken", Detail: name}
+	}
+	return err
+}
+
+// ownDir holds the connections of this program. Everybody may see their names,
+// but only administrators and the system what is in them. It outlives an
+// uninstallation, as all other settings do.
+func ownDir() string { return programFiles("Network_Mesh", "WireGuard") }
+
+const ownDirRights = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200a9;;;BU)"
+
+// onlyMark stands beside a connection that is left to chosen programs, because
+// its file can be read by nobody who asks.
+const onlyMark = ".only"
+
+// owned lists the connections in ownDir, and those of them with an onlyMark.
+func owned() (names, only []string) {
+	files, _ := os.ReadDir(ownDir())
+	for _, f := range files {
+		for _, suffix := range wireguardSuffixes {
+			if n, ok := strings.CutSuffix(f.Name(), suffix); ok && nameRE.MatchString(n) && !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+		if n, ok := strings.CutSuffix(f.Name(), onlyMark); ok {
+			only = append(only, n)
+		}
+	}
+	return names, only
+}
+
+func isOwned(name string) bool {
+	names, _ := owned()
+	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+}
+
+// serviceOf is the service that runs a connection.
+func serviceOf(name string) string {
+	if isOwned(name) {
+		return ownService + name
+	}
+	return wgService + name
+}
+
+func hasWireGuard() bool { return exists(programFiles("WireGuard", "wireguard.exe")) }
+
+// startWireGuard turns a connection on, now and at each start of the computer.
+func startWireGuard(name string) error {
+	file := wireguardFile(name)
+	if file == "" {
+		return errUnknown
+	}
+	if !isOwned(name) {
+		return run(programFiles("WireGuard", "wireguard.exe"), "/installtunnelservice", file)
+	}
+	exe, err := installed()
+	if err != nil {
+		return err
+	}
+	if err := FetchDriver(exe); err != nil {
+		return err
+	}
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(ownService + name)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		s, err = m.CreateService(ownService+name, exe, mgr.Config{
+			DisplayName:  "Network_Mesh WireGuard: " + name,
+			Description:  "Keeps the WireGuard network " + name + " of Network_Mesh connected",
+			StartType:    mgr.StartAutomatic,
+			ErrorControl: mgr.ErrorNormal,
+			Dependencies: []string{"Nsi", "TcpIp"},
+			// The library's rules for the firewall let only this account through.
+			SidType: windows.SERVICE_SID_TYPE_UNRESTRICTED,
+		}, "vpntunnel", name)
+	}
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if err := begin(s); err != nil {
+		// Or it would count as turned on, and try again with each start.
+		return errors.Join(err, s.Delete())
+	}
+	return nil
+}
+
+// begin starts a tunnel and waits until it is there. Right after a tunnel has
+// ended, its address may still be taken for a moment.
+func begin(s *mgr.Service) error {
+	err := beginOnce(s)
+	for try := 0; try < 5 && errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS); try++ {
+		time.Sleep(time.Second)
+		err = beginOnce(s)
+	}
+	return err
+}
+
+func beginOnce(s *mgr.Service) error {
+	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return err
+	}
+	for range 240 { // the first time, Windows installs the driver
+		st, err := s.Query()
+		if err != nil {
+			return err
+		}
+		switch st.State {
+		case svc.Running:
+			return nil
+		case svc.Stopped:
+			if code := services.Error(st.ServiceSpecificExitCode); st.Win32ExitCode == uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR) {
+				if code == services.ErrorDNSLookup {
+					return errors.New(noServer)
+				}
+				return fmt.Errorf("WireGuard: %w", code)
+			}
+			return fmt.Errorf("WireGuard: %w", windows.Errno(st.Win32ExitCode))
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return windows.ERROR_TIMEOUT
+}
+
+// stopWireGuard turns a connection off. WireGuard only marks its service as
+// deleted if that cannot stop at the moment, and then the connection stays on.
+func stopWireGuard(name string) error {
+	if err := switchService(serviceOf(name), false); err != nil {
+		return err
+	}
+	if !isOwned(name) {
+		return run(programFiles("WireGuard", "wireguard.exe"), "/uninstalltunnelservice", name)
+	}
+	return deleteService(ownService + name)
+}
+
+func restartWireGuard(name string) error {
+	if err := stopWireGuard(name); err != nil {
+		return err
+	}
+	awaitGone(serviceOf(name))
+	return startWireGuard(name)
+}
+
+func deleteService(name string) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(name)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer s.Close()
+	if err := s.Delete(); !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {
+		return err
+	}
+	return nil
+}
+
+// awaitGone waits until Windows has removed a service, which it does a little
+// later.
+func awaitGone(name string) {
+	for range 40 {
+		if there, _ := state(name); !there {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// installed returns the path of this program if only administrators can change
+// it. No other may run with the rights of the system.
+func installed() (string, error) {
+	exe, err := os.Executable()
+	if err == nil && !netsetup.Protected(exe) {
+		err = netsetup.ErrNotInstalled
+	}
+	return exe, err
+}
+
+// FetchDriver gets the driver of WireGuard, unless it is there. exe is this
+// program in its protected folder.
+func FetchDriver(exe string) error {
+	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll"); err != nil {
+		return fmt.Errorf("%s: %w", noDriver, err)
+	}
+	return nil
+}
+
+// RunTunnel is the service of one connection.
+func RunTunnel(name string) error {
+	if !nameRE.MatchString(name) || !isOwned(name) {
+		return errUnknown
+	}
+	conf.PresetRootDirectory(ownDir())
+	return tunnel.Run(wireguardFile(name))
+}
+
+// eachService does something with all services of a kind.
+func eachService(prefix string, do func(name string) error) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	names, err := m.ListServices()
+	for _, n := range names {
+		if strings.HasPrefix(n, prefix) {
+			err = errors.Join(err, do(n))
+		}
+	}
+	return err
+}
+
+// The installer stops the tunnels while it replaces this program.
+func pauseTunnels() error {
+	stop := func(name string) error { return switchService(name, false) }
+	end := func(name string) error { return endEditing(name, svc.Stop) } // first: it may start a tunnel
+	return errors.Join(eachService(editService, end), eachService(ownService, stop))
+}
+
+func resumeTunnels() error {
+	return eachService(ownService, func(name string) error {
+		m, err := mgr.Connect()
+		if err != nil {
+			return err
+		}
+		defer m.Disconnect()
+		s, err := m.OpenService(name)
+		if err != nil {
+			return err
+		}
+		defer s.Close()
+		return begin(s)
+	})
+}
+
+func clearTunnels() error {
+	return errors.Join(pauseTunnels(), eachService(ownService, deleteService))
+}
+
+// The rest needs the system's own account, for which the files are encrypted.
+
+func readWireGuard(name string) (string, error) {
+	file := wireguardFile(name)
+	if file == "" {
+		return "", errUnknown
+	}
+	b, err := os.ReadFile(file)
+	if err == nil && filepath.Ext(file) == ".dpapi" {
+		b, err = dpapi.Decrypt(b, name)
+	}
+	return string(b), err
+}
+
+// writeWireGuard replaces the settings of a connection. In ownDir they are
+// always encrypted afterwards.
+func writeWireGuard(name, text string) error {
+	if err := checkWireGuard(name, text); err != nil {
+		return err
+	}
+	file := wireguardFile(name)
+	if file == "" {
+		return errUnknown
+	}
+	target := file
+	if isOwned(name) {
+		target = filepath.Join(ownDir(), name+".conf.dpapi")
+	}
+	b := []byte(text)
+	if filepath.Ext(target) == ".dpapi" {
+		var err error
+		if b, err = dpapi.Encrypt(b, name); err != nil {
+			return err
+		}
+	}
+	// The new file takes the place of the old one only when it is complete.
+	next := filepath.Join(filepath.Dir(target), name+".new")
+	defer os.Remove(next)
+	err := errors.Join(os.WriteFile(next, nil, 0o600), onlyAdmins(next))
+	if err == nil {
+		err = os.WriteFile(next, b, 0o600)
+	}
+	if err == nil {
+		err = os.Rename(next, target)
+	}
+	if err == nil && target != file {
+		err = os.Remove(file)
+	}
+	return err
+}

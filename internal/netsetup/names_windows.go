@@ -65,7 +65,7 @@ func obey(orders <-chan []byte, luid winipcfg.LUID, plan Plan) {
 				c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 				c.Run()
 			}
-			flushNames()
+			FlushNames()
 		}
 		if refused { // a program protects the file, and that is final
 			continue
@@ -119,7 +119,7 @@ func setPart(hosts map[string]string, begin, last string) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	flushNames()
+	FlushNames()
 	return err
 }
 
@@ -170,7 +170,9 @@ func othersNames() (out []string) {
 	return slices.Compact(out)
 }
 
-func flushNames() {
+// FlushNames makes Windows forget the names that it has asked for, and those
+// that it could not find.
+func FlushNames() {
 	windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache").Call()
 }
 

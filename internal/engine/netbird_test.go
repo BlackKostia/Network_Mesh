@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,44 @@ func TestNetBirdOf(t *testing.T) {
 	if netBirdOf(s) != nil {
 		t.Error("there although it is not connected")
 	}
+}
+
+// TestRealProvide installs the program for the kind of network in NM_PROVIDE,
+// as the button in the window does. NM_REAL_EXE is the installed Network_Mesh.
+// For NetBird it also stops the service and has it started again.
+func TestRealProvide(t *testing.T) {
+	kind, exe := os.Getenv("NM_PROVIDE"), os.Getenv("NM_REAL_EXE")
+	if kind == "" {
+		t.Skip("set NM_PROVIDE")
+	}
+	n, missing := vpn.Find(nil).Needs[kind]
+	if !missing || n.Stopped || n.From == "" {
+		t.Fatalf("before: %v %+v", missing, n)
+	}
+	provide := func() {
+		if err := vpn.Provide(exe, kind); err != nil {
+			t.Fatal(err)
+		}
+		if n, missing := vpn.Find(nil).Needs[kind]; missing {
+			t.Fatalf("still missing: %+v", n)
+		}
+	}
+	provide()
+	provide() // nothing to do
+	if kind != "netbird" {
+		return
+	}
+	stop := exec.Command("sudo", "systemctl", "stop", "netbird")
+	if runtime.GOOS == "windows" {
+		stop = exec.Command("net", "stop", "Netbird")
+	}
+	if out, err := stop.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if n := vpn.Find(nil).Needs[kind]; !n.Stopped {
+		t.Fatalf("not seen as stopped: %+v", n)
+	}
+	provide()
 }
 
 // TestRealNetBird needs NetBird's own service without a sign-in, and a

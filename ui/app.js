@@ -41,7 +41,7 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => { throw new Error(t("lost")); });
-  if (!r.ok) throw Object.assign(new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error), { code: data.code });
+  if (!r.ok) throw Object.assign(new Error(data.code && t("e_" + data.code, data.detail) !== "e_" + data.code ? t("e_" + data.code, data.detail) : data.error), { code: data.code, detail: data.detail });
   return data;
 }
 
@@ -377,7 +377,7 @@ const choose = (id) => ({
   onclick: () => {
     selected = id;
     render();
-    if (vpnInfo[id]?.id) loadVPN({ id }); // it may have changed elsewhere
+    if (vpnInfo[id]?.id && !vpnInfo[id].basic) loadVPN({ id }); // it may have changed elsewhere
   },
   onkeydown: pressed,
 });
@@ -401,7 +401,7 @@ async function loadVPN(x) {
 // loadPeers reads the settings of all WireGuard networks once, because the
 // addresses of their devices are only there.
 function loadPeers() {
-  for (const x of host.vpn?.vpns || []) if (x.kind === "WireGuard" && x.edit && !vpnInfo[x.id]) loadVPN(x);
+  for (const x of host.vpn?.vpns || []) if (x.kind === "WireGuard" && x.edit && !x.ask && !vpnInfo[x.id]) loadVPN(x);
 }
 
 const chips = (l) => !!l?.length && h("div", { className: "tags" }, l.map((v) => h("span", { className: "tag mono" }, v)));
@@ -527,7 +527,7 @@ function vpnForm(s, x) {
 
   const addresses = w && listEditor(t("v_addresses"), w.addresses, { placeholder: "10.0.0.2/24" });
   const dns = listEditor(t("v_dns"), s.dns, { valid: (v) => isAddress(v, true), placeholder: "10.0.0.1", hint: !w && t("v_dns_h") });
-  const search = listEditor(t("v_search"), (s.search || []).filter((d) => d !== "~"), { valid: (v) => /^~?[a-z0-9_.-]+$/i.test(v), placeholder: "corp.example.com", hint: t("v_search_h") });
+  const search = listEditor(t("v_search"), (s.search || []).filter((d) => d !== "~"), { valid: (v) => /^~?[a-z0-9_.-]+$/i.test(v), placeholder: "corp.example.com", hint: t(s.basic ? "v_search_basic" : "v_search_h") });
   const extra = listEditor(t(w ? "v_more_routes" : "v_routes"), s.routes, { networks: true, valid: isRoute, split: routes, placeholder: "10.1.0.0/16", hint: t("v_routes_h") });
 
   const mine = h("div", {});
@@ -547,18 +547,18 @@ function vpnForm(s, x) {
 
   const f = dialog(s.name, [
     section(t("v_main"),
-      field(t("f_name"), text("name", s.name, { required: true })),
+      !s.basic && field(t("f_name"), text("name", s.name, { required: true })),
       ov && [
         field(t("v_remote"), text("remote", s.remote, { className: "mono", required: true }), t("v_remote_h")),
         h("div", { className: "two" }, field(t("v_user"), text("user", s.user)), field(t("v_password"), secret("password")))],
-      w && [addresses.el, check("auto", s.auto, t("v_auto"))]), // NetworkManager ignores it for the others
+      w && [addresses.el, !s.basic && check("auto", s.auto, t("v_auto"))]), // NetworkManager ignores it for the others
     w && section(t("v_peers"), peers, h("button", { type: "button", style: "justify-self:start", onclick: () => addPeer({}, true) }, t("v_peer_add"))),
     !w && section(t("v_traffic"),
       check("default", s.default, t("v_default"), t("v_default_h")),
       extra.el,
       check("takeRoutes", !s.ignoreRoutes, t("v_take_routes"))),
     section("DNS", dns.el, !w && check("takeDNS", !s.ignoreDNS, t("v_take_dns")),
-      check("allDNS", s.search?.includes("~"), t("v_all_dns"), t("v_all_dns_h")), search.el),
+      !s.basic && check("allDNS", s.search?.includes("~"), t("v_all_dns"), t("v_all_dns_h")), search.el),
     h("details", {}, h("summary", {}, t("f_more")), h("div", {},
       w && [
         field(t("v_private"), secret("private")), mine,
@@ -566,12 +566,12 @@ function vpnForm(s, x) {
         h("div", { className: "two" },
           field(t("v_port"), number("port", w.port, 65535, t("v_any"))),
           field("MTU", number("mtu", w.mtu, 65535, t("v_any")))),
-        h("div", { className: "two" },
+        !s.basic && [h("div", { className: "two" },
           field(t("v_interface"), text("interface", w.interface, { className: "mono", maxLength: 15 })),
           field("Fwmark", number("fwmark", w.fwmark, 4294967295, t("v_none")))),
         check("peerRoutes", w.peerRoutes, t("v_peer_routes"), t("v_peer_routes_h")),
-        extra.el],
-      metric,
+        extra.el]],
+      !s.basic && metric,
       ov && [
         field(t("v_cert_password"), secret("certPassword")),
         field(t("v_options"), h("textarea", { name: "options", className: "mono", rows: 8, spellcheck: false },
@@ -593,10 +593,13 @@ function vpnForm(s, x) {
       remote: str("remote"), user: str("user"), password: d.get("password"), certPassword: d.get("certPassword"),
       options: Object.fromEntries(str("options").split("\n").filter((l) => l.trim()).map((l) => { const [k, ...v] = l.split("="); return [k.trim(), v.join("=").trim()]; })),
     });
+    // The name is that of the adapter, and the rest is not in WireGuard's file.
+    if (s.basic) { out.name = s.name; out.wireguard.peerRoutes = w.peerRoutes; }
     const b = f.querySelector(".actions .primary");
     b.textContent = t("v_wait");
-    try { await api("host/vpnsave", out); }
-    finally { b.textContent = t("save"); loadVPN(s); }
+    let saved = false;
+    try { await api("host/vpnsave", out); saved = true; }
+    finally { b.textContent = t("save"); if (saved || !s.basic) loadVPN(s); }
   }, removeVPN(x));
   f.classList.add("long");
   $("dialog").classList.add("wide");
@@ -1280,7 +1283,7 @@ function siteForm(s, preset) {
     const p = state.profiles.find((p) => p.lastSuffix && host.endsWith("." + p.lastSuffix));
     if (p && !s && !preset && !net.touched) net.value = p.id;
   });
-  dialog(t(s ? "why_title" : "why_title_new"), [
+  dialog(t(s ? "w_title" : "w_title_new"), [
     field(t("w_url"), url, t("w_url_h")),
     field(t("w_net"), net),
     networks().length > 1 && field(t("w_backup"), sideSelect("backup", v.backup ?? "", "one", undefined, t("w_no_backup")), t("w_backup_h")),
@@ -1393,6 +1396,19 @@ async function showReport(error) {
   $("dialog").classList.add("wide");
 }
 
+// showNotices names the works of others in the program, with their licenses.
+async function showNotices() {
+  let l;
+  try { l = await api("notices"); } catch (e) { return toast(e.message); }
+  dialog(t("i_parts"), [h("p", {}, t("i_parts_t")), h("p", { className: "dim small" }, t("i_marks")),
+    h("div", { className: "notices" }, l.parts.map((p) => {
+      const body = h("div", {});
+      return h("details", { ontoggle: (e) => { if (e.target.open && !body.firstChild) body.append(...p.texts.map((i) => h("pre", { tabIndex: 0 }, l.texts[i]))); } },
+        h("summary", {}, h("span", { className: "grow cut", title: p.name + " " + (p.version || "") }, p.name), h("span", { className: "dim small" }, p.license)), body);
+    }))]);
+  $("dialog").classList.add("wide");
+}
+
 // aboutProgram tells the version, who makes the program and where its code is.
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
@@ -1406,7 +1422,8 @@ function aboutProgram(watch) {
       h("dt", {}, t("i_mail")), h("dd", {}, copyable(MAIL, MAIL)),
       h("dt", {}, "GitHub"), h("dd", {}, link("BlackKostia", "https://github.com/BlackKostia")),
       h("dt", {}, t("i_code")), h("dd", {}, link("github.com/BlackKostia/Network_Mesh", CODE)),
-      h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE"))),
+      h("dt", {}, t("i_license")), h("dd", {}, link("GNU GPL v3", CODE + "/blob/main/LICENSE")),
+      h("dt", {}, t("i_parts")), h("dd", {}, h("button", { className: "link", onclick: showNotices }, t("i_parts_show")))),
     u?.new && updateNote(u.new),
     h("div", { className: "row wrap" },
       u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),

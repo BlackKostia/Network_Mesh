@@ -682,7 +682,16 @@ async function openAbout() {
   push({
     title: () => t('about'),
     draw: () => [h('.card', {}, row(t('version'), 'Network_Mesh ' + a.version), row('Android', a.android + ', ' + a.model), row(t('dev'), t('dev_name')), row(t('licence'), 'GPL v3'), link(t('code'), page.slice(8), () => openURL(page))),
-      h('h2', {}, t('parts')), h('.card', {}, h('.pad', {}, t('parts_text')))],
+      h('h2', {}, t('parts')), h('.card', {}, link(t('parts_all'), '', openParts)), h('p.small', {}, t('marks'))],
+  });
+}
+
+// The works of others in the app, see internal/notices.
+function openParts() {
+  const read = (p) => push({ title: () => p.name, draw: () => p.texts.map((i) => h('.card', {}, h('.pad.notes', {}, NOTICES.texts[i]))) });
+  push({
+    title: () => t('parts'),
+    draw: () => [h('p.small', {}, t('parts_text')), h('.card', {}, NOTICES.parts.map((p) => link(p.name, p.license, () => read(p))))],
   });
 }
 

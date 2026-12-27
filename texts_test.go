@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -31,6 +32,26 @@ func TestTexts(t *testing.T) {
 		if !seen[1][k] {
 			t.Errorf("%s has no English text", k)
 		}
+	}
+	// A text that is missing shows its key instead.
+	files, _ := filepath.Glob("ui/*.js")
+	used := regexp.MustCompile(`\bt\((?:[^()"]*\? )?"([a-zA-Z_0-9]+)"(?: : "([a-zA-Z_0-9]+)")?[,)]`)
+	n := 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range used.FindAllStringSubmatch(string(b), -1) {
+			for _, k := range m[1:] {
+				if n++; k != "" && !seen[0][k] {
+					t.Errorf("%s: there is no text %s", f, k)
+				}
+			}
+		}
+	}
+	if n < 300 {
+		t.Errorf("only %d uses of texts", n)
 	}
 	if len(seen[0]) < 300 || len(seen[0]) != len(seen[1]) {
 		t.Errorf("%d and %d texts", len(seen[0]), len(seen[1]))

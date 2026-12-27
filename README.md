@@ -78,9 +78,10 @@ A bridge opens a port, a whole device or a subnet, between any kinds of networks
 | Add and remove OpenVPN | Yes | Yes | In its own app |
 | Join and leave ZeroTier networks | Yes | Yes | Yes |
 | Sign in to NetBird, with the browser or a setup key | Yes | Yes, not tried in a real network yet | Not tried yet |
-| Change the settings of WireGuard and OpenVPN | Yes | In their own apps | In their own apps |
+| Change the settings of WireGuard | Yes | Yes | In its own app |
+| Change the settings of OpenVPN | Yes | In its own app | In its own app |
 
-The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier and NetBird everywhere. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
+On Windows, WireGuard is built in: nothing else has to be installed, and networks of the official program keep working. Otherwise the VPNs stay connections of the system, so OpenVPN on Windows, both of them on macOS, and ZeroTier and NetBird everywhere need their own programs. The app checks what is missing when you add a network and offers to install it: through WinGet on Windows, and on Linux from the packages of the system or the maker, checked against a built-in key. On a Mac it opens the maker's page. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, and for WireGuard on Windows, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 
@@ -134,6 +135,6 @@ Go, with a window made with [Wails](https://wails.io) and an interface in plain 
 
 [GNU GPL v3](LICENSE). Made by Kostiantyn Nedbailo ([BlackKostia](https://github.com/BlackKostia)).
 
-An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. The names belong to their owners.
+An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. "WireGuard" is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too. The works of others in the program and their licenses are listed under "Settings", "About", and by `network-mesh licenses`.
 
 <sub>Programs of Russian origin are not supported: [the list with sources](ORIGIN.md).</sub>

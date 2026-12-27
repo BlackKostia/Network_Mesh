@@ -223,8 +223,18 @@ func TestRealLock(t *testing.T) {
 			t.Error("cannot free the computer: ", err)
 		}
 	})
+	// Without the driver, no WireGuard network could be added later.
+	driver := filepath.Join(filepath.Dir(exe), "wireguard.dll")
+	if onWindows {
+		if err := os.Remove(driver); err != nil && !os.IsNotExist(err) {
+			t.Error(err)
+		}
+	}
 	if err := lock.Set(exe, []string{id}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(driver); onWindows && err != nil {
+		t.Error("closed without the driver of WireGuard: ", err)
 	}
 	t.Logf("closed after %v", time.Since(start))
 	closed := func(when string) {
@@ -354,8 +364,12 @@ func TestRealLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	is("open for a while", "direct direct")
-	if err := freshName(); err != nil {
-		t.Errorf("open for a while: %v", err)
+	opened := time.Now()
+	eventually(t, "a name while open", freshName)
+	if d := time.Since(opened); d > 10*time.Second {
+		t.Errorf("names only came after %v", d)
+	} else {
+		t.Logf("names came after %v", d)
 	}
 	if s := lock.Get(); !s.On || time.Until(time.Unix(s.Open, 0)) < lock.OpenTime-time.Minute {
 		t.Errorf("open for a while: %+v", s)

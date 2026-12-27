@@ -14,8 +14,8 @@ install -Dm755 "$1" "$root/usr/bin/network-mesh"
 ln -s network-mesh "$root/usr/bin/tailscale-many"
 install -Dm644 "$here/network-mesh.desktop" -t "$root/usr/share/applications"
 install -Dm644 "$here/network-mesh.policy" "$root/usr/share/polkit-1/actions/net.network-mesh.policy"
+# No SVG: a desktop would prefer it, and show nothing if it cannot draw it.
 install -Dm644 "$here/../../icons/app.png" "$root/usr/share/icons/hicolor/256x256/apps/network-mesh.png"
-install -Dm644 "$here/../../icons/app.svg" "$root/usr/share/icons/hicolor/scalable/apps/network-mesh.svg"
 install -Dm644 "$here/apparmor" "$root/usr/share/network-mesh/apparmor"
 install -Dm644 "$here/../../README.md" "$here/../../README.uk.md" -t "$root/usr/share/doc/network-mesh"
 install -d "$root/DEBIAN"
@@ -33,7 +33,7 @@ Depends: libc6 (>= $libc), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, ipro
 Conflicts: tailscale-many
 Replaces: tailscale-many
 Provides: tailscale-many
-Recommends: pkexec | policykit-1, iptables, nftables, libayatana-appindicator3-1
+Recommends: pkexec | policykit-1, iptables, nftables, iputils-ping | inetutils-ping, libayatana-appindicator3-1
 Description: manager of Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks
  Keeps several Tailscale or Headscale networks connected at the same time,
  turns WireGuard, OpenVPN, ZeroTier and NetBird connections on and off and changes

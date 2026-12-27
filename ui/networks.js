@@ -150,11 +150,11 @@ function autoRow(n) {
   const how = startsAlone(n), x = n.vpn;
   if (!how) return null;
   const wg = x?.edit && x.kind === "WireGuard";
-  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? x.ask ? "au_wg_on_h" : "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
   return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
     h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
     n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
-      : wg && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
+      : wg && !x.ask && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
 }
 
 // netSwitch turns any network on and off. What another program holds has none.
@@ -189,7 +189,9 @@ async function signInAgain(p) {
 function networkDetails(n) {
   const p = n.p, x = n.vpn, o = n.official, who = p || o, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
   // The settings may have changed when a trial ends.
-  if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
+  // Where the administrator has to show them, that waits for the user.
+  if (form && x.ask) { if (vpnInfo[x.id]?.trial && !x.trial) delete vpnInfo[x.id]; }
+  else if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
   const s = x && vpnInfo[x.id] || {};
   if (x) s.trial = x.trial > 0;
   const gate = state.nearby?.find((d) => d.net === n.id && d.gateway);
@@ -204,7 +206,7 @@ function networkDetails(n) {
         h("button", { onclick: () => on ? checkDialog(n.name, api("check/device", { profile: n.side || n.id, host: "", port: 0 })) : toast(t("d_disabled")) }, t("ping")),
         (p || x && !x.fixed && host.os !== "darwin" && (!x.system || host.os === "linux")) && h("button", { onclick: () => showLogs(n) }, t("logs")),
         p ? h("button", { onclick: () => networkForm(p) }, t("edit"))
-          : form ? h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
+          : form ? h("button", { disabled: !x.ask && !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
             : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
         x?.remove && removeVPN(x))),
     p?.state === "login" && note("warn", t("login_t"),
@@ -251,7 +253,9 @@ function onlyRow(x) {
 }
 
 async function editVPN(x) {
+  vpnBusy.add(x.id); render(); // the administrator may take a while to answer
   await loadVPN(x);
+  vpnBusy.delete(x.id); render();
   if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x);
 }
 
@@ -329,19 +333,69 @@ const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "o
 
 const addTitle = (kind) => `${t("add_network")}: ${kind}`;
 function addNetwork() {
-  const v = host.vpn, zt = v?.vpns?.find((x) => x.id === "zt:"), nb = v?.vpns?.find((x) => x.id === "nb:");
-  const item = (key, onclick, cls = "") => h("button", { type: "button", className: "topic " + cls, onclick }, h("strong", {}, t("ad_" + key)), h("span", { className: "dim small" }, t("ad_" + key + "_t")));
+  const v = host.vpn, vpn = (id) => host.vpn.vpns.find((x) => x.id === id);
+  const lacks = (kind) => v?.needs?.[kind];
+  const item = (key, onclick, cls = "", kind = "") => h("button", { type: "button", className: "topic " + cls, onclick }, h("strong", {}, t("ad_" + key)), h("span", { className: "dim small" }, t("ad_" + key + "_t")),
+    lacks(kind) && h("span", { className: "small needs" }, t(lacks(kind).stopped ? "np_hint_stopped" : key === "file" ? "np_hint_file" : "np_hint", PROGRAMS[kind][0])));
+  const zeroTier = withProgram("zerotier", () => joinZeroTier(vpn("zt:")));
+  const netBird = withProgram("netbird", () => {
+    const nb = vpn("nb:");
+    if (!nb || nb.login) return joinNetBird();
+    $("dialog").close();
+    showNetwork(nb.id);
+    toast(t("nb_have"));
+  });
   dialog(t("add_network"), [h("p", { className: "dim" }, t("ad_ask")), h("div", { className: "topics add-net" },
     item("ts", () => networkForm()), item("hs", () => networkForm(null, true)),
-    v && [item("zt", () => zt ? joinZeroTier(zt) : needZeroTier()), item("nb", () => !nb ? needNetBird() : nb.login ? joinNetBird() : ($("dialog").close(), showNetwork(nb.id), toast(t("nb_have")))), v.canImport && [item("wg", wireguardForm), item("file", importFile, "file")]]),
+    v && [item("zt", zeroTier, "", "zerotier"), item("nb", netBird, "", "netbird"), v.canImport && [item("wg", withProgram("wireguard", wireguardForm), "", "wireguard"), item("file", () => importFile(), "file", "openvpn")]]),
     !v ? h("p", { className: "dim small" }, t(far ? "ad_far" : "ad_window"))
-      : !v.canImport && h("p", { className: "dim small" }, t(host.os === "darwin" ? "ad_mac" : "ad_no_nm"))], null);
+      : !v.canImport && h("p", { className: "dim small" }, t(host.os === "darwin" ? "ad_mac" : "ad_no_nm")),
+    host.os === "darwin" && ["wireguard", "openvpn"].some(lacks) && h("div", { className: "row wrap" }, ["wireguard", "openvpn"].filter(lacks).map((k) => h("button", { type: "button", onclick: () => openURL(PROGRAMS[k][1]()) }, t("np_get_one", PROGRAMS[k][0]))))], null);
   $("dialog").classList.add("medium");
 }
 
-const needZeroTier = () => dialog("ZeroTier", [h("p", {}, t("ad_zt_need")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => openURL("https://www.zerotier.com/download/") }, t("ad_zt_get")))], null);
+// The programs that hold networks of other kinds, with the page of each.
+const PROGRAMS = {
+  openvpn: ["OpenVPN", () => host.os === "darwin" ? "https://openvpn.net/client/" : "https://openvpn.net/community/"],
+  wireguard: ["WireGuard", () => "https://www.wireguard.com/install/"],
+  zerotier: ["ZeroTier", () => "https://www.zerotier.com/download/"],
+  netbird: ["NetBird", () => "https://docs.netbird.io/get-started/install"],
+};
 
-const needNetBird = () => dialog("NetBird", [h("p", {}, t("nb_need")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => openURL("https://docs.netbird.io/get-started/install") }, t("nb_get")))], null);
+// withProgram goes on with then if the program for a kind of network is on this
+// computer. Otherwise it says what is missing and offers to install it first.
+const withProgram = (kind, then) => () => host.vpn.needs?.[kind] ? needProgram(kind, then) : then();
+function needProgram(kind, then) {
+  const [name, page] = PROGRAMS[kind], need = host.vpn.needs?.[kind] || {}, can = need.stopped || need.from;
+  const working = h("div", { className: "note", role: "status", hidden: true }, t(need.stopped ? "starting" : "np_busy", name));
+  const go = h("button", { type: "button", className: "primary", onclick: async () => {
+    go.disabled = true;
+    working.hidden = false;
+    form.err.textContent = "";
+    const here = () => form.isConnected && $("dialog").open;
+    try {
+      await api("host/vpnprovide", { kind });
+      await refresh(true);
+      toast(t(need.stopped ? "np_started" : "np_done", name));
+      if (here()) await then();
+    } catch (e) {
+      if (here()) form.err.textContent = e.message; else toast(e.message);
+    }
+    go.disabled = false;
+    working.hidden = true;
+  } }, t(need.stopped ? "np_start" : "np_install"));
+  // Without a way to install it, the user does it, and comes back to go on.
+  const again = h("button", { type: "button", onclick: async () => {
+    await refresh(true);
+    if (host.vpn.needs?.[kind]) form.err.textContent = t("np_still", name); else await then();
+  } }, t("np_again"));
+  const form = dialog(t(need.stopped ? "np_stopped" : "np_title", name), [
+    h("p", {}, t(need.stopped ? "np_stopped_t" : "np_t", name)),
+    !need.stopped && h("p", { className: "dim small" }, t("np_" + (need.from || (host.os === "linux" && kind === "openvpn" ? "package" : "self")), name)),
+    h("div", { className: "row wrap" }, can ? go : again,
+      !need.stopped && !(host.os === "linux" && kind === "openvpn") && h("button", { type: "button", className: can ? "quiet" : "", onclick: () => openURL(page()) }, t(can ? "np_page" : "np_get"))),
+    working], null);
+}
 
 // joinNetBird connects for the first time. Without a key the browser opens.
 function joinNetBird() {
@@ -365,9 +419,16 @@ function joinZeroTier(x) {
   });
 }
 
-async function importFile() {
+// importFile lets the user choose a file. Only the file tells which program it
+// needs, so again goes on with the same one after that program is installed.
+async function importFile(again) {
   $("dialog").close();
-  try { await imported(await api("host/vpnimport", {})); } catch (e) { toast(e.message); }
+  try { await imported(await api(again ? "host/vpnagain" : "host/vpnimport", {})); }
+  catch (e) {
+    const kind = e.code === "vpn_plugin" ? "openvpn" : e.code === "vpn_no_app" && e.detail?.toLowerCase();
+    await refresh(true);
+    if (PROGRAMS[kind] && host.vpn.needs?.[kind]) needProgram(kind, () => importFile(true)); else toast(e.message);
+  }
 }
 // imported shows a new connection. One that needs a name and a password asks
 // for them right away.
@@ -377,6 +438,7 @@ async function imported({ id }) {
   showNetwork(id);
   const x = host.vpn?.vpns.find((v) => v.id === id);
   if (!x?.edit) return;
+  if (x.ask) return toast(t("ad_ready", x.name));
   await loadVPN(x);
   const s = vpnInfo[id];
   if (/password/.test(s?.options?.["connection-type"] || "") && !s.user) vpnForm(s, x);

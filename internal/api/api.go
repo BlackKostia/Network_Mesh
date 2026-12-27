@@ -20,6 +20,7 @@ import (
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/engine"
 	"network-mesh/internal/lock"
+	"network-mesh/internal/notices"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -146,6 +147,8 @@ type VPNHost struct {
 	Open     func(id string) error            // shows the settings in another window
 	ZeroTier func(args []string) ([]vpn.ZTNetwork, error)
 	NetBird  func(server, key string) error // connects for the first time
+	Provide  func(kind string) error        // installs or starts the program for a kind of network
+	Again    func() (string, error)         // Import of the file that lacked its program
 }
 
 // Remote is a device to open in a remote access program.
@@ -291,6 +294,11 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			id, err := v.Import(in.Name, in.Text, in.Key)
 			return idInput{ID: id}, err
 		})
+		post(mux, "host/vpnagain", func(r *http.Request, in struct{}) (any, error) {
+			id, err := v.Again()
+			return idInput{ID: id}, err
+		})
+		post(mux, "host/vpnprovide", func(r *http.Request, in struct{ Kind string }) (any, error) { return nil, v.Provide(in.Kind) })
 		post(mux, "host/vpnnewkey", func(r *http.Request, in struct{ Fresh bool }) (any, error) {
 			key, err := v.NewKey(in.Fresh)
 			return map[string]string{"public": key}, err
@@ -585,6 +593,10 @@ func Engine(m *engine.Manager) http.Handler {
 	post(mux, "file/forget", func(r *http.Request, in idInput) (any, error) { return nil, m.ForgetFile(in.ID) })
 	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]string{"text": m.Report()}, nil)
+	})
+	mux.HandleFunc("GET /api/notices", func(w http.ResponseWriter, r *http.Request) {
+		l, err := notices.Here()
+		reply(w, l, err)
 	})
 	post(mux, "recovery/seen", func(r *http.Request, in struct{}) (any, error) {
 		m.RecoverySeen()

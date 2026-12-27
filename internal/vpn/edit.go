@@ -14,11 +14,14 @@ import (
 // Settings are what can be changed in a connection. Secrets only go in, and an
 // empty one means that the old one stays. Secrets shows them on request.
 type Settings struct {
-	ID   string   `json:"id"`
-	Kind string   `json:"kind"`
-	Name string   `json:"name"`
-	Auto bool     `json:"auto"` // starts together with the computer
-	DNS  []string `json:"dns"`
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// Basic means that there is only what the file of a WireGuard connection can
+	// say. The name is that of the adapter then and stays.
+	Basic bool     `json:"basic,omitempty"`
+	Auto  bool     `json:"auto"` // starts together with the computer
+	DNS   []string `json:"dns"`
 
 	Search []string `json:"search"` // domains for DNS; "~" is every name
 	Routes []string `json:"routes"` // "10.1.0.0/16", or "10.1.0.0/16 via 10.0.0.1"
@@ -97,7 +100,7 @@ func checkKey(k string) error {
 
 func checkEndpoint(s string) error {
 	host, port, err := net.SplitHostPort(s)
-	if n, perr := strconv.ParseUint(port, 10, 16); err != nil || perr != nil || n == 0 || host == "" || strings.ContainsAny(host, " /") {
+	if n, perr := strconv.ParseUint(port, 10, 16); err != nil || perr != nil || n == 0 || host == "" || strings.ContainsAny(host, "/#;,[]=") || strings.ContainsFunc(host, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return bad("endpoint", s)
 	}
 	return nil
@@ -105,6 +108,7 @@ func checkEndpoint(s string) error {
 
 var (
 	optionRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	domainRE    = regexp.MustCompile(`^~?[\pL\pN_.-]*$`)
 	interfaceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`) // the kernel allows 15
 )
 
@@ -126,8 +130,14 @@ func (s Settings) check() error {
 		return bad("name", "")
 	}
 	for _, d := range s.DNS {
-		if _, err := netip.ParseAddr(d); err != nil {
+		// A zone may hold anything, also the end of a line.
+		if a, err := netip.ParseAddr(d); err != nil || a.Zone() != "" {
 			return bad("address", d)
+		}
+	}
+	for _, d := range s.Search {
+		if !domainRE.MatchString(d) {
+			return bad("option", d)
 		}
 	}
 	for _, r := range s.Routes {
@@ -148,7 +158,7 @@ func (s Settings) check() error {
 	if w == nil {
 		return nil
 	}
-	if !interfaceRE.MatchString(w.Interface) {
+	if !s.Basic && !interfaceRE.MatchString(w.Interface) {
 		return bad("interface", w.Interface)
 	}
 	for _, a := range w.Addresses {

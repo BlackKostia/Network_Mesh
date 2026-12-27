@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -16,6 +17,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/netsetup"
 	"network-mesh/internal/vpn"
 )
 
@@ -39,8 +41,11 @@ func (w *window) watchVPNs() {
 }
 
 func declined(err error) error {
-	if errors.Is(err, elevate.ErrDeclined) {
+	switch {
+	case errors.Is(err, elevate.ErrDeclined):
 		return &config.Error{Code: "no_admin"}
+	case err != nil && strings.Contains(err.Error(), netsetup.ErrNotInstalled.Error()): // the administrator's part gives text
+		return &config.Error{Code: "not_installed"}
 	}
 	return err
 }
@@ -96,9 +101,25 @@ func (w *window) addVPN(name, text string) (string, error) {
 	if err != nil || path == "" {
 		return "", err
 	}
+	return w.importFile(path)
+}
+
+// importFile remembers the file, because it may need a program first.
+func (w *window) importFile(path string) (string, error) {
+	w.waiting.Store(path)
 	id, err := vpn.Import(path)
 	w.findVPNs()
 	return id, declined(err)
+}
+
+// provideVPN installs or starts the program that a kind of network needs. A
+// second request waits for the first one and then finds the program there.
+func (w *window) provideVPN(kind string) error {
+	w.provides.Lock()
+	defer w.provides.Unlock()
+	err := vpn.Provide(w.target.Exe, kind)
+	w.findVPNs()
+	return declined(err)
 }
 
 // vpnNameRE also has to suit the name of a network adapter.
@@ -176,10 +197,20 @@ func (w *window) vpnList() *vpn.List {
 	return &out
 }
 
+func getVPN(id string) (vpn.Settings, error) {
+	s, err := vpn.Get(id)
+	return s, declined(err)
+}
+
+func vpnSecrets(id string) (vpn.Keys, error) {
+	k, err := vpn.Secrets(id)
+	return k, declined(err)
+}
+
 func (w *window) saveVPN(s vpn.Settings) error {
 	err := vpn.Save(s)
 	w.findVPNs()
-	return err
+	return declined(err)
 }
 
 func (w *window) confirmVPN(id string, keep bool) error {
@@ -189,7 +220,7 @@ func (w *window) confirmVPN(id string, keep bool) error {
 	}
 	err := vpn.Undo(id)
 	w.findVPNs()
-	return err
+	return declined(err)
 }
 
 func (w *window) zeroTier(args []string) ([]vpn.ZTNetwork, error) {
@@ -201,4 +232,9 @@ func (w *window) netBird(server, key string) error {
 	err := vpn.JoinNetBird(server, key)
 	w.findVPNs()
 	return err
+}
+
+func (w *window) waitingFile() string {
+	path, _ := w.waiting.Load().(string)
+	return path
 }

@@ -156,6 +156,17 @@ jobs:
           Stop-Service Tailscale
           Set-Service Tailscale -StartupType Disabled
           exit $code
+      # Nothing but this program is there yet. The service only talks to programs
+      # from its own folder.
+      - name: WireGuard without its own program
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
+          & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
+          exit $code
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: |
@@ -181,7 +192,12 @@ jobs:
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
-          choco install openvpn -y --no-progress | Select-Object -Last 5
+          # As the button "Download and install" does it. Server 2022 has no WinGet.
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            $env:NM_PROVIDE = 'openvpn'
+            ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+            if ($LASTEXITCODE) { exit 1 }
+          } else { choco install openvpn -y --no-progress | Select-Object -Last 5 }
           ./real.test.exe '-test.run=^TestRealOpenVPN$' '-test.v' '-test.timeout=5m'
       - name: Sleep, no network, a dead service
         if: ${{ !cancelled() }}
@@ -193,7 +209,9 @@ jobs:
       - name: ZeroTier
         if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
         run: |
-          choco install zerotier-one -y --no-progress | Select-Object -Last 5
+          $env:NM_PROVIDE = 'zerotier'
+          ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+          if ($LASTEXITCODE) { exit 1 }
           foreach ($i in 1..60) { gh run download $env:GITHUB_RUN_ID -R $env:GITHUB_REPOSITORY -n zerotier 2>$null; if (Test-Path zt.txt) { break }; Start-Sleep 5 }
           $net, $env:NM_REAL_ZT = (Get-Content zt.txt).Split(' ')
           $cli = 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe'
@@ -206,8 +224,14 @@ jobs:
       - name: NetBird before the sign-in
         if: ${{ !cancelled() }}
         run: |
-          gh release download -R netbirdio/netbird -p 'netbird_installer_*_windows_amd64.exe' -D nb
-          Start-Process -Wait (Get-Item nb\*.exe) /S
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            $env:NM_PROVIDE = 'netbird'
+            ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+            if ($LASTEXITCODE) { exit 1 }
+          } else {
+            gh release download -R netbirdio/netbird -p 'netbird_installer_*_windows_amd64.exe' -D nb
+            Start-Process -Wait (Get-Item nb\*.exe) /S
+          }
           foreach ($i in 1..30) { if ((Get-Service Netbird -ErrorAction SilentlyContinue).Status -eq 'Running') { break }; Start-Sleep 1 }
           & 'C:\Program Files\Netbird\netbird.exe' status --json
           $env:NM_NETBIRD = 'login'
@@ -243,23 +267,63 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # The internet is closed without a VPN. An update leaves it so, and
-          # without the program it is free again.
+          # without the program it is free again. A WireGuard network goes on after
+          # an update, and ends with the program.
           function Test-Web { [bool](curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/ | Where-Object { $_ -ne '000' }) }
+          $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          "[Interface]`nPrivateKey = $key`nAddress = 10.75.0.1/24" | Set-Content nm-last.conf
+          foreach ($a in @('add', "$PWD\nm-last.conf"), @('up', 'wg:nm-last')) { Start-Process -Wait $env:NM_REAL_EXE (@('helper', 'vpn') + $a) }
           $wg = 'C:\Program Files\WireGuard'
           $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
-          "[Interface]`nPrivateKey = $(& "$wg\wg.exe" genkey)`nAddress = 10.74.0.1/24`n[Peer]`nPublicKey = $(& "$wg\wg.exe" genkey | & "$wg\wg.exe" pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.1:51820" | Set-Content "$dir\nm-last.conf"
-          Start-Process -Wait $env:NM_REAL_EXE @('helper', 'lock', 'set', 'wg:nm-last', '""')
+          "[Interface]`nPrivateKey = $(& "$wg\wg.exe" genkey)`nAddress = 10.74.0.1/24`n[Peer]`nPublicKey = $(& "$wg\wg.exe" genkey | & "$wg\wg.exe" pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.1:51820" | Set-Content "$dir\nm-way.conf"
+          Start-Process -Wait $env:NM_REAL_EXE @('helper', 'lock', 'set', 'wg:nm-way', '""')
           (Get-ItemProperty HKLM:\Software\Network_Mesh).Error
           $closed = -not (Test-Web)
+          $before = Get-CimInstance Win32_Service -Filter "Name='NetworkMeshWireGuard`$nm-last'"
           Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
           $kept = -not (Test-Web) -and (Get-Service NetworkMeshLock).Status -eq 'Running'
+          $after = Get-CimInstance Win32_Service -Filter "Name='NetworkMeshWireGuard`$nm-last'"
+          "before: $($before.State) $($before.ProcessId), after an update: $($after.State) $($after.ProcessId)"
+          if ($before.State -ne 'Running' -or $after.State -ne 'Running' -or $before.ProcessId -eq $after.ProcessId) { exit 1 }
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
           "closed: $closed, after an update: $kept, free without the program: $(Test-Web)"
           if (-not $closed -or -not $kept -or -not (Test-Web)) { exit 1 }
           if (netsh wfp show filters file=- | Select-String 'Network_Mesh protection') { throw 'filters are left' }
-          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
+          if (-not (Test-Path 'C:\Program Files\Network_Mesh\WireGuard\nm-last.conf.dpapi')) { throw 'the network is lost' }
+          if (ipconfig | Select-String '10.75.0.1') { throw 'the adapter is left' }
+          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
+
+  # Many new laptops have such a processor, and the driver is another one there.
+  windows-arm:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Install
+        run: |
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+      # Nothing but this program is there yet. The service only talks to programs
+      # from its own folder.
+      - name: WireGuard without its own program
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
+          & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
+          exit $code
 
   window:
     needs: build
@@ -350,8 +414,7 @@ jobs:
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
-          curl -fsSL https://install.zerotier.com -o /tmp/zt.sh
-          sudo bash /tmp/zt.sh || true
+          NM_PROVIDE=zerotier ./real.test -test.run '^TestRealProvide$' -test.v -test.timeout 5m
           for i in $(seq 60); do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n zerotier 2>/dev/null && break; sleep 5; done
           read -r net NM_REAL_ZT < zt.txt
           export NM_REAL_ZT
@@ -378,7 +441,7 @@ jobs:
           s = socket.create_server(('', 80))
           while True:
               c, _ = s.accept(); c.recv(99); c.sendall(b'far hi\n'); c.close()"
-          curl -fsSL https://pkgs.netbird.io/install.sh | sudo env SKIP_UI_APP=true sh
+          NM_PROVIDE=netbird ./real.test -test.run '^TestRealProvide$' -test.v -test.timeout 5m
           for i in $(seq 20); do netbird status --json > /dev/null 2>&1 && break; sleep 1; done
           # On a desktop, whoever sits at it owns the profile.
           sudo netbird profile claim default || true
@@ -393,6 +456,19 @@ jobs:
         if: ${{ !cancelled() }}
         env: { NEARBY_TEST: 1 }
         run: ./real.test -test.run '^TestRealNearby$' -test.v -test.timeout 2m
+      # Late, because it brings NetworkManager along.
+      - name: The OpenVPN module
+        if: ${{ !cancelled() }}
+        run: |
+          sudo "$NM_REAL_EXE" helper vpn install openvpn
+          ls /usr/lib/NetworkManager/VPN/nm-openvpn-service.name
+          ! sudo "$NM_REAL_EXE" helper vpn install bash || exit 1
+          # The makers' repositories have their own packages and no others.
+          apt-cache policy zerotier-one netbird
+          apt-cache policy | grep -E '^ *-1 https://download.zerotier.com'
+          apt-cache policy | grep -E '^ *-1 https://pkgs.netbird.io'
+          for p in zerotier-one netbird; do apt-cache policy $p | grep -E '^ *(\*\*\*)? *Candidate: [0-9]'; done
+          sudo apt-get update 2>&1 | tee /tmp/apt; ! grep -E '^[EW]:' /tmp/apt
       - name: Update from the program
         if: ${{ !cancelled() }}
         run: |
