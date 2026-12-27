@@ -36,6 +36,8 @@ func needsHere(vpns []VPN) map[string]Need {
 	})
 }
 
+func startNetBird() error { return switchService("Netbird", true) }
+
 func winget() string {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	if err != nil {

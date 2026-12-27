@@ -21,11 +21,11 @@ import (
 var keys embed.FS
 
 // repository is where a maker has packages for Debian, Ubuntu and Mint.
-type repository struct{ host, line, file string }
+type repository struct{ host, line, file, packages string }
 
 var repositories = map[string]repository{
-	"zerotier": {"download.zerotier.com", "https://download.zerotier.com/debian/{release} {release} main", "zerotier.list"},
-	"netbird":  {"pkgs.netbird.io", "https://pkgs.netbird.io/debian stable main", "netbird.list"},
+	"zerotier": {"download.zerotier.com", "https://download.zerotier.com/debian/{release} {release} main", "zerotier.list", "zerotier-one"},
+	"netbird":  {"pkgs.netbird.io", "https://pkgs.netbird.io/debian stable main", "netbird.list", "netbird netbird-ui"},
 }
 
 // packages are the names that the programs have in each family of systems.
@@ -54,6 +54,11 @@ func needsHere(vpns []VPN, enabled map[string]bool) map[string]Need {
 }
 
 func exists(path string) bool { _, err := os.Stat(filepath.Join(root, path)); return err == nil }
+
+func startNetBird() error {
+	_, err := system("systemctl", "start", nbUnit)
+	return err
+}
 
 // manager finds the program that installs packages here.
 func manager() string {
@@ -130,7 +135,7 @@ func installHelper(kind string) error {
 	// Another repository of the user may be out of order, which does not matter
 	// as long as the package can be found.
 	system("apt-get", "-o", "DPkg::Lock::Timeout=120", "update")
-	_, err := system("apt-get", "-o", "DPkg::Lock::Timeout=120", "install", "-y", name)
+	_, err := system("apt-get", "-o", "DPkg::Lock::Timeout=120", "install", "-y", "--no-remove", name)
 	if err != nil {
 		undo() // or every later update of the system could complain
 	}
@@ -158,6 +163,13 @@ func known(host string) bool {
 	return false
 }
 
+// pin lets a repository provide its own packages and nothing else, so that it
+// cannot replace those of the system.
+func (r repository) pin() string {
+	return "Package: *\nPin: origin \"" + r.host + "\"\nPin-Priority: -1\n\n" +
+		"Package: " + r.packages + "\nPin: origin \"" + r.host + "\"\nPin-Priority: 500\n"
+}
+
 // addRepository tells apt about the packages of a maker. undo brings back what
 // was there.
 func addRepository(kind string, r repository) (undo func(), err error) {
@@ -168,16 +180,18 @@ func addRepository(kind string, r repository) (undo func(), err error) {
 	keyFile := "/usr/share/keyrings/network-mesh-" + kind + ".asc"
 	line := "deb [signed-by=" + keyFile + "] " + strings.ReplaceAll(r.line, "{release}", release()) + "\n"
 	list := filepath.Join(root, "etc/apt/sources.list.d", r.file)
+	pin := filepath.Join(root, "etc/apt/preferences.d/network-mesh-"+kind)
 	old, oldErr := os.ReadFile(list)
 	undo = func() {
 		os.Remove(filepath.Join(root, keyFile))
+		os.Remove(pin)
 		if oldErr == nil {
 			os.WriteFile(list, old, 0o644)
 		} else {
 			os.Remove(list)
 		}
 	}
-	for path, b := range map[string][]byte{filepath.Join(root, keyFile): key, list: []byte(line)} {
+	for path, b := range map[string][]byte{filepath.Join(root, keyFile): key, pin: []byte(r.pin()), list: []byte(line)} {
 		err = errors.Join(err, os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, b, 0o644), os.Chmod(path, 0o644))
 	}
 	if err != nil {

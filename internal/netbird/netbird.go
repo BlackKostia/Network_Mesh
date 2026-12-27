@@ -111,20 +111,6 @@ func program() string {
 // does not run.
 func Installed() bool { return program() != "" }
 
-// Start starts the service of NetBird. Only the administrator can do it.
-func Start() error {
-	p := program()
-	if p == "" {
-		return ErrNone
-	}
-	c := exec.Command(p, "service", "start")
-	hide(c)
-	if out, err := c.CombinedOutput(); err != nil {
-		return fmt.Errorf("NetBird: %s", cmp.Or(reason(string(out)), err.Error()))
-	}
-	return nil
-}
-
 // ErrNone means that NetBird is not installed or its service does not run.
 var ErrNone = errors.New("NetBird is not there")
 

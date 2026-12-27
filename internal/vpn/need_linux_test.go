@@ -30,7 +30,7 @@ func TestInstallHelper(t *testing.T) {
 		}
 	}
 	read := func(path string) string { b, _ := os.ReadFile(filepath.Join(root, path)); return string(b) }
-	const list, key = "etc/apt/sources.list.d/zerotier.list", "usr/share/keyrings/network-mesh-zerotier.asc"
+	const list, key, pin = "etc/apt/sources.list.d/zerotier.list", "usr/share/keyrings/network-mesh-zerotier.asc", "etc/apt/preferences.d/network-mesh-zerotier"
 	mint := func() {
 		root, ran, fail = t.TempDir(), nil, nil
 		write("usr/bin/apt-get", "")
@@ -47,8 +47,11 @@ func TestInstallHelper(t *testing.T) {
 	if got := read(list); got != "deb [signed-by=/usr/share/keyrings/network-mesh-zerotier.asc] https://download.zerotier.com/debian/noble noble main\n" {
 		t.Errorf("list: %q", got)
 	}
-	if !strings.Contains(read(key), "BEGIN PGP PUBLIC KEY") || len(ran) != 2 || !strings.HasSuffix(ran[1], "install -y zerotier-one") {
+	if !strings.Contains(read(key), "BEGIN PGP PUBLIC KEY") || len(ran) != 2 || !strings.HasSuffix(ran[1], "install -y --no-remove zerotier-one") {
 		t.Errorf("ran %q", ran)
+	}
+	if !strings.Contains(read(pin), "Package: *\nPin: origin \"download.zerotier.com\"\nPin-Priority: -1\n") || !strings.Contains(read(pin), "Package: zerotier-one\n") {
+		t.Errorf("pin: %q", read(pin))
 	}
 	// The repository is there now, so nothing is written again.
 	write(list, "deb https://download.zerotier.com/debian/noble noble main\n")
@@ -60,7 +63,7 @@ func TestInstallHelper(t *testing.T) {
 	mint()
 	write(list, "# deb https://download.zerotier.com/debian/jammy jammy main\n")
 	fail = errors.New("no such package")
-	if err := installHelper("zerotier"); err == nil || read(list)[0] != '#' || read(key) != "" {
+	if err := installHelper("zerotier"); err == nil || read(list)[0] != '#' || read(key)+read(pin) != "" {
 		t.Errorf("after a failure: %v, %q", err, read(list))
 	}
 

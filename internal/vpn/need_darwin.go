@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	"network-mesh/internal/launchd"
 	"network-mesh/internal/netbird"
 )
 
@@ -20,6 +21,10 @@ func needsHere(vpns []VPN) map[string]Need {
 		return netbird.Installed()
 	})
 }
+
+// startNetBird leaves it to launchd: members of the group admin can change the
+// program in /Applications without a password, so root must not run it here.
+func startNetBird() error { return launchd.Wake("netbird") }
 
 // On a Mac the user installs programs: most come from the App Store.
 func source(string) string { return "" }

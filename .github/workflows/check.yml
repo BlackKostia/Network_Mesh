@@ -392,6 +392,11 @@ jobs:
           sudo "$NM_REAL_EXE" helper vpn install openvpn
           ls /usr/lib/NetworkManager/VPN/nm-openvpn-service.name
           ! sudo "$NM_REAL_EXE" helper vpn install bash || exit 1
+          # The makers' repositories have their own packages and no others.
+          apt-cache policy zerotier-one netbird
+          apt-cache policy | grep -E '^ *-1 https://download.zerotier.com'
+          apt-cache policy | grep -E '^ *-1 https://pkgs.netbird.io'
+          for p in zerotier-one netbird; do apt-cache policy $p | grep -E '^ *(\*\*\*)? *Candidate: [0-9]'; done
           sudo apt-get update 2>&1 | tee /tmp/apt; ! grep -E '^[EW]:' /tmp/apt
       - name: Update from the program
         if: ${{ !cancelled() }}

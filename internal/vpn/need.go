@@ -8,7 +8,6 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
-	"network-mesh/internal/netbird"
 )
 
 // Need is a program that this computer lacks for one kind of network.
@@ -75,7 +74,7 @@ func startHelper(kind string) error {
 	if kind != "netbird" {
 		return errors.New("bad request")
 	}
-	return netbird.Start()
+	return startNetBird()
 }
 
 // lastLine finds what went wrong in the output of a package manager.
