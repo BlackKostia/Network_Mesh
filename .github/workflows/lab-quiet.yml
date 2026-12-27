@@ -1,3 +1,4 @@
+# The evaluation edition, which Microsoft offers for tests.
 # Experiment only, will be removed: a real Windows 11 that asks for confirmations.
 name: Lab quiet
 on:
@@ -36,13 +37,13 @@ jobs:
       - name: Windows
         run: |
           sudo mkdir -p /mnt/vm
-          docker run -d --name win -e VERSION=11 -e RAM_SIZE=10G -e CPU_CORES=4 -e DISK_SIZE=40G -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+          docker run -d --name win -e VERSION=11e -e RAM_SIZE=10G -e CPU_CORES=4 -e DISK_SIZE=40G -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
             -v /mnt/vm:/storage -v "$PWD/oem:/oem" -v "$PWD/shared:/shared" --stop-timeout 5 dockurr/windows
           for i in $(seq 480); do
             [ -f shared/done.txt ] && break
-            [ $((i % 12)) = 0 ] && { date; docker logs --tail 2 win; tail -c 300 shared/log.txt 2>/dev/null; }
+            [ $((i % 12)) = 0 ] && { date; docker logs --tail 2 win; tail -c 300 shared/log.txt 2>/dev/null || true; }
             sleep 10
           done
           docker logs --tail 40 win || true
-          echo; echo ===== log; cat shared/log.txt
+          echo; echo ===== log; cat shared/log.txt || true
           grep -q '^ok' shared/done.txt
