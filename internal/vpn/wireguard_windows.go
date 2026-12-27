@@ -117,7 +117,7 @@ func startWireGuard(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := FetchDriver(exe); err != nil {
+	if err := FetchDriver(exe, 90*time.Second); err != nil {
 		return err
 	}
 	m, err := mgr.Connect()
@@ -259,10 +259,11 @@ func installed() (string, error) {
 // FetchDriver gets the driver of WireGuard, unless it is there. exe is this
 // program in its protected folder. Tunnels that run on an older one start again:
 // Windows keeps one driver for all, so beside them no other tunnel could start.
-func FetchDriver(exe string) error {
+// wait is the limit for the download only.
+func FetchDriver(exe string, wait time.Duration) error {
 	sum := filepath.Join(filepath.Dir(exe), "wireguard.dll.sum")
 	before, had := os.ReadFile(sum)
-	err := fetchDriver(exe, 90*time.Second)
+	err := fetchDriver(exe, wait)
 	if now, there := os.ReadFile(sum); had != nil || there != nil || bytes.Equal(before, now) {
 		return err
 	}
@@ -362,7 +363,7 @@ func resumeTunnels() error {
 		return beginService(name)
 	})
 	if any {
-		if err := FetchDriver(exe); err != nil {
+		if err := FetchDriver(exe, 90*time.Second); err != nil {
 			log.Print(err)
 		}
 	}

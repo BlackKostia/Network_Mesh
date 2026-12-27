@@ -1,9 +1,13 @@
 package vpn
 
 import (
+	"context"
+	"errors"
 	"log"
+	"os/exec"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -51,7 +55,7 @@ func removeLeftovers(tunnel string) {
 			return
 		}
 		var status, problem uint32
-		if windows.CM_Get_DevNode_Status(&status, &problem, d.DevInst, 0) == nil {
+		if !errors.Is(windows.CM_Get_DevNode_Status(&status, &problem, d.DevInst, 0), windows.CR_NO_SUCH_DEVNODE) {
 			continue // it is there, so some tunnel uses it
 		}
 		id, err := set.DeviceInstanceID(d)
@@ -68,7 +72,12 @@ func removeLeftovers(tunnel string) {
 		if err != nil || !ofTunnel(name, tunnel) {
 			continue
 		}
-		if err := run(system32("pnputil.exe"), "/remove-device", id); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		c := exec.CommandContext(ctx, system32("pnputil.exe"), "/remove-device", id)
+		c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		err = c.Run()
+		cancel()
+		if err != nil {
 			log.Printf("the old adapter %s stays: %v", name, err)
 		}
 	}

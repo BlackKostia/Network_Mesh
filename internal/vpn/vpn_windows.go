@@ -456,7 +456,7 @@ func addWireGuard(path string) error {
 	if err != nil {
 		return err
 	}
-	if err := FetchDriver(exe); err != nil { // better now than when it is needed
+	if err := FetchDriver(exe, 90*time.Second); err != nil { // better now than when it is needed
 		return err
 	}
 	dir := ownDir()

@@ -197,15 +197,11 @@ func install(s saved) error {
 		// Later there may be no way to get it: a first WireGuard network could
 		// not be added while the internet is closed. Without it, everything but
 		// WireGuard still works.
-		got := make(chan error, 1)
-		go func() { got <- vpn.FetchDriver(exe) }()
-		select {
-		case err := <-got:
-			if err != nil {
-				log.Print(err)
-			}
-		case <-time.After(20 * time.Second): // the internet is still open
-			log.Print("the driver of WireGuard takes too long")
+		//
+		// The internet is still open. This may start the tunnels again, so it
+		// has to be over before the internet closes.
+		if err := vpn.FetchDriver(exe, 20*time.Second); err != nil {
+			log.Print(err)
 		}
 	}
 	if err := start(exe, s); err != nil {
