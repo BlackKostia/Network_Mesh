@@ -426,8 +426,10 @@ type Settings struct {
 	// AllowDirect lets the proxy open addresses outside every network directly.
 	AllowDirect bool `json:"allowDirect"`
 	// KeepRunning hides the window in the tray when it is closed.
-	KeepRunning bool   `json:"keepRunning"`
-	Language    string `json:"language"`
+	KeepRunning bool `json:"keepRunning"`
+	// QuietQuit ends the program without asking first.
+	QuietQuit bool   `json:"quietQuit"`
+	Language  string `json:"language"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
 	// NoFiles refuses files from other devices.

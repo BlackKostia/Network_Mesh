@@ -158,8 +158,7 @@ func trayMenu(w *window) {
 		case <-mini.ClickedCh:
 			go w.toggleMini()
 		case <-quit.ClickedCh:
-			w.quit()
-			return
+			go w.askQuit()
 		case i := <-apply:
 			go w.applyMode(modes[i].id) // can ask for a password
 		case i := <-clicks:

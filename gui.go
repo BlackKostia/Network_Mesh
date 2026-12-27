@@ -56,6 +56,7 @@ type window struct {
 	ctx      context.Context
 	shell    http.Handler
 	quitting atomic.Bool
+	asked    atomic.Int64 // when the page was told to ask before the end, or 0
 	canServe bool
 	canProxy bool
 
@@ -115,6 +116,13 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				w.show()
 			} else {
 				w.hideMini()
+			}
+		},
+		Stay: func(hide bool) {
+			w.asked.Store(0)
+			if hide {
+				w.saveSize()
+				runtime.WindowHide(w.ctx)
 			}
 		},
 		SetLogin:   func(on bool) error { return autostart.SetLogin(w.target, on) },
@@ -426,6 +434,27 @@ func (w *window) quit() {
 	runtime.Quit(w.ctx)
 }
 
+// askQuit has the page say what stops, and whether to go on. The page then
+// calls quit or stay. If it is broken and says nothing, a second try ends the
+// program at once; a double click is not one.
+func (w *window) askQuit() {
+	var s engine.State
+	if w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || s.Settings.QuietQuit {
+		w.quit()
+		return
+	}
+	now := time.Now().UnixMilli()
+	if before := w.asked.Load(); before != 0 {
+		if now-before > 2000 {
+			w.quit()
+		}
+		return
+	}
+	w.asked.Store(now)
+	w.show()
+	runtime.WindowExecJS(w.ctx, "askQuit()")
+}
+
 func (w *window) show() {
 	if w.ctx != nil {
 		w.leaveMini()
@@ -440,7 +469,8 @@ func (w *window) show() {
 	}
 }
 
-// beforeClose hides the window in the tray instead of closing it.
+// beforeClose hides the window in the tray instead of closing it, or asks
+// first. On a Mac it is about quitting, where a refusal would stop a logout.
 func (w *window) beforeClose(ctx context.Context) bool {
 	if w.mini.Load() && !w.quitting.Load() && !closeHides {
 		go w.hideMini() // it waits for the thread of the window, which is this one
@@ -448,8 +478,15 @@ func (w *window) beforeClose(ctx context.Context) bool {
 	}
 	w.saveSize()
 	var s engine.State
-	if closeHides || w.quitting.Load() || w.call("GET", "state", nil, &s) != nil || !s.Settings.KeepRunning {
+	if closeHides || w.quitting.Load() || w.call("GET", "state", nil, &s) != nil {
 		return false
+	}
+	if !s.Settings.KeepRunning {
+		if s.Settings.QuietQuit {
+			return false
+		}
+		go w.askQuit() // it waits for the thread of the window, which is this one
+		return true
 	}
 	runtime.WindowHide(ctx)
 	return true
