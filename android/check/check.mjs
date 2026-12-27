@@ -432,6 +432,10 @@ if (newer) {
   // Since Android 12 an app may update itself without a question.
   const installed = () => sh(`dumpsys package ${app}`).includes("versionName=999.0.0");
   await press("Android agrees to the update", "update-question", undefined, () => sdk >= 31 && installed());
+  if (!installed()) {
+    console.log("update:", JSON.stringify(await ask("phone.update", { act: "state" }).catch(e => e.message)));
+    console.log(sh("logcat -d -t 30000").split("\n").filter(l => /NetworkMesh|PackageInstaller|Killing|am_kill|Start proc.*networkmesh/.test(l)).slice(-40).map(l => l.slice(0, 220)).join("\n"));
+  }
   await until("the new version is installed", installed, 120);
   await everything("after the update: ");
   await until("the app says so", () => /Оновлено до версії 999|Updated to version 999/.test(sh("dumpsys notification --noredact")), 20);

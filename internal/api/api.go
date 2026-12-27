@@ -19,6 +19,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/lock"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
@@ -36,9 +37,21 @@ type Info struct {
 	CanProxy bool      `json:"canProxy"` // the program can change the system's proxy settings
 	Browser  bool      `json:"browser"`  // browsers get the proxy from the system
 	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
+	Lock     *Lock     `json:"lock"`     // no internet without a VPN; nil if the system cannot do it
 	Update   *Update   `json:"update"`
 	// Programs says how rules for single programs work here.
 	Programs *Programs `json:"programs"`
+}
+
+// Lock is the state of the protection for the whole computer.
+type Lock struct {
+	lock.State
+	// Whole are the VPNs that bring the whole internet now. Another one that is
+	// chosen would leave the computer without sites.
+	Whole []string `json:"whole"`
+	// NoNames means that the chosen VPN leaves names to the router, which must
+	// not hear them.
+	NoNames bool `json:"noNames"`
 }
 
 // Programs says how rules for single programs work on this system.
@@ -116,6 +129,8 @@ type DesktopHost struct {
 type VPNHost struct {
 	Set  func(id string, on bool) error
 	Only func(id string, on bool) error // leaves it to chosen programs
+	Lock func(ids []string) error       // no internet without these; none turns that off
+	Free func(on bool) error            // lets everything through for a while
 	Scan func() error                   // asks the administrator to look for more
 	// Import adds a configuration and returns its ID. Without a text, the user
 	// chooses a file. A key means the one of NewKey, which the text lacks.
@@ -131,6 +146,8 @@ type VPNHost struct {
 	Open     func(id string) error            // shows the settings in another window
 	ZeroTier func(args []string) ([]vpn.ZTNetwork, error)
 	NetBird  func(server, key string) error // connects for the first time
+	Provide  func(kind string) error        // installs or starts the program for a kind of network
+	Again    func() (string, error)         // Import of the file that lacked its program
 }
 
 // Remote is a device to open in a remote access program.
@@ -269,11 +286,18 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
 		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
+		post(mux, "host/lock", func(r *http.Request, in struct{ VPNs []string }) (any, error) { return nil, v.Lock(in.VPNs) })
+		post(mux, "host/lockfree", func(r *http.Request, in idInput) (any, error) { return nil, v.Free(in.Enabled) })
 		post(mux, "host/vpnscan", func(r *http.Request, in struct{}) (any, error) { return nil, v.Scan() })
 		post(mux, "host/vpnimport", func(r *http.Request, in struct{ Name, Text, Key string }) (any, error) {
 			id, err := v.Import(in.Name, in.Text, in.Key)
 			return idInput{ID: id}, err
 		})
+		post(mux, "host/vpnagain", func(r *http.Request, in struct{}) (any, error) {
+			id, err := v.Again()
+			return idInput{ID: id}, err
+		})
+		post(mux, "host/vpnprovide", func(r *http.Request, in struct{ Kind string }) (any, error) { return nil, v.Provide(in.Kind) })
 		post(mux, "host/vpnnewkey", func(r *http.Request, in struct{ Fresh bool }) (any, error) {
 			key, err := v.NewKey(in.Fresh)
 			return map[string]string{"public": key}, err

@@ -1,6 +1,13 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
+    # Nobody would open the internet again.
+    /usr/bin/network-mesh helper lock set || {
+        systemctl disable --now network-mesh-lock.service || true
+        rm -f /etc/systemd/system/network-mesh-lock.service /etc/network-mesh/lock.* /etc/network-mesh/lock-known.json || true
+        systemctl daemon-reload || true
+        nft delete table inet network_mesh_lock || true
+    }
     # Take back the virtual adapter, its routes and the port redirects.
     echo '{}' | /usr/bin/network-mesh helper || true
     pkill -x network-mesh || true

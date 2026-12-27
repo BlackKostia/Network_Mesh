@@ -81,7 +81,7 @@ A bridge opens a port, a whole device or a subnet, between any kinds of networks
 | Change the settings of WireGuard | Yes | Yes | In its own app |
 | Change the settings of OpenVPN | Yes | In its own app | In its own app |
 
-On Windows, WireGuard is built in: nothing else has to be installed, and networks of the official program keep working. Otherwise the VPNs stay connections of the system, so OpenVPN on Windows, both of them on macOS, and ZeroTier and NetBird everywhere need their own programs. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, and for WireGuard on Windows, a change to a running VPN is undone unless you confirm it.
+On Windows, WireGuard is built in: nothing else has to be installed, and networks of the official program keep working. Otherwise the VPNs stay connections of the system, so OpenVPN on Windows, both of them on macOS, and ZeroTier and NetBird everywhere need their own programs. The app checks what is missing when you add a network and offers to install it: through WinGet on Windows, and on Linux from the packages of the system or the maker, checked against a built-in key. On a Mac it opens the maker's page. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, and for WireGuard on Windows, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 

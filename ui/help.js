@@ -15,8 +15,8 @@ const MANUAL = {
           ["Tailscale або Headscale", "Виберіть **Обліковий запис Tailscale** або **Адресу сервера Headscale** та увійдіть. Потім увімкніть **Для всіх програм** на сторінці **Програми й сайти**."],
           ["WireGuard", "Виберіть **Файл налаштувань** і вкажіть файл .conf. Якщо файлу немає, виберіть **Параметри WireGuard** і надішліть показаний ключ тому, хто керує сервером. Увімкніть перемикач."],
           ["OpenVPN", "Так само, але файл .ovpn. Якщо потрібні ім'я та пароль, програма їх запитає."],
-          ["ZeroTier", "Встановіть програму ZeroTier, а тут виберіть **Код мережі ZeroTier** і впишіть 16 символів."],
-          ["NetBird", "Встановіть програму NetBird. Якщо вона вже підключена, мережа з'явиться сама. Якщо ні, виберіть **Обліковий запис або ключ NetBird**."],
+          ["ZeroTier", "Виберіть **Код мережі ZeroTier** і впишіть 16 символів. Якщо програми ZeroTier на комп'ютері немає, вам запропонують спершу встановити її."],
+          ["NetBird", "Якщо програма NetBird уже підключена, мережа з'явиться сама. Якщо ні, виберіть **Обліковий запис або ключ NetBird**. Якщо програми немає, вам запропонують спершу встановити її."],
           ["Wi-Fi, Ethernet, Docker", "Додавати не треба. Програма бачить їх сама, вони є у списках мостів і в статистиці."]], plain: true },
         "Підключення WireGuard та OpenVPN, які вже є в меню мережі системи, з'являться самі.",
         { tip: "Не знаєте, чого чекати від своєї мережі? Подивіться тему **Що вміє кожна мережа**." },
@@ -86,8 +86,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["openvpn", "OpenVPN", "Файл .ovpn, пароль і маршрути від сервера", [
-        ["У Linux спершу встановіть підтримку OpenVPN командою нижче.", "На сторінці **Мережі** натисніть **Додати**, потім **Файл налаштувань** і виберіть файл .ovpn.", "Якщо сервер питає ім'я та пароль, впишіть їх у вікні, що відкриється.", "Увімкніть перемикач."],
-        { code: "sudo apt install network-manager-openvpn-gnome" },
+        ["На сторінці **Мережі** натисніть **Додати**, потім **Файл налаштувань** і виберіть файл .ovpn.", "Якщо на комп'ютері ще немає OpenVPN, натисніть **Завантажити та встановити**.", "Якщо сервер питає ім'я та пароль, впишіть їх у вікні, що відкриється.", "Увімкніть перемикач."],
         "Далі звертайтеся до адрес мережі, у яку веде VPN:",
         { code: "ssh user@10.20.0.15" },
         "**Особливості**",
@@ -97,12 +96,12 @@ const MANUAL = {
           "Клієнти OpenVPN бачать один одного, лише якщо це дозволено на сервері (client-to-client). Від цього залежить, чи зможуть вони користуватися мостом через ваш комп'ютер.",
           "З одним сертифікатом зазвичай може працювати лише один комп'ютер.",
           "Якщо VPN запущено командою в терміналі, його видно як «Увімкнено іншою програмою». Вимкнути його можна лише там."] },
-        "У Windows спершу встановіть програму OpenVPN. Вона керує підключенням і запитує пароль.",
+        "У Windows підключенням керує програма OpenVPN, вона ж запитує пароль. OpenVPN Connect це інша програма, вона не підходить.",
         "На Mac тут є перемикач для програм, які додають підключення в системні параметри, на вкладку VPN. Підключення Tunnelblick лише видно, вмикайте їх у ньому.",
         { go: "networks" },
       ]],
       ["zerotier", "ZeroTier", "ID мережі, схвалення та маршрути", [
-        ["Встановіть програму ZeroTier.", "На сторінці **Мережі** натисніть **Додати**, потім **Код мережі ZeroTier**.", "Впишіть ID із 16 символів. Система запитає пароль.", "Попросіть власника мережі схвалити цей пристрій."],
+        ["На сторінці **Мережі** натисніть **Додати**, потім **Код мережі ZeroTier**.", "Якщо програми ZeroTier ще немає, натисніть **Завантажити та встановити**.", "Впишіть ID із 16 символів. Система запитає пароль.", "Попросіть власника мережі схвалити цей пристрій."],
         { code: "ssh user@10.147.17.20" },
         "**Особливості**",
         { list: [
@@ -113,7 +112,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["netbird", "NetBird", "Вхід, ключ, пристрої", [
-        ["Встановіть програму NetBird.", "На сторінці **Мережі** натисніть **Додати**, потім **Обліковий запис або ключ NetBird**.", "Залиште поля порожніми, щоб увійти в браузері. Якщо вам дали ключ (setup key) або адресу власного сервера, впишіть їх."],
+        ["На сторінці **Мережі** натисніть **Додати**, потім **Обліковий запис або ключ NetBird**.", "Якщо програми NetBird ще немає, натисніть **Завантажити та встановити**.", "Залиште поля порожніми, щоб увійти в браузері. Якщо вам дали ключ (setup key) або адресу власного сервера, впишіть їх."],
         "Якщо NetBird на цьому комп'ютері вже підключено, додавати нічого не треба: мережа з'явиться сама, разом зі своїми пристроями.",
         "**Особливості**",
         { list: [
@@ -159,6 +158,14 @@ const MANUAL = {
         { list: ["Решта інтернету йде як раніше.", "Маршрути WireGuard, OpenVPN, ZeroTier і офіційного Tailscale не змінюються.", "Працюють TCP, UDP і ping.", "Коли програму закрито, система повертається до звичайної роботи сама."] },
         "**Антивірус або інший VPN блокує імена.** У Windows програма спершу сама налаштовує їх ще раз, а потім записує відомі імена в системний файл hosts. Якщо антивірус не дозволяє й цього, він має дозволити Network_Mesh: у його налаштуваннях знайдіть список довірених програм або винятків і додайте туди network-mesh.exe. Це робите лише ви, програма не обходить захист.",
         { warn: "Якщо короткому імені відповідає і пристрій у вашій домашній мережі, користуйтеся повним іменем." },
+        { go: "access" },
+      ]],
+      ["lock", "Закрити інтернет, коли VPN вимкнено", "Захист усього комп'ютера від обриву VPN", [
+        "Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет напряму. З увімкненим захистом **Без VPN немає інтернету** цього не станеться.",
+        ["Під'єднайте VPN і перевірте, що сайти відкриваються.", "Відкрийте **Програми й сайти** і ввімкніть **Без VPN немає інтернету**.", "Виберіть, через які VPN можна виходити, і підтвердьте пароль адміністратора."],
+        { list: ["Захист діє, навіть якщо ви самі вимкнули VPN, закрили Network_Mesh або перезавантажили комп'ютер.", "Пристрої домашньої мережі доступні, як і раніше.", "Імена сайтів теж питаються лише через VPN.", "До вашого комп'ютера з інтернету теж ніхто не під'єднається, крім як через VPN.", "У чужому Wi-Fi домашньою вважається його мережа. Якщо браузер бере з неї проксі сам, сайти підуть через цей проксі. Щоб цього не сталося, вимкніть у налаштуваннях системи автоматичне визначення проксі."] },
+        "**Wi-Fi у готелі чи кафе.** Щоб відкрилася сторінка входу, натисніть **Відкрити інтернет на 10 хвилин**. Потім він закриється сам.",
+        { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
         { go: "access" },
       ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
@@ -499,8 +506,8 @@ const MANUAL = {
           ["Tailscale or Headscale", "Choose **A Tailscale account** or **The address of a Headscale server** and sign in. Then turn on **For all programs** on the **Apps and sites** page."],
           ["WireGuard", "Choose **A settings file** and pick the .conf file. Without a file, choose **WireGuard settings** and send the key shown there to whoever runs the server. Turn on the switch."],
           ["OpenVPN", "The same, with an .ovpn file. If it needs a name and password, the program asks for them."],
-          ["ZeroTier", "Install the ZeroTier program, then choose **A ZeroTier network ID** here and enter the 16 characters."],
-          ["NetBird", "Install the NetBird program. If it is already connected, the network appears by itself. If not, choose **A NetBird account or setup key**."],
+          ["ZeroTier", "Choose **A ZeroTier network ID** and enter the 16 characters. If the ZeroTier program is not on this computer, you are offered to install it first."],
+          ["NetBird", "If the NetBird program is already connected, the network appears by itself. If not, choose **A NetBird account or setup key**. If the program is not here, you are offered to install it first."],
           ["Wi-Fi, Ethernet, Docker", "Nothing to add. The program sees them by itself and lists them for bridges and in the statistics."]], plain: true },
         "WireGuard and OpenVPN connections that are already in the system's network menu appear by themselves.",
         { tip: "Not sure what to expect from your network? See **What each network can do**." },
@@ -570,8 +577,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["openvpn", "OpenVPN", "The .ovpn file, password and routes from the server", [
-        ["On Linux, first install OpenVPN support with the command below.", "Press **Add** on the **Networks** page, then **A settings file**, and choose the .ovpn file.", "If the server asks for a name and password, enter them in the window that opens.", "Turn on the switch."],
-        { code: "sudo apt install network-manager-openvpn-gnome" },
+        ["Press **Add** on the **Networks** page, then **A settings file**, and choose the .ovpn file.", "If the computer has no OpenVPN yet, press **Download and install**.", "If the server asks for a name and password, enter them in the window that opens.", "Turn on the switch."],
         "Then use the addresses of the network that the VPN leads to:",
         { code: "ssh user@10.20.0.15" },
         "**What is special**",
@@ -581,12 +587,12 @@ const MANUAL = {
           "OpenVPN clients see each other only if the server allows it (client-to-client). This decides whether they can use a bridge through your computer.",
           "One certificate usually works on only one computer at a time.",
           "A VPN that was started by a command in a terminal shows as “Turned on by another program”. It can only be turned off there."] },
-        "On Windows, first install the program OpenVPN. It runs the connection and asks for the password.",
+        "On Windows, the program OpenVPN runs the connection and asks for the password. OpenVPN Connect is another program and does not suit.",
         "On a Mac, there is a switch for programs that add their connection to the VPN page of System Settings. Connections of Tunnelblick are only shown; turn them on there.",
         { go: "networks" },
       ]],
       ["zerotier", "ZeroTier", "Network ID, approval and routes", [
-        ["Install the ZeroTier program.", "Press **Add** on the **Networks** page, then **A ZeroTier network ID**.", "Enter the ID of 16 characters. The system asks for the password.", "Ask the owner of the network to approve this device."],
+        ["Press **Add** on the **Networks** page, then **A ZeroTier network ID**.", "If the ZeroTier program is not here yet, press **Download and install**.", "Enter the ID of 16 characters. The system asks for the password.", "Ask the owner of the network to approve this device."],
         { code: "ssh user@10.147.17.20" },
         "**What is special**",
         { list: [
@@ -597,7 +603,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["netbird", "NetBird", "Sign-in, setup key, devices", [
-        ["Install the NetBird program.", "Press **Add** on the **Networks** page, then **A NetBird account or setup key**.", "Leave the fields empty to sign in with the browser. If you were given a setup key or the address of an own server, enter them."],
+        ["Press **Add** on the **Networks** page, then **A NetBird account or setup key**.", "If the NetBird program is not here yet, press **Download and install**.", "Leave the fields empty to sign in with the browser. If you were given a setup key or the address of an own server, enter them."],
         "If NetBird is already connected on this computer, there is nothing to add: the network appears by itself, with its devices.",
         "**What is special**",
         { list: [
@@ -643,6 +649,14 @@ const MANUAL = {
         { list: ["The rest of the internet goes the way it did before.", "The routes of WireGuard, OpenVPN, ZeroTier and the official Tailscale don't change.", "TCP, UDP and ping work.", "When the program is closed, the system goes back to normal by itself."] },
         "**An antivirus or another VPN blocks names.** On Windows the program first sets them up again by itself, and then writes the names that it knows into the hosts file of the system. If the antivirus does not allow that either, it has to allow Network_Mesh: find the list of trusted programs or exceptions in its settings and add network-mesh.exe. Only you do this, the program does not get around protection.",
         { warn: "If a device in your home network has the same short name, use the full name." },
+        { go: "access" },
+      ]],
+      ["lock", "Close the internet while the VPN is off", "Protection of the whole computer when a VPN drops", [
+        "When a VPN drops, a computer usually goes on directly without a word. With **No internet without a VPN** turned on, this does not happen.",
+        ["Connect the VPN and check that sites open.", "Open **Apps and sites** and turn on **No internet without a VPN**.", "Choose the VPNs that may lead outside and confirm with the administrator's password."],
+        { list: ["It holds even if you turn the VPN off yourself, close Network_Mesh or restart the computer.", "Devices of your home network stay reachable.", "The names of sites are asked only through the VPN too.", "Nobody reaches your computer from the internet either, except through the VPN.", "In somebody else's Wi-Fi, its network counts as the home network. If the browser takes a proxy from it by itself, sites go through that proxy. To avoid this, turn off the automatic detection of a proxy in the settings of the system."] },
+        "**Wi-Fi in a hotel or a café.** To see its sign-in page, press **Open the internet for 10 minutes**. Then it closes by itself.",
+        { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
       ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [

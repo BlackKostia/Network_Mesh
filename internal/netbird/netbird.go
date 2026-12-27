@@ -107,6 +107,10 @@ func program() string {
 	return ""
 }
 
+// Installed reports whether NetBird is on this computer, even if its service
+// does not run.
+func Installed() bool { return program() != "" }
+
 // ErrNone means that NetBird is not installed or its service does not run.
 var ErrNone = errors.New("NetBird is not there")
 
