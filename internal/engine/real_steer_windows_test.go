@@ -233,6 +233,15 @@ func TestRealSteer(t *testing.T) {
 	defer vpn.Set(exe, "wg:nm-one", false) // may be off already
 	state("while a VPN takes everything", first, "greedy")
 	is("while a VPN takes everything", other, internet, "nm-one nm-one")
+	for range 3 { // its routes must stay, whatever comes first
+		set("wg:nm-one", false)
+		state("after the VPN was turned off", first, "waiting")
+		is("after the VPN was turned off", other, internet, "direct direct")
+		set("wg:nm-one", true)
+		state("when a VPN takes everything again", first, "greedy")
+		time.Sleep(5 * time.Second)
+		is("when a VPN takes everything again", other, internet, "nm-one nm-one")
+	}
 	set("wg:nm-two", true)
 	defer vpn.Set(exe, "wg:nm-two", false) // may be off already
 	eventually(t, "the app sees two that want everything", func() error {

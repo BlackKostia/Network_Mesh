@@ -345,6 +345,17 @@ type wayRoute struct {
 	next netip.Addr
 }
 
+// drop deletes the route, unless the VPN has put its own in the same place.
+func (r wayRoute) drop() {
+	if row, err := r.luid.Route(r.dst, r.next); err == nil && row.Metric >= lastResort {
+		row.Delete()
+	}
+}
+
+// settling is how long a VPN has for its own routes before it counts as one
+// without.
+const settling = 3 * time.Second
+
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
 func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
@@ -360,12 +371,12 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 	}
-	added := map[wayRoute]bool{}
+	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
 		lead(false, wholeV4)
 		lead(false, wholeV6)
 		for r := range added {
-			r.luid.DeleteRoute(r.dst, r.next)
+			r.drop()
 		}
 	}()
 	o, heard := ProgramsOrder{Idle: true}, time.Now()
@@ -393,8 +404,15 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		if o.Idle {
 			ways = nil
 		}
-		want := map[wayRoute]bool{}
+		want, seen := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 		for _, r := range missingWays(ways, added) {
+			seen[r] = since[r]
+			if seen[r].IsZero() {
+				seen[r] = time.Now()
+			}
+			if !added[r] && time.Since(seen[r]) < settling {
+				continue
+			}
 			// If it fails, the next look tries again.
 			if added[r] || r.luid.AddRoute(r.dst, r.next, lastResort) == nil {
 				want[r] = true
@@ -402,10 +420,10 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		}
 		for r := range added {
 			if !want[r] {
-				r.luid.DeleteRoute(r.dst, r.next)
+				r.drop()
 			}
 		}
-		added = want
+		added, since = want, seen
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
@@ -451,7 +469,7 @@ func missingWays(names []string, added map[wayRoute]bool) (out []wayRoute) {
 				}
 				next := t.NextHop.Addr()
 				used = used || !t.DestinationPrefix.Prefix().Addr().IsMulticast() && !t.DestinationPrefix.Prefix().Addr().IsLinkLocalUnicast()
-				if t.DestinationPrefix.Prefix().Bits() <= 1 && !added[wayRoute{luid, all, next}] {
+				if t.DestinationPrefix.Prefix().Bits() <= 1 && (t.Metric < lastResort || !added[wayRoute{luid, all, next}]) {
 					has = true
 				}
 				if next.IsValid() && !next.IsUnspecified() {
