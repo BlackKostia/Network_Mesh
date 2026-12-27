@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/ovpn"
 	"network-mesh/internal/steer"
 )
@@ -101,8 +102,39 @@ func Answer(id string, answer ovpn.Answer) error {
 	if m != "ovpn" || !ok {
 		return errUnknown
 	}
-	_, err := o.ask(openvpnOrder{Do: "answer", Answer: &answer})
-	return err
+	if _, err := o.ask(openvpnOrder{Do: "answer", Answer: &answer}); err != nil {
+		return err
+	}
+	return o.outcome(nil)
+}
+
+// outcome waits until a connection is there, wants to know something or fails.
+// It asks repair for help once if the driver is missing. A server that is
+// silent for long is no error: the service keeps trying, and the list says so.
+func (o ownOpenVPN) outcome(repair func() error) error {
+	for range 100 {
+		time.Sleep(250 * time.Millisecond)
+		a, err := o.ask(openvpnOrder{Do: "status"})
+		switch why := a.Status.Error; {
+		case err != nil:
+			if _, runs := state(o.service()); !runs {
+				return &config.Error{Code: "vpn_failed"}
+			}
+		case a.Status.Question != nil && a.Status.Question.Wrong:
+			return &config.Error{Code: "vpn_login"}
+		case a.Status.On || a.Status.Question != nil:
+			return nil
+		case why != "" && ovpn.NoDriver(why) && repair != nil:
+			o.end(svc.Stop)
+			if err := repair(); err != nil {
+				return err
+			}
+			repair = nil
+		case why != "":
+			return &config.Error{Code: "vpn_failed", Detail: why}
+		}
+	}
+	return nil
 }
 
 // ForgetLogin drops the login that a connection remembers.

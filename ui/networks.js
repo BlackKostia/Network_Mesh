@@ -132,7 +132,7 @@ function networksPage() {
     networkDetails(n));
 }
 
-const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : ["login", "starting"].includes(n.state) ? "st_" + n.state : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
 // startsAlone says whether a network comes up after a restart of the computer:
 // "yes", "login" once the user has signed in, "open" when this program is
 // opened, "no", or nothing if that is not known.
@@ -145,12 +145,16 @@ const comesBack = (n) => ["yes", "login"].includes(startsAlone(n));
 const autoMark = (n) => comesBack(n) && h("span", { className: "automark", role: "img", title: t("au_" + startsAlone(n)), "aria-label": t("au_" + startsAlone(n)) }, icon("auto"));
 const autoLegend = (list) => list.some(comesBack) && h("p", { className: "autolegend dim small" }, icon("auto"), h("span", {}, t("au_legend")));
 
+// ownOpenVPN tells whether this program itself runs a connection in Windows,
+// and not the separate program OpenVPN.
+const ownOpenVPN = (x) => x.kind === "OpenVPN" && host.os === "windows" && !x.open;
+
 // autoRow tells the same in words, with the way to change it.
 function autoRow(n) {
   const how = startsAlone(n), x = n.vpn;
   if (!how) return null;
   const wg = x?.edit && x.kind === "WireGuard";
-  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && "au_ovpn_h");
+  const hint = n.p ? (n.p.enabled ? how === "open" && "au_open_h" : "au_off_h") : x.id === "ts:" ? "au_system_h" : x.id === "nb:" ? how === "yes" && "au_nb_h" : how === "no" && (wg ? "au_wg_h" : x.kind === "OpenVPN" && (ownOpenVPN(x) ? "au_ovpn_own_h" : "au_ovpn_h"));
   return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
     h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
     n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
@@ -219,12 +223,16 @@ function networkDetails(n) {
     p?.state === "off" && note("", t("off_t")),
     x?.trial > 0 && trialBox(x),
     x && vpnError[x.id] && note("bad", vpnError[x.id]),
+    x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "login"), () => answerVPN(x)))),
+    x?.wait && !x.asks && note("", t("vq_wait")),
     x?.canOnly && onlyRow(x),
+    x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
+      h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
     s.error && note("bad", s.error),
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o && !o.kind ? "nw_official_t" : "v_fixed_t")),
     x?.login && note("warn", t("nb_login_t"), h("div", { className: "row" }, primary(t("login"), () => vpnAct(x.id, "host/vpn", { id: x.id, enabled: true }), vpnBusy.has(x.id)), h("button", { onclick: () => joinNetBird() }, t("nb_key_have")))),
     x?.system && note("", x.id === "nb:" ? t("nw_system_nb") : t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
-    x && !x.fixed && !x.system && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
+    x && !x.fixed && !x.system && !x.edit && !x.open && !ownOpenVPN(x) && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
       who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")
@@ -323,11 +331,44 @@ function trialNote() {
   return box;
 }
 const vpnToggle = (x, prefix) => {
-  const sw = toggle(prefix + x.id, x.on, (on) => vpnAct(x.id, "host/vpn", { id: x.id, enabled: on }), x.name);
+  const sw = toggle(prefix + x.id, x.on || !!x.wait, (on) => turnVPN(x, on), x.name);
   sw.disabled = vpnBusy.has(x.id);
   return sw;
 };
-const vpnState = (x) => vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : "off";
+const vpnState = (x) => x.asks ? "login" : vpnBusy.has(x.id) || x.trial ? "wait" : x.on ? "on" : x.wait ? "starting" : "off";
+
+// turnVPN turns a VPN on or off. What its server asks for comes right after.
+async function turnVPN(x, on) {
+  await vpnAct(x.id, "host/vpn", { id: x.id, enabled: on });
+  const now = host.vpn?.vpns?.find((v) => v.id === x.id);
+  if (on && now?.asks && !$("dialog").open) answerVPN(now);
+}
+
+// answerVPN asks the user for the login, the password of the key or the code.
+function answerVPN(x) {
+  const q = x.asks, secret = (name, label, hint, seen) => field(label, h("input", { type: seen ? "text" : "password", name, required: true, autocomplete: "off" }), hint);
+  if (q.kind === "page") {
+    dialog(x.name, [h("p", {}, t("vq_page")), h("div", { className: "row" }, primary(t("vq_page_open"), () => openURL(q.text)), h("button", { type: "button", onclick: () => copy(q.text) }, t("copy_link")))], null);
+    return;
+  }
+  const code = q.kind === "code" || q.code;
+  const form = dialog(x.name, [
+    h("p", { className: "dim" }, t(q.kind === "key" ? "vq_key" : q.kind === "proxy" ? "vq_proxy" : q.kind === "code" || q.saved ? "vq_code" : "vq_login")),
+    ["login", "proxy"].includes(q.kind) && !q.saved && field(t("v_user"), text("user", q.user, { required: true })),
+    q.kind !== "code" && !q.saved && secret("password", t(q.kind === "key" ? "vq_key_password" : "v_password")),
+    code && secret("code", q.text || t("vq_code_name"), "", true),
+    ["login", "key"].includes(q.kind) && !q.saved && check("remember", true, t("vq_remember"), t("vq_remember_h")),
+  ], async (d) => {
+    const v = (k) => d.get(k) || "";
+    try { await api("host/vpnanswer", { id: x.id, user: v("user").trim(), password: v("password"), code: v("code").trim(), remember: !!d.get("remember") }); }
+    finally { await refresh(true); }
+    const now = host.vpn?.vpns?.find((o) => o.id === x.id);
+    if (now?.asks && now.asks.kind !== q.kind) setTimeout(() => answerVPN(now)); // the code after the password
+  });
+  form.querySelector(".actions .primary").textContent = t("login");
+  if (q.wrong) form.err.textContent = t("e_vpn_login");
+  form.querySelector("input:not([value]), input[value='']")?.focus();
+}
 
 /* Adding a network: the question is what the user has, not what it is called */
 
@@ -336,7 +377,7 @@ function addNetwork() {
   const v = host.vpn, vpn = (id) => host.vpn.vpns.find((x) => x.id === id);
   const lacks = (kind) => v?.needs?.[kind];
   const item = (key, onclick, cls = "", kind = "") => h("button", { type: "button", className: "topic " + cls, onclick }, h("strong", {}, t("ad_" + key)), h("span", { className: "dim small" }, t("ad_" + key + "_t")),
-    lacks(kind) && h("span", { className: "small needs" }, t(lacks(kind).stopped ? "np_hint_stopped" : key === "file" ? "np_hint_file" : "np_hint", PROGRAMS[kind][0])));
+    lacks(kind) && !(key === "file" && host.os === "windows") && h("span", { className: "small needs" }, t(lacks(kind).stopped ? "np_hint_stopped" : key === "file" ? "np_hint_file" : "np_hint", PROGRAMS[kind][0])));
   const zeroTier = withProgram("zerotier", () => joinZeroTier(vpn("zt:")));
   const netBird = withProgram("netbird", () => {
     const nb = vpn("nb:");

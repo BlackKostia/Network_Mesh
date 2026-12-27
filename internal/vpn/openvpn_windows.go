@@ -193,7 +193,7 @@ func prepareOpenVPN(file, text string) (ovpn.Files, error) {
 	case errors.Is(err, ovpn.ErrServer):
 		return f, &config.Error{Code: "vpn_server_file"}
 	case err != nil && !errors.Is(err, ovpn.ErrStore):
-		return f, &config.Error{Code: "vpn_file", Detail: err.Error()}
+		return f, &config.Error{Code: "vpn_ovpn_file", Detail: err.Error()}
 	}
 	return f, err
 }
@@ -433,41 +433,17 @@ func (o ownOpenVPN) set(exe string, on bool) error {
 	if a, err := o.ask(openvpnOrder{Do: "status"}); err == nil && a.Status.Error != "" {
 		o.end(svc.Stop) // it lingers to tell what was wrong
 	}
-	repaired := false
 	repair := func() error {
-		repaired = true
 		_, err := elevate.Run(exe, "helper", "vpn", "up", id)
 		return coded(err)
 	}
-	if !openvpnReady() {
+	if !openvpnReady() || o.start(true) != nil {
 		if err := repair(); err != nil {
 			return err
 		}
-	} else if o.start(true) != nil {
-		if err := repair(); err != nil {
-			return err
-		}
+		repair = nil // it has done all it can
 	}
-	for range 100 {
-		time.Sleep(250 * time.Millisecond)
-		a, err := o.ask(openvpnOrder{Do: "status"})
-		switch {
-		case err != nil:
-			if _, runs := state(o.service()); !runs {
-				return &config.Error{Code: "vpn_failed"}
-			}
-		case a.Status.On || a.Status.Question != nil:
-			return nil
-		case a.Status.Error != "" && ovpn.NoDriver(a.Status.Error) && !repaired:
-			o.end(svc.Stop)
-			if err := repair(); err != nil {
-				return err
-			}
-		case a.Status.Error != "":
-			return &config.Error{Code: "vpn_failed", Detail: a.Status.Error}
-		}
-	}
-	return nil // it keeps trying, and the list says so
+	return o.outcome(repair)
 }
 
 // upOpenVPN is the administrator's part of set. It repairs what is missing.
