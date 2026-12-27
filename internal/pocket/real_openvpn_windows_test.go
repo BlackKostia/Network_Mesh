@@ -29,7 +29,10 @@ const openvpnFolder = `C:\Program Files\Network_Mesh\OpenVPN`
 func power(line string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", line).CombinedOutput()
+	c := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", line)
+	// The modules of a newer PowerShell do not work in this one.
+	c.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), "PSMODULEPATH=") })
+	out, err := c.CombinedOutput()
 	if err != nil {
 		return strings.TrimSpace(string(out)) + " [" + err.Error() + "]"
 	}
