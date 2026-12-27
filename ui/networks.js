@@ -232,7 +232,7 @@ function networkDetails(n) {
     (x?.fixed || !p && !x && !n.computer && !far) && note("", t(o && !o.kind ? "nw_official_t" : "v_fixed_t")),
     x?.login && note("warn", t("nb_login_t"), h("div", { className: "row" }, primary(t("login"), () => vpnAct(x.id, "host/vpn", { id: x.id, enabled: true }), vpnBusy.has(x.id)), h("button", { onclick: () => joinNetBird() }, t("nb_key_have")))),
     x?.system && note("", x.id === "nb:" ? t("nw_system_nb") : t(host.os === "linux" ? "nw_system_linux" : "nw_system_t")),
-    x && !x.fixed && !x.system && !x.edit && !x.open && !ownOpenVPN(x) && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
+    x && !x.fixed && !x.system && !x.edit && !x.open && note("", t(x.kind === "ZeroTier" ? "v_own_t" : host.os === "darwin" ? "v_file_mac" : "v_file_t")),
     h("div", { className: "factbar" },
       fact("nw_mine", n.ips[0] ? copyable(h("span", {}, n.ips[0]), n.ips[0]) : s.wireguard?.addresses?.[0]?.split("/")[0] || "–"),
       who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")

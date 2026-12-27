@@ -362,7 +362,7 @@ func (p *preparer) part(name string, b []byte) string {
 func (f Files) Check() error {
 	again, err := Prepare(f.Conf, func(name string) ([]byte, error) {
 		b, ok := f.Parts[name]
-		if !ok || !plain(name) {
+		if !ok || !Plain(name) {
 			return nil, &MissingError{name}
 		}
 		return b, nil
@@ -371,7 +371,7 @@ func (f Files) Check() error {
 		return err
 	}
 	for name := range f.Parts {
-		if !plain(name) {
+		if !Plain(name) {
 			return fmt.Errorf("%w: %s", ErrNotOpenVPN, name)
 		}
 	}
@@ -383,7 +383,8 @@ func (f Files) Check() error {
 	return nil
 }
 
-func plain(name string) bool {
+// Plain reports whether a name is that of a file in the same folder.
+func Plain(name string) bool {
 	return name != "" && filepath.IsLocal(name) && !strings.ContainsAny(name, "/\\:*?\"<>|\x00") && strings.Trim(name, ". ") == name
 }
 

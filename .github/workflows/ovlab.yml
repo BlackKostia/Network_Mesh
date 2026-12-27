@@ -39,4 +39,10 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lab }
       - run: Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
-      - run: ./ovpn.test.exe '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=10m'
+      - run: |
+          Copy-Item ovpn.test.exe 'C:\Program Files\Network_Mesh\ovpn.test.exe'
+          & 'C:\Program Files\Network_Mesh\ovpn.test.exe' '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=12m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3
+          Remove-Item 'C:\Program Files\Network_Mesh\ovpn.test.exe' -ErrorAction SilentlyContinue
+          exit $code

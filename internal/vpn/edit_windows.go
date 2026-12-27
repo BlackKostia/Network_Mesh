@@ -12,7 +12,8 @@ import (
 var Program = os.Executable
 
 func ask(id string, o order) (answer, error) {
-	if m, _ := split(id); m != "wg" {
+	m, name := split(id)
+	if _, ours := findOwnOpenVPN(name); m != "wg" && !(m == "ovpn" && ours) {
 		return answer{}, errUnknown
 	}
 	s, err := begun(id)
@@ -28,7 +29,7 @@ func ask(id string, o order) (answer, error) {
 	return a, err
 }
 
-// Get reads the settings of a WireGuard connection. The administrator has to
+// Get reads the settings of a connection. The administrator has to
 // allow it, once for as long as the user works on them.
 func Get(id string) (Settings, error) {
 	a, err := ask(id, order{Do: "get"})

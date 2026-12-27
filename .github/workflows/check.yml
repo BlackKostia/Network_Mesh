@@ -170,7 +170,13 @@ jobs:
           exit $code
       - name: OpenVPN without its own program
         if: ${{ !cancelled() }}
-        run: ./ovpn.test.exe '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=10m'
+        run: |
+          Copy-Item ovpn.test.exe 'C:\Program Files\Network_Mesh\ovpn.test.exe'
+          & 'C:\Program Files\Network_Mesh\ovpn.test.exe' '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=12m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3
+          Remove-Item 'C:\Program Files\Network_Mesh\ovpn.test.exe' -ErrorAction SilentlyContinue
+          exit $code
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: |
@@ -330,7 +336,13 @@ jobs:
           exit $code
       - name: OpenVPN without its own program
         if: ${{ !cancelled() }}
-        run: ./ovpn.test.exe '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=10m'
+        run: |
+          Copy-Item ovpn.test.exe 'C:\Program Files\Network_Mesh\ovpn.test.exe'
+          & 'C:\Program Files\Network_Mesh\ovpn.test.exe' '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=12m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3
+          Remove-Item 'C:\Program Files\Network_Mesh\ovpn.test.exe' -ErrorAction SilentlyContinue
+          exit $code
 
   window:
     needs: build

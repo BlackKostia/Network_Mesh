@@ -152,6 +152,9 @@ func TestPlain(t *testing.T) {
 	l := newLab(t, "")
 	s := l.connect(Login{}, "")
 	l.until("on", on)
+	s.Reconnect() // as after the computer slept
+	l.until("connecting anew", func(s Status) bool { return !s.On })
+	l.until("on again", on)
 	s.Stop()
 	l.until("off", func(s Status) bool { return !s.On && s.Phase == "" })
 }

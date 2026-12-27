@@ -331,13 +331,8 @@ func pemOf(kind string, b []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: b}))
 }
 
-// newOpenVPN runs an OpenVPN server that asks for a password too.
-func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, string) {
-	return newOpenVPNAt(t, "10.8.0", push, domain)
-}
-
-// newOpenVPNAt does so in another range of addresses.
-func newOpenVPNAt(t *testing.T, at string, push []netip.Prefix, domain string) (*ustack, string) {
+// openvpnCerts makes the certificates of a server and a client.
+func openvpnCerts() (ca1, cert, key, ccert, ckey string) {
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
 	caDER, _ := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
@@ -348,9 +343,20 @@ func newOpenVPNAt(t *testing.T, at string, push []netip.Prefix, domain string) (
 		kb, _ := x509.MarshalPKCS8PrivateKey(k)
 		return pemOf("CERTIFICATE", der), pemOf("PRIVATE KEY", kb)
 	}
-	caPEM := pemOf("CERTIFICATE", caDER)
-	cert, key := issue("server", x509.ExtKeyUsageServerAuth)
-	ccert, ckey := issue("phone", x509.ExtKeyUsageClientAuth)
+	ca1 = pemOf("CERTIFICATE", caDER)
+	cert, key = issue("server", x509.ExtKeyUsageServerAuth)
+	ccert, ckey = issue("phone", x509.ExtKeyUsageClientAuth)
+	return
+}
+
+// newOpenVPN runs an OpenVPN server that asks for a password too.
+func newOpenVPN(t *testing.T, push []netip.Prefix, domain string) (*ustack, string) {
+	return newOpenVPNAt(t, "10.8.0", push, domain)
+}
+
+// newOpenVPNAt does so in another range of addresses.
+func newOpenVPNAt(t *testing.T, at string, push []netip.Prefix, domain string) (*ustack, string) {
+	caPEM, cert, key, ccert, ckey := openvpnCerts()
 	secret := make([]byte, 256)
 	rand.Read(secret)
 	static := "-----BEGIN OpenVPN Static key V1-----\n"

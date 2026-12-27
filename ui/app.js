@@ -575,7 +575,7 @@ function vpnForm(s, x) {
       !s.basic && metric,
       ov && [
         field(t("v_cert_password"), secret("certPassword")),
-        field(t("v_options"), h("textarea", { name: "options", className: "mono", rows: 8, spellcheck: false },
+        s.basic ? field(t("v_file_rest"), h("textarea", { name: "text", className: "mono", rows: 8, spellcheck: false }, s.text || ""), t("v_file_rest_h")) : field(t("v_options"), h("textarea", { name: "options", className: "mono", rows: 8, spellcheck: false },
           Object.entries(s.options || {}).sort().map(([k, v]) => `${k} = ${v}`).join("\n")), t("v_options_h"))],
       system)),
     h("p", { className: "dim small" }, t("v_save_h")),
@@ -595,7 +595,7 @@ function vpnForm(s, x) {
       options: Object.fromEntries(str("options").split("\n").filter((l) => l.trim()).map((l) => { const [k, ...v] = l.split("="); return [k.trim(), v.join("=").trim()]; })),
     });
     // The name is that of the adapter, and the rest is not in WireGuard's file.
-    if (s.basic) { out.name = s.name; out.wireguard.peerRoutes = w.peerRoutes; }
+    if (s.basic) { out.name = s.name; if (w) out.wireguard.peerRoutes = w.peerRoutes; else out.text = d.get("text"); }
     const b = f.querySelector(".actions .primary");
     b.textContent = t("v_wait");
     let saved = false;

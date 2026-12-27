@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"network-mesh/internal/config"
 	"network-mesh/internal/ovpn"
 	"network-mesh/internal/vpn"
@@ -280,6 +282,53 @@ func TestRealOwnOpenVPN(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 
+	// Somebody without any rights turns it off and on.
+	plainUser(t, one.id)
+	works("after a plain user")
+
+	// The settings: on trial, undone, kept, and wrong ones.
+	set, err := vpn.Get(one.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.User != "kostia" || set.Password != "" || !strings.HasPrefix(set.Remote, labIP+":") || strings.Contains(set.Text, "PRIVATE") || strings.Contains(set.Text, "calc") {
+		t.Errorf("%+v", set)
+	}
+	inside := func(want bool) {
+		t.Helper()
+		until(t, fmt.Sprintf("the server's routes are taken: %v", want), func() error {
+			if _, err := talk("10.50.0.5:80"); (err == nil) != want {
+				return errors.New("not yet")
+			}
+			return nil
+		})
+	}
+	set.IgnoreRoutes = true
+	if err := vpn.Save(set); err != nil {
+		t.Fatal(err)
+	}
+	if n := vpn.Trial(one.id); n < 20 {
+		t.Errorf("%d s are left", n)
+	}
+	inside(false)
+	if err := vpn.Undo(one.id); err != nil {
+		t.Error(err)
+	}
+	inside(true)
+	set.IgnoreRoutes, set.Routes = false, []string{"10.53.0.0/24"}
+	if err := vpn.Save(set); err != nil {
+		t.Fatal(err)
+	}
+	vpn.Keep(one.id)
+	if out := power("Get-NetRoute -DestinationPrefix 10.53.0.0/24 | ForEach-Object InterfaceAlias"); !strings.Contains(out, one.until("is on", isOn).Devs[0]) {
+		t.Errorf("the own route: %s", out)
+	}
+	set.Password = "wrong"
+	if err := vpn.Save(set); !errors.As(err, &ce) || ce.Code != "vpn_reverted" {
+		t.Errorf("a wrong password: %v", err)
+	}
+	works("after a wrong password")
+
 	// A login that is forgotten is asked for again.
 	if err := vpn.ForgetLogin(one.id); err != nil {
 		t.Error(err)
@@ -298,6 +347,69 @@ func TestRealOwnOpenVPN(t *testing.T) {
 	}
 	if files, _ := filepath.Glob(openvpnFolder + `\nets\n-*`); len(files) > 0 {
 		t.Errorf("left: %v", files)
+	}
+}
+
+const plainNote = `C:\Users\Public\nm-plain.txt`
+
+// plainUser has a new user of the computer run TestPlainUser.
+func plainUser(t *testing.T, id string) {
+	t.Helper()
+	self, _ := os.Executable()
+	b, err := os.ReadFile(self)
+	if err == nil {
+		err = os.WriteFile(`C:\Users\Public\nm-plain.exe`, b, 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(plainNote, []byte(id), 0o666)
+	}
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	out := power(`$p = ConvertTo-SecureString ('Plain-' + [guid]::NewGuid()) -AsPlainText -Force; New-LocalUser nm-plain -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member nm-plain; icacls ` + plainNote + ` /grant 'nm-plain:M' | Out-Null
+$c = [pscredential]::new('nm-plain', $p)
+Start-Process -Wait -Credential $c -WorkingDirectory C:\Users\Public C:\Users\Public\nm-plain.exe '-test.run=^TestPlainUser$'
+Get-Content -Raw ` + plainNote + `; Remove-LocalUser nm-plain`)
+	if out != "fine" {
+		t.Errorf("a user without rights: %s", out)
+	}
+}
+
+// TestPlainUser runs as a user without any rights, see plainUser.
+func TestPlainUser(t *testing.T) {
+	b, err := os.ReadFile(plainNote)
+	if err != nil {
+		t.Skip("not asked for")
+	}
+	id := string(b)
+	said := func() string {
+		if windows.GetCurrentProcessToken().IsElevated() {
+			return "it has rights"
+		}
+		for _, on := range []bool{false, true} {
+			if err := vpn.Set("no-such-program.exe", id, on); err != nil {
+				return fmt.Sprintf("on %v: %v", on, err)
+			}
+			for try := 0; ; try++ {
+				l := vpn.Find(nil).VPNs
+				i := slices.IndexFunc(l, func(v vpn.VPN) bool { return v.ID == id })
+				if i >= 0 && (on && isOn(l[i]) || !on && isOff(l[i])) {
+					break
+				}
+				if try == 100 {
+					return fmt.Sprintf("on %v: %+v", on, l)
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
+		}
+		if files, err := filepath.Glob(openvpnFolder + `\nets\*\*`); len(files) > 0 {
+			return fmt.Sprint("it sees ", files, err)
+		}
+		return "fine"
+	}()
+	if err := os.WriteFile(plainNote, []byte(said), 0o666); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -327,4 +439,48 @@ func TestRealOldOpenVPN(t *testing.T) {
 	if v := o.find(); !isOff(v) || v.Auto != "no" {
 		t.Errorf("after an error: %+v", v)
 	}
+
+	// The server only knows a cipher of 1993, and the file does not say so.
+	ca, cert, key, ccert, ckey := openvpnCerts()
+	for name, text := range map[string]string{"ca.crt": ca, "server.crt": cert, "server.key": key, "client.crt": ccert, "client.key": ckey} {
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600)
+	}
+	bin := openvpnFolder + `\engine\bin\`
+	if out, err := exec.Command(bin+"tapctl.exe", "create", "--hwid", `root\tap0901`, "--name", "nm-old-server").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	defer exec.Command(bin+"tapctl.exe", "delete", "nm-old-server").Run()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := pc.LocalAddr().(*net.UDPAddr).Port
+	pc.Close()
+	legacy := strings.ReplaceAll(openvpnFolder+`\engine\ssl\modules\legacy.dll`, `\`, `\\`)
+	os.WriteFile(filepath.Join(dir, "server.conf"), []byte(fmt.Sprintf("dev tun\ndev-node nm-old-server\nwindows-driver tap-windows6\ntopology subnet\nserver 10.69.0.0 255.255.255.0\nlocal 127.0.0.1\nport %d\nproviders \"%s\" default\ndata-ciphers BF-CBC\ncipher BF-CBC\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\nverb 3\n", port, legacy)), 0o600)
+	server := exec.Command(bin+"openvpn.exe", "--config", "server.conf")
+	server.Dir = dir
+	var said strings.Builder
+	server.Stdout, server.Stderr = &said, &said
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(dir, "nm-old.ovpn")
+	os.WriteFile(file, []byte(fmt.Sprintf("client\ndev tun\nremote 127.0.0.1 %d udp\nca ca.crt\ncert client.crt\nkey client.key\n", port)), 0o600)
+	id, err = vpn.Import(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vpn.Remove(id)
+	defer func() {
+		server.Process.Kill()
+		server.Wait()
+		if t.Failed() {
+			lines, _ := vpn.Log(id)
+			t.Logf("server:\n%s\nclient:\n%s", said.String(), strings.Join(lines, "\n"))
+		}
+	}()
+	o.id = id
+	o.set(true)
+	o.until("is on with the old cipher", isOn)
 }

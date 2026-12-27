@@ -143,7 +143,7 @@ func writeWhole(path string, b []byte) error {
 
 // vpn is what the list shows.
 func (o ownOpenVPN) vpn() VPN {
-	v := VPN{ID: "ovpn:" + o.Name, Kind: "OpenVPN", Name: o.Name, Remove: true, CanOnly: true, Only: o.Only, Auto: "no"}
+	v := VPN{ID: "ovpn:" + o.Name, Kind: "OpenVPN", Name: o.Name, Edit: true, Ask: true, Remove: true, CanOnly: true, Only: o.Only, Auto: "no"}
 	if _, runs := state(o.service()); !runs {
 		return v
 	}
@@ -271,7 +271,7 @@ func (o ownOpenVPN) create(f ovpn.Files) error {
 			return err
 		}
 	}
-	if err := o.write(f.Conf); err != nil {
+	if err := o.writeConf(f.Conf); err != nil {
 		return err
 	}
 	if f.Login != (ovpn.Login{}) {
@@ -288,7 +288,7 @@ const (
 	openvpnOld  = "Network_Mesh connection to an old server.ovpn"
 )
 
-func (o ownOpenVPN) write(conf string) error {
+func (o ownOpenVPN) writeConf(conf string) error {
 	return errors.Join(writeWhole(o.dir(openvpnConf), []byte(conf)),
 		writeWhole(o.dir(openvpnOld), []byte(ovpn.Old(conf, openvpnDir("engine", "ssl", "modules", "legacy.dll")))))
 }
@@ -402,8 +402,8 @@ func (o ownOpenVPN) end(how svc.Cmd) error {
 	return windows.ERROR_TIMEOUT
 }
 
-// start begins the service. Without mark it only comes up if it was on.
-func (o ownOpenVPN) start(mark bool) error {
+// begin starts the service. Without mark it only comes up if it was on.
+func (o ownOpenVPN) begin(mark bool) error {
 	s, err := o.openService(windows.SERVICE_START)
 	if err != nil {
 		return err
@@ -437,7 +437,7 @@ func (o ownOpenVPN) set(exe string, on bool) error {
 		_, err := elevate.Run(exe, "helper", "vpn", "up", id)
 		return coded(err)
 	}
-	if !openvpnReady() || o.start(true) != nil {
+	if !openvpnReady() || o.begin(true) != nil {
 		if err := repair(); err != nil {
 			return err
 		}
@@ -458,7 +458,7 @@ func upOpenVPN(name string) error {
 	if err := errors.Join(o.ensureService(), o.folders()); err != nil {
 		return err
 	}
-	return o.start(true)
+	return o.begin(true)
 }
 
 func onlyOpenVPNHelper(name string, on bool) error {
@@ -470,25 +470,17 @@ func onlyOpenVPNHelper(name string, on bool) error {
 	if err != nil {
 		return err
 	}
-	if err := o.write(onlyOpenVPN(string(b), on)); err != nil {
+	if err := o.writeConf(onlyOpenVPN(string(b), on)); err != nil {
 		return err
 	}
 	o.Only = on
 	if err := o.save(); err != nil {
 		return err
 	}
-	return o.restart()
-}
-
-// restart has a running connection read its settings again.
-func (o ownOpenVPN) restart() error {
-	if _, runs := state(o.service()); !runs {
+	if !o.on() {
 		return nil
 	}
-	if err := o.end(pauseService); err != nil {
-		return err
-	}
-	return o.start(false)
+	return errors.Join(o.end(pauseService), o.begin(false))
 }
 
 // eachOpenVPN does something with all connections of this program.
@@ -521,7 +513,7 @@ func resumeOpenVPN() error {
 		if there, _ := state(o.service()); !there {
 			return nil // it was added before an uninstallation
 		}
-		return o.start(false)
+		return o.begin(false)
 	})
 }
 
@@ -776,4 +768,79 @@ func ensureBase() error {
 		return nil
 	}
 	return switchService(openvpnBase, true)
+}
+
+// The rest is for changing the settings, see editing.
+
+type openvpnText struct {
+	Conf  string     `json:"conf"`
+	Login ovpn.Login `json:"login"`
+}
+
+func (o ownOpenVPN) read() (string, error) {
+	conf, err := os.ReadFile(o.dir(openvpnConf))
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(openvpnText{string(conf), loadLogin(o.dir("state", "login"))})
+	return string(b), err
+}
+
+func (o ownOpenVPN) write(text string) error {
+	var t openvpnText
+	if err := json.Unmarshal([]byte(text), &t); err != nil {
+		return err
+	}
+	return errors.Join(o.writeConf(t.Conf), saveLogin(o.dir("state", "login"), t.Login))
+}
+
+func (o ownOpenVPN) settings(text string) (Settings, error) {
+	var t openvpnText
+	if err := json.Unmarshal([]byte(text), &t); err != nil {
+		return Settings{}, err
+	}
+	return openvpnSettings(o.Name, t.Conf, t.Login), nil
+}
+
+func (o ownOpenVPN) change(text string, s Settings) (string, error) {
+	var t openvpnText
+	if err := json.Unmarshal([]byte(text), &t); err != nil {
+		return "", err
+	}
+	conf, login, err := openvpnChanged(o.Name, t.Conf, t.Login, s, func(file string) bool { return exists(o.dir(file)) })
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(openvpnText{conf, login})
+	return string(b), err
+}
+
+func (o ownOpenVPN) keep(text, now string) string {
+	var was, is openvpnText
+	if json.Unmarshal([]byte(text), &was) != nil || json.Unmarshal([]byte(now), &is) != nil {
+		return text
+	}
+	was.Conf = onlyOpenVPN(was.Conf, isOnlyOpenVPN(is.Conf))
+	b, err := json.Marshal(was)
+	if err != nil {
+		return text
+	}
+	return string(b)
+}
+
+func (o ownOpenVPN) on() bool { _, on := state(o.service()); return on }
+
+// restart has a running connection read its settings again.
+func (o ownOpenVPN) restart() error {
+	if err := o.end(pauseService); err != nil {
+		return err
+	}
+	return o.start()
+}
+
+func (o ownOpenVPN) start() error {
+	if err := o.begin(true); err != nil {
+		return err
+	}
+	return o.outcome(nil)
 }

@@ -216,19 +216,58 @@ func (s *session) ask(id string, o order) (a answer, err error) {
 	return a, a.err()
 }
 
+// subject is the connection that a session edits. Its text has everything that
+// a change can touch.
+type subject interface {
+	read() (string, error)
+	write(text string) error
+	settings(text string) (Settings, error)
+	// change puts new settings into the text.
+	change(text string, s Settings) (string, error)
+	// keep carries over into the text what may have changed on its own, see
+	// SetOnly.
+	keep(text, now string) string
+	on() bool
+	restart() error
+	start() error
+}
+
+type wgSubject struct{ name string }
+
+func (w wgSubject) read() (string, error)                          { return readWireGuard(w.name) }
+func (w wgSubject) write(text string) error                        { return writeWireGuard(w.name, text) }
+func (w wgSubject) settings(text string) (Settings, error)         { return settingsOf(w.name, text) }
+func (w wgSubject) change(text string, s Settings) (string, error) { return changed(w.name, text, s) }
+func (w wgSubject) restart() error                                 { return restartWireGuard(w.name) }
+func (w wgSubject) start() error                                   { return startWireGuard(w.name) }
+func (w wgSubject) on() bool                                       { _, on := state(serviceOf(w.name)); return on }
+func (w wgSubject) keep(text, now string) string {
+	if s, err := settingsOf(w.name, now); err == nil {
+		return onlyWireGuard(text, !s.WireGuard.PeerRoutes)
+	}
+	return text
+}
+
 // editing is a session's other end, which runs as the system.
 type editing struct {
-	name, pipe string
-	before     string // the settings that surely worked, while a change is on trial
-	trial      *time.Timer
-	ends       time.Time
-	fileOnly   bool // whoever ends this wants no tunnel to start
+	subject
+	pipe     string
+	before   string // the settings that surely worked, while a change is on trial
+	trial    *time.Timer
+	ends     time.Time
+	fileOnly bool // whoever ends this wants no tunnel to start
 }
 
 // openEditing is the administrator's part: it starts the service.
 func openEditing(id, pipe string) error {
 	m, name := split(id)
-	if m != "wg" || !nameRE.MatchString(name) || !pipeRE.MatchString(pipe) || wireguardFile(name) == "" {
+	service, what, key := editService+name, "edit", name
+	if o, ok := findOwnOpenVPN(name); m == "ovpn" && ok {
+		service, what, key = editService+"ovpn$"+o.key, "editovpn", o.key
+	} else if m != "wg" || !nameRE.MatchString(name) || wireguardFile(name) == "" {
+		return errUnknown
+	}
+	if !pipeRE.MatchString(pipe) {
 		return errUnknown
 	}
 	exe, err := installed()
@@ -240,14 +279,13 @@ func openEditing(id, pipe string) error {
 		return err
 	}
 	defer sm.Disconnect()
-	service := editService + name
 	if there, _ := state(service); there { // of an app that is gone
 		if err := errors.Join(endEditing(service, endSession), deleteService(service)); err != nil {
 			return err
 		}
 		awaitGone(service)
 	}
-	s, err := sm.CreateService(service, exe, mgr.Config{DisplayName: "Network_Mesh settings of " + name, StartType: mgr.StartManual}, "vpnservice", "edit", name, pipe)
+	s, err := sm.CreateService(service, exe, mgr.Config{DisplayName: "Network_Mesh settings of " + name, StartType: mgr.StartManual}, "vpnservice", what, key, pipe)
 	if err != nil {
 		return err
 	}
@@ -346,16 +384,18 @@ func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 }
 
 func (e *editing) obey(o order) (a answer) {
-	text, err := readWireGuard(e.name)
+	text, err := e.read()
 	if err == nil {
 		switch o.Do {
 		case "get":
 			var s Settings
-			s, err = settingsOf(e.name, text)
+			s, err = e.settings(text)
 			a.Settings = &s
 		case "keys":
 			var k Keys
-			k, err = keysOf(e.name, text)
+			if w, ok := e.subject.(wgSubject); ok {
+				k, err = keysOf(w.name, text)
+			}
 			a.Keys = &k
 		case "save":
 			if o.Settings == nil {
@@ -385,25 +425,25 @@ func (e *editing) obey(o order) (a answer) {
 // save changes the connection. If it is running, it starts again, and the
 // change becomes a trial.
 func (e *editing) save(text string, s Settings) error {
-	after, err := changed(e.name, text, s)
+	after, err := e.change(text, s)
 	if err != nil {
 		return err
 	}
-	if now, err := settingsOf(e.name, text); err == nil {
-		if same, err := changed(e.name, text, now); err == nil && same == after {
+	if now, err := e.settings(text); err == nil {
+		if same, err := e.change(text, now); err == nil && same == after {
 			return nil
 		}
 	}
-	if err := writeWireGuard(e.name, after); err != nil {
+	if err := e.write(after); err != nil {
 		return err
 	}
-	if _, on := state(serviceOf(e.name)); !on {
+	if !e.on() {
 		return nil
 	}
 	if e.before == "" {
 		e.before = text
 	}
-	if err := restartWireGuard(e.name); err != nil {
+	if err := e.restart(); err != nil {
 		return &config.Error{Code: "vpn_reverted", Detail: errors.Join(err, e.restore(true)).Error()}
 	}
 	e.trial.Reset(TrialSeconds * time.Second)
@@ -417,26 +457,21 @@ func (e *editing) undo() error {
 		return nil
 	}
 	e.trial.Stop()
-	there, _ := state(serviceOf(e.name)) // or the user has turned it off meanwhile
-	return e.restore(there && !e.fileOnly)
+	return e.restore(e.on() && !e.fileOnly) // the user may have turned it off meanwhile
 }
 
 func (e *editing) restore(on bool) error {
 	before := e.before
 	e.before = ""
-	now, err := readWireGuard(e.name)
+	now, err := e.read()
 	if err != nil {
 		return err // it is deleted
 	}
-	// This may have changed on its own, see SetOnly.
-	if s, err := settingsOf(e.name, now); err == nil {
-		before = onlyWireGuard(before, !s.WireGuard.PeerRoutes)
-	}
-	if err := writeWireGuard(e.name, before); err != nil || !on {
+	if err := e.write(e.keep(before, now)); err != nil || !on {
 		return err
 	}
-	if there, _ := state(serviceOf(e.name)); there {
-		return restartWireGuard(e.name)
+	if e.on() {
+		return e.restart()
 	}
-	return startWireGuard(e.name)
+	return e.start()
 }
