@@ -42,7 +42,10 @@ func (w *window) watchUpdates() {
 				}
 			}
 		}
-		time.Sleep(6 * time.Hour)
+		// By the clock on the wall: a computer that sleeps does not count.
+		for last := time.Now().Round(0); time.Since(last).Abs() < 3*time.Hour; {
+			time.Sleep(5 * time.Minute)
+		}
 	}
 }
 
@@ -59,6 +62,12 @@ func (w *window) installUpdate() error {
 		return nil
 	}
 	defer w.updating.Store(false)
+	// The window may have been open for days, and there is a newer one by now.
+	if err := w.checkUpdate(); err != nil {
+		log.Printf("looking for updates: %v", err)
+	} else if last := w.release.Load(); last != nil && last.CanInstall {
+		r = last
+	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return err

@@ -602,7 +602,7 @@
   },
   {
    "name": "github.com/tailscale/wf",
-   "version": "v0.0.0-20240214030419-6fbb0a674ee6",
+   "version": "v0.0.0-20261217075928-a7e78b7e3968",
    "license": "BSD-3-Clause",
    "on": [
     "windows"

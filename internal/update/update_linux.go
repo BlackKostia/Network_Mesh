@@ -4,13 +4,18 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 )
+
+// fetchRE recognizes that apt could not get what the package needs.
+var fetchRE = regexp.MustCompile(`(?m)^E: (Unable to fetch some archives|Failed to fetch|Some index files failed)`)
 
 func installerName(version string) string {
 	return "network-mesh_" + version + "_" + runtime.GOARCH + ".deb"
@@ -21,6 +26,15 @@ func installed(exe string) bool {
 	_, err := os.Stat("/var/lib/dpkg/info/network-mesh.list")
 	return err == nil && exe == "/usr/bin/network-mesh"
 }
+
+// aptScript installs the package $1 and deletes the folder $2. A package that
+// it needs may be gone from the archive under the version that the computer
+// remembers, so the second try asks for the lists again. The third one does
+// without the packages that are only recommended.
+const aptScript = `export DEBIAN_FRONTEND=noninteractive
+add() { apt-get install -y -o DPkg::Lock::Timeout=120 "$@"; }
+add "$1" || { apt-get update -o DPkg::Lock::Timeout=120; add "$1"; } || add --no-install-recommends "$1"
+s=$?; rm -rf "$2"; exit $s`
 
 // InstallAsRoot installs the package at path if proof says that it is a newer
 // version than current.
@@ -40,8 +54,7 @@ func InstallAsRoot(path, proof, current string) error {
 	}
 	// The package closes every process of this program, so a shell takes the
 	// place of this one.
-	script := `apt-get install -y "$1"; s=$?; rm -rf "$2"; exit $s`
-	err = syscall.Exec("/bin/sh", []string{"sh", "-c", script, "sh", file, dir}, os.Environ())
+	err = syscall.Exec("/bin/sh", []string{"sh", "-c", aptScript, "sh", file, dir}, os.Environ())
 	os.RemoveAll(dir)
 	return err
 }
@@ -65,6 +78,9 @@ exec "$@" >>"$log" 2>&1`
 		text := strings.TrimSpace(string(b))
 		if ee.ExitCode() == 126 || ee.ExitCode() == 127 && !strings.Contains(text, "not found") {
 			return elevate.ErrDeclined
+		}
+		if fetchRE.MatchString(text) {
+			return &config.Error{Code: "update_packages"}
 		}
 		if i := strings.LastIndex(text, "\nE: "); i >= 0 {
 			text = text[i+1:]
