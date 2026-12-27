@@ -26,6 +26,8 @@ type VPN struct {
 	// Edit means that the settings can be changed here, and Open that another
 	// window for them can be opened.
 	Edit bool `json:"edit,omitempty"`
+	// Ask means that even reading the settings takes the administrator.
+	Ask  bool `json:"ask,omitempty"`
 	Open bool `json:"open,omitempty"`
 	// Remove means that the connection can be deleted here although its settings
 	// cannot be changed.

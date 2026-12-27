@@ -154,7 +154,7 @@ function autoRow(n) {
   return h("section", { className: "tile block" }, h("div", { className: "row autorow" + (comesBack(n) ? " yes" : "") }, icon("auto"),
     h("div", { className: "grow" }, h("strong", {}, t("au_" + how)), hint && h("div", { className: "dim small" }, t(hint))),
     n.p?.enabled ? h("button", { onclick: () => go("settings") }, t("settings"))
-      : wg && h("button", { disabled: !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
+      : wg && h("button", { disabled: !x.ask && !vpnInfo[x.id]?.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))));
 }
 
 // netSwitch turns any network on and off. What another program holds has none.
@@ -189,7 +189,9 @@ async function signInAgain(p) {
 function networkDetails(n) {
   const p = n.p, x = n.vpn, o = n.official, who = p || o, zt = x?.id === "zt:", form = x?.edit && !zt, on = n.state === "on";
   // The settings may have changed when a trial ends.
-  if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
+  // Where the administrator has to show them, that waits for the user.
+  if (form && x.ask) { if (vpnInfo[x.id]?.trial && !x.trial) delete vpnInfo[x.id]; }
+  else if (form && (!vpnInfo[x.id] || vpnInfo[x.id].trial && !x.trial)) loadVPN(x);
   const s = x && vpnInfo[x.id] || {};
   if (x) s.trial = x.trial > 0;
   const gate = state.nearby?.find((d) => d.net === n.id && d.gateway);
@@ -204,7 +206,7 @@ function networkDetails(n) {
         h("button", { onclick: () => on ? checkDialog(n.name, api("check/device", { profile: n.side || n.id, host: "", port: 0 })) : toast(t("d_disabled")) }, t("ping")),
         (p || x && !x.fixed && host.os !== "darwin" && (!x.system || host.os === "linux")) && h("button", { onclick: () => showLogs(n) }, t("logs")),
         p ? h("button", { onclick: () => networkForm(p) }, t("edit"))
-          : form ? h("button", { disabled: !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
+          : form ? h("button", { disabled: !x.ask && !s.id || vpnBusy.has(x.id), onclick: () => editVPN(x) }, t("edit"))
             : x?.open && h("button", { onclick: () => act("host/vpnopen", { id: x.id }) }, t("v_settings")),
         x?.remove && removeVPN(x))),
     p?.state === "login" && note("warn", t("login_t"),
@@ -251,7 +253,9 @@ function onlyRow(x) {
 }
 
 async function editVPN(x) {
+  vpnBusy.add(x.id); render(); // the administrator may take a while to answer
   await loadVPN(x);
+  vpnBusy.delete(x.id); render();
   if (vpnInfo[x.id].id) vpnForm(vpnInfo[x.id], x);
 }
 
@@ -377,6 +381,7 @@ async function imported({ id }) {
   showNetwork(id);
   const x = host.vpn?.vpns.find((v) => v.id === id);
   if (!x?.edit) return;
+  if (x.ask) return toast(t("ad_ready", x.name));
   await loadVPN(x);
   const s = vpnInfo[id];
   if (/password/.test(s?.options?.["connection-type"] || "") && !s.user) vpnForm(s, x);

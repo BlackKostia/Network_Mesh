@@ -643,6 +643,21 @@ func freeUDPPort(t *testing.T) int {
 // system the peer is a computer far away.
 func wireguard(t *testing.T, name, network string) *netstack.Net {
 	t.Helper()
+	stack, file := farWireGuard(t, name, network)
+	line := "sudo install -m 600 " + file + " /etc/wireguard/"
+	if onWindows {
+		dir := `C:\Program Files\WireGuard\Data\Configurations`
+		line = fmt.Sprintf("New-Item -Force -ItemType Directory '%s' | Out-Null; Copy-Item '%s' '%s'", dir, file, dir)
+	}
+	if out := shell(line); out != "" {
+		t.Fatal(out)
+	}
+	return stack
+}
+
+// farWireGuard makes the peer, and the file for this computer.
+func farWireGuard(t *testing.T, name, network string) (stack *netstack.Net, file string) {
+	t.Helper()
 	mine, theirs := key.NewNode(), key.NewNode()
 	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(network + ".2")}, nil, 1420)
 	if err != nil {
@@ -673,19 +688,11 @@ func wireguard(t *testing.T, name, network string) *netstack.Net {
 	}()
 	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = %s.0/24\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n",
 		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), network, port)
-	file := filepath.Join(t.TempDir(), name+".conf")
+	file = filepath.Join(t.TempDir(), name+".conf")
 	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	line := "sudo install -m 600 " + file + " /etc/wireguard/"
-	if onWindows {
-		dir := `C:\Program Files\WireGuard\Data\Configurations`
-		line = fmt.Sprintf("New-Item -Force -ItemType Directory '%s' | Out-Null; Copy-Item '%s' '%s'", dir, file, dir)
-	}
-	if out := shell(line); out != "" {
-		t.Fatal(out)
-	}
-	return stack
+	return stack, file
 }
 
 // TestRealWireGuard uses the system's own WireGuard, with a real tunnel.

@@ -61,12 +61,38 @@ for (const id of ["nav-home", "nav-networks"]) {
 const key = execFileSync("C:\\Program Files\\WireGuard\\wg.exe", ["genkey"], { encoding: "utf8" }).trim();
 const added = await call("host/vpnimport", { name: "nm-added", text: `[Interface]\nPrivateKey = ${key}\nAddress = 10.71.0.1/24\n` });
 check("WireGuard is added", added.id === "wg:nm-added" && (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.remove), JSON.stringify(added));
-const rights = ps("icacls 'C:\\Program Files\\WireGuard\\Data\\Configurations\\nm-added.conf*'");
+const rights = ps("icacls 'C:\\Program Files\\Network_Mesh\\WireGuard\\nm-added.conf*'");
 check("other accounts cannot read its key", /Administrators/.test(rights) && !/Users|Everyone/.test(rights), rights);
 await call("host/vpn", { id: "wg:nm-added", enabled: true });
 await until("the added WireGuard is on", async () => (await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added" && v.on && v.devs?.length));
+// Its settings are changed in the form, and so are those of the official program.
+for (const [id, ip] of [["wg:nm-added", "10.71.0.1"], ["wg:nm-window", "10.70.0.1"]]) {
+  await page.click("#nav-networks");
+  await page.click(`[id="net-${id}"]`);
+  const mtu = () => +ps(`(Get-NetIPInterface -InterfaceAlias ${id.slice(3)} -AddressFamily IPv4).NlMtu`);
+  const edit = async value => {
+    await page.click('#main .acts button:text-matches("^(Змінити|Edit)$")');
+    await page.waitForSelector("#dialog input[name=mtu]", { state: "attached", timeout: 40000 });
+    await page.click("#dialog details summary");
+    check(id + ": the form shows the address", (await page.innerText("#dialog")).includes(ip), await page.innerText("#dialog"));
+    await page.fill("#dialog input[name=mtu]", value);
+    console.log(`::group::edit-${id.slice(3)}.jpg\n${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}\n::endgroup::`);
+    await page.click("#dialog .actions .primary");
+    await until(id + ": the change is on trial", async () => (await call("host")).vpn.vpns.some(v => v.id === id && v.on && v.trial > 0) && !(await page.$("#dialog[open]")));
+  };
+  try {
+    await edit("1333");
+    await until(id + ": it is in use", () => mtu() === 1333);
+    await call("host/vpnconfirm", { id, enabled: false });
+    await until(id + ": it is undone", () => mtu() !== 1333);
+    await edit("1344");
+    await call("host/vpnconfirm", { id, enabled: true });
+    await sleep(3000);
+    check(id + ": it is kept", mtu() === 1344 && !(await call("host")).vpn.vpns.some(v => v.trial > 0), String(mtu()));
+  } catch (e) { check(id + ": the form", false, e.message); await page.keyboard.press("Escape"); }
+}
 await call("host/vpnremove", { id: "wg:nm-added" });
-await until("WireGuard is deleted", async () => !(await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added") && !ps("Get-ChildItem 'C:\\Program Files\\WireGuard\\Data\\Configurations' -Filter nm-added*"));
+await until("WireGuard is deleted", async () => !(await call("host")).vpn.vpns.some(v => v.id === "wg:nm-added") && !ps("Get-ChildItem 'C:\\Program Files\\Network_Mesh\\WireGuard' -Filter nm-added*"));
 await until("its adapter is gone", () => !ps("ipconfig").includes("10.71.0.1") || (console.log(ps("ipconfig; Get-CimInstance Win32_Service -Filter \"Name like 'WireGuard%'\" | Format-List Name,State,ProcessId,PathName")), false));
 const wrong = await call("host/vpnimport", { name: "nm-wrong", text: "[Interface]\nPrivateKey = no\n" }).catch(e => e.message);
 check("wrong settings are refused", /vpn_file/.test(wrong), JSON.stringify(wrong));

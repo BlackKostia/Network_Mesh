@@ -21,6 +21,7 @@ The program has no accounts, advertising or usage statistics of its own, and its
 - **Your router and the devices at home.** Only if you add your router, or press “Find nearby”. Nothing of it leaves your network.
 - **Updates.** The installed program asks GitHub for the latest release. This can be turned off in the settings.
 - **The Wintun driver.** On Windows, the first feature that needs a network adapter downloads it from [wintun.net](https://www.wintun.net) and compares its checksum.
+- **The WireGuard driver.** On Windows, the first WireGuard network that is added downloads it from [wireguard.com](https://download.wireguard.com/wireguard-nt/) and compares its checksum.
 - **WebView2.** If Windows does not have it, the installer gets it from Microsoft.
 
 ## Changes to the system

@@ -4,18 +4,88 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
-// On Windows the settings stay in the programs' own windows: WireGuard encrypts
-// its files, and OpenVPN has only text files.
+// Program is the installed program, which does the administrator's part. Tests
+// are another one.
+var Program = os.Executable
 
-func Get(string) (Settings, error) { return Settings{}, errUnknown }
-func Secrets(string) (Keys, error) { return Keys{}, errUnknown }
-func Save(Settings) error          { return errUnknown }
-func Trial(string) int             { return 0 }
-func Keep(string)                  {}
-func Undo(string) error            { return nil }
-func UndoAll()                     {}
+func ask(id string, o order) (answer, error) {
+	if m, _ := split(id); m != "wg" {
+		return answer{}, errUnknown
+	}
+	s, err := begun(id)
+	if err != nil {
+		return answer{}, err
+	}
+	return s.ask(id, o)
+}
+
+// Get reads the settings of a WireGuard connection. The administrator has to
+// allow it, once for as long as the user works on them.
+func Get(id string) (Settings, error) {
+	a, err := ask(id, order{Do: "get"})
+	if err != nil || a.Settings == nil {
+		return Settings{}, err
+	}
+	return *a.Settings, nil
+}
+
+// Secrets reads its keys.
+func Secrets(id string) (Keys, error) {
+	a, err := ask(id, order{Do: "keys"})
+	if err != nil || a.Keys == nil {
+		return Keys{}, err
+	}
+	return *a.Keys, nil
+}
+
+// Save changes a connection. If it is running, it starts again, and the change
+// becomes a trial.
+func Save(s Settings) error {
+	_, err := ask(s.ID, order{Do: "save", Settings: &s})
+	return err
+}
+
+// Trial returns the seconds that are left to confirm a change, or 0.
+func Trial(id string) int {
+	s := sessionOf(id)
+	if s == nil {
+		return 0
+	}
+	if ends := s.ends.Load(); ends != 0 {
+		return max(0, int(time.Until(time.Unix(0, ends)).Seconds()))
+	}
+	return 0
+}
+
+// Keep confirms a change.
+func Keep(id string) {
+	if s := sessionOf(id); s != nil {
+		s.ask(id, order{Do: "keep"})
+	}
+}
+
+// Undo brings back the settings from before a change that is not confirmed.
+func Undo(id string) error {
+	s := sessionOf(id)
+	if s == nil {
+		return nil // the service has done it
+	}
+	_, err := s.ask(id, order{Do: "undo"})
+	return err
+}
+
+// UndoAll is for the end of the program. The service undoes what is on trial as
+// soon as nobody is there.
+func UndoAll() {
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
+	for _, s := range sessions {
+		s.conn.Close()
+	}
+}
 
 // Open shows the settings of a connection in another window.
 func Open(id string) error {

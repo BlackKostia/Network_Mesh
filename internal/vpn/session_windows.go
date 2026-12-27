@@ -1,0 +1,407 @@
+package vpn
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/tailscale/go-winio"
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/elevate"
+	"network-mesh/internal/steer"
+)
+
+// The settings of WireGuard hold keys, so Windows shows them to nobody but the
+// system. For a change, the administrator starts a service that lives only as
+// long as the user edits one connection. It reads and writes that connection
+// and no other, and brings the old settings back if nobody confirms the new
+// ones or if the app is gone. So one confirmation is enough for all of it.
+//
+// The two talk through a pipe with a name that nobody can guess, which the app
+// opens for its user and the system.
+
+const (
+	editPipe = `\\.\pipe\NetworkMeshEdit-`
+	editIdle = 10 * time.Minute
+)
+
+var pipeRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+type order struct {
+	Do       string    `json:"do"` // get, keys, save, keep or undo
+	Settings *Settings `json:"settings,omitempty"`
+}
+
+type answer struct {
+	Error    string    `json:"error,omitempty"`
+	Code     string    `json:"code,omitempty"`
+	Detail   string    `json:"detail,omitempty"`
+	Settings *Settings `json:"settings,omitempty"`
+	Keys     *Keys     `json:"keys,omitempty"`
+	Trial    float64   `json:"trial,omitempty"` // the seconds until a change that nobody confirms is undone
+}
+
+func (a *answer) fail(err error) {
+	a.Error = err.Error()
+	var ce *config.Error
+	if errors.As(coded(err), &ce) {
+		a.Code, a.Detail = ce.Code, ce.Detail
+	}
+}
+
+func (a answer) err() error {
+	switch {
+	case a.Code != "":
+		return &config.Error{Code: a.Code, Detail: a.Detail}
+	case a.Error != "":
+		return errors.New(a.Error)
+	}
+	return nil
+}
+
+// ours reports whether a program from this program's folder, which only
+// administrators can change, is at the other end of a pipe.
+func ours(c net.Conn, find func(windows.Handle, *uint32) error) bool {
+	p, ok := c.(interface{ Fd() uintptr })
+	if !ok {
+		return false
+	}
+	var pid uint32
+	if find(windows.Handle(p.Fd()), &pid) != nil {
+		return false
+	}
+	own, err := os.Executable()
+	return err == nil && strings.EqualFold(filepath.Dir(steer.Path(pid)), filepath.Dir(steer.Real(own)))
+}
+
+// session is the app's end.
+type session struct {
+	mu   sync.Mutex // one question at a time
+	conn net.Conn
+	in   *json.Decoder
+	used time.Time
+	dead bool
+	ends atomic.Int64 // when a change on trial is undone, 0 if there is none
+}
+
+var (
+	openMu    sync.Mutex // Windows asks about one thing at a time
+	sessionMu sync.Mutex
+	sessions  = map[string]*session{}
+)
+
+func sessionOf(id string) *session {
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
+	return sessions[id]
+}
+
+func drop(id string, s *session) {
+	s.dead = true
+	s.ends.Store(0)
+	s.conn.Close()
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
+	if sessions[id] == s {
+		delete(sessions, id)
+	}
+}
+
+// begun returns the session for a connection. If there is none, the
+// administrator has to allow it.
+func begun(id string) (*session, error) {
+	openMu.Lock()
+	defer openMu.Unlock()
+	if s := sessionOf(id); s != nil {
+		s.mu.Lock()
+		// The service ends by itself a little later.
+		fresh := !s.dead && time.Since(s.used) < editIdle-time.Minute
+		if !fresh && !s.dead {
+			drop(id, s)
+		}
+		s.mu.Unlock()
+		if fresh {
+			return s, nil
+		}
+	}
+	exe, err := Program()
+	if err != nil {
+		return nil, err
+	}
+	me, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	b := make([]byte, 16)
+	rand.Read(b) // never fails
+	pipe := hex.EncodeToString(b)
+	ln, err := winio.ListenPipe(editPipe+pipe, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;SY)(A;;GA;;;" + me.User.Sid.String() + ")"})
+	if err != nil {
+		return nil, err
+	}
+	defer ln.Close()
+	got := make(chan net.Conn, 1)
+	go func() {
+		defer close(got)
+		if c, err := ln.Accept(); err == nil {
+			got <- c
+		}
+	}()
+	if _, err := elevate.Run(exe, "helper", "vpn", "edit", id, pipe); err != nil {
+		return nil, err
+	}
+	var c net.Conn
+	select {
+	case c = <-got:
+	case <-time.After(20 * time.Second):
+		ln.Close()
+		c = <-got // it may have come just now
+	}
+	if c == nil {
+		return nil, &config.Error{Code: "vpn_session"}
+	}
+	if !ours(c, windows.GetNamedPipeClientProcessId) {
+		c.Close()
+		return nil, &config.Error{Code: "vpn_session"}
+	}
+	s := &session{conn: c, in: json.NewDecoder(c), used: time.Now()}
+	sessionMu.Lock()
+	sessions[id] = s
+	sessionMu.Unlock()
+	return s, nil
+}
+
+func (s *session) ask(id string, o order) (a answer, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dead {
+		return a, &config.Error{Code: "vpn_session"}
+	}
+	s.conn.SetDeadline(time.Now().Add(4 * time.Minute)) // two restarts of a tunnel
+	if err = json.NewEncoder(s.conn).Encode(o); err == nil {
+		err = s.in.Decode(&a)
+	}
+	if err != nil {
+		log.Printf("changing a VPN: %v", err)
+		drop(id, s)
+		return a, &config.Error{Code: "vpn_session"}
+	}
+	s.used = time.Now()
+	s.ends.Store(0)
+	if a.Trial > 0 {
+		s.ends.Store(time.Now().Add(time.Duration(a.Trial * float64(time.Second))).UnixNano())
+	}
+	return a, a.err()
+}
+
+// editing is a session's other end, which runs as the system.
+type editing struct {
+	name, pipe string
+	before     string // the settings that surely worked, while a change is on trial
+	trial      *time.Timer
+	ends       time.Time
+	shutdown   bool // of the computer: too late to start anything
+}
+
+// openEditing is the administrator's part: it starts the service.
+func openEditing(id, pipe string) error {
+	m, name := split(id)
+	if m != "wg" || !nameRE.MatchString(name) || !pipeRE.MatchString(pipe) || wireguardFile(name) == "" {
+		return errUnknown
+	}
+	exe, err := installed()
+	if err != nil {
+		return err
+	}
+	sm, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer sm.Disconnect()
+	service := editService + name
+	if there, _ := state(service); there { // of an app that is gone
+		if err := errors.Join(switchService(service, false), deleteService(service)); err != nil && !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			return err
+		}
+		awaitGone(service)
+	}
+	s, err := sm.CreateService(service, exe, mgr.Config{DisplayName: "Network_Mesh settings of " + name, StartType: mgr.StartManual}, "vpnservice", "edit", name, pipe)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	// Windows removes it once it has ended.
+	return errors.Join(s.Start(), s.Delete())
+}
+
+func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
+	st <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	defer func() {
+		st <- svc.Status{State: svc.StopPending, WaitHint: 90000}
+		e.undo() // nobody can confirm any more
+	}()
+	wait := 10 * time.Second
+	c, err := winio.DialPipe(editPipe+e.pipe, &wait)
+	if err != nil {
+		return false, 1
+	}
+	defer c.Close()
+	if !ours(c, windows.GetNamedPipeServerProcessId) {
+		return false, 1
+	}
+	orders, quit := make(chan order), make(chan struct{})
+	defer close(quit)
+	go func() {
+		defer close(orders)
+		for in := json.NewDecoder(c); ; {
+			var o order
+			if in.Decode(&o) != nil {
+				return
+			}
+			select {
+			case orders <- o:
+			case <-quit:
+				return
+			}
+		}
+	}()
+	e.trial = time.NewTimer(time.Hour)
+	e.trial.Stop()
+	idle := time.NewTimer(editIdle)
+	for {
+		select {
+		case o, ok := <-orders:
+			if !ok {
+				return false, 0
+			}
+			a := e.obey(o)
+			c.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if json.NewEncoder(c).Encode(a) != nil {
+				return false, 0
+			}
+			idle.Reset(editIdle)
+		case <-e.trial.C:
+			e.undo()
+		case <-idle.C:
+			return false, 0
+		case r := <-req:
+			switch r.Cmd {
+			case svc.Interrogate:
+				st <- r.CurrentStatus
+			case svc.Stop, svc.Shutdown:
+				e.shutdown = r.Cmd == svc.Shutdown
+				return false, 0
+			}
+		}
+	}
+}
+
+func (e *editing) obey(o order) (a answer) {
+	text, err := readWireGuard(e.name)
+	if err == nil {
+		switch o.Do {
+		case "get":
+			var s Settings
+			s, err = settingsOf(e.name, text)
+			a.Settings = &s
+		case "keys":
+			var k Keys
+			k, err = keysOf(e.name, text)
+			a.Keys = &k
+		case "save":
+			if o.Settings == nil {
+				err = errUnknown
+				break
+			}
+			err = e.save(text, *o.Settings)
+		case "keep":
+			e.trial.Stop()
+			e.before = ""
+		case "undo":
+			err = e.undo()
+		default:
+			err = errUnknown
+		}
+	}
+	if err != nil {
+		a = answer{}
+		a.fail(err)
+	}
+	if e.before != "" {
+		a.Trial = max(0.1, time.Until(e.ends).Seconds())
+	}
+	return a
+}
+
+// save changes the connection. If it is running, it starts again, and the
+// change becomes a trial.
+func (e *editing) save(text string, s Settings) error {
+	after, err := changed(e.name, text, s)
+	if err != nil {
+		return err
+	}
+	if now, err := settingsOf(e.name, text); err == nil {
+		if same, err := changed(e.name, text, now); err == nil && same == after {
+			return nil
+		}
+	}
+	if err := writeWireGuard(e.name, after); err != nil {
+		return err
+	}
+	if _, on := state(serviceOf(e.name)); !on {
+		return nil
+	}
+	if e.before == "" {
+		e.before = text
+	}
+	if err := restartWireGuard(e.name); err != nil {
+		return &config.Error{Code: "vpn_reverted", Detail: errors.Join(err, e.restore(true)).Error()}
+	}
+	e.trial.Reset(TrialSeconds * time.Second)
+	e.ends = time.Now().Add(TrialSeconds * time.Second)
+	return nil
+}
+
+// undo brings back the settings from before a change that is not confirmed.
+func (e *editing) undo() error {
+	if e.before == "" {
+		return nil
+	}
+	e.trial.Stop()
+	there, _ := state(serviceOf(e.name)) // or the user has turned it off meanwhile
+	return e.restore(there && !e.shutdown)
+}
+
+func (e *editing) restore(on bool) error {
+	before := e.before
+	e.before = ""
+	now, err := readWireGuard(e.name)
+	if err != nil {
+		return err // it is deleted
+	}
+	// This may have changed on its own, see SetOnly.
+	if s, err := settingsOf(e.name, now); err == nil {
+		before = onlyWireGuard(before, !s.WireGuard.PeerRoutes)
+	}
+	if err := writeWireGuard(e.name, before); err != nil || !on {
+		return err
+	}
+	if there, _ := state(serviceOf(e.name)); there {
+		return restartWireGuard(e.name)
+	}
+	return startWireGuard(e.name)
+}

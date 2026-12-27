@@ -2,7 +2,6 @@ package vpn
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
-	"golang.zx2c4.com/wireguard/windows/conf/dpapi"
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
@@ -26,7 +24,7 @@ func SetOnly(exe, id string, on bool) error {
 	switch m {
 	case "wg":
 		_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "only", false: "whole"}[on], id)
-		return err
+		return coded(err)
 	case "ovpn":
 		file, ok := openvpnFiles()[name]
 		if !ok {
@@ -71,34 +69,27 @@ func onlyHelper(name string, on bool) error {
 	if !nameRE.MatchString(name) || wireguardFile(name) == "" {
 		return errUnknown
 	}
-	if err := asSystem(name, on); err != nil {
+	if err := asSystem(name, map[bool]string{true: "only", false: "whole"}[on]); err != nil {
 		return err
 	}
-	names := slices.DeleteFunc(registered(onlyValue), func(n string) bool { return n == name })
-	if on {
-		names = append(names, name)
+	if !isOwned(name) {
+		names := slices.DeleteFunc(registered(onlyValue), func(n string) bool { return n == name })
+		if on {
+			names = append(names, name)
+		}
+		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			return err
+		}
+		defer k.Close()
+		if err := k.SetStringsValue(onlyValue, names); err != nil {
+			return err
+		}
 	}
-	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	if err := k.SetStringsValue(onlyValue, names); err != nil {
-		return err
-	}
-	if _, runs := state(wgService + name); !runs {
+	if _, runs := state(serviceOf(name)); !runs {
 		return nil
 	}
-	if err := stopWireGuard(name); err != nil {
-		return err
-	}
-	for range 40 { // Windows removes the service a little later
-		if there, _ := state(wgService + name); !there {
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	return run(programFiles("WireGuard", "wireguard.exe"), "/installtunnelservice", wireguardFile(name))
+	return restartWireGuard(name)
 }
 
 const (
@@ -108,7 +99,7 @@ const (
 
 // asSystem has the system's own account change the file, which WireGuard
 // encrypts for that account. A service that lives for a moment does it.
-func asSystem(name string, on bool) error {
+func asSystem(name, how string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -130,7 +121,7 @@ func asSystem(name string, on bool) error {
 		old.Close()
 		time.Sleep(time.Second)
 	}
-	s, err := m.CreateService(systemService, exe, mgr.Config{DisplayName: "Network_Mesh settings of a VPN", StartType: mgr.StartManual}, "vpnservice", name, fmt.Sprint(on))
+	s, err := m.CreateService(systemService, exe, mgr.Config{DisplayName: "Network_Mesh settings of a VPN", StartType: mgr.StartManual}, "vpnservice", name, how)
 	if err != nil {
 		return err
 	}
@@ -151,23 +142,23 @@ func asSystem(name string, on bool) error {
 	return windows.ERROR_TIMEOUT
 }
 
-// RunService is that service.
+// RunService is that service, or the one of a session.
 func RunService(args []string) error {
-	if len(args) != 2 {
-		return errUnknown
+	switch {
+	case len(args) == 2:
+		return svc.Run(systemService, rewriter{args[0], args[1]})
+	case len(args) == 3 && args[0] == "edit" && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
+		return svc.Run(editService+args[1], &editing{name: args[1], pipe: args[2]})
 	}
-	return svc.Run(systemService, rewriter{args[0], args[1] == "true"})
+	return errUnknown
 }
 
-type rewriter struct {
-	name string
-	on   bool
-}
+type rewriter struct{ name, how string }
 
 func (r rewriter) Execute(_ []string, _ <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.Running}
 	said := ""
-	if err := rewrite(r.name, r.on); err != nil {
+	if err := rewrite(r.name, r.how); err != nil {
 		said = err.Error()
 	}
 	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY); err == nil {
@@ -177,40 +168,28 @@ func (r rewriter) Execute(_ []string, _ <-chan svc.ChangeRequest, st chan<- svc.
 	return false, 0
 }
 
-func rewrite(name string, on bool) error {
+// rewrite changes the file of a connection: "only" and "whole" are for SetOnly,
+// and "seal" encrypts a new one.
+func rewrite(name, how string) error {
 	if !nameRE.MatchString(name) {
 		return errUnknown
 	}
-	file := wireguardFile(name)
-	b, err := os.ReadFile(file)
+	text, err := readWireGuard(name)
 	if err != nil {
 		return err
 	}
-	secret := filepath.Ext(file) == ".dpapi"
-	if secret {
-		if b, err = dpapi.Decrypt(b, name); err != nil {
-			return err
-		}
+	if how != "seal" {
+		text = onlyWireGuard(text, how == "only")
 	}
-	text := onlyWireGuard(string(b), on)
-	if err := checkWireGuard(name, text); err != nil {
+	if err := writeWireGuard(name, text); err != nil || how == "seal" || !isOwned(name) {
 		return err
 	}
-	b = []byte(text)
-	if secret {
-		if b, err = dpapi.Encrypt(b, name); err != nil {
-			return err
-		}
+	mark := filepath.Join(ownDir(), name+onlyMark)
+	if how == "only" {
+		return os.WriteFile(mark, nil, 0o600)
 	}
-	// The new file takes the place of the old one only when it is complete.
-	next := filepath.Join(filepath.Dir(file), name+".new")
-	defer os.Remove(next)
-	err = errors.Join(os.WriteFile(next, nil, 0o600), onlyAdmins(next))
-	if err == nil {
-		err = os.WriteFile(next, b, 0o600)
-	}
-	if err != nil {
+	if err := os.Remove(mark); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return os.Rename(next, file)
+	return nil
 }

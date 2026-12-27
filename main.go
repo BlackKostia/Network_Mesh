@@ -124,8 +124,10 @@ func main() {
 		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
-	case "vpnservice": // for a moment, see vpn.SetOnly
+	case "vpnservice": // for a moment, see vpn.SetOnly and vpn.Get
 		err = vpn.RunService(flag.Args()[1:])
+	case "vpntunnel": // started by Windows, one WireGuard connection
+		err = vpn.RunTunnel(flag.Arg(1))
 	case "run":
 		err = runProgram(*dir, flag.Args()[1:])
 	case "url":
@@ -156,7 +158,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "vpntunnel" {
 		showError(err.Error())
 	}
 	os.Exit(1)

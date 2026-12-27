@@ -169,7 +169,7 @@ async function saveVPN(x, change) {
   const s = await api("host/vpnget", { id: x.id });
   change(s);
   await api("host/vpnsave", s);
-  loadVPN(x);
+  await loadVPN(x);
   showNetwork(x.id);
 }
 
