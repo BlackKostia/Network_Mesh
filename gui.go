@@ -64,6 +64,7 @@ type window struct {
 	mu       sync.Mutex // held while the backend is being replaced
 	closed   bool
 	browser  atomic.Bool // the system uses our proxy settings
+	sizeMu   sync.Mutex  // held while window.json changes
 	proxyMu  sync.Mutex  // held while the proxy settings of the system change
 	vpns     atomic.Pointer[vpn.List]
 	locked   atomic.Pointer[api.Lock]
@@ -106,7 +107,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenURL: func(u string) { runtime.BrowserOpenURL(w.ctx, u) },
 		Info: func() api.Info {
 			return api.Info{
-				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), CanServ: w.canServe,
+				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), Dark: systemDark(), Round: ownCorners(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				CanProxy: w.canProxy, Browser: w.browser.Load(),
 				VPN: w.vpnList(), Lock: w.locked.Load(), Update: w.updateInfo(), Programs: w.programsInfo(),
@@ -119,6 +120,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				w.hideMini()
 			}
 		},
+		Theme: w.setTheme,
 		Stay: func(hide bool) {
 			w.asked.Store(0)
 			if hide {
@@ -155,6 +157,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Permit:        w.permit,
 	})
 	nameWindows()
+	roundCorners(size.Dark)
 	err = wails.Run(&options.App{
 		Title:             "Network_Mesh",
 		Width:             size.Width,
@@ -164,7 +167,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		StartHidden:       hidden,
 		WindowStartState:  size.state(),
 		HideWindowOnClose: closeHides,
-		BackgroundColour:  options.NewRGB(244, 245, 243),
+		BackgroundColour:  paper(size.Dark),
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               appID,
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { w.show() },
@@ -173,6 +176,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		// This runs only after the single-instance check has passed.
 		OnStartup: func(ctx context.Context) {
 			w.ctx = ctx
+			applyTheme(ctx, size.Theme, size.Dark)
 			go w.supervise()
 			if w.canProxy {
 				go w.syncBrowser()
@@ -498,6 +502,9 @@ type windowSize struct {
 	Width  int  `json:"width"`
 	Height int  `json:"height"`
 	Max    bool `json:"max"`
+	// How the page looked last, so that the next window opens in these colors.
+	Theme string `json:"theme,omitempty"`
+	Dark  bool   `json:"dark,omitempty"`
 }
 
 func sizeFile(dir string) string { return filepath.Join(dir, "window.json") }
@@ -524,6 +531,8 @@ func (w *window) saveSize() {
 	if w.mini.Load() || w.maximise.Load() {
 		return
 	}
+	w.sizeMu.Lock()
+	defer w.sizeMu.Unlock()
 	s := loadSize(w.target.Dir)
 	switch {
 	case runtime.WindowIsMinimised(w.ctx), runtime.WindowIsFullscreen(w.ctx):

@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
@@ -56,6 +57,11 @@ class MainActivity : ComponentActivity() {
         finish(JSONObject().put("ok", it.contents?.let { t -> JSONObject().put("name", "").put("text", t) } ?: JSONObject.NULL))
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Look.own(base)?.let { applyOverrideConfiguration(it) }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -85,7 +91,10 @@ class MainActivity : ComponentActivity() {
                 web.evaluateJavascript("typeof goBack === 'function' && goBack()") { if (it != "true") finish() }
             }
         })
-        web.loadUrl("$HOME/index.html")
+        // After a choice of the colors the page is back where that was.
+        val back = System.currentTimeMillis() - lookChosen in 0..5_000
+        lookChosen = 0
+        web.loadUrl("$HOME/index.html?theme=${Look.chosen(this)}&dark=${Look.isDark(this)}" + if (back) "&tab=more" else "")
         if (saved == null) opened(intent)
     }
 
@@ -267,6 +276,11 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent.createChooser(i, null))
                 done()
             }
+            "theme" -> {
+                lookChosen = System.currentTimeMillis()
+                done()
+                Look.choose(this, args.getString("theme"))
+            }
             "icon" -> answer(id, JSONObject().put("ok", addIcon()).toString())
             "update" -> {
                 val act = args.optString("act")
@@ -344,5 +358,6 @@ class MainActivity : ComponentActivity() {
         const val UPDATE = "update"
         private const val HOME = "https://network-mesh.invalid"
         private const val MAX_FILE = 256 * 1024
+        private var lookChosen = 0L
     }
 }
