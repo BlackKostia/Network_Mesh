@@ -10,6 +10,7 @@ import (
 	"fyne.io/systray"
 
 	"network-mesh/internal/engine"
+	"network-mesh/internal/lang"
 	"network-mesh/internal/vpn"
 )
 
@@ -17,11 +18,6 @@ const (
 	trayNetworks = 20 // menu entries prepared for networks
 	trayModes    = 12 // and for modes
 )
-
-var trayText = map[string]map[string]string{
-	"uk": {"open": "Відкрити", "mini": "Швидке вікно", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d"},
-	"en": {"open": "Open", "mini": "Quick window", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d"},
-}
 
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
@@ -47,8 +43,9 @@ type trayNet struct {
 }
 
 func trayMenu(w *window) {
-	open := systray.AddMenuItem(trayText["uk"]["open"], "")
-	mini := systray.AddMenuItem(trayText["uk"]["mini"], "")
+	text := trayText[lang.System()] // until the engine answers
+	open := systray.AddMenuItem(text["open"], "")
+	mini := systray.AddMenuItem(text["mini"], "")
 	systray.AddSeparator()
 	clicks := make(chan int)
 	var nets [trayNetworks]netItem
@@ -74,7 +71,7 @@ func trayMenu(w *window) {
 		}()
 	}
 	systray.AddSeparator()
-	quit := systray.AddMenuItem(trayText["uk"]["quit"], "")
+	quit := systray.AddMenuItem(text["quit"], "")
 
 	last, look := "", lookOn
 	update := func() {
@@ -87,7 +84,7 @@ func trayMenu(w *window) {
 			look = next
 			showLook(look)
 		}
-		text := trayText[s.Settings.Language]
+		text = trayText[s.Settings.Language]
 		on, fixed, key := 0, 0, s.Settings.Language
 		var list []trayNet
 		for _, p := range s.Profiles {

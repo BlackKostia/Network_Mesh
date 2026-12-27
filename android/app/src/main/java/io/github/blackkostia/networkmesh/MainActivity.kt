@@ -258,6 +258,10 @@ class MainActivity : ComponentActivity() {
             }
             "links" -> (application as App).ownLinks { answer(id, JSONObject().put("ok", it).toString()) }
             "settings" -> {
+                if (args.optString("page") == "language" && Build.VERSION.SDK_INT >= 33) {
+                    startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    return done()
+                }
                 startActivity(Intent(when (args.optString("page")) {
                     "vpn" -> Settings.ACTION_VPN_SETTINGS
                     "wifi" -> Settings.ACTION_WIFI_SETTINGS

@@ -1,6 +1,7 @@
 'use strict';
-// Every text of the phone's pages: Ukrainian and English.
+// Every text of the phone's pages, in the order of LANGS below: Ukrainian, English.
 const TEXT = {
+  lang: ['Мова', 'Language'], language: ['Українська', 'English'], units: ['Б КБ МБ ГБ ТБ', 'B KB MB GB TB'],
   networks: ['Мережі', 'Networks'], devices: ['Пристрої', 'Devices'], internet: ['Інтернет', 'Internet'], more: ['Ще', 'More'],
   back: ['Назад', 'Back'], add: ['Додати', 'Add'], save: ['Зберегти', 'Save'], cancel: ['Скасувати', 'Cancel'], remove: ['Видалити', 'Remove'],
   close: ['Закрити', 'Close'], copy: ['Копіювати', 'Copy'], copied: ['Скопійовано', 'Copied'], share: ['Поділитися', 'Share'], edit: ['Змінити', 'Edit'],
@@ -151,9 +152,12 @@ const HELP = [
     ['The devices in your Wi-Fi stay within reach. If they are not visible, turn "Block connections without VPN" off in the settings of Android.']],
 ];
 
-const LANG = navigator.language.startsWith('uk') ? 0 : 1;
-document.documentElement.lang = LANG ? 'en' : 'uk';
+// LANGS are the languages in the order of the texts above. The phone chooses:
+// the first of its languages that is here, or English.
+const LANGS = ['uk', 'en'], EN = 1;
+const LANG = navigator.languages.map((l) => LANGS.indexOf(l.toLowerCase().split('-')[0])).find((i) => i >= 0) ?? EN;
+document.documentElement.lang = LANGS[LANG];
 function t(key, v) {
   const x = TEXT[key];
-  return (x ? x[LANG] : key).replace(/\{(\w+)\}/g, (m, k) => v && v[k] != null ? v[k] : '');
+  return (x ? x[LANG] ?? x[EN] : key).replace(/\{(\w+)\}/g, (m, k) => v && v[k] != null ? v[k] : '');
 }

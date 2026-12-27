@@ -190,10 +190,10 @@ function copyRow(label, value) {
     h('button.icon', { 'aria-label': t('copy') + ': ' + label, onclick: () => ask('phone.copy', { text: value }).then(() => toast(t('copied')), oops) }, icon('copy')));
 }
 function size(n) {
-  const units = LANG ? ['B', 'KB', 'MB', 'GB', 'TB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const units = t('units').split(' ');
   let i = 0;
   while (n >= 1000 && i < 4) { n /= 1000; i++; }
-  return (i && n < 10 ? n.toFixed(1) : Math.round(n)).toLocaleString(LANG ? 'en' : 'uk') + '\u00a0' + units[i];
+  return (i && n < 10 ? n.toFixed(1) : Math.round(n)).toLocaleString(LANGS[LANG]) + '\u00a0' + units[i];
 }
 
 // ---- Networks
@@ -661,9 +661,11 @@ function chooseWay(a) {
 function more() {
   return [
     h('.card', {},
-      link(t('help'), '', () => push({ title: () => t('help'), draw: () => HELP.map((x) => h('.card', {}, h('.pad.text', {}, h('h3', {}, x[LANG]), x[2 + LANG].map((p) => h('p', {}, p))))) })),
+      link(t('help'), '', () => push({ title: () => t('help'), draw: () => HELP.map((x) => h('.card', {}, h('.pad.text', {}, h('h3', {}, x[LANG]), x[LANGS.length + LANG].map((p) => h('p', {}, p))))) })),
       link(t('always'), t('always_sub'), () => ask('phone.settings', { page: 'vpn' }).catch(oops)),
       link(t('icon_add'), t('icon_sub'), async () => { if (await ask('phone.icon').catch(oops) === false) toast(t('icon_no')); }),
+      // Only Android 13 and later let the user choose a language for one app.
+      +(navigator.userAgent.match(/Android (\d+)/) || [])[1] >= 13 && link(t('lang'), t('language'), () => ask('phone.settings', { page: 'language' }).catch(oops)),
       link(t('look'), t('look_' + look), chooseLook),
       link(t('updates'), up && (up.found ? t('up_new', { a: up.found.version }) : t('up_yours') + ': ' + up.version), openUpdates),
       link(t('up_what'), t('up_what_sub'), openChanges),
@@ -739,10 +741,12 @@ function readChanges(text) {
   }
   return out;
 }
-// readNotes reads the notes of one release, which are in both languages.
+// readNotes reads the notes of one release: they begin in Ukrainian, and each
+// other language has its name above.
 function readNotes(notes) {
-  const [uk, en] = notes.split(/^## English\s*$/m);
-  const text = LANG && en || uk;
+  const [uk, ...more] = notes.split(/^## (.+?)\s*$/m);
+  const part = (name) => more[more.indexOf(name) + 1];
+  const text = LANGS[LANG] === 'uk' ? uk : more.includes(t('language')) ? part(t('language')) : part('English') || uk;
   const [v] = readChanges('## \n' + text);
   return v.changes.length ? v.changes : text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim());
 }

@@ -10,6 +10,9 @@
 - Windows asks for permission only once, when the program is installed or updated. After that, networks, rules for programs, “No internet without a VPN” and updates work without questions. A confirmation remains where it protects you: to show WireGuard keys, to remove a network of another program, to turn on remote desktop, to turn on work before anyone logs in. Other programs that run in your name can now change networks through Network_Mesh without a question too. To have Windows ask each time, turn that on in “Settings”
 - Windows: when you change the server or other lines of an OpenVPN network, the saved password is forgotten, and the program asks for it again
 - Windows: a WireGuard network that was added in the program comes on more reliably right after it was turned off or changed, also on computers with ARM
+- The program is fully bilingual, and a new language is now easy to add. At its first start it speaks the language of your system (it used to be always Ukrainian), and it writes dates and times as in your country.
+- The user manual on the site is now in English too, with pictures of the English program.
+- Android: from Android 13 on, you can choose the language of the app apart from that of the phone: "More", "Language".
 - Windows: WireGuard networks that already run as a service are listed in "Networks" at once, without "Find all". So are those whose file is not in the folder of the WireGuard program: you can turn them on and off and lead bridges and programs through them
 - Windows: if the same WireGuard network runs twice, the program warns you and lets you keep it only in Network_Mesh
 - Windows: you can see when a WireGuard network is connected but nothing has come from it yet

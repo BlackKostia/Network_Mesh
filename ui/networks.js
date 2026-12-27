@@ -240,7 +240,7 @@ function networkDetails(n) {
       who ? fact(who.user ? "account" : "nw_server", who.user || (who.controlURL || "").replace(/^https?:\/\//, "") || "tailscale.com")
         : n.computer ? fact("nw_router", gate ? gate.ip : "–") : fact("nw_server", server(s) || "–"),
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
-      who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(state.settings.language) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
+      who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(region()) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
     autoRow(n),
     contents(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),

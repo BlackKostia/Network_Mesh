@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network_Mesh user manual</title>
+<meta name="description" content="How to install Network_Mesh, connect your networks, open a device, send a file, give somebody access and turn off the children's internet at night. Step by step, with pictures of the windows.">
+<meta property="og:title" content="Network_Mesh user manual">
+<meta property="og:description" content="Step by step, with pictures of the windows.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/manual/">
+<meta property="og:image" content="https://blackkostia.github.io/Network_Mesh/img/poster.en.jpg">
+<link rel="canonical" href="https://blackkostia.github.io/Network_Mesh/manual/">
+<link rel="alternate" hreflang="uk" href="https://blackkostia.github.io/Network_Mesh/uk/manual/">
+<link rel="alternate" hreflang="en" href="https://blackkostia.github.io/Network_Mesh/manual/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a href="../#install">Install</a>
+    <a href="../try/?lang=en">Try it in your browser</a>
+    <a href="../uk/manual/" lang="uk" hreflang="uk">Українською</a>
+  </header>
+  <h1>User manual</h1>
+  <p class="lead">Network_Mesh keeps several of your networks on at the same time: the one at home, the one at work, the one you share with friends. So a computer, a printer or a photo library far away opens as if it were next to you.</p>
+  <ul class="toc">
+    <li><a href="#install">Install the program</a></li>
+    <li><a href="#start">Connect your first network</a></li>
+    <li><a href="#window">What is in the window</a></li>
+    <li><a href="#devices">Open your device</a></li>
+    <li><a href="#desktop">Work on another computer</a></li>
+    <li><a href="#programs">A program through its own VPN</a></li>
+    <li><a href="#lock">No internet without a VPN</a></li>
+    <li><a href="#files">Send a file</a></li>
+    <li><a href="#share">Give somebody access</a></li>
+    <li><a href="#pause">Turn off the children's internet</a></li>
+    <li><a href="#daily">Modes and starting by itself</a></li>
+    <li><a href="#phone">Android phone</a></li>
+    <li><a href="#trouble">If something does not work</a></li>
+    <li><a href="#care">Update, move, remove</a></li>
+    <li><a href="#more">For the experienced</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+  <section id="install">
+    <h2>Install the program</h2>
+    <p>The files for all systems are on the <a href="../#install">download page</a>. The program is free, and there is no account to create.</p>
+    <table class="facts">
+      <tr><th>Windows 10 and 11</th><td>Download the file and run it. The program has no digital signature yet, so Windows may show a warning. Press “More info” in it, and then the button to run it that appears.</td></tr>
+      <tr><th>Linux</th><td>Copy the command from the download page, paste it into a terminal and press Enter. The program appears in the application menu.</td></tr>
+      <tr><th>macOS 13 or later</th><td>Open the downloaded file. The first time, macOS stops it. Go to “System Settings”, “Privacy &amp; Security”, press “Open Anyway” at the bottom and enter your password. When the system asks about devices on your local network, allow it.</td></tr>
+      <tr><th>Android 8 or later</th><td>Open the page on the phone, download the file and open it. The app is not in Google Play, so Android asks whether your browser may install apps. Then see <a href="#phone">“Android phone”</a>.</td></tr>
+    </table>
+    <p class="care">Download the program only from this site or from <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">BlackKostia/Network_Mesh on GitHub</a>.</p>
+  </section>
+
+  <section id="start">
+    <h2>Connect your first network</h2>
+    <p>Network_Mesh does not create a network of its own. It connects the ones that you already have or that somebody gave you: at work, among friends, from a VPN service. If you have none, the easiest start is a free <a href="https://tailscale.com/">Tailscale</a> account: install that program on two of your devices and sign in to the same account on both.</p>
+    <div class="part">
+      <div>
+        <h3>Three steps</h3>
+        <ol>
+          <li>Open the page <b>“Networks”</b> and press <b>“Add”</b>.</li>
+          <li>Choose what you got for connecting, and follow the window. The table below helps you choose.</li>
+          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“For all programs”</b>. Linux asks for the administrator's password once. Tailscale and Headscale need this, the other networks work at once.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> A green dot next to the name of the network, and “Everything works” on the page “Overview”.</p>
+        <p>Add further networks in the same way. You do not have to turn off the one before.</p>
+      </div>
+      <img src="../img/manual/add.en.webp" width="1240" height="1264" loading="lazy" alt="The window “Add network” with six choices: a Tailscale account, the address of a Headscale server, a ZeroTier network ID, a NetBird account, WireGuard settings, a settings file">
+    </div>
+    <h3>What to choose</h3>
+    <table class="facts">
+      <tr><th>A Tailscale account</th><td>“A Tailscale account”. Give the network a name, save it and press “Sign in with browser”.</td></tr>
+      <tr><th>A .conf or .ovpn file</th><td>“A settings file”. The program finds out whether it is WireGuard or OpenVPN, and asks for a user name and password if they are needed. Then turn on the switch next to the network.</td></tr>
+      <tr><th>Only keys or the address of a WireGuard server</th><td>“WireGuard settings”. The program makes a pair of keys for you. Copy the public key and send it to whoever runs the server.</td></tr>
+      <tr><th>A code of 16 characters</th><td>“A ZeroTier network ID”. After that, the owner of the network has to approve your computer.</td></tr>
+      <tr><th>A NetBird account or key</th><td>“A NetBird account or setup key”. With an ordinary account, leave the fields empty: the sign-in opens in the browser.</td></tr>
+      <tr><th>The address of a Headscale server</th><td>“The address of a Headscale server”. From there you sign in as with Tailscale.</td></tr>
+    </table>
+    <p>ZeroTier and NetBird also need their own programs on the computer, and OpenVPN on Linux sometimes needs an addition to the system. WireGuard needs nothing more, and neither does OpenVPN on Windows. Network_Mesh checks this itself. If something is missing, press “Download and install”, and after that you go on adding the network. On a Mac, the page of that program opens instead, and WireGuard and OpenVPN networks are added in their own apps and only turned on and off here.</p>
+    <p>Your home Wi-Fi and the networks that are already set up in the system appear in the list by themselves.</p>
+  </section>
+
+  <section id="window">
+    <h2>What is in the window</h2>
+    <p>The page “Overview” shows whether all is well. You can turn networks on and off here, and if something needs your attention, an explanation with a button appears at the top.</p>
+    <a class="large" href="../img/manual/overview.en.webp"><img class="whole" src="../img/manual/overview.en.webp" width="2000" height="1120" loading="lazy" alt="The page “Overview”: four networks that are on, access for programs, a bridge and two modes"></a>
+    <div class="part">
+      <div>
+        <h3>The pages on the left</h3>
+        <table class="facts">
+          <tr><th>Networks</th><td>Add, turn on or change a network</td></tr>
+          <tr><th>Devices</th><td>Everything you can reach, and your files</td></tr>
+          <tr><th>Apps and sites</th><td>How the programs of this computer get into the networks</td></tr>
+          <tr><th>Bridges</th><td>Access for other people</td></tr>
+          <tr><th>Statistics</th><td>Speed and amount of data</td></tr>
+          <tr><th>Diagnostics</th><td>Why something does not open</td></tr>
+        </table>
+        <h3>The colours of the dots</h3>
+        <p>Green: it works. Yellow: it waits for something. Red: an error. An empty ring: it is off. A round arrow next to the name means that the network comes up by itself after a restart.</p>
+        <h3>The quick window</h3>
+        <p>Click the icon of the program near the clock, and a small window with switches opens. On a Mac it is in the menu of the icon. To keep a favourite device there, press <b>“⋯”</b> next to it on the page “Devices” and choose <b>“Pin”</b>.</p>
+        <p>The question mark next to the title of a page opens the help about it. You choose the language of the program in “Settings”.</p>
+      </div>
+      <img src="../img/manual/quick.en.webp" width="760" height="1120" loading="lazy" alt="The quick window: networks with switches, the modes “Work” and “Home”, pinned devices">
+    </div>
+  </section>
+
+  <section id="devices">
+    <h2>Open your device</h2>
+    <p>The page “Devices” has the devices of all networks. Start typing a name in the search field, or choose a network.</p>
+    <a class="large" href="../img/manual/devices.en.webp"><img class="whole" src="../img/manual/devices.en.webp" width="2200" height="1280" loading="lazy" alt="The page “Devices” for the network “Home”: two computers, a phone, a photo library and a television that is off"></a>
+    <ol>
+      <li>Find the device and click its name or address to copy it.</li>
+      <li>Paste it where a program asks for an address: in the browser, in a game, in the settings of a printer.</li>
+    </ol>
+    <p>For example, a photo library that opens at home as <code>http://photos:5000</code> opens in the same way from another city while your network is on.</p>
+    <h3>The device is not in the list</h3>
+    <ul>
+      <li><b>It is in the same Wi-Fi.</b> Press “Find nearby” and wait up to 15 seconds. If it is a phone, turn its screen on first.</li>
+      <li><b>The phone is still not there.</b> Press “Find out why” below the list and enter the address from the Wi-Fi settings of the phone.</li>
+      <li><b>It is in a WireGuard, OpenVPN or ZeroTier network.</b> These networks do not tell who is in them. Ask the owner of the network for the address and press “Add device”.</li>
+    </ul>
+  </section>
+
+  <section id="desktop">
+    <h2>Work on another computer</h2>
+    <p>You can open the desktop of a Windows computer far away and work as if you were sitting at it. It has to be prepared once.</p>
+    <h3>On the computer that you will connect to</h3>
+    <ol>
+      <li>Open <b>“Settings”</b> in Network_Mesh and find <b>“Remote desktop”</b>.</li>
+      <li>Press <b>“Set up”</b>, read what will change, and confirm when Windows asks.</li>
+      <li>If there is a list “Open it from these networks too”, turn on your network in it.</li>
+      <li>Remember the user name that the program shows.</li>
+    </ol>
+    <h3>On the computer that you sit at</h3>
+    <ol>
+      <li>On the page “Devices”, press <b>“Connect”</b> next to the computer and choose the remote desktop.</li>
+      <li>Enter the user name and the password of the Windows account. A PIN will not do.</li>
+    </ol>
+    <p class="care">Windows Home does not let others connect to it, that takes Windows Pro. You can connect from Windows Home to other computers. On Linux install Remmina, and on a Mac the free Windows App.</p>
+  </section>
+
+  <section id="programs">
+    <h2>A program through its own VPN</h2>
+    <p>You can send only one program through a VPN, for example a browser for work, while the rest of the computer works as usual.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li>Turn on the network that you need.</li>
+          <li>On the page <b>“Apps and sites”</b>, press <b>“Add program”</b> and choose it from the list.</li>
+          <li>Choose a network. Below each name you see what will go through it: all internet of the program, or only the devices of that network.</li>
+          <li>Press <b>“Save and start”</b>.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> The program opens and goes through the chosen network. If the VPN drops, on Windows and Linux the program stays without a connection and does not go around it.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li><b>Windows.</b> The rule always holds, however you open the program. Beside a new program, press the button that gives the permission. Programs from Microsoft Store are not supported yet.</li>
+          <li><b>Linux.</b> Start the program from here or from the shortcut that Network_Mesh makes. Programs installed as a snap do not work this way, except browsers.</li>
+          <li><b>Mac.</b> It is reliable only for browsers, but not for Safari.</li>
+          <li><b>Browsers</b> have to be started from here on every system. They open separately, without your bookmarks and passwords.</li>
+        </ul>
+        <h3>Two VPNs at once on Windows</h3>
+        <p>An ordinary VPN takes all the internet of the computer, so two of them get in each other's way. Open a WireGuard or OpenVPN network on the page “Networks” and turn on <b>“Only for chosen programs”</b>. Then one program goes through the first VPN, another through the second, and the rest directly.</p>
+      </div>
+      <img src="../img/manual/program.en.webp" width="1240" height="1428" loading="lazy" alt="The window “Add program”: Firefox is chosen, below it are cards of the networks that say what will go through them">
+    </div>
+  </section>
+
+  <section id="lock">
+    <h2>No internet without a VPN</h2>
+    <p>When a VPN drops, a computer usually goes on without it and says nothing. This protection prevents that: there is internet only through the VPN that you chose. It works on Windows and Linux.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li>Turn on your VPN and check that sites open. It has to be a WireGuard or OpenVPN network that carries all the internet.</li>
+          <li>On the page <b>“Apps and sites”</b>, turn on <b>“No internet without a VPN”</b>.</li>
+          <li>Mark the VPNs through which the computer may reach the internet, and press <b>“Turn on”</b>. Linux asks for the administrator's password.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> While the VPN works, everything opens as always. If it drops or you turn it off, sites do not open until the VPN is back.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li>The protection stays when Network_Mesh is closed and after the computer restarts.</li>
+          <li>The printer, the television and other devices of your home network stay within reach.</li>
+          <li>Tailscale, ZeroTier and other networks also connect only through the chosen VPN. Some of them may stop working.</li>
+          <li>To use the internet without a VPN again, turn off the same switch. If you remove Network_Mesh, the protection goes too.</li>
+        </ul>
+        <h3>Wi-Fi in a hotel or a café</h3>
+        <p>There you first have to open a sign-in page, and the protection does not let you. Press <b>“Open the internet for 10 minutes”</b>, sign in to the Wi-Fi and connect the VPN. After that the internet closes by itself.</p>
+      </div>
+      <img src="../img/manual/lock-choose.en.webp" width="1000" height="752" loading="lazy" alt="The window “No internet without a VPN”: the network “VPN for trips” is marked">
+    </div>
+    <a class="large" href="../img/manual/lock.en.webp"><img class="whole" src="../img/manual/lock.en.webp" width="1480" height="788" loading="lazy" alt="The protection is on and the VPN for trips is not connected: the internet is closed, with the buttons “Connect the VPN” and “Open the internet for 10 minutes”"></a>
+  </section>
+
+  <section id="files">
+    <h2>Send a file</h2>
+    <div class="part">
+      <div>
+        <h3>To your own device</h3>
+        <ol>
+          <li>On the page “Devices”, press <b>“⋯”</b> next to the device.</li>
+          <li>Choose <b>“Send a file”</b> and pick one or more files.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> The file appears in the downloads folder of the device. The page “Devices”, tab “Files”, shows how it is going.</p>
+        <p>This works between your devices in Tailscale or Headscale. On the phone, the usual Tailscale app is enough.</p>
+      </div>
+      <img src="../img/manual/menu.en.webp" width="1000" height="1032" loading="lazy" alt="The menu of the device my-phone, the second item is “Send a file”">
+    </div>
+    <div class="part">
+      <div>
+        <h3>To somebody else, with a link</h3>
+        <ol>
+          <li>Choose <b>“Send a file”</b> in the same way. If it cannot go directly, the program offers a link.</li>
+          <li>In “Where the guest comes from”, choose the network that this person is connected to. For a guest at your home, that is the Wi-Fi.</li>
+          <li>Press <b>“Choose a file”</b>, then send the link or show the QR code.</li>
+        </ol>
+        <p>The other person needs only a browser. Do not turn off your computer until the file has been downloaded.</p>
+      </div>
+      <img src="../img/manual/file-link.en.webp" width="1000" height="748" loading="lazy" alt="The window “File as a link”: the network “Home”, access for one day, for one guest only">
+    </div>
+  </section>
+
+  <section id="share">
+    <h2>Give somebody access</h2>
+    <p>First choose how. Your own devices that are connected to the same network need none of this.</p>
+    <table class="facts">
+      <tr><th>Hand over a file</th><td><a href="#files">Send the file</a> to the device or with a link.</td></tr>
+      <tr><th>Show something for a while</th><td><a href="#invite">An invitation</a>. For example, a photo album for three days.</td></tr>
+      <tr><th>Give lasting access</th><td><a href="#bridge">A bridge</a>. For example, to the printer at home.</td></tr>
+    </table>
+    <div class="part" id="invite">
+      <div>
+        <h3>Invitation: a link for a certain time</h3>
+        <ol>
+          <li>On the page <b>“Bridges”</b>, open the tab <b>“Invitations”</b> and press <b>“Invite”</b>.</li>
+          <li>Paste the address as you open it in your own browser.</li>
+          <li>Choose which network the guest comes from and how long the access works.</li>
+          <li>Press <b>“Create link”</b> and send it.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> The guest opens the link in a browser and sees only this page. When the time is up, the link stops working. The button “End” closes it earlier.</p>
+        <p>The guest has to be in the network that you chose. If they are not connected to any of your networks, choose “Anywhere, from the internet”. That works only through Tailscale, and you first have to turn on HTTPS and Funnel in its admin console.</p>
+        <p class="care">Do not invite people to pages that let anybody control a device without a password, such as the settings page of a camera.</p>
+      </div>
+      <img src="../img/manual/invite.en.webp" width="1000" height="1468" loading="lazy" alt="The window “Invite”: the address http://photos:5000 in the network “Home”, a guest from the network “Home”, access for one day">
+    </div>
+    <div class="part" id="bridge">
+      <div>
+        <h3>Bridge: lasting access</h3>
+        <p>An example: Olha is connected to your network “Home” from another city and wants to print on your printer. The printer is only in your Wi-Fi. Your computer will take the documents and pass them to the printer.</p>
+        <ol>
+          <li>Find the address of the printer: the page “Devices”, the button “Find nearby”.</li>
+          <li>On the page <b>“Bridges”</b>, press <b>“Create bridge”</b>.</li>
+          <li>“Network that gets access”: the one that Olha is connected to. “Network being opened”: your Wi-Fi.</li>
+          <li>Enter the address of the printer. Both ports are 9100, most network printers work this way.</li>
+          <li>In “Who may use it”, choose “Only chosen ones” and mark Olha's computer.</li>
+          <li>Save, copy the address below the bridge and send it to Olha, who adds a network printer with this address.</li>
+        </ol>
+        <p>The bridge works while your computer is on and the program is not closed.</p>
+        <p class="care">If the network belongs to your work or to somebody else, ask its owner first.</p>
+      </div>
+      <img src="../img/manual/bridge-form.en.webp" width="1000" height="1992" loading="lazy" alt="The window “New bridge”: “Home” gets access, the Wi-Fi is opened, the address is 192.168.1.41, both ports are 9100, only olha-pc is allowed">
+    </div>
+    <a class="large" href="../img/manual/bridge.en.webp"><img class="whole" src="../img/manual/bridge.en.webp" width="1480" height="190" loading="lazy" alt="The finished bridge in the list: its state is “Working”, below are the address and the button “Copy”"></a>
+  </section>
+
+  <section id="pause">
+    <h2>Turn off the children's internet</h2>
+    <p>The program asks your router to keep a chosen phone, console or television off the internet. Nothing has to be installed on those devices.</p>
+    <div class="part">
+      <div>
+        <h3>Connect the router, once</h3>
+        <ol>
+          <li>On the page “Devices”, press <b>“Add a router”</b>.</li>
+          <li>Enter the password of the router's settings page. It is not the password of the Wi-Fi, and it is often on a sticker on the bottom.</li>
+          <li>Press <b>“Connect”</b>.</li>
+        </ol>
+        <p>Many models of TP-Link, Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys and UniFi will do. Most routers that internet providers hand out do not work with it yet. “Trial support” means that this make has not been checked on a real router yet.</p>
+      </div>
+      <img src="../img/manual/router-add.en.webp" width="1000" height="920" loading="lazy" alt="The window “Add a router”: TP-Link was found, with a field for the password of the router">
+    </div>
+    <div class="part">
+      <div>
+        <h3>A pause now</h3>
+        <ol>
+          <li>Press <b>“Pause…”</b> next to the device.</li>
+          <li>Choose the time and confirm.</li>
+        </ol>
+        <p>To bring the internet back earlier, press <b>“Enable”</b> next to the device.</p>
+      </div>
+      <img src="../img/manual/pause.en.webp" width="1000" height="868" loading="lazy" alt="The window “Pause the internet” for Emma's phone, “Until morning, 07:00” is chosen">
+    </div>
+    <div class="part">
+      <div>
+        <h3>Every night by a timetable</h3>
+        <ol>
+          <li>Press <b>“Timetable”</b> next to the router and turn on <b>“Turn off the internet by a timetable”</b>.</li>
+          <li>Set the time and the days. The night from Friday to Saturday belongs to Friday.</li>
+          <li>Mark the children's devices and save.</li>
+        </ol>
+        <h3>Good to know</h3>
+        <ul>
+          <li>With most routers, the computer has to be on when a pause begins and ends.</li>
+          <li>The router does not turn off the mobile internet of a phone.</li>
+          <li>A phone can change its address and become new to the router. The switch “New devices have no internet then either” protects against that. Guests have no internet then either.</li>
+          <li>The password of the router is kept only on your computer.</li>
+        </ul>
+      </div>
+      <img src="../img/manual/timetable.en.webp" width="1000" height="1384" loading="lazy" alt="The timetable of the group “Children”: from 22:00 to 07:00, Sunday to Thursday, with a phone, a tablet and a console marked">
+    </div>
+    <a class="large" href="../img/manual/router.en.webp"><img class="whole" src="../img/manual/router.en.webp" width="2200" height="1520" loading="lazy" alt="The devices of the home Wi-Fi: Emma's phone has no internet until 07:00, the others have"></a>
+  </section>
+
+  <section id="daily">
+    <h2>Modes and starting by itself</h2>
+    <h3>Modes</h3>
+    <p>With one click, a mode turns on the networks and bridges that you need, and turns off the others. Turn on everything that you want, for example at work. On the page “Overview”, in “Modes”, press <b>“Add”</b>, give it a name and save. Your modes are in the quick window too.</p>
+    <h3>So that everything works by itself</h3>
+    <p>There are four switches on the page “Settings”:</p>
+    <table class="facts">
+      <tr><th>Hide in the tray when the window closes</th><td>You can close the window, and the networks go on working.</td></tr>
+      <tr><th>Ask before quitting</th><td>When you press “Quit”, the program shows what will stop and what will go on working.</td></tr>
+      <tr><th>Start at login</th><td>The program starts together with the computer.</td></tr>
+      <tr><th>Run as a service</th><td>The networks connect even before anybody signs in. Choose this for a computer with a bridge that others use all the time.</td></tr>
+    </table>
+    <p>While the computer sleeps, nobody gets through it. If others need it, turn off sleep in the power settings.</p>
+  </section>
+
+  <section id="phone">
+    <h2>Android phone</h2>
+    <p>Android allows only one VPN at a time. Network_Mesh takes that place and keeps all your networks inside it at once. You do not need the separate Tailscale, WireGuard or ZeroTier apps on the phone then.</p>
+    <ol>
+      <li>Tap <b>“+”</b> and choose the kind of network, a file or a QR code.</li>
+      <li>Allow the VPN when Android asks.</li>
+      <li>On the page “Devices”, tap a device. You can copy its name or open it in the browser at once.</li>
+    </ol>
+    <div class="phones">
+      <div><img src="../img/manual/phone-networks.en.webp" width="720" height="1280" loading="lazy" alt="The phone, page “Networks”: five networks are connected"><p>The switch at the top turns the VPN on, the others turn on single networks.</p></div>
+      <div><img src="../img/manual/phone-add.en.webp" width="720" height="1280" loading="lazy" alt="The phone, page “Add a network”: kinds of networks, a QR code, a file or text"><p>You can add a network with a QR code or from a file.</p></div>
+      <div><img src="../img/manual/phone-internet.en.webp" width="720" height="1280" loading="lazy" alt="The phone, page “Internet”: as usual or through the network “Office”, below it “A way of its own for an app”"><p>The ordinary internet goes as always until you choose something else here.</p></div>
+      <div><img src="../img/manual/phone-apps.en.webp" width="720" height="1280" loading="lazy" alt="The phone, page “Apps”: Telegram goes through “VPN for trips”, Firefox through “Office”, the bank without a VPN"><p>Single apps can each go their own way.</p></div>
+    </div>
+    <p>At the bottom of the page “Networks” are the <b>“Connections of the phone”</b>: Wi-Fi, mobile data and others. You see there what the phone uses for the internet now. Android lets you turn them on and off only in its own settings, and a button leads there.</p>
+    <h3>A way of its own for each app</h3>
+    <p>For example, Telegram can go through one VPN, the browser through another, and the rest of the phone as usual.</p>
+    <ol>
+      <li>On the page “Internet”, open <b>“A way of its own for an app”</b>.</li>
+      <li>Tap an app and choose a network. The ones that lead to the internet will do.</li>
+    </ol>
+    <p>If that network goes away, the app stays without internet and does not go directly. The rules hold while the VPN in Network_Mesh is on.</p>
+    <p>If your bank or another app refuses to work while a VPN is on, choose <b>“Outside the VPN”</b> for it in the same place.</p>
+    <p>The television and the printer in your Wi-Fi stay within reach. There is no NetBird in the Android app yet.</p>
+    <p>Bridges, invitations and pauses of the internet are only on the computer. The app speaks the language of the phone, and from Android 13 on you can choose another one: “More”, “Language”. There is no version for iPhone, but an iPhone with the usual Tailscale app can be one of your devices.</p>
+  </section>
+
+  <section id="trouble">
+    <h2>If something does not work</h2>
+    <ol>
+      <li>Open <b>“Diagnostics”</b>.</li>
+      <li>Enter what does not open: the name of a device or an address.</li>
+      <li>Press <b>“Find out”</b>. The program checks the whole way, names the cause and, if it can help, offers a button.</li>
+    </ol>
+    <a class="large" href="../img/manual/why.en.webp"><img class="whole" src="../img/manual/why.en.webp" width="1480" height="650" loading="lazy" alt="Diagnostics for the device tv: the network is connected, the device was found, but it is off or has no connection"></a>
+    <h3>Frequent cases</h3>
+    <table class="facts">
+      <tr><th>The network asks you to sign in</th><td>A sign-in to Tailscale lasts for a limited time, usually 180 days. Open the network and sign in again.</td></tr>
+      <tr><th>“No connection”</th><td>Check whether ordinary sites open. If they do, wait: the network comes back by itself.</td></tr>
+      <tr><th>It opens by its address but not by its name</th><td>Check that “For all programs” is on, on the page “Apps and sites”. If that does not help, the cause may be an antivirus: add Network_Mesh to its list of trusted programs.</td></tr>
+      <tr><th>Sites do not open after a VPN is turned on</th><td>This VPN has taken all the internet. Press “Edit” next to it and turn off “All internet traffic through the VPN” or “Send all internet traffic through it”.</td></tr>
+      <tr><th>No site opens without a VPN</th><td>The protection “No internet without a VPN” may be on. Open “Apps and sites”: you see there whether the internet is closed, and there is the button “Connect the VPN”.</td></tr>
+      <tr><th>Two networks get in each other's way</th><td>A message with the button “Solve” appears on the page “Overview”.</td></tr>
+      <tr><th>Nobody can use the bridge</th><td>Check that the computer and both networks are on, that the device is allowed in “Who may use it”, and that the firewall of the computer does not block the connection.</td></tr>
+      <tr><th>There is a pause, but the phone is online</th><td>Most often it has changed to mobile internet or another Wi-Fi. If a device marked “New” has appeared in the list, pause that one too.</td></tr>
+      <tr><th>No icon near the clock</th><td>On Windows it may be behind the arrow “^”. GNOME on Linux needs the extension AppIndicator.</td></tr>
+    </table>
+    <h3>Write to the developer</h3>
+    <p>In “Settings”, “About”, press <b>“Report a problem”</b>. The program prepares a report in which names of networks, addresses and keys are replaced. Look through it, copy it and send it <a href="https://github.com/BlackKostia/Network_Mesh/issues">on GitHub</a> or to <a href="mailto:ChessPlayerSedoy@gmail.com">ChessPlayerSedoy@gmail.com</a>. Everybody can see the page on GitHub.</p>
+  </section>
+
+  <section id="care">
+    <h2>Update, move, remove</h2>
+    <h3>Update</h3>
+    <p>When a new version is out, the program tells you. Press <b>“Install”</b>, or <b>“Update”</b> on the phone. Your networks and settings stay. After the update the program shows what has changed. You can read it later in “Settings”, “About”, “What's new”.</p>
+    <h3>Move to another computer</h3>
+    <ol>
+      <li>On the old computer: “Settings”, <b>“Save a backup”</b>.</li>
+      <li>On the new one: “Settings”, <b>“Restore a backup”</b>.</li>
+      <li>Sign in to each network. Add WireGuard, OpenVPN, ZeroTier and NetBird again, they are not in the backup.</li>
+    </ol>
+    <p>The backup has the names and addresses of your networks in it, so do not put it where everybody can see it.</p>
+    <h3>Remove</h3>
+    <p>Windows: “Settings”, “Apps”. Linux: <code>sudo apt remove network-mesh</code>, on Fedora <code>sudo dnf remove network-mesh</code>. Mac: run <code>sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh</code> in a terminal. Android: like any app. On a computer the settings stay, so everything is in place if you install the program again.</p>
+  </section>
+
+  <section id="more">
+    <h2>For the experienced</h2>
+    <p>The page “Help” in the program says more about each of these.</p>
+    <details><summary>A site through a chosen network</summary><p>On the page “Apps and sites”, press “Add site”, paste the address and choose a network. From then on, this site always opens through it in the browser.</p></details>
+    <details><summary>Spare ways</summary><p>If a device can be reached through several networks, put them together: “Devices”, “Spare ways”. When one network is silent, new connections go through another. A connection that is already open has to be started again.</p></details>
+    <details><summary>Several computers in one window</summary><p>On the computer that you want to manage, turn on “Let others manage this computer” in “Settings” and press “Show code”. On your own, press “Add computer” and enter the code. Both have to be in the same Tailscale or Headscale network.</p></details>
+    <details><summary>A bridge to a whole device or a subnet</summary><p>In “What to connect”, choose “Whole device” or “Subnet”. For a subnet, at least one of the two networks has to be Tailscale or Headscale. It may need the administrator's password, and the route of a subnet has to be approved in the admin console of the network.</p></details>
+    <details><summary>Names of devices</summary><p>If two networks have the same name, add the short name of the network: <code>photos.home.tsm</code>. The short name is in the settings of the network.</p></details>
+    <details><summary>A server without a screen</summary><p>The command-line version starts with <code>network-mesh-cli-linux-amd64 serve</code> and prints an address that opens the same interface in a browser. There is more in the <a href="https://github.com/BlackKostia/Network_Mesh/blob/main/README.md">description on GitHub</a>.</p></details>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>This manual describes version 0.26.1. The networks, devices and addresses in the pictures are invented.</p>
+  <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. WireGuard is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too.</p>
+  <p><small>Programs of Russian origin are not supported: <a href="https://github.com/BlackKostia/Network_Mesh/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
+</div></footer>
+</body>
+</html>

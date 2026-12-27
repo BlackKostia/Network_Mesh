@@ -6,7 +6,7 @@
 (() => {
   const TABS = ["home", "networks", "devices", "bridges"]; // the rest is behind "More"
   const small = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
-  const uk = new URLSearchParams(location.search).get("lang") === "uk";
+  const moreText = { uk: "Ще" }[new URLSearchParams(location.search).get("lang")] || "More";
   const body = document.body, nav = $("nav"), main = $("main");
   const tabs = h("div", { id: "tabs", role: "navigation" }), back = h("button", { id: "back", onclick: () => history.back() });
   const shade = h("div", { id: "shade", onclick: () => more(false) });
@@ -22,7 +22,7 @@
     tabs.replaceChildren(...TABS.filter((p) => $("nav-" + p)).map((p) => h("button", { "aria-current": page === p ? "page" : null, onclick: () => { more(false); go(p); main.querySelector(".page, .side")?.scrollTo(0, 0); } },
       icon(p), h("span", { className: "cut" }, t(p)), $("nav-" + p).querySelector(".count")?.cloneNode(true) || "")),
     h("button", { "aria-current": TABS.includes(page) ? null : "page", "aria-expanded": String(body.classList.contains("more")), onclick: () => more(!body.classList.contains("more")) },
-      h("span", { className: "dots", "aria-hidden": "true" }, "⋯"), h("span", { className: "cut" }, uk ? "Ще" : "More")));
+      h("span", { className: "dots", "aria-hidden": "true" }, "⋯"), h("span", { className: "cut" }, moreText)));
   }
 
   // Each screen is an entry of the browser's history.

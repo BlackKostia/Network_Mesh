@@ -66,7 +66,7 @@ function lockSection() {
       k.vpns.length > 0 && h("div", { className: "row" }, h("button", { disabled: locking, onclick: again }, t("k_again")))),
     k.changed?.length > 0 && h("div", { className: "note warn" }, t("k_changed", names(k.changed)),
       h("div", { className: "row" }, h("button", { disabled: locking, onclick: again }, t("k_agree")))),
-    s === "open" && h("div", { className: "note warn" }, t("k_open", new Date(k.open * 1000).toLocaleTimeString(state.settings.language, { hour: "2-digit", minute: "2-digit" })),
+    s === "open" && h("div", { className: "note warn" }, t("k_open", new Date(k.open * 1000).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" })),
       h("div", { className: "row" }, h("button", { disabled: locking, onclick: () => freeInternet(false) }, t("k_close")))),
     s === "down" && h("div", { className: "note bad" }, t("k_down", names(k.vpns)),
       h("div", { className: "row wrap" }, vpnOf(k.vpns[0]) && primary(t("k_connect"), () => vpnAct(k.vpns[0], "host/vpn", { id: k.vpns[0], enabled: true }), vpnBusy.has(k.vpns[0])), free)),

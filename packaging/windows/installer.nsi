@@ -51,6 +51,8 @@ VIAddVersionKey /LANG=0 "CompanyName" "Недбайло Костянтин Ге�
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
+LangString Maker ${LANG_ENGLISH} "Kostiantyn Nedbailo"
+LangString Maker ${LANG_UKRAINIAN} "Недбайло Костянтин Геннадійович"
 LangString Program ${LANG_ENGLISH} "Program"
 LangString Program ${LANG_UKRAINIAN} "Програма"
 LangString Desktop ${LANG_ENGLISH} "Desktop shortcut"
@@ -139,7 +141,7 @@ Section "$(Program)"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
-  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "Недбайло Костянтин Геннадійович"
+  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "$(Maker)"
   WriteRegStr HKLM "${UNINST_KEY}" "URLInfoAbout" "https://github.com/BlackKostia/Network_Mesh"
   WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'

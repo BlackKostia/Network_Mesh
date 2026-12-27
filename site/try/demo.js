@@ -6,8 +6,8 @@
    All names are invented. Addresses are private, or from the ranges for
    documentation. */
 (() => {
-  const lang = new URLSearchParams(location.search).get("lang") === "uk" ? "uk" : "en";
-  const L = (en, uk) => lang === "uk" ? uk : en;
+  const asked = new URLSearchParams(location.search).get("lang"), lang = LANGUAGES[asked] ? asked : "en";
+  const L = (en, uk) => lang === "uk" ? uk : en; // the names of the invented computer: English is for all others
   const now = () => Date.now();
   const inDays = (n) => new Date(now() + n * 864e5).toISOString();
 

@@ -2,7 +2,7 @@
 
 **All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
-[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
+[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Manual](https://blackkostia.github.io/Network_Mesh/manual/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
 
 ![Map of bridges between networks of different kinds and Docker](site/pages/img/map.en.webp)
 
@@ -70,6 +70,8 @@ There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCom
 
 A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
+All the details: [DESIGN.md](DESIGN.md).
+
 ### Settings of other VPNs
 
 | | Linux | Windows | macOS |
@@ -130,7 +132,7 @@ Go, with a window made with [Wails](https://wails.io) and an interface in plain 
     go test ./internal/...        # with two real test networks in one process
     site/build.sh /tmp/site       # the site with the interface to try
 
-[README.uk.md](README.uk.md) (in Ukrainian) describes the design and the folders in more detail. Before you propose support for another program, check its origin: [ORIGIN.md](ORIGIN.md). [packaging/PUBLISHING.md](packaging/PUBLISHING.md) tells how the site and the packages get published.
+[DESIGN.md](DESIGN.md) describes the design and the folders in more detail. To translate the program into one more language: [TRANSLATING.md](TRANSLATING.md). Before you propose support for another program, check its origin: [ORIGIN.md](ORIGIN.md). [packaging/PUBLISHING.md](packaging/PUBLISHING.md) tells how the site and the packages get published.
 
 ## License
 
