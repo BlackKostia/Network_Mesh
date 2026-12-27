@@ -3,6 +3,7 @@ package vpn
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,8 +32,8 @@ const (
 
 	// The signed driver, in the version that belongs to the library in go.mod.
 	// Its checksum is in the library's build.bat.
-	driverURL = "https://download.wireguard.com/wireguard-nt/wireguard-nt-1.0.zip"
-	driverSum = "d44f53300e47b44c53e77ee4c495cf061d06b5739f28872432ee1596107a302d"
+	driverURL = "https://download.wireguard.com/wireguard-nt/wireguard-nt-1.1.zip"
+	driverSum = "dceb30a9bc4be48cce0f74160fc88a585a2c2627366e8f846fc6658f9038dace"
 )
 
 // Errors of the administrator's part arrive as text. These words in it lead
@@ -284,8 +285,26 @@ func pauseTunnels() error {
 	return errors.Join(eachService(editService, end), eachService(ownService, stop))
 }
 
+// resumeTunnels starts them again. A new version of this program may need
+// another driver, and Windows takes it only while no tunnel runs. If the
+// internet needs one of these tunnels, the driver can only come afterwards, and
+// the next start uses it.
 func resumeTunnels() error {
-	return eachService(ownService, func(name string) error {
+	exe, err := installed()
+	if err != nil {
+		return err
+	}
+	fetch := func() {
+		if err := FetchDriver(exe); err != nil {
+			log.Print(err)
+		}
+	}
+	any := false
+	err = eachService(ownService, func(name string) error {
+		if !any {
+			any = true
+			fetch()
+		}
 		m, err := mgr.Connect()
 		if err != nil {
 			return err
@@ -298,6 +317,10 @@ func resumeTunnels() error {
 		defer s.Close()
 		return begin(s)
 	})
+	if any {
+		fetch()
+	}
+	return err
 }
 
 func clearTunnels() error {

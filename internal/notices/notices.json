@@ -890,7 +890,7 @@
   },
   {
    "name": "golang.zx2c4.com/wireguard/windows",
-   "version": "v1.0.1",
+   "version": "v1.1.1",
    "license": "MIT",
    "on": [
     "windows"

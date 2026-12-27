@@ -338,8 +338,16 @@ func fetchDriver(path, url, sum, member string) error {
 		return err
 	}
 	defer os.Remove(next)
-	if err := os.Rename(next, path); err != nil { // the old one is in use
-		return err
+	old := path + ".old"
+	os.Remove(old)
+	if err := os.Rename(next, path); err != nil {
+		// The old one is in use. Windows lets it be renamed, but not replaced.
+		if err := os.Rename(path, old); err != nil {
+			return err
+		}
+		if err := os.Rename(next, path); err != nil {
+			return errors.Join(err, os.Rename(old, path))
+		}
 	}
 	return os.WriteFile(path+".sum", []byte(sum), 0o644)
 }
