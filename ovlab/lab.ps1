@@ -47,11 +47,12 @@ function Try-Case($name, $extra) {
   $r = [byte[]]::new(2048); $n = $p.Read($r, 0, 2048); 'service says: ' + ([Text.Encoding]::Unicode.GetString($r, 0, $n) -replace "`n", ' | ')
   $c = $null; foreach ($i in 1..20) { try { $c = [Net.Sockets.TcpClient]::new('127.0.0.1', $port); break } catch { Start-Sleep -Milliseconds 300 } }
   $s = $c.GetStream(); $s.ReadTimeout = 20000; $rd = [IO.StreamReader]::new($s); $wr = [IO.StreamWriter]::new($s); $wr.AutoFlush = $true
-  $wr.WriteLine('managepw'); $wr.WriteLine('state on')
+  $wr.WriteLine('managepw')
   $sw = [Diagnostics.Stopwatch]::StartNew()
   try { while ($sw.Elapsed.TotalSeconds -lt 30) {
     $l = $rd.ReadLine(); if ($l -match '^>(PASSWORD|STATE|FATAL|HOLD)') { "  mgmt $l" }
-    if ($l -match '^>HOLD') { $wr.WriteLine('hold release') }
+    if ($l -match '^>HOLD') { $wr.WriteLine('state on') }
+    if ($l -match '^SUCCESS: real-time state') { $wr.WriteLine('hold release') }
     if ($l -match "^>PASSWORD:Need 'Auth'") { $wr.WriteLine('username "Auth" "kostia"') }
     if ($l -match "^SUCCESS: 'Auth' username") { $wr.WriteLine('password "Auth" "secret word"') }
     if ($l -match ',CONNECTED,|^>FATAL') { break } } } catch { "$_" }
@@ -67,11 +68,12 @@ function Try-Case($name, $extra) {
   'runs as: ' + ((Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User }) -join ',')
   $wr.WriteLine('signal SIGTERM'); Start-Sleep 4; $c.Close(); $p.Close()
   'left after the end: ' + @(Get-Process openvpn -ErrorAction SilentlyContinue).Count + ' processes, routes ' + @(Get-NetRoute -DestinationPrefix 10.50.0.0/24 -ErrorAction SilentlyContinue).Count
-  Get-Content "$dst\log\$name.log" | Where-Object { $_ -notmatch 'MANAGEMENT|^$' } | Select-Object -Last 45
+  "-- offload"; Get-Content "$dst\log\$name.log" | Select-String 'offload|dco|options error|warning|note' | ForEach-Object Line
+  Get-Content "$dst\log\$name.log" | Where-Object { $_ -notmatch 'MANAGEMENT|^$' } | Select-Object -Last 8
 }
 Try-Case 'modern' ''
+Try-Case 'dco-forced' "windows-driver ovpn-dco`ndata-ciphers AES-256-GCM"
 Try-Case 'tap-fallback' 'disable-dco'
-Try-Case 'two-options' "allow-compression yes`ncomp-lzo no"
 "`n== remove"; Stop-Service NetworkMeshOpenVPN; Get-Service NetworkMeshOpenVPN | Format-Table Name,Status
 Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -match 'OpenVPN' | Format-List DisplayName
 New-Item $lab\done -Force | Out-Null; Start-Sleep 2; Get-Content $lab\srv.txt,$lab\srv.err -Tail 10
