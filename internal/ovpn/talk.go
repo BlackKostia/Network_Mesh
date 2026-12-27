@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,14 +53,34 @@ type Session struct {
 	status   Status
 	conn     net.Conn
 	queue    []string // the engine takes one command at a time
+	count    int      // commands so far
 	busy     bool
 	login    Login
 	keep     bool
 	kept     bool
 	badLogin bool
 	badKey   bool
-	dynamic  string // the server's token of a question for a code
-	need     string // what the engine is waiting for
+	dynamic  string      // the server's token of a question for a code
+	need     string      // what the engine is waiting for
+	last     time.Time   // when it said something
+	held     bool        // it has asked for its first start
+	hold     *time.Timer // until the next try
+}
+
+// quiet is how long the engine has to be silent before it gets a command. It
+// drops what it has not said yet when a command comes in between.
+const quiet = 80 * time.Millisecond
+
+// after runs f under the lock later, if the conversation still goes on.
+func (s *Session) after(d time.Duration, f func()) *time.Timer {
+	conn := s.conn
+	return time.AfterFunc(d, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.conn != nil && s.conn == conn {
+			f()
+		}
+	})
 }
 
 // NewSession starts with what has been remembered.
@@ -100,7 +121,19 @@ func (s *Session) next() {
 	if s.busy || len(s.queue) == 0 || s.conn == nil {
 		return
 	}
+	if wait := quiet - time.Since(s.last); wait > 0 {
+		s.after(wait, s.next)
+		return
+	}
 	s.busy = true
+	s.count++
+	n := s.count
+	s.after(3*time.Second, func() { // its answer is lost
+		if s.busy && s.count == n {
+			s.busy = false
+			s.next()
+		}
+	})
 	cmd := s.queue[0]
 	s.queue = s.queue[1:]
 	s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -117,7 +150,7 @@ func b64(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) 
 // of its management interface.
 func (s *Session) Talk(conn net.Conn, password string) {
 	s.mu.Lock()
-	s.conn, s.queue, s.busy = conn, nil, false
+	s.conn, s.queue, s.busy, s.held = conn, nil, false, false
 	s.status = Status{Phase: "START"}
 	io.WriteString(conn, password+"\n")
 	s.mu.Unlock()
@@ -128,13 +161,14 @@ func (s *Session) Talk(conn net.Conn, password string) {
 		// The question for the password stands without the end of a line.
 		l = strings.TrimPrefix(l, "ENTER PASSWORD:")
 		s.mu.Lock()
+		s.last = time.Now()
 		s.heard(l)
 		s.mu.Unlock()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	conn.Close()
-	s.conn, s.need = nil, ""
+	s.conn, s.need, s.hold = nil, "", nil
 	s.status.On, s.status.Question, s.status.Phase = false, nil, ""
 }
 
@@ -144,12 +178,24 @@ func (s *Session) heard(l string) {
 	case "SUCCESS", "ERROR":
 		if strings.HasPrefix(rest, " password is correct") {
 			s.send("state on")
+			s.after(1500*time.Millisecond, func() {
+				if !s.held {
+					s.release(0)
+				}
+			})
 			return
 		}
 		s.busy = false
 		s.next()
 	case ">HOLD":
-		s.send("hold release")
+		// It says how long to wait, so that nobody storms a server. A login is
+		// asked for at once.
+		_, after, _ := strings.Cut(rest, ":")
+		n, _ := strconv.Atoi(after)
+		if s.badLogin || s.dynamic != "" {
+			n = 0
+		}
+		s.release(time.Duration(min(max(n, 0), 300)) * time.Second)
 	case ">FATAL":
 		s.status.Error = strings.TrimSpace(rest)
 	case ">STATE":
@@ -166,6 +212,18 @@ func (s *Session) heard(l string) {
 	case ">INFOMSG":
 		s.info(rest)
 	}
+}
+
+// release lets the engine go on after a while.
+func (s *Session) release(wait time.Duration) {
+	s.held = true
+	if s.hold != nil {
+		s.hold.Stop()
+	}
+	s.hold = s.after(wait, func() {
+		s.hold = nil
+		s.send("hold release")
+	})
 }
 
 func (s *Session) connected() {
@@ -339,8 +397,11 @@ func (s *Session) Stop() {
 func (s *Session) Reconnect() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.status.On {
+	switch {
+	case s.status.On:
 		s.send("signal SIGUSR1")
+	case s.hold != nil:
+		s.release(0)
 	}
 }
 

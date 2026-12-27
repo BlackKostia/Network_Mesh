@@ -391,7 +391,8 @@ func (l *leader) once(old bool) error {
 	if l.runs++; l.runs > 1 {
 		logTo = "--log-append"
 	}
-	line := windows.ComposeCommandLine([]string{"--config", file, logTo, l.own.log(), "--verb", "3",
+	// The log is first, or an error in the file would not be in it.
+	line := windows.ComposeCommandLine([]string{logTo, l.own.log(), "--config", file, "--verb", "3",
 		"--management", "127.0.0.1", strconv.Itoa(port), "stdin", "--management-query-passwords", "--management-hold", "--management-signal",
 		"--auth-retry", "interact", "--setenv", "IV_SSO", "openurl,webauth,crtext"})
 	var msg []byte

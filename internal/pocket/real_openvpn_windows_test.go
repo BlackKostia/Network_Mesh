@@ -172,7 +172,7 @@ func TestRealOwnOpenVPN(t *testing.T) {
 	if v := one.until("asks", isAsked); v.Asks.Kind != "login" || v.On || v.Asks.Wrong {
 		t.Errorf("%+v %+v", v, v.Asks)
 	}
-	if err := vpn.Answer(one.id, ovpn.Answer{User: "kostia", Password: "wrong", Remember: true}); err != nil {
+	if err := vpn.Answer(one.id, ovpn.Answer{User: "kostia", Password: "wrong", Remember: true}); !errors.As(err, &ce) || ce.Code != "vpn_login" {
 		t.Fatal(err)
 	}
 	one.until("asks again", func(v vpn.VPN) bool { return v.Asks != nil && v.Asks.Wrong && v.Asks.User == "kostia" })
