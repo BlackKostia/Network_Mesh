@@ -1,0 +1,142 @@
+package ovpn
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func files(m map[string]string) func(string) ([]byte, error) {
+	return func(name string) ([]byte, error) {
+		if s, ok := m[name]; ok {
+			return []byte(s), nil
+		}
+		return nil, &MissingError{name}
+	}
+}
+
+func TestPrepare(t *testing.T) {
+	f, err := Prepare("\ufeffclient\r\n# a comment\r\ndev tun ; another\r\nremote vpn.example 1194 udp\r\nca \"my ca.crt\"\r\ncert C:\\\\keys\\\\me.crt\r\nkey other/me.crt\r\n"+
+		"tls-auth ta.key 1\r\nauth-user-pass login.txt\r\naskpass pw\r\nscript-security 2\r\nup /etc/openvpn/update-resolv-conf\r\nplugin evil.dll\r\nmanagement 0.0.0.0 7505\r\n"+
+		"setenv opt block-outside-dns\r\nsetenv opt up evil.exe\r\nsetenv FRIENDLY_NAME \"My VPN\"\r\n<connection>\r\nremote b.example\r\nup x\r\n</connection>\r\n<extra-certs>\r\n# up\r\n</extra-certs>",
+		files(map[string]string{"my ca.crt": "CA", `C:\keys\me.crt`: "CERT", "other/me.crt": "KEY", "ta.key": "TA", "login.txt": "bob\r\npa ss\r\n", "pw": "secret\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `client
+dev tun
+remote vpn.example 1194 udp
+ca "my ca.crt"
+cert me.crt
+key 2-me.crt
+tls-auth ta.key 1
+auth-user-pass
+setenv opt block-outside-dns
+setenv FRIENDLY_NAME "My VPN"
+<connection>
+remote b.example
+</connection>
+<extra-certs>
+# up
+</extra-certs>
+`
+	if f.Conf != want {
+		t.Errorf("got\n%s", f.Conf)
+	}
+	if f.Login != (Login{"bob", "pa ss", "secret"}) || string(f.Parts["2-me.crt"]) != "KEY" || len(f.Parts) != 4 {
+		t.Errorf("%+v", f)
+	}
+	if err := f.Check(); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []string{"up x\n", "setenv opt plugin x\n", "----up x\n", "\"up\" x\n", "<ca>\n</ca>x\nup x\n", " <ca> # x\n </ca>\nup x\n",
+		"<ca>\n" + strings.Repeat("a", 255) + "</ca>\nup x\n<ca>\n</ca>\n", "route " + strings.Repeat("1", 251) + "up x\n", "client\x00\nup x\n", "\vup x\n",
+		"<connection>\nup x\n</connection>\n", "key absent\n", "key ..\\\\x\n"} {
+		x := f
+		x.Conf += bad
+		if x.Check() == nil {
+			t.Errorf("%q passed", bad)
+		}
+	}
+	for _, name := range []string{"../x", `..\x`, "C:x", "", ".", "x."} {
+		x := f
+		x.Parts = map[string][]byte{name: nil}
+		if x.Check() == nil {
+			t.Errorf("a part named %q passed", name)
+		}
+	}
+}
+
+func TestPrepareInline(t *testing.T) {
+	f, err := Prepare("client\nremote a.example\n<auth-user-pass>\nbob\npw\n</auth-user-pass>\nverb 3\n", files(nil))
+	if err != nil || f.Conf != "client\nremote a.example\nauth-user-pass\n" || f.Login.Password != "pw" {
+		t.Errorf("%+v %v", f, err)
+	}
+	f, err = Prepare("remote a.example\nifconfig 10.0.0.1 10.0.0.2\n<secret>\nx\n</secret>\n", files(nil))
+	if err != nil || !strings.HasSuffix(f.Conf, "allow-deprecated-insecure-static-crypto\n") || f.Check() != nil {
+		t.Errorf("%+v %v %v", f, err, f.Check())
+	}
+}
+
+func TestPrepareRefuses(t *testing.T) {
+	var missing *MissingError
+	if _, err := Prepare("remote a\nca ca.crt\n", files(nil)); !errors.As(err, &missing) || missing.Name != "ca.crt" {
+		t.Error(err)
+	}
+	for text, want := range map[string]error{
+		"server 10.0.0.0 255.0.0.0\nca [inline]\n": ErrServer, "hello\n": ErrNotOpenVPN, "remote a\n<ca>\n": ErrNotOpenVPN,
+		"remote a\ncryptoapicert \"SUBJ:x\"\n": ErrStore, "remote a\npkcs11-id x\n": ErrStore,
+	} {
+		if _, err := Prepare(text, files(nil)); !errors.Is(err, want) {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
+func TestWords(t *testing.T) {
+	for l, want := range map[string][]string{
+		`a "b c"d 'e\f' g\ h`: {"a", "b c", "d", `e\f`, "g h"}, `C:\keys\a "C:\\b"`: {`C:\keys\a`, `C:\b`}, `a#b #c`: {"a#b"}, `\#a`: {`\#a`}, `a "" ;`: {"a", ""},
+	} {
+		if got := Words(l); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+}
+
+func TestUnknown(t *testing.T) {
+	var unknown *UnknownError
+	if _, err := Prepare("remote a\nfoo x\n", files(nil)); !errors.As(err, &unknown) || unknown.Name != "foo" {
+		t.Error(err)
+	}
+	if _, err := Prepare("remote a\nignore-unknown-option foo\nfoo x\nsetenv opt bar\n", files(nil)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestOld(t *testing.T) {
+	for conf, want := range map[string][]string{
+		"remote a\ncipher AES-128-CBC\n": {"data-ciphers DEFAULT:AES-128-CBC", "data-ciphers-fallback AES-128-CBC"},
+		"remote a\n":                     {`providers "C:\\a b\\legacy.dll" default`, "data-ciphers DEFAULT:BF-CBC", "data-ciphers-fallback BF-CBC"},
+		"cipher AES-256-CBC\ndata-ciphers AES-256-GCM:aes-256-cbc\n": {"data-ciphers AES-256-GCM:aes-256-cbc", "data-ciphers-fallback AES-256-CBC"},
+	} {
+		got := strings.Split(strings.TrimSpace(strings.TrimPrefix(Old(conf, `C:\a b\legacy.dll`), conf)), "\n")
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %q", conf, got)
+		}
+	}
+	if s := "data-ciphers-fallback X\n"; Old(s, "") != s {
+		t.Error("changed")
+	}
+}
+
+func FuzzPrepare(f *testing.F) {
+	f.Add("client\nremote a \"b\\\\\" 'c'\n<ca>\n</ca>\n")
+	f.Fuzz(func(t *testing.T, text string) {
+		x, err := Prepare(text, func(string) ([]byte, error) { return nil, os.ErrNotExist })
+		if err == nil && x.Check() != nil {
+			t.Errorf("%q\n%q\n%v", text, x.Conf, x.Check())
+		}
+	})
+}
