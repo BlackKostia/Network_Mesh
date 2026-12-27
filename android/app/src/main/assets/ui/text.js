@@ -86,6 +86,7 @@ const TEXT = {
   li_addr: ['Адреса телефона', 'The phone\'s address'], li_router: ['Роутер', 'Router'], li_metered: ['Трафік', 'Data'], li_metered_yes: ['Може бути платним або обмеженим', 'May cost money or be limited'], li_traffic: ['Отримано та надіслано від запуску телефона', 'Received and sent since the phone started'],
   li_android: ['Вмикає й вимикає це підключення сам Android, у своїх налаштуваннях.', 'Android itself turns this connection on and off, in its settings.'], li_vpn_text: ['Android дозволяє лише один VPN. Коли ввімкнете Network_Mesh, цей вимкнеться.', 'Android allows only one VPN. When you turn Network_Mesh on, this one goes off.'],
 
+  look: ['Вигляд', 'Appearance'], look_: ['Як у телефоні', 'Same as the phone'], look_light: ['Світлий', 'Light'], look_dark: ['Темний', 'Dark'],
   help: ['Довідка', 'Help'], always: ['Не випускати телефон без VPN', 'Keep the phone inside the VPN'], always_sub: ['«Постійний VPN» і «Блокувати з\'єднання без VPN» у налаштуваннях Android', '"Always-on VPN" and "Block connections without VPN" in the settings of Android'], about: ['Про програму', 'About'],
   version: ['Версія', 'Version'], dev: ['Розробник', 'Developer'], dev_name: ['Недбайло Костянтин Геннадійович', 'Kostiantyn Nedbailo'],
   ideas: ['Додаткові ідеї та допомога в розробці', 'Additional ideas and help with development'], ideas_name: ['Сизько Олександр Вікторович', 'Oleksandr Syzko'], mail: ['Пошта', 'Email'], licence: ['Ліцензія', 'Licence'], code: ['Код програми', 'Source code'], parts: ['Складники', 'Parts'],

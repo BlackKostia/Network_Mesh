@@ -432,6 +432,8 @@ type Settings struct {
 	// QuietQuit ends the program without asking first.
 	QuietQuit bool   `json:"quietQuit"`
 	Language  string `json:"language"`
+	// Theme is "light", "dark", or empty for that of the system.
+	Theme string `json:"theme,omitempty"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
 	// NoFiles refuses files from other devices.
@@ -953,6 +955,9 @@ func (c *Config) Validate() error {
 	}
 	if !slices.Contains(lang.All, c.Settings.Language) {
 		c.Settings.Language = lang.System()
+	}
+	if t := c.Settings.Theme; t != "light" && t != "dark" {
+		c.Settings.Theme = ""
 	}
 	return nil
 }

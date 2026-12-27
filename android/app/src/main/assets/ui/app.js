@@ -56,7 +56,7 @@ function icon(name) {
 }
 
 let state = null;
-let tab = 'networks';
+let tab = LOOK.get('tab') || 'networks';
 let pages = []; // what is open above the tab: {title, draw, live}
 let expected = null; // the switch that has just been turned, until the state agrees
 let justAdded = ''; // the network whose sign-in page should open by itself
@@ -666,10 +666,22 @@ function more() {
       link(t('icon_add'), t('icon_sub'), async () => { if (await ask('phone.icon').catch(oops) === false) toast(t('icon_no')); }),
       // Only Android 13 and later let the user choose a language for one app.
       +(navigator.userAgent.match(/Android (\d+)/) || [])[1] >= 13 && link(t('lang'), t('language'), () => ask('phone.settings', { page: 'language' }).catch(oops)),
+      link(t('look'), t('look_' + look), chooseLook),
       link(t('updates'), up && (up.found ? t('up_new', { a: up.found.version }) : t('up_yours') + ': ' + up.version), openUpdates),
       link(t('up_what'), t('up_what_sub'), openChanges),
       link(t('about'), '', openAbout)),
   ];
+}
+
+let look = LOOK.get('theme') || '';
+function chooseLook() {
+  sheet(h('h3', {}, t('look')), h('div', { role: 'radiogroup', 'aria-label': t('look') },
+    ['', 'light', 'dark'].map((v) => radio(v === look, t('look_' + v), '', () => {
+      $('sheet').close();
+      look = v;
+      draw();
+      ask('phone.theme', { theme: v }).catch(oops);
+    }))));
 }
 
 let up = null; // what is known about new versions
