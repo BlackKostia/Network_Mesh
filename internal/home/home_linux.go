@@ -38,8 +38,9 @@ const (
 
 	// The rules of routing come after those of the app's own adapter and before
 	// those of other VPNs.
-	prefRule = 5205
-	routing  = 5205 // the table with the way of the devices
+	prefRule   = 5205 // and the next one, if nobody else is before them
+	bridgeRule = 5200 // netsetup's, only for the networks of a bridge
+	routing    = 5205 // the table with the way of the devices
 
 	private = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 224.0.0.0/4, 255.255.255.255"
 )
@@ -318,24 +319,78 @@ func lead(n now) error {
 			run("ip route del default table %d metric %s", routing, metric)
 		}
 	}
-	// The end of the way first, so that there is never only half of it.
-	for i, rule := range []string{"lookup main suppress_prefixlength 1", fmt.Sprintf("lookup %d", routing)} {
-		have, _ := exec.Command("ip", "-4", "rule", "show", "pref", strconv.Itoa(prefRule+i)).Output()
-		if text := string(have); strings.Count(text, "\n") == 1 && strings.Contains(text, "from "+home.String()+" iif "+card+" ") {
+	return errors.Join(failed, first(home, card))
+}
+
+// wayRule is a rule of "ip -j rule".
+type wayRule struct {
+	Pref  int    `json:"priority"`
+	From  string `json:"src"`
+	Bits  int    `json:"srclen"`
+	Card  string `json:"iif"`
+	Table string `json:"table"`
+	Short *int   `json:"suppress_prefixlen"`
+}
+
+func wayRules() (ours, others []wayRule) {
+	var l []wayRule
+	b, _ := exec.Command("ip", "-4", "-j", "rule", "show").Output()
+	json.Unmarshal(b, &l)
+	for _, r := range l {
+		if r.Table == strconv.Itoa(routing) || r.Card != "" && r.Table == "main" && r.Short != nil && *r.Short == 1 {
+			ours = append(ours, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return ours, others
+}
+
+// first keeps the rules for the devices before those of other VPNs. One that
+// starts later puts its own before all that are there, and would take the
+// devices along.
+func first(home netip.Prefix, card string) error {
+	ours, others := wayRules()
+	pref := prefRule
+	for _, r := range others {
+		if r.Pref > 0 && r.Pref < pref+2 && r.Pref != bridgeRule {
+			pref = r.Pref - 2
+		}
+	}
+	if pref = max(pref, 1); pref == bridgeRule || pref+1 == bridgeRule {
+		pref = bridgeRule - 2
+	}
+	right := func(r wayRule) bool {
+		return (r.Pref == pref) == (r.Table == "main") && (r.Pref == pref || r.Pref == pref+1) && r.Card == card && r.From == home.Addr().String() && r.Bits == home.Bits()
+	}
+	if len(ours) == 2 && right(ours[0]) && right(ours[1]) && ours[0].Pref != ours[1].Pref {
+		return nil
+	}
+	// The end of the way first, and the old ones last, so that there is never
+	// only half of it.
+	var failed error
+	for i, rule := range []string{fmt.Sprintf("lookup %d", routing), "lookup main suppress_prefixlength 1"} {
+		if !slices.ContainsFunc(ours, func(r wayRule) bool { return right(r) && r.Pref == pref+1-i }) {
+			failed = errors.Join(failed, run("ip -4 rule add pref %d from %s iif %s %s", pref+1-i, home, card, rule))
+		}
+	}
+	kept := map[int]bool{}
+	for _, r := range ours {
+		if right(r) && !kept[r.Pref] {
+			kept[r.Pref] = true
 			continue
 		}
-		dropRule(prefRule + i)
-		failed = errors.Join(failed, run("ip -4 rule add pref %d from %s iif %s %s", prefRule+i, home, card, rule))
+		r.drop()
 	}
 	return failed
 }
 
-func dropRule(pref int) {
-	for range 8 {
-		if run("ip -4 rule del pref %d", pref) != nil {
-			return
-		}
+func (r wayRule) drop() {
+	line := fmt.Sprintf("ip -4 rule del pref %d from %s/%d table %s", r.Pref, r.From, r.Bits, r.Table)
+	if r.Card != "" {
+		line += " iif " + r.Card
 	}
+	run("%s", line)
 }
 
 func sysctl(dev, key, value string) error {
@@ -667,8 +722,10 @@ func remove() error {
 // forget takes back all but the table for nft.
 func forget() {
 	forbid()
-	dropRule(prefRule)
-	dropRule(prefRule + 1)
+	ours, _ := wayRules()
+	for _, r := range ours {
+		r.drop()
+	}
 	run("ip route flush table %d", routing)
 }
 

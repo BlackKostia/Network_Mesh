@@ -262,6 +262,16 @@ func TestDevices(t *testing.T) {
 	sh("ip netns exec nmh-pc nft delete table ip %s; ip -n nmh-pc rule del pref %d", table, prefRule+1)
 	time.Sleep(3 * time.Second)
 	works("after the rules were lost")
+	// Another VPN that takes everything, as wg-quick sets it up.
+	for range 3 {
+		sh("ip -n nmh-pc rule add not fwmark 51820 table 88; ip -n nmh-pc rule add table main suppress_prefixlength 0; ip -n nmh-pc route replace default via 192.168.7.1 table 88")
+		time.Sleep(3 * time.Second)
+		works("next to another VPN")
+	}
+	if n := strings.Count(sh("ip -n nmh-pc rule"), "iif eth0"); n != 2 {
+		t.Errorf("%d rules for the devices", n)
+	}
+	sh("for i in 1 2 3; do ip -n nmh-pc rule del table 88; ip -n nmh-pc rule del table main suppress_prefixlength 0; done")
 
 	// Another address of the computer, then another network.
 	sh("ip -n nmh-pc addr add 192.168.7.11/24 dev eth0; ip -n nmh-pc addr del 192.168.7.10/24 dev eth0; ip -n nmh-pc addr add 192.168.7.11/24 dev eth0 2> /dev/null || true; ip -n nmh-pc route replace default via 192.168.7.1")

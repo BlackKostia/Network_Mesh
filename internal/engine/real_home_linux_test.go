@@ -36,7 +36,11 @@ for x in tv:50 router:1; do
 done
 ip -n nm-tv route add default via 192.168.77.10
 ip netns exec nm-router sysctl -qw net.ipv4.ip_forward=1
+sysctl -qw net.ipv4.ip_forward=0
 ip route add default via 192.168.77.1 dev br-home metric 1'`)
+	// The real way out of this machine, which would be its first network at home.
+	real := strings.Join(strings.Fields(shell("ip -4 route show default | grep -v br-home")), " ")
+	sh("sudo ip route del " + real)
 	t.Cleanup(func() { shell("sudo ip netns del nm-tv; sudo ip netns del nm-router; sudo ip link del br-home") })
 	ask := func() string {
 		return shell("sudo ip netns exec nm-tv timeout 4 bash -c 'exec 3<> /dev/tcp/1.1.1.1/80; echo GET >&3; head -c 7 <&3' 2> /dev/null || true")
@@ -73,7 +77,9 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 	}
 	set(true)
 	defer vpn.Set(exe, id, false)
-	is("at first", "")
+	if got := ask(); got != "" {
+		t.Errorf("at first: %q", got)
+	}
 	n, err := home.Look()
 	if err != nil || n.Gateway != "192.168.77.10" || n.IP != "192.168.77.251" {
 		t.Errorf("%+v, %v", n, err)
@@ -82,8 +88,7 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 		t.Fatal(err)
 	}
 	defer home.Set(exe, "")
-	// The other default way of this machine is the real one.
-	sh("sudo ip route del default via 192.168.77.1; sudo ip route add default via 192.168.77.1 dev br-home metric 9000")
+	sh("sudo ip route add " + real + " && sudo ip route del default via 192.168.77.1 dev br-home metric 1 && sudo ip route add default via 192.168.77.1 dev br-home metric 9000")
 	state("shared", home.Works)
 	is("shared", "nm-home")
 	time.Sleep(3 * time.Second)
@@ -111,6 +116,9 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 		t.Fatal(err)
 	}
 	is("turned off", "")
+	if got := shell("cat /proc/sys/net/ipv4/ip_forward /proc/sys/net/ipv4/conf/br-home/forwarding | sort -u"); got != "0" {
+		t.Errorf("forwarding after turning off: %s", got)
+	}
 	if out := shell("sudo nft list tables | grep mesh_home; ip rule | grep 520; ls /etc/network-mesh/home* /etc/systemd/system/network-mesh-home.service /run/network-mesh-home 2> /dev/null; sudo iptables -S FORWARD 2> /dev/null | grep mesh_home; true"); out != "" {
 		t.Error(out)
 	}
