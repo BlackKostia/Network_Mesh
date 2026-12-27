@@ -615,7 +615,7 @@ func fetchOpenVPN() error {
 	}
 	defer os.RemoveAll(next)
 	for name, d := range files {
-		b, err := netsetup.Download(d.url, d.sum)
+		b, err := netsetup.Download(d.url, d.sum, 90*time.Second)
 		if err != nil {
 			return err
 		}

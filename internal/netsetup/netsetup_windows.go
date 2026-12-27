@@ -196,7 +196,7 @@ func HelperArg(arg string) error {
 		}
 		return nil
 	}
-	if err := FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll"); err != nil {
+	if err := FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll", 90*time.Second); err != nil {
 		return fmt.Errorf("network driver: %w", err)
 	}
 	b, err := json.Marshal(a)
@@ -279,14 +279,15 @@ func removeService(m *mgr.Mgr) error {
 // kind of processor.
 //
 // Next to the file stands the checksum it came with, so that a new version of
-// this program gets the driver it needs. If that fails, the old one has to do.
-func FetchDriver(path, url, sum, member string) error {
+// this program gets the driver it needs. If that fails, or takes longer than
+// wait, the old one has to do.
+func FetchDriver(path, url, sum, member string, wait time.Duration) error {
 	_, err := os.Stat(path)
 	if err != nil {
-		return fetchDriver(path, url, sum, member)
+		return fetchDriver(path, url, sum, member, wait)
 	}
 	if had, err := os.ReadFile(path + ".sum"); err == nil && string(had) != sum {
-		if err := fetchDriver(path, url, sum, member); err != nil {
+		if err := fetchDriver(path, url, sum, member, wait); err != nil {
 			log.Printf("the driver %s stays as it is: %v", path, err)
 		}
 	}
@@ -294,8 +295,8 @@ func FetchDriver(path, url, sum, member string) error {
 }
 
 // Download gets a file whose checksum is known.
-func Download(url, sum string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+func Download(url, sum string, wait time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -316,8 +317,8 @@ func Download(url, sum string) ([]byte, error) {
 	return b, nil
 }
 
-func fetchDriver(path, url, sum, member string) error {
-	b, err := Download(url, sum)
+func fetchDriver(path, url, sum, member string, wait time.Duration) error {
+	b, err := Download(url, sum, wait)
 	if err != nil {
 		return err
 	}

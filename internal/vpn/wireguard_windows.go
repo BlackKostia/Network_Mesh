@@ -246,8 +246,10 @@ func installed() (string, error) {
 
 // FetchDriver gets the driver of WireGuard, unless it is there. exe is this
 // program in its protected folder.
-func FetchDriver(exe string) error {
-	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll"); err != nil {
+func FetchDriver(exe string) error { return fetchDriver(exe, 90*time.Second) }
+
+func fetchDriver(exe string, wait time.Duration) error {
+	if err := netsetup.FetchDriver(filepath.Join(filepath.Dir(exe), "wireguard.dll"), driverURL, driverSum, "wireguard-nt/bin/%s/wireguard.dll", wait); err != nil {
 		return fmt.Errorf("%s: %w", noDriver, err)
 	}
 	return nil
@@ -294,16 +296,13 @@ func resumeTunnels() error {
 	if err != nil {
 		return err
 	}
-	fetch := func() {
-		if err := FetchDriver(exe); err != nil {
-			log.Print(err)
-		}
-	}
 	any := false
 	err = eachService(ownService, func(name string) error {
 		if !any {
 			any = true
-			fetch()
+			if err := fetchDriver(exe, 20*time.Second); err != nil { // the tunnels are off meanwhile
+				log.Print(err)
+			}
 		}
 		m, err := mgr.Connect()
 		if err != nil {
@@ -318,7 +317,9 @@ func resumeTunnels() error {
 		return begin(s)
 	})
 	if any {
-		fetch()
+		if err := FetchDriver(exe); err != nil {
+			log.Print(err)
+		}
 	}
 	return err
 }
