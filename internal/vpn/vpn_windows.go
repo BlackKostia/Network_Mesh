@@ -410,6 +410,8 @@ func Helper(args []string, out io.Writer) error {
 		return addOpenVPN(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && args[0] == "removeother":
+		return removeOther(args[1])
 	case len(args) == 2 && args[0] == "alone":
 		return endTwin(args[1])
 	case len(args) == 2 && args[0] == "start":
@@ -650,7 +652,10 @@ func remove(id string) error {
 	if m != "wg" {
 		return errUnknown
 	}
-	if wireguardFile(name) == "" { // the file stays with whoever made the service
+	if ofOther(name) {
+		return errUnknown // only removeOther, which Windows asks about
+	}
+	if wireguardFile(name) == "" { // the service has lost its file
 		if file, _ := serviceFile(name); file == "" {
 			return errUnknown
 		}
@@ -672,6 +677,27 @@ func remove(id string) error {
 		return nil
 	}
 	return scan()
+}
+
+// ofOther reports whether a connection is only a service that somebody has made
+// with a file outside the official program's folder. Everybody may ask for this.
+func ofOther(name string) bool {
+	file, there := serviceFile(name)
+	return there && !inWireGuardDir(file) && !isOwned(name)
+}
+
+// removeOther removes such a service, which cannot be made again from here. Its
+// file stays. It has its own word so that Windows always asks the user about it:
+// it must not get into the list of what is done without a question.
+func removeOther(id string) error {
+	m, name := split(id)
+	if m != "wg" || !nameRE.MatchString(name) || !ofOther(name) {
+		return errUnknown
+	}
+	if file, _ := serviceFile(name); file == "" {
+		return errUnknown
+	}
+	return errors.Join(switchService(wgService+name, false), deleteService(wgService+name))
 }
 
 // Import takes a file of WireGuard or OpenVPN.
@@ -790,7 +816,11 @@ func Remove(id string) error {
 			return os.Remove(file)
 		}
 	}
-	_, err = elevate.Run(exe, "helper", "vpn", "remove", id)
+	word := "remove"
+	if m == "wg" && ofOther(name) {
+		word = "removeother"
+	}
+	_, err = elevate.Run(exe, "helper", "vpn", word, id)
 	return err
 }
 
