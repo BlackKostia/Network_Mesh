@@ -2,6 +2,7 @@ package pocket
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -26,7 +27,9 @@ import (
 const openvpnFolder = `C:\Program Files\Network_Mesh\OpenVPN`
 
 func power(line string) string {
-	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", line).CombinedOutput()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", line).CombinedOutput()
 	if err != nil {
 		return strings.TrimSpace(string(out)) + " [" + err.Error() + "]"
 	}
@@ -448,8 +451,11 @@ func plainUser(t *testing.T, id string) {
 	}
 	out := power(`$p = ConvertTo-SecureString ('Plain-' + [guid]::NewGuid()) -AsPlainText -Force; New-LocalUser nm-plain -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member nm-plain; icacls ` + plainNote + ` /grant 'nm-plain:M' | Out-Null
 $c = [pscredential]::new('nm-plain', $p)
-Start-Process -Wait -Credential $c -WorkingDirectory C:\Users\Public C:\Users\Public\nm-plain.exe '-test.run=^TestPlainUser$'
-Get-Content -Raw ` + plainNote + `; Remove-LocalUser nm-plain`)
+$r = Start-Process -PassThru -Credential $c -WorkingDirectory C:\Users\Public -RedirectStandardError C:\Users\Public\nm-err.txt -RedirectStandardOutput C:\Users\Public\nm-out.txt C:\Users\Public\nm-plain.exe '-test.run=^TestPlainUser$','-test.v','-test.timeout=90s'
+if (-not $r.WaitForExit(100000)) { 'it does not end'; $r.Kill() }
+$said = Get-Content -Raw ` + plainNote + `; $said
+if ($said -ne 'fine') { Get-Content -Raw C:\Users\Public\nm-out.txt, C:\Users\Public\nm-err.txt }
+Remove-LocalUser nm-plain`)
 	if out != "fine" {
 		t.Errorf("a user without rights: %s", out)
 	}
@@ -467,6 +473,7 @@ func TestPlainUser(t *testing.T) {
 			return "it has rights"
 		}
 		for _, on := range []bool{false, true} {
+			t.Log("on", on)
 			if err := vpn.Set("no-such-program.exe", id, on); err != nil {
 				return fmt.Sprintf("on %v: %v", on, err)
 			}
