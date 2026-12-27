@@ -312,6 +312,38 @@ func lockOpenVPN(t *testing.T, exe, id string) {
 		t.Error(err)
 	}
 	eventually(t, "closed after OpenVPN", refused(true))
+
+	// Whoever changes the file cannot open one more server with it.
+	file := filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "config", "nm-ovpn", "nm-ovpn.ovpn")
+	was, err := os.ReadFile(file)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	defer os.WriteFile(file, was, 0o600)
+	if err := os.WriteFile(file, append(slices.Clone(was), "\nremote 1.1.1.1 443 tcp\n"...), 0o600); err != nil {
+		t.Error(err)
+	}
+	if s := lock.Get(); !slices.Equal(s.Changed, []string{id}) {
+		t.Errorf("after a change: %+v", s)
+	}
+	for range 25 {
+		time.Sleep(time.Second)
+		if err := refused(true)(); err != nil {
+			t.Fatalf("a changed file opens a server: %v", err)
+		}
+	}
+	if err := lock.Set(exe, []string{id}); err != nil {
+		t.Error(err)
+	}
+	if c, err := net.DialTimeout("tcp", "1.1.1.1:443", 5*time.Second); err != nil {
+		t.Errorf("the administrator has agreed to the new server: %v", err)
+	} else {
+		c.Close()
+	}
+	if s := lock.Get(); len(s.Changed) > 0 {
+		t.Errorf("after the administrator agreed: %+v", s)
+	}
 }
 
 // certificates makes ca.crt and the certificates and keys of a server and a

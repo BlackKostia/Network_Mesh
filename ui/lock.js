@@ -57,11 +57,15 @@ function lockSection() {
     setLock(next).catch((e) => toast(e.message));
   };
   const all = [...lockVPNs(), ...k.vpns.filter((id) => !lockVPNs().some((x) => x.id === id)).map((id) => ({ id, name: t("k_gone"), kind: "" }))];
+  const again = () => setLock(k.vpns).catch((e) => toast(e.message));
   const names = (ids) => ids.map(lockName).join(", ");
   const free = h("button", { disabled: locking, onclick: () => freeInternet(true) }, t("k_free"));
   return way(t("k_t"), { on: "on", off: "off", open: "wait" }[s] || "error", [about("lock"), sw], t("k_about"),
     s === "off" && h("p", { className: "small dim" }, t("k_password")),
-    s === "error" && h("div", { className: "note bad" }, t("k_error", k.error)),
+    s === "error" && h("div", { className: "note bad" }, t(k.error === "stopped" ? "k_stopped" : k.error === "damaged" ? "k_damaged" : "k_error", k.error),
+      k.vpns.length > 0 && h("div", { className: "row" }, h("button", { disabled: locking, onclick: again }, t("k_again")))),
+    k.changed?.length > 0 && h("div", { className: "note warn" }, t("k_changed", names(k.changed)),
+      h("div", { className: "row" }, h("button", { disabled: locking, onclick: again }, t("k_agree")))),
     s === "open" && h("div", { className: "note warn" }, t("k_open", new Date(k.open * 1000).toLocaleTimeString(state.settings.language, { hour: "2-digit", minute: "2-digit" })),
       h("div", { className: "row" }, h("button", { disabled: locking, onclick: () => freeInternet(false) }, t("k_close")))),
     s === "down" && h("div", { className: "note bad" }, t("k_down", names(k.vpns)),

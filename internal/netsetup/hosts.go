@@ -91,6 +91,8 @@ func withHosts(file []byte, hosts map[string]string) ([]byte, error) {
 	return withPart(file, hosts, hostsBegin, hostsEnd)
 }
 
+// withPart does so for the lines between two marks. A name may have several
+// addresses, with spaces between them.
 func withPart(file []byte, hosts map[string]string, begin, last string) ([]byte, error) {
 	if bytes.HasPrefix(file, []byte{0xff, 0xfe}) || bytes.HasPrefix(file, []byte{0xfe, 0xff}) || bytes.IndexByte(file, 0) >= 0 {
 		return nil, errHostsEncoding
@@ -116,8 +118,11 @@ func withPart(file []byte, hosts map[string]string, begin, last string) ([]byte,
 		}
 	}
 	var lines []string
-	for name, ip := range hosts {
-		if !theirs[name] {
+	for name, ips := range hosts {
+		if theirs[name] {
+			continue
+		}
+		for ip := range strings.FieldsSeq(ips) {
 			lines = append(lines, fmt.Sprintf("%s %s\r\n", ip, name))
 		}
 	}

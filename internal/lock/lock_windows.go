@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tailscale/wf"
@@ -32,7 +34,10 @@ import (
 const (
 	serviceName = "NetworkMeshLock"
 	// Everybody can read this key, and only administrators can write it.
-	stateKey   = `SOFTWARE\Network_Mesh`
+	stateKey = `SOFTWARE\Network_Mesh`
+	// Only administrators can read this one.
+	knownKey   = stateKey + `\LockServers`
+	knownValue = "Known"
 	savedValue = "Lock"
 	openValue  = "LockOpen"
 	errorValue = "LockError"
@@ -60,6 +65,9 @@ func text(name string) string {
 
 // put writes a value, or deletes it if it is empty.
 func put(name, value string) error {
+	if text(name) == value {
+		return nil
+	}
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, stateKey, registry.SET_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return err
@@ -79,7 +87,21 @@ func load() (s saved, err error) {
 	if b == "" {
 		return s, os.ErrNotExist
 	}
-	return s, json.Unmarshal([]byte(b), &s)
+	if err := json.Unmarshal([]byte(b), &s); err != nil {
+		return s, err
+	}
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, knownKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if errors.Is(err, registry.ErrNotExist) {
+		return s, nil // not looked for yet
+	}
+	if err != nil {
+		return s, err
+	}
+	defer k.Close()
+	if b, _, err = k.GetStringValue(knownValue); err != nil {
+		return s, err
+	}
+	return s, json.Unmarshal([]byte(b), &s.Known)
 }
 
 func store(s saved) error {
@@ -87,7 +109,27 @@ func store(s saved) error {
 	if err != nil {
 		return err
 	}
-	return put(savedValue, string(b))
+	list, err := json.Marshal(s.Known)
+	if err != nil {
+		return err
+	}
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, knownKey, registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)")
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(`MACHINE\`+knownKey, windows.SE_REGISTRY_KEY, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil); err != nil {
+		return err
+	}
+	return errors.Join(k.SetStringValue(knownValue, string(list)), put(savedValue, string(b)))
 }
 
 func openUntil() time.Time {
@@ -98,15 +140,41 @@ func openUntil() time.Time {
 // Get reads the state. Everybody may.
 func Get() State {
 	s := State{Supported: true, VPNs: []string{}}
-	x, err := load()
-	if err != nil {
+	b := text(savedValue)
+	if b == "" {
 		return s
 	}
-	s.On, s.VPNs, s.Error = true, x.VPNs, text(errorValue)
+	s.On = true
+	var x saved
+	if json.Unmarshal([]byte(b), &x) != nil || len(x.VPNs) == 0 {
+		s.Error = Damaged
+		return s
+	}
+	s.VPNs, s.Changed, s.Error = x.VPNs, x.others(), text(errorValue)
+	if s.Error == "" && !running() {
+		s.Error = Stopped
+	}
 	if t := openUntil(); !t.IsZero() {
 		s.Open = t.Unix()
 	}
 	return s
+}
+
+// running asks for no more rights than every user has.
+func running() bool {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseServiceHandle(m)
+	name, _ := windows.UTF16PtrFromString(serviceName)
+	h, err := windows.OpenService(m, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseServiceHandle(h)
+	var st windows.SERVICE_STATUS
+	return windows.QueryServiceStatus(h, &st) == nil && (st.CurrentState == windows.SERVICE_RUNNING || st.CurrentState == windows.SERVICE_START_PENDING)
 }
 
 func protected(exe string) bool {
@@ -172,6 +240,8 @@ func start(exe string, s saved) error {
 	return windows.ERROR_TIMEOUT
 }
 
+// stop ends the service and deletes it. An error means that it may still run,
+// and then it would close the internet again.
 func stop(m *mgr.Mgr) error {
 	s, err := m.OpenService(serviceName)
 	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
@@ -180,12 +250,23 @@ func stop(m *mgr.Mgr) error {
 	if err != nil {
 		return err
 	}
+	// Windows must not start it again.
+	s.ResetRecoveryActions()
 	s.Control(svc.Stop)
-	for range 60 {
-		if st, err := s.Query(); err != nil || st.State == svc.Stopped {
+	st, err := s.Query()
+	for range 40 {
+		if err != nil || st.State == svc.Stopped {
 			break
 		}
 		time.Sleep(250 * time.Millisecond)
+		st, err = s.Query()
+	}
+	if err == nil && st.State != svc.Stopped && st.ProcessId != 0 {
+		err = kill(st.ProcessId)
+	}
+	if err != nil {
+		s.Close()
+		return fmt.Errorf("the service does not stop: %w", err)
 	}
 	err = s.Delete()
 	s.Close()
@@ -203,19 +284,48 @@ func stop(m *mgr.Mgr) error {
 	return err
 }
 
-// remove frees the computer. It goes on after an error, because what is left
-// would keep the internet closed for good.
+// kill stops the process of the service, which has not done so itself.
+func kill(pid uint32) error {
+	p, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, pid)
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		return nil // it is gone
+	}
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(p)
+	terr := windows.TerminateProcess(p, 1)
+	if e, err := windows.WaitForSingleObject(p, 5000); err != nil || e != windows.WAIT_OBJECT_0 {
+		return errors.Join(terr, err, windows.ERROR_TIMEOUT)
+	}
+	return nil
+}
+
+// remove frees the computer. The choice goes last: while anything of it may
+// still be in force, the window has to say so.
 func remove() error {
 	m, err := mgr.Connect()
-	if err == nil {
-		err = stop(m)
-		m.Disconnect()
+	if err != nil {
+		return err
 	}
-	for _, v := range []string{savedValue, openValue, errorValue, readyValue} {
-		put(v, "")
+	defer m.Disconnect()
+	if err := stop(m); err != nil {
+		return err
+	}
+	if _, err := filter(nil); err != nil {
+		put(errorValue, err.Error())
+		return err
 	}
 	netsetup.SetServers(nil)
-	return errors.Join(err, filter(nil))
+	if err := registry.DeleteKey(registry.LOCAL_MACHINE, knownKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return err
+	}
+	for _, v := range []string{openValue, errorValue, readyValue, savedValue} {
+		if err := put(v, ""); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func open(until time.Time) error {
@@ -257,16 +367,18 @@ func plan(s saved, luids []uint64, exe string) (out []rule, err error) {
 		out = append(out, rule{name: "through a VPN", weight: 9, action: wf.ActionPermit, v4: true, v6: true,
 			own: []*wf.Match{is(wf.FieldIPLocalInterface, l)}, passing: []*wf.Match{is(wf.FieldIPForwardInterface, l)}})
 	}
-	for _, k := range s.Known {
-		for _, e := range k.Servers {
-			proto := wf.IPProtoUDP
-			if e.Proto == "tcp" {
-				proto = wf.IPProtoTCP
+	for _, d := range s.doors() {
+		proto := wf.IPProtoUDP
+		if d.proto == "tcp" {
+			proto = wf.IPProtoTCP
+		}
+		for ips := range slices.Chunk(d.ips, 64) {
+			r := rule{name: "the server of a VPN", weight: 8, action: wf.ActionPermit, v4: !d.v6, v6: d.v6,
+				own: []*wf.Match{is(wf.FieldIPProtocol, proto), is(wf.FieldIPRemotePort, d.port)}}
+			for _, ip := range ips {
+				r.own = append(r.own, is(wf.FieldIPRemoteAddress, ip))
 			}
-			for _, ip := range e.IPs {
-				out = append(out, rule{name: "the server of a VPN", weight: 8, action: wf.ActionPermit, v4: ip.Is4(), v6: ip.Is6(),
-					own: []*wf.Match{is(wf.FieldIPRemoteAddress, ip), is(wf.FieldIPProtocol, proto), is(wf.FieldIPRemotePort, e.Port)}})
-			}
+			out = append(out, r)
 		}
 	}
 	id, err := wf.AppID(exe)
@@ -303,11 +415,24 @@ func starting(rules []rule) (out []rule) {
 	return out
 }
 
-func startID(i int) wf.RuleID {
-	return wf.RuleID{Data1: 0x3c0f7b00 + uint32(i), Data2: 0x52be, Data3: 0x4e0a, Data4: provider.Data4}
+// The filters have IDs that are known, because Windows does not list all of
+// them, and what others have in its list may be impossible to read. There are
+// several sets: a new one is complete before the old one goes.
+const (
+	maxRules = 1024 // in one set
+	sets     = 3
+	startSet = sets // for the start of Windows
+	maxStart = 64
+)
+
+func ruleID(set, i int) wf.RuleID {
+	return wf.RuleID{Data1: 0x3c100000 + uint32(set)<<12 + uint32(i), Data2: 0x52be, Data3: 0x4e0a, Data4: provider.Data4}
 }
 
-const maxStart = 64
+const (
+	notFound = syscall.Errno(windows.FWP_E_FILTER_NOT_FOUND)
+	exists   = syscall.Errno(windows.FWP_E_ALREADY_EXISTS)
+)
 
 // kind is how long a filter stays.
 type kind int
@@ -318,101 +443,148 @@ const (
 	atStart
 )
 
-func add(s *wf.Session, r rule, k kind, next func() wf.RuleID) (added []wf.RuleID, err error) {
-	put := func(l wf.LayerID, m []*wf.Match) error {
-		id := next()
-		x := &wf.Rule{ID: id, Name: "Network_Mesh protection: " + r.name, Layer: l, Sublayer: sublayer, Weight: r.weight,
-			Action: r.action, Conditions: m, Persistent: k == forGood, BootTime: k == atStart}
-		if k != forNow {
-			x.Provider = provider
+// build makes the filters for all layers. They have no IDs yet.
+func build(rules []rule, k kind) (out []*wf.Rule) {
+	for _, r := range rules {
+		put := func(l wf.LayerID, m []*wf.Match) {
+			x := &wf.Rule{Name: "Network_Mesh protection: " + r.name, Layer: l, Sublayer: sublayer, Weight: r.weight,
+				Action: r.action, Conditions: m, Persistent: k == forGood, BootTime: k == atStart}
+			if k != forNow {
+				x.Provider = provider
+			}
+			out = append(out, x)
 		}
-		if err := s.AddRule(x); err != nil {
-			return fmt.Errorf("%s: %w", r.name, err)
+		for _, f := range []struct {
+			on            bool
+			out, in, pass wf.LayerID
+		}{{r.v4, wf.LayerALEAuthConnectV4, wf.LayerALEAuthRecvAcceptV4, wf.LayerIPForwardV4}, {r.v6, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV6, wf.LayerIPForwardV6}} {
+			if !f.on {
+				continue
+			}
+			if r.own != nil || r.allOwn {
+				put(f.out, r.own)
+				put(f.in, r.own)
+			}
+			if r.passing != nil || r.allPassing {
+				put(f.pass, r.passing)
+			}
 		}
-		added = append(added, id)
-		return nil
 	}
-	for _, f := range []struct {
-		on            bool
-		out, in, pass wf.LayerID
-	}{{r.v4, wf.LayerALEAuthConnectV4, wf.LayerALEAuthRecvAcceptV4, wf.LayerIPForwardV4}, {r.v6, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV6, wf.LayerIPForwardV6}} {
-		if !f.on {
+	return out
+}
+
+// add gives a filter its place. there means that the place is taken.
+func add(s *wf.Session, r *wf.Rule, set, i int) (there bool, err error) {
+	r.ID = ruleID(set, i)
+	if err = s.AddRule(r); errors.Is(err, exists) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", r.Name, err)
+	}
+	return false, nil
+}
+
+// wipe deletes a set, its first filter last: that one says that the set is in
+// use. It goes on after an error.
+func wipe(s *wf.Session, set, n int) error {
+	var errs error
+	for i := n - 1; i >= 0; i-- {
+		if err := s.DeleteRule(ruleID(set, i)); err != nil && !errors.Is(err, notFound) {
+			errs = err
+		}
+	}
+	return errs
+}
+
+// filter replaces all filters and returns the set that is now in force, or -1.
+// An error with a set means that old ones are left. Without rules, nothing is
+// left in Windows.
+func filter(rules []rule) (set int, err error) {
+	s, err := wf.New(&wf.Options{Name: "Network_Mesh"})
+	if err != nil {
+		return -1, err
+	}
+	defer s.Close()
+	if len(rules) == 0 {
+		errs := wipe(s, startSet, maxStart)
+		for i := range sets {
+			errs = errors.Join(errs, wipe(s, i, maxRules))
+		}
+		if errs == nil {
+			s.DeleteSublayer(sublayer)
+			s.DeleteProvider(provider)
+		}
+		return -1, errs
+	}
+	s.AddProvider(&wf.Provider{ID: provider, Name: "Network_Mesh", Persistent: true}) // may be there
+	s.AddSublayer(&wf.Sublayer{ID: sublayer, Name: "Network_Mesh: no internet without a VPN", Provider: provider, Persistent: true, Weight: 0xffe0})
+	list := build(rules, forGood)
+	if len(list) > maxRules {
+		return -1, errors.New("too many servers")
+	}
+	for set = 0; set < sets; set++ {
+		there, err := add(s, list[0], set, 0)
+		if err != nil {
+			return -1, err
+		}
+		if !there {
+			break
+		}
+	}
+	if set == sets {
+		return -1, errors.New("the filters of before cannot be deleted")
+	}
+	for i, r := range list {
+		if i == 0 {
 			continue
 		}
-		if r.own != nil || r.allOwn {
-			if err := errors.Join(put(f.out, r.own), put(f.in, r.own)); err != nil {
-				return added, err
-			}
-		}
-		if r.passing != nil || r.allPassing {
-			if err := put(f.pass, r.passing); err != nil {
-				return added, err
-			}
+		if _, err := add(s, r, set, i); err != nil {
+			return -1, errors.Join(err, wipe(s, set, maxRules))
 		}
 	}
-	return added, nil
+	return set, errors.Join(others(s, set), begin(s, rules))
 }
 
-func anyID() wf.RuleID {
-	id, _ := windows.GenerateGUID()
-	return wf.RuleID(id)
+// others deletes all sets but one.
+func others(s *wf.Session, but int) (errs error) {
+	for i := range sets {
+		if i != but {
+			errs = errors.Join(errs, wipe(s, i, maxRules))
+		}
+	}
+	return errs
 }
 
-// filter replaces all filters. Without any, nothing is left in Windows.
-func filter(rules []rule) (err error) {
+// begin sets the filters for the start of Windows.
+func begin(s *wf.Session, rules []rule) error {
+	errs := wipe(s, startSet, maxStart)
+	for i, r := range build(starting(rules), atStart) {
+		if _, err := add(s, r, startSet, i); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("at the start of Windows: %w", err))
+		}
+	}
+	return errs
+}
+
+// heal puts back what somebody has deleted.
+func heal(rules []rule, set int) error {
 	s, err := wf.New(&wf.Options{Name: "Network_Mesh"})
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	old, err := ours(s)
-	if err != nil {
-		return err
-	}
-	if len(rules) > 0 {
-		s.AddProvider(&wf.Provider{ID: provider, Name: "Network_Mesh", Persistent: true}) // may be there
-		s.AddSublayer(&wf.Sublayer{ID: sublayer, Name: "Network_Mesh: no internet without a VPN", Provider: provider, Persistent: true, Weight: 0xffe0})
-	}
-	var added []wf.RuleID
-	for _, r := range rules {
-		ids, err := add(s, r, forGood, anyID)
-		added = append(added, ids...)
-		if err != nil {
-			for _, id := range added {
-				s.DeleteRule(id)
-			}
+	for i, r := range build(rules, forGood) {
+		if _, err := add(s, r, set, i); err != nil {
 			return err
 		}
 	}
-	for _, id := range old { // only now, so that there is no gap
-		if err := s.DeleteRule(id); err != nil {
+	for i, r := range build(starting(rules), atStart) {
+		if _, err := add(s, r, startSet, i); err != nil {
 			return err
 		}
-	}
-	for i := range maxStart {
-		s.DeleteRule(startID(i)) // may not be there
-	}
-	n := 0
-	for _, r := range starting(rules) {
-		if _, err := add(s, r, atStart, func() wf.RuleID { n++; return startID(n - 1) }); err != nil {
-			return fmt.Errorf("at the start of Windows: %w", err)
-		}
-	}
-	if len(rules) == 0 {
-		s.DeleteSublayer(sublayer)
-		s.DeleteProvider(provider)
 	}
 	return nil
-}
-
-func ours(s *wf.Session) (out []wf.RuleID, err error) {
-	rules, err := s.Rules()
-	for _, r := range rules {
-		if r.Provider == provider {
-			out = append(out, r.ID)
-		}
-	}
-	return out, err
 }
 
 // opening lets everything through for as long as it is not closed. It ends with
@@ -422,9 +594,16 @@ func opening() (*wf.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := add(s, rule{name: "open for a while", weight: 15, action: wf.ActionPermit, v4: true, v6: true, allOwn: true, allPassing: true}, forNow, anyID); err != nil {
-		s.Close()
-		return nil, err
+	for _, r := range build([]rule{{name: "open for a while", weight: 15, action: wf.ActionPermit, v4: true, v6: true, allOwn: true, allPassing: true}}, forNow) {
+		id, err := windows.GenerateGUID()
+		if err == nil {
+			r.ID = wf.RuleID(id)
+			err = s.AddRule(r)
+		}
+		if err != nil {
+			s.Close()
+			return nil, err
+		}
 	}
 	return s, nil
 }
@@ -501,6 +680,7 @@ func question(ctx context.Context, server netip.Addr, name dnsmessage.Name, kind
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+	defer context.AfterFunc(ctx, func() { c.SetDeadline(time.Now()) })()
 	if _, err := c.Write(b); err != nil {
 		return nil
 	}
@@ -533,8 +713,10 @@ type keeper struct{}
 
 func (keeper) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	end, done := make(chan struct{}), make(chan error, 1)
-	go func() { done <- keep(end) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- keep(ctx) }()
 	for {
 		select {
 		case err := <-done:
@@ -545,7 +727,7 @@ func (keeper) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.St
 				st <- r.CurrentStatus
 			case svc.Stop, svc.Shutdown:
 				st <- svc.Status{State: svc.StopPending, WaitHint: 15000}
-				close(end)
+				cancel()
 				<-done
 				return false, 0
 			}
@@ -553,20 +735,52 @@ func (keeper) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.St
 	}
 }
 
-func keep(end <-chan struct{}) error {
+// hosts are the addresses for the hosts file, or a VPN without one cannot
+// connect. The newest come first.
+func (s saved) hosts() map[string]string {
+	out := map[string]string{}
+	for _, k := range s.Known {
+		for _, e := range k.Servers {
+			if _, err := netip.ParseAddr(e.Host); err == nil || len(e.IPs) == 0 {
+				continue
+			}
+			l := slices.Clone(e.IPs)
+			slices.SortStableFunc(l, func(a, b seen) int { return cmp.Compare(b.At, a.At) })
+			var ips []string
+			for _, x := range l[:min(len(l), 8)] {
+				ips = append(ips, x.IP.String())
+			}
+			out[strings.ToLower(e.Host)] = strings.Join(ips, " ")
+		}
+	}
+	return out
+}
+
+// keep is the only one that changes anything, and never after ctx is done:
+// somebody may have freed the computer then.
+func keep(ctx context.Context) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	s, err := load()
 	if err != nil {
+		put(errorValue, err.Error())
 		return err
 	}
+	type found struct {
+		saved
+		err error
+	}
 	var (
-		looked, counted time.Time
-		last            string
-		count           int
+		answer          = make(chan found, 1)
+		asking          bool
+		looked, checked time.Time
+		last            string // the rules in force
+		set             = -1
+		old             bool // some of before are left
 		free            *wf.Session
+		first           = text(readyValue) == ""
 	)
 	defer func() {
 		if free != nil {
@@ -576,76 +790,77 @@ func keep(end <-chan struct{}) error {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
-		if time.Since(looked) > 20*time.Second {
-			now, err := look(s, ask)
-			if err != nil && len(s.Known) == 0 { // the very first time
-				put(errorValue, err.Error())
-				return err
+		if !asking && time.Since(looked) > 20*time.Second {
+			asking = true
+			go func() { // names may take long
+				now, _, err := look(ctx, s, ask)
+				answer <- found{now, err}
+			}()
+		}
+		if !first {
+			if want := !openUntil().IsZero(); want != (free != nil) {
+				if want {
+					free, _ = opening()
+				} else {
+					free.Close()
+					free = nil
+				}
 			}
-			if !now.equal(s) {
-				s = now
-				store(s)
-			}
-			looked = time.Now()
-			hosts := map[string]string{}
-			for _, k := range s.Known {
-				for _, e := range k.Servers {
-					if _, err := netip.ParseAddr(e.Host); err != nil && len(e.IPs) > 0 {
-						hosts[strings.ToLower(e.Host)] = e.IPs[0].String()
+			rules, err := plan(s, s.luids(), exe)
+			if err == nil {
+				now := ""
+				for _, r := range rules {
+					now += r.name
+					for _, m := range slices.Concat(r.own, r.passing) {
+						now += fmt.Sprintf(" %v", m)
 					}
+					now += "\n"
+				}
+				switch late := time.Since(checked) > 10*time.Second; {
+				case now != last || late && old:
+					var n int
+					n, err = filter(rules)
+					if n >= 0 {
+						last, set, old = now, n, err != nil
+					}
+					checked = time.Now()
+				case late: // somebody may have deleted them
+					if err = heal(rules, set); err != nil {
+						last = ""
+					}
+					checked = time.Now()
 				}
 			}
-			netsetup.SetServers(hosts) // or a VPN without an address cannot connect
-		}
-		rules, err := plan(s, s.luids(), exe)
-		if err == nil {
-			text := ""
-			for _, r := range rules {
-				text += fmt.Sprintf("%s %v %v\n", r.name, r.own, r.passing)
-			}
-			if time.Since(counted) > 10*time.Second && last == text { // somebody may delete them
-				counted = time.Now()
-				if n, err := number(); err == nil && n != count {
-					last = ""
-				}
-			}
-			if text != last {
-				if err = filter(rules); err == nil {
-					last = text
-					count, err = number()
-				}
-			}
-		}
-		if err != nil {
-			put(errorValue, err.Error())
-		} else {
-			put(errorValue, "")
-			put(readyValue, "1")
-		}
-		if want := !openUntil().IsZero(); want != (free != nil) {
-			if want {
-				free, _ = opening()
-			} else {
-				free.Close()
-				free = nil
+			if err != nil {
+				put(errorValue, err.Error())
+			} else if !old {
+				put(errorValue, "")
+				put(readyValue, "1")
 			}
 		}
 		select {
 		case <-tick.C:
-		case <-end:
+		case <-ctx.Done():
 			return nil
+		case f := <-answer:
+			if ctx.Err() != nil {
+				return nil
+			}
+			asking, looked = false, time.Now()
+			if first && f.err != nil {
+				put(errorValue, f.err.Error())
+				return f.err
+			}
+			first = false
+			if !f.saved.equal(s) {
+				s = f.saved
+				if err := store(s); err != nil {
+					put(errorValue, err.Error())
+				}
+			}
+			netsetup.SetServers(s.hosts())
 		}
 	}
-}
-
-func number() (int, error) {
-	s, err := wf.New(&wf.Options{Name: "Network_Mesh"})
-	if err != nil {
-		return 0, err
-	}
-	defer s.Close()
-	l, err := ours(s)
-	return len(l), err
 }
 
 // Reapply is for systems where an update has to renew the rules.

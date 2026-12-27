@@ -196,6 +196,10 @@ Section "Uninstall"
   ; Nobody would open the internet again.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
   Pop $0
+  ${If} $0 != 0
+    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
+    Pop $0
+  ${EndIf}
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
   Pop $0
   !insertmacro StopProgram

@@ -27,28 +27,51 @@ const (
 	unitName  = "network-mesh-lock.service"
 	unitFile  = "/etc/systemd/system/" + unitName
 	savedFile = "/etc/network-mesh/lock.json"
+	knownFile = "/etc/network-mesh/lock-known.json"
 	bootFile  = "/etc/network-mesh/lock.nft" // what is in force before the service runs
 	runDir    = "/run/network-mesh-lock"
 	openFile  = runDir + "/open"
 	errorFile = runDir + "/error"
-	readyFile = runDir + "/ready" // the service has looked after the rules once
+	otherFile = runDir + "/changed"
+	readyFile = runDir + "/ready" // the service holds it locked while it works
 )
 
 // Get reads the state. Everybody may.
 func Get() State {
 	s := State{Supported: true, VPNs: []string{}}
-	x, err := load()
-	if err != nil {
+	b, err := os.ReadFile(savedFile)
+	if errors.Is(err, os.ErrNotExist) {
 		return s
 	}
-	s.On, s.VPNs = true, x.VPNs
+	s.On = true
+	var x saved
+	if err != nil || json.Unmarshal(b, &x) != nil || len(x.VPNs) == 0 {
+		s.Error = Damaged
+		return s
+	}
+	s.VPNs = x.VPNs
 	if t := openUntil(); !t.IsZero() {
 		s.Open = t.Unix()
 	}
+	if b, err := os.ReadFile(otherFile); err == nil {
+		s.Changed = strings.Fields(string(b))
+	}
 	if b, err := os.ReadFile(errorFile); err == nil {
 		s.Error = strings.TrimSpace(string(b))
+	} else if !running() {
+		s.Error = Stopped
 	}
 	return s
+}
+
+// running reports whether the service holds its file.
+func running() bool {
+	f, err := os.Open(readyFile)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 }
 
 // system asks the system. The rules let these names through for everybody.
@@ -59,10 +82,16 @@ func system(ctx context.Context, name string) []netip.Addr {
 
 func load() (s saved, err error) {
 	b, err := os.ReadFile(savedFile)
-	if err == nil {
-		err = json.Unmarshal(b, &s)
+	if err != nil {
+		return s, err
 	}
-	return s, err
+	if err := json.Unmarshal(b, &s); err != nil {
+		return s, err
+	}
+	if b, err = os.ReadFile(knownFile); err != nil {
+		return s, err
+	}
+	return s, json.Unmarshal(b, &s.Known)
 }
 
 func openUntil() time.Time {
@@ -72,6 +101,36 @@ func openUntil() time.Time {
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 	return within(time.Unix(n, 0), err)
+}
+
+// nameServers are those of the computer, or none if any may be asked: a name
+// server on this computer asks others that nobody can tell.
+func nameServers() []netip.Addr {
+	l := netsetup.Upstreams()
+	if slices.ContainsFunc(l, netip.Addr.IsLoopback) {
+		return nil
+	}
+	return l
+}
+
+// tunnel reports whether an adapter may be that of a VPN. The name comes from a
+// file, and that of the Wi-Fi card would open everything.
+func tunnel(dev string) bool {
+	if dev == "tun*" || dev == "tap*" {
+		return true
+	}
+	if !devRE.MatchString(dev) || dev == "." || dev == ".." {
+		return false
+	}
+	dir := "/sys/class/net/" + dev
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		return true // it is off
+	}
+	if _, err := os.Stat(dir + "/tun_flags"); err == nil {
+		return true
+	}
+	b, _ := os.ReadFile(dir + "/uevent")
+	return strings.Contains(string(b), "DEVTYPE=wireguard\n")
 }
 
 // question matches a question about one name, in capital or small letters.
@@ -88,7 +147,8 @@ func question(name string) string {
 		}
 	}
 	value, mask = append(value, 0), append(mask, 0xff)
-	out := "udp dport 53"
+	// Nothing but the question fits: its end and what usual extensions need.
+	out := fmt.Sprintf("udp dport 53 udp length <= %d", 8+12+len(value)+4+40)
 	for at := 0; at < len(value); at += 16 { // no more fits into one comparison
 		end := min(at+16, len(value))
 		out += fmt.Sprintf(" @th,%d,%d & 0x%s == 0x%s", (8+12+at)*8, (end-at)*8, hex.EncodeToString(mask[at:end]), hex.EncodeToString(value[at:end]))
@@ -98,7 +158,7 @@ func question(name string) string {
 
 // rules is the whole table for nft. It replaces the one before in one step, so
 // that there is no gap.
-func rules(s saved, open time.Duration) string {
+func rules(s saved, open time.Duration, dns []netip.Addr) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	line("table inet %s", table)
@@ -117,7 +177,7 @@ func rules(s saved, open time.Duration) string {
 	line("chain way {")
 	devs := []string{`"lo"`}
 	for _, d := range append(slices.Clone(ownDevs), s.devs()...) {
-		if devRE.MatchString(d) {
+		if tunnel(d) {
 			devs = append(devs, `"`+d+`"`)
 		}
 	}
@@ -125,23 +185,17 @@ func rules(s saved, open time.Duration) string {
 		line("oifname %s accept", d)
 	}
 	line("meta l4proto @open accept")
-	seen := map[string]bool{}
-	for _, k := range s.Known {
-		for _, e := range k.Servers {
-			for _, ip := range e.IPs {
-				family := "ip"
-				if ip.Is6() {
-					family = "ip6"
-				}
-				if r := fmt.Sprintf("%s daddr %s %s dport %d accept", family, ip, e.Proto, e.Port); !seen[r] {
-					seen[r] = true
-					line("%s", r)
-				}
-			}
-		}
+	family := func(v6 bool) string { return map[bool]string{false: "ip", true: "ip6"}[v6] }
+	for _, d := range s.doors() {
+		line("%s daddr { %s } %s dport %d accept", family(d.v6), list(d.ips), d.proto, d.port)
 	}
 	for _, n := range s.names() {
-		line("%s accept", question(n))
+		if len(dns) == 0 {
+			line("%s accept", question(n))
+		}
+		for _, ip := range dns {
+			line("%s daddr %s %s accept", family(ip.Is6()), ip.WithZone(""), question(n))
+		}
 	}
 	// The names of sites tell a lot, so the router must not hear them either.
 	line("meta l4proto { tcp, udp } th dport { 53, 853 } goto closed")
@@ -157,6 +211,14 @@ func rules(s saved, open time.Duration) string {
 	return b.String()
 }
 
+func list(ips []netip.Addr) string {
+	var l []string
+	for _, ip := range ips {
+		l = append(l, ip.String())
+	}
+	return strings.Join(l, ", ")
+}
+
 func nft(text string) error {
 	c := exec.Command("nft", "-f", "-")
 	c.Stdin = strings.NewReader(text)
@@ -170,11 +232,11 @@ func inForce() bool {
 	return exec.Command("nft", "list", "chain", "inet", table, "output").Run() == nil
 }
 
-func write(path string, b []byte) error {
+func write(path string, b []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".new", b, 0o644); err != nil {
+	if err := os.WriteFile(path+".new", b, mode); err != nil {
 		return err
 	}
 	return os.Rename(path+".new", path) // never half of it
@@ -185,7 +247,11 @@ func store(s saved) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(write(bootFile, []byte(rules(s, 0))), write(savedFile, b))
+	k, err := json.Marshal(s.Known)
+	if err != nil {
+		return err
+	}
+	return errors.Join(write(bootFile, []byte(rules(s, 0, nameServers())), 0o600), write(knownFile, k, 0o600), write(savedFile, b, 0o644))
 }
 
 // unit starts before the network does. Stopping it leaves the rules in force.
@@ -261,13 +327,14 @@ func install(s saved) error {
 	}
 	// A mistake here would leave the computer without internet, so each VPN has
 	// to be known.
-	if s, err = look(s, system); err != nil {
+	if s, _, err = look(context.Background(), s, system); err != nil {
 		return err
 	}
 	was, had := load()
 	os.Remove(openFile)
-	os.Remove(readyFile)
-	if err := errors.Join(store(s), write(unitFile, []byte(unit(exe, tool)))); err != nil {
+	os.Remove(errorFile)
+	os.Remove(otherFile)
+	if err := errors.Join(store(s), write(unitFile, []byte(unit(exe, tool)), 0o644)); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", unitName}, {"restart", unitName}} {
@@ -291,7 +358,7 @@ func install(s saved) error {
 // ready waits until the service has done its work for the first time.
 func ready() error {
 	for range 100 {
-		if _, err := os.Stat(readyFile); err == nil {
+		if running() {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -300,23 +367,30 @@ func ready() error {
 	return fmt.Errorf("%s does not run: %s", unitName, bytes.TrimSpace(out))
 }
 
+// remove frees the computer. The choice goes last: while anything of it may
+// still be in force, the window has to say so.
 func remove() error {
 	if err := prepare(); err != nil {
 		return err
 	}
 	if _, err := os.Stat(unitFile); err == nil {
-		exec.Command("systemctl", "disable", "--now", unitName).Run()
-		os.Remove(unitFile)
+		if out, err := exec.Command("systemctl", "disable", "--now", unitName).CombinedOutput(); err != nil {
+			return fmt.Errorf("systemctl disable: %w: %s", err, bytes.TrimSpace(out))
+		}
+	}
+	if _, err := exec.LookPath("nft"); err == nil {
+		if err := nft(fmt.Sprintf("table inet %s\ndelete table inet %s\n", table, table)); err != nil {
+			return err
+		}
+	}
+	if err := os.Remove(unitFile); err == nil {
 		exec.Command("systemctl", "daemon-reload").Run()
 	}
-	for _, f := range []string{savedFile, bootFile, openFile, errorFile, readyFile} {
+	for _, f := range []string{bootFile, knownFile, openFile, errorFile, otherFile, readyFile, savedFile} {
 		os.Remove(f)
 	}
 	os.Remove(runDir)
-	if _, err := exec.LookPath("nft"); err != nil {
-		return nil
-	}
-	return nft(fmt.Sprintf("table inet %s\ndelete table inet %s\n", table, table))
+	return nil
 }
 
 // open writes the time down. The rules change here at once, and the service
@@ -331,10 +405,10 @@ func open(until time.Time) error {
 	}
 	if until.IsZero() {
 		os.Remove(openFile)
-	} else if err := write(openFile, fmt.Appendf(nil, "%d\n", until.Unix())); err != nil {
+	} else if err := write(openFile, fmt.Appendf(nil, "%d\n", until.Unix()), 0o644); err != nil {
 		return err
 	}
-	return nft(rules(s, time.Until(until)))
+	return nft(rules(s, time.Until(until), nameServers()))
 }
 
 // RunService keeps the rules up to date: a server may get another address, and
@@ -343,48 +417,62 @@ func RunService() error {
 	if err := prepare(); err != nil {
 		return err
 	}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer cancel()
+	held, err := os.OpenFile(readyFile, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer held.Close()
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
-	var looked time.Time
-	for first := true; ; first = false {
+	var (
+		looked time.Time
+		last   string
+	)
+	for {
 		s, err := load()
 		if err != nil {
 			return err
 		}
-		if first { // the time of being open may still run
-			report(nft(rules(s, time.Until(openUntil()))))
-			write(readyFile, nil)
+		dns := nameServers()
+		if text := rules(s, 0, dns); text != last || !inForce() {
+			// The time of being open may still run.
+			if err = nft(rules(s, time.Until(openUntil()), dns)); err == nil {
+				last = text
+			}
+		}
+		if err != nil {
+			write(errorFile, []byte(err.Error()), 0o644)
+		} else {
+			os.Remove(errorFile)
+			syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		}
 		if time.Since(looked) > 20*time.Second {
-			if now, _ := look(s, system); !now.equal(s) {
-				// Not over a choice that was made meanwhile.
-				if again, err := load(); err == nil && again.equal(s) {
-					if err = store(now); err == nil {
-						err = nft(rules(now, time.Until(openUntil())))
-					}
-					report(err)
-				}
+			now, changed, _ := look(ctx, s, system)
+			if ctx.Err() != nil {
+				return nil
 			}
 			looked = time.Now()
-		} else if !inForce() {
-			report(nft(rules(s, time.Until(openUntil()))))
+			if len(changed) > 0 {
+				write(otherFile, []byte(strings.Join(changed, "\n")), 0o644)
+			} else {
+				os.Remove(otherFile)
+			}
+			// Not over a choice that was made meanwhile.
+			if again, err := load(); err == nil && again.equal(s) && !now.equal(s) {
+				if err := store(now); err != nil {
+					write(errorFile, []byte(err.Error()), 0o644)
+				}
+				continue
+			}
 		}
 		select {
 		case <-tick.C:
-		case <-stop:
+		case <-ctx.Done():
 			return nil
 		}
 	}
-}
-
-func report(err error) {
-	if err == nil {
-		os.Remove(errorFile)
-		return
-	}
-	write(errorFile, []byte(err.Error()))
 }
 
 // Reapply sets everything up once more, the way this version does it. The

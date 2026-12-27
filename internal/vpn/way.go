@@ -16,6 +16,8 @@ type Way struct {
 	Devs []string
 	// Servers are the other ends, which it reaches without itself.
 	Servers []Server
+	// ByUser means that it can be changed without the administrator.
+	ByUser bool
 }
 
 // Server is one other end of a VPN.
@@ -44,6 +46,12 @@ func server(host, port, proto string) (s Server, ok bool) {
 		s.Proto = "tcp"
 	}
 	return s, true
+}
+
+// Valid reports whether a file could have said this.
+func (s Server) Valid() bool {
+	x, ok := server(s.Host, strconv.Itoa(int(s.Port)), s.Proto)
+	return ok && x == s
 }
 
 func addServer(l []Server, host, port, proto string) []Server {

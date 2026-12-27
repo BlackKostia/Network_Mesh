@@ -68,6 +68,9 @@ func init() {
 			say = append(append(say, byte(len(l))), l...)
 		}
 		say = append(say, 0, 0, 1, 0, 1)
+		if len(words) > 3 { // and something that nobody asks for
+			say = append(say, words[3]...)
+		}
 	}
 	c, err := net.DialTimeout(words[0], words[1], 700*time.Millisecond)
 	if err == nil {
@@ -84,6 +87,13 @@ func init() {
 	}
 	fmt.Print("no")
 	os.Exit(0)
+}
+
+func at(ips ...string) (out []seen) {
+	for _, ip := range ips {
+		out = append(out, seen{IP: netip.MustParseAddr(ip)})
+	}
+	return out
 }
 
 // TestRules needs root: it makes networks of its own and changes nothing else.
@@ -153,19 +163,20 @@ func TestRules(t *testing.T) {
 			}
 		}
 	}
+	var dns []netip.Addr
 	load := func(s saved, open time.Duration) {
 		t.Helper()
 		c := exec.Command("ip", "netns", "exec", "nmlock-in", "nft", "-f", "-")
-		c.Stdin = strings.NewReader(rules(s, open))
+		c.Stdin = strings.NewReader(rules(s, open, dns))
 		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s\n%s", err, out, rules(s, open))
+			t.Fatalf("%v: %s\n%s", err, out, rules(s, open, dns))
 		}
 	}
 
 	const long = "a-server-with-a-long-name.of-a.provider.example"
 	s := saved{Known: []known{{Devs: []string{"tun*"}, Servers: []end{
-		{vpn.Server{Host: long, Port: 51820, Proto: "udp"}, []netip.Addr{netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")}},
-		{vpn.Server{Host: "198.51.100.1", Port: 443, Proto: "tcp"}, []netip.Addr{netip.MustParseAddr("198.51.100.1")}},
+		{vpn.Server{Host: long, Port: 51820, Proto: "udp"}, at("198.51.100.1", "2001:db8::1")},
+		{vpn.Server{Host: "198.51.100.1", Port: 443, Proto: "tcp"}, at("198.51.100.1")},
 	}}}}
 	direct := []string{"tcp 198.51.100.2:80", "udp 198.51.100.2:443", "tcp 198.51.100.1:80", "udp 198.51.100.1:443", "tcp 198.51.100.1:51820", "tcp [2001:db8::2]:443", "udp [2001:db8::2]:51820",
 		"udp 192.168.7.1:53 site.example", "udp 192.168.7.1:53 x." + long, "udp 192.168.7.1:53 " + long + ".evil.example", "tcp 192.168.7.1:53", "tcp 192.168.7.1:853", "udp 198.51.100.2:53 site.example"}
@@ -175,7 +186,7 @@ func TestRules(t *testing.T) {
 		"udp 192.168.7.1:53 " + long, "udp 192.168.7.1:53 " + strings.ToUpper(long)} // the name of the server
 	check("without the rules", true, append(direct, allowed...)...)
 	load(s, 0)
-	check("closed", false, direct...)
+	check("closed", false, append(direct, "udp 192.168.7.1:53 "+long+" "+strings.Repeat("x", 60))...)
 	check("closed", true, allowed...)
 	load(s, 6*time.Second)
 	check("open for a while", true, direct[:3]...)
@@ -183,6 +194,10 @@ func TestRules(t *testing.T) {
 	time.Sleep(6 * time.Second)
 	check("closed again by itself", false, direct...)
 	check("closed again by itself", true, allowed...)
+	dns = []netip.Addr{netip.MustParseAddr("192.168.7.1")}
+	load(s, 0)
+	check("one name server", true, "udp 192.168.7.1:53 "+long)
+	check("one name server", false, "udp 198.51.100.2:53 "+long)
 	sh(in + "link set tun0 down")
 	check("the VPN is off", false, "tcp 203.0.113.1:80", "udp 203.0.113.1:53 site.example")
 	check("the VPN is off", true, allowed[:3]...)

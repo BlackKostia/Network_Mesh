@@ -192,7 +192,7 @@ func TestRealLock(t *testing.T) {
 	}
 	left := func() string {
 		return do("Get-Service NetworkMeshLock -ErrorAction SilentlyContinue | Out-String; netsh wfp show filters file=- | Select-String 'Network_Mesh protection' | Select-Object -First 3 | Out-String; Select-String 'Network_Mesh servers' C:\\Windows\\System32\\drivers\\etc\\hosts | Out-String",
-			"sudo nft list tables | grep network_mesh_lock; ls /etc/network-mesh/lock.* /etc/systemd/system/network-mesh-lock.service 2> /dev/null; true")
+			"sudo nft list tables | grep network_mesh_lock; ls /etc/network-mesh/lock* /etc/systemd/system/network-mesh-lock.service 2> /dev/null; true")
 	}
 
 	is("at first", "direct direct")
@@ -214,7 +214,7 @@ func TestRealLock(t *testing.T) {
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("%+v\n%s", lock.Get(), do("Get-ItemProperty HKLM:\\Software\\Network_Mesh | Out-String; Get-Service NetworkMeshLock | Out-String; Get-Content C:\\Windows\\System32\\drivers\\etc\\hosts; netsh wfp show filters file=- | Select-String -Context 0,3 'Network_Mesh protection' | Select-Object -First 40 | Out-String",
-				"sudo nft list ruleset; sudo cat /etc/network-mesh/lock.json; systemctl --no-pager status network-mesh-lock; sudo journalctl --no-pager -n 40 -u network-mesh-lock"))
+				"sudo nft list ruleset; sudo cat /etc/network-mesh/lock*.json; systemctl --no-pager status network-mesh-lock; sudo journalctl --no-pager -n 40 -u network-mesh-lock"))
 		}
 		if err := lock.Set(exe, nil); err != nil {
 			t.Error("cannot free the computer: ", err)
@@ -255,10 +255,49 @@ func TestRealLock(t *testing.T) {
 		}
 	}
 	defer vpn.Set(exe, id, false) // may be off already
+	// What was opened through the VPN must not go on directly without it.
+	long := func() func() {
+		udp, err := net.ListenUDP("udp4", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("1.1.1.1:53"))
+		b := make([]byte, 1500)
+		say := func() string {
+			udp.WriteToUDP([]byte(dnsQuery), to)
+			udp.SetReadDeadline(time.Now().Add(3 * time.Second))
+			n, _, _ := udp.ReadFromUDP(b)
+			return string(b[:n])
+		}
+		if got := say(); got != name {
+			t.Errorf("a long UDP conversation begins with %q", got)
+		}
+		tcp, err := net.DialTimeout("tcp", "1.1.1.1:80", 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			t.Helper()
+			for range 3 {
+				if got := say(); got != "" {
+					t.Errorf("a long UDP conversation goes on without the VPN: %q", got)
+				}
+			}
+			tcp.SetDeadline(time.Now().Add(3 * time.Second))
+			io.WriteString(tcp, "GET / HTTP/1.0\r\n\r\n")
+			if n, _ := tcp.Read(b); n > 0 {
+				t.Errorf("a long TCP connection goes on without the VPN: %q", b[:n])
+			}
+			tcp.Close()
+			udp.Close()
+		}
+	}
 	for range 2 {
 		set(true)
 		is("the VPN is on", name+" "+name)
+		goesOn := long()
 		set(false)
+		goesOn()
 		closed("the VPN is off again")
 	}
 
@@ -273,11 +312,15 @@ func TestRealLock(t *testing.T) {
 	})
 	do("Stop-Service NetworkMeshLock", "sudo systemctl stop network-mesh-lock")
 	never("the service was stopped")
+	if s := lock.Get(); !s.On || s.Error != lock.Stopped {
+		t.Errorf("the service was stopped: %+v", s)
+	}
 	if !onWindows { // as at the start of the computer
 		shell("sudo nft delete table inet network_mesh_lock")
 		is("without the rules", "direct direct")
 	}
 	do("Start-Service NetworkMeshLock", "sudo systemctl start network-mesh-lock")
+	time.Sleep(2 * time.Second)
 	closed("the service has started")
 	if onWindows {
 		if out := atStart(); !strings.Contains(out, "Network_Mesh protection: nothing else") {
