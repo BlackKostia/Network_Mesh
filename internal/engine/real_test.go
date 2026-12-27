@@ -194,6 +194,12 @@ func (a *app) bridgeOn(id string) config.Bridge {
 }
 
 func newApp(t *testing.T, l *lab) *app {
+	// One that a test before has left behind would hold the adapter and the rules.
+	if onWindows {
+		if out := shell(`Get-CimInstance Win32_Process | Where-Object CommandLine -like '*network-mesh.exe* serve -port 0*' | ForEach-Object { "left from before: $($_.CommandLine)"; Stop-Process -Force $_.ProcessId }`); out != "" {
+			t.Log(out)
+		}
+	}
 	a := &app{t: t, exe: realExe(t), dir: filepath.Join(t.TempDir(), "дані програми")}
 	if err := os.MkdirAll(a.dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -323,9 +329,11 @@ func TestRealAllApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	start = time.Now()
+	c.SetDeadline(start.Add(3 * time.Minute)) // it takes seconds
 	n, err := io.Copy(io.Discard, c)
+	c.Close()
 	if n != size {
-		t.Errorf("got %d bytes: %v", n, err)
+		t.Fatalf("got %d bytes in %v: %v", n, time.Since(start), err)
 	}
 	t.Logf("%.0f MiB/s through the adapter", float64(n)/(1<<20)/time.Since(start).Seconds())
 
