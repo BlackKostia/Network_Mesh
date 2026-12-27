@@ -28,7 +28,9 @@ jobs:
           "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps chromium
           site/build.sh "$RUNNER_TEMP/site"
           NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/shots.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
-          NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/manual.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test"
+          for lang in en uk; do
+            NODE_PATH="$RUNNER_TEMP/test/node_modules" node site/video/manual.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/test" $lang
+          done
 
   linux:
     runs-on: ubuntu-24.04

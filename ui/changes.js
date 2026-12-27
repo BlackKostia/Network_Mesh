@@ -18,10 +18,12 @@ function readChanges(text) {
   return out;
 }
 
-// inMyLanguage takes one part of the notes of a release, which have both.
+// inMyLanguage takes one part of the notes of a release: they begin in
+// Ukrainian, and each other language has its name above.
 const inMyLanguage = (notes) => {
-  const [uk, en] = notes.split(/^## English\s*$/m);
-  return state.settings.language === "en" && en || uk;
+  const [uk, ...more] = notes.split(/^## (.+?)\s*$/m), parts = { [LANGUAGES.uk]: uk };
+  for (let i = 0; i < more.length; i += 2) parts[more[i]] = more[i + 1];
+  return parts[LANGUAGES[state.settings.language]] || parts[LANGUAGES.en] || uk;
 };
 
 const changeText = (s) => s.split(/(`[^`]+`)/).map((x) => x.startsWith("`") ? h("code", {}, x.slice(1, -1)) : rich(x));
@@ -38,7 +40,7 @@ async function showChanges() {
   let list;
   try {
     const all = await api("changes");
-    list = readChanges(all[state.settings.language] || all.uk).filter((v) => v.changes.length);
+    list = readChanges(all[state.settings.language] || all.en).filter((v) => v.changes.length);
   } catch (e) { return toast(e.message); }
   const since = list.findIndex((v) => v.version === from), fresh = since > 0 ? since : 1;
   dialog(t("u_notes"), h("div", { className: "changes" }, list.map((v, i) => h("details", { open: i < fresh },

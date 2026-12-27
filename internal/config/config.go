@@ -24,6 +24,8 @@ import (
 	"unicode"
 
 	"golang.org/x/net/idna"
+
+	"network-mesh/internal/lang"
 	"tailscale.com/net/tsaddr"
 )
 
@@ -481,7 +483,7 @@ func Default() Config {
 		Devices:  []Device{},
 		Pins:     []Pin{},
 		Users:    map[string]string{},
-		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: "uk"},
+		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: lang.System()},
 	}
 }
 
@@ -949,8 +951,8 @@ func (c *Config) Validate() error {
 	if p, err := netip.ParsePrefix(c.Settings.PoolNet); err != nil || !p.Addr().Is4() || p.Bits() != 16 {
 		c.Settings.PoolNet = "" // chosen again when it is needed
 	}
-	if c.Settings.Language != "en" {
-		c.Settings.Language = "uk"
+	if !slices.Contains(lang.All, c.Settings.Language) {
+		c.Settings.Language = lang.System()
 	}
 	return nil
 }

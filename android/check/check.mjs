@@ -342,6 +342,8 @@ await ask("app", { id: shell, net: "" });
 await reach("without the rule as before", outHost, outPort, "outside");
 await js("pages = []; draw()");
 
+// Android 14 was told to show this app in Ukrainian, the phone itself is in English.
+if (sdk === 34) check("the app has a language of its own", await js("document.documentElement.lang") === "uk");
 for (const x of ["devices", "internet", "more", "networks"]) {
   await js(`tab = ${JSON.stringify(x)}; draw()`);
   await sleep(300);

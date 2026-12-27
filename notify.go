@@ -16,19 +16,6 @@ import (
 	"network-mesh/internal/engine"
 )
 
-var notifyText = map[string]map[string]string{
-	"uk": {
-		"lost": "Мережа «%s» від'єдналася", "back": "Мережа «%s» знову працює", "login": "Мережа «%s» просить увійти знову",
-		"key": "Вхід у мережу «%s» закінчується %s", "bridge": "Міст «%s» не працює", "expired": "Час роботи моста «%s» вийшов, його вимкнено",
-		"error": "Не вдалося підключити мережу «%s»", "file": "«%s» надсилає файл: %s. Його збережено.", "spare": "До «%s» тепер веде запасний шлях: %s", "main": "До «%s» знову веде основний шлях", "noway": "До «%s» не веде жоден шлях", "update": "Доступна нова версія %s. Її можна встановити у вікні програми.",
-	},
-	"en": {
-		"lost": "Network “%s” disconnected", "back": "Network “%s” works again", "login": "Network “%s” asks you to sign in again",
-		"key": "The sign-in to “%s” expires on %s", "bridge": "Bridge “%s” does not work", "expired": "The time of bridge “%s” is up, it is off now",
-		"error": "Could not connect network “%s”", "file": "“%s” sent a file: %s. It is saved.", "spare": "“%s” is now reached through a spare way: %s", "main": "“%s” is reached the main way again", "noway": "No way leads to “%s”", "update": "Version %s is available. You can install it in the program's window.",
-	},
-}
-
 // watcher turns changes of the state into notifications. Short interruptions
 // are not worth one.
 type watcher struct {

@@ -1,4 +1,10 @@
 "use strict";
+/* The languages of the program and their texts. One more goes into files of
+   its own, see TRANSLATING.md. A text that it lacks is shown in English. */
+const LANGUAGES = { uk: "Українська", en: "English" }; // each by its own name
+// browserLanguage is for the moments before the program has told its own.
+const browserLanguage = () => navigator.languages.map((l) => l.toLowerCase().split("-")[0]).find((l) => LANGUAGES[l]) || "en";
+
 const STRINGS = {
   uk: {
     rt_internet: "Інтернет", rt_has_net: "Є інтернет", rt_gone: "Не в мережі", rt_no_net: "Без інтернету", rt_no_net_until: "Без інтернету до {0}", rt_no_net_left: "Без інтернету ще {0}",
@@ -210,7 +216,7 @@ const STRINGS = {
     e_bridge_same_network: "Виберіть дві різні мережі.", e_bad_port: "Порт має бути числом від 1 до 65535.", e_bad_target: "Вкажіть ім'я пристрою або IP-адресу.",
     e_port_taken: "Порт {0} вже використовується.", e_device_bridge_taken: "Перша мережа вже має міст на весь пристрій.", e_subnet_required: "Вкажіть підмережу.",
     e_bad_subnet: "Підмережа {0} не підходить. Приклад: 192.168.1.0/24.", e_subnet_taken: "Підмережа {0} вже є в іншому мості.", e_bad_listen_host: "Вкажіть IP-адресу, на якій слухати.",
-    e_unknown_network: "Цієї мережі вже немає.", e_not_found: "Цього запису вже немає.", e_bad_url: "Програма не може відкрити цю адресу.",
+    e_site_offline: "Мережа «{0}» зараз не підключена.", e_unknown_network: "Цієї мережі вже немає.", e_not_found: "Цього запису вже немає.", e_bad_url: "Програма не може відкрити цю адресу.",
     l_permit: "Потрібен дозвіл", permit: "Надати доступ", permit_wait: "Чекаю на підтвердження…",
     permit_t: "Цьому мосту потрібен віртуальний мережевий адаптер. Його створює адміністратор, тому система запитає пароль. Налаштування збережеться й після перезавантаження.",
     permit_port: "Порти до 1024 відкриває лише адміністратор, тому система запитає пароль. Налаштування збережеться й після перезавантаження.",
@@ -256,7 +262,7 @@ const STRINGS = {
     u_new: "Доступна нова версія {0}", u_install: "Встановити", u_busy: "Встановлюю…", u_busy_h: "Програма закриється й відкриється вже оновленою.", u_notes: "Що нового", u_page: "Завантажити", u_none: "У вас найновіша версія.",
     n_done: "Network_Mesh оновлено до версії {0}", n_new: "Нове для вас", n_yours: "Ваша версія", n_others: "Для інших систем ({0})", n_next: "Що нового у версії {0}", n_page: "Сторінка на GitHub",
     broken: "Цю сторінку не вдалося показати", broken_t: "Це помилка програми. Мережі й мости працюють далі, інші сторінки теж. Надішліть, будь ласка, звіт.",
-    i_t: "Про програму", i_developer: "Розробник", i_ideas: "Додаткові ідеї та допомога в розробці", i_ideas_who: "Сизько Олександр Вікторович", i_mail: "Пошта", i_code: "Код програми", i_license: "Ліцензія", i_parts: "Складові та їхні ліцензії", i_parts_show: "Показати список", i_parts_t: "Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.", i_marks: "WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам, і програма з ними не пов'язана.", i_report: "Повідомити про проблему",
+    i_t: "Про програму", i_developer: "Розробник", i_developer_who: "Недбайло Костянтин Геннадійович", i_ideas: "Додаткові ідеї та допомога в розробці", i_ideas_who: "Сизько Олександр Вікторович", i_mail: "Пошта", i_code: "Код програми", i_license: "Ліцензія", i_parts: "Складові та їхні ліцензії", i_parts_show: "Показати список", i_parts_t: "Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.", i_marks: "WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам, і програма з ними не пов'язана.", i_report: "Повідомити про проблему",
     u_title: "Версія {0}", u_check: "Перевірити оновлення", u_auto: "Стежити за оновленнями", u_auto_h: "Програма кілька разів на день питає на GitHub про нову версію. Встановлює її лише за вашою згодою.",
     modes: "Режими", check: "Діагностика", connect: "Під'єднатися",
     b_who: "Хто може користуватися", b_who_all: "Усі, кого пускають правила мережі", b_who_some: "Лише вибрані", b_addresses: "Також ці адреси або підмережі (необов'язково)", b_gone: "видалений пристрій",
@@ -722,7 +728,7 @@ const STRINGS = {
     e_bridge_same_network: "Choose two different networks.", e_bad_port: "A port is a number from 1 to 65535.", e_bad_target: "Enter a device name or an IP address.",
     e_port_taken: "Port {0} is already in use.", e_device_bridge_taken: "The first network already has a whole-device bridge.", e_subnet_required: "Enter a subnet.",
     e_bad_subnet: "Subnet {0} can't be used. Example: 192.168.1.0/24.", e_subnet_taken: "Subnet {0} is already in another bridge.", e_bad_listen_host: "Enter the IP address to listen on.",
-    e_unknown_network: "This network no longer exists.", e_not_found: "This entry no longer exists.", e_bad_url: "The program can't open this address.",
+    e_site_offline: "The network “{0}” is not connected now.", e_unknown_network: "This network no longer exists.", e_not_found: "This entry no longer exists.", e_bad_url: "The program can't open this address.",
     l_permit: "Permission needed", permit: "Allow", permit_wait: "Waiting for confirmation…",
     permit_t: "This bridge needs a virtual network adapter. Only an administrator can create it, so the system will ask for a password. The setup survives a restart.",
     permit_port: "Only an administrator can open ports below 1024, so the system will ask for a password. The setup survives a restart.",
@@ -768,7 +774,7 @@ const STRINGS = {
     u_new: "Version {0} is available", u_install: "Install", u_busy: "Installing…", u_busy_h: "The program closes and opens again updated.", u_notes: "What's new", u_page: "Download", u_none: "You have the latest version.",
     n_done: "Network_Mesh was updated to version {0}", n_new: "New for you", n_yours: "Your version", n_others: "For other systems ({0})", n_next: "What's new in version {0}", n_page: "Page on GitHub",
     broken: "This page could not be shown", broken_t: "This is a mistake in the program. Networks and bridges go on working, and so do the other pages. Please send a report.",
-    i_t: "About", i_developer: "Developer", i_ideas: "Additional ideas and help with development", i_ideas_who: "Oleksandr Syzko", i_mail: "Email", i_code: "Source code", i_license: "License", i_parts: "Components and their licenses", i_parts_show: "Show the list", i_parts_t: "The program contains open works of other authors. Click a name to read its license.", i_marks: "WireGuard is a registered trademark of Jason A. Donenfeld. Other names belong to their owners too, and the program is not affiliated with them.", i_report: "Report a problem",
+    i_t: "About", i_developer: "Developer", i_developer_who: "Kostiantyn Nedbailo", i_ideas: "Additional ideas and help with development", i_ideas_who: "Oleksandr Syzko", i_mail: "Email", i_code: "Source code", i_license: "License", i_parts: "Components and their licenses", i_parts_show: "Show the list", i_parts_t: "The program contains open works of other authors. Click a name to read its license.", i_marks: "WireGuard is a registered trademark of Jason A. Donenfeld. Other names belong to their owners too, and the program is not affiliated with them.", i_report: "Report a problem",
     u_title: "Version {0}", u_check: "Look for updates", u_auto: "Watch for updates", u_auto_h: "The program asks GitHub about a new version a few times a day. It installs one only when you agree.",
     modes: "Modes", check: "Diagnostics", connect: "Connect",
     b_who: "Who may use it", b_who_all: "Everyone the network's rules allow", b_who_some: "Only chosen ones", b_addresses: "Also these addresses or subnets (optional)", b_gone: "removed device",

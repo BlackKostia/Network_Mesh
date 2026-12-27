@@ -109,7 +109,7 @@ function shareInvite(id) {
       return box.replaceChildren(h("p", { className: v.state === "error" ? "err" : "dim" }, v.state === "error" ? (v.errCode ? t("e_" + v.errCode, v.error) : v.error) : t("n_wait", viaName(v.via))));
     const img = h("img", { width: 240, height: 240, alt: t("n_qr") });
     api("invite/qr", { id }).then((r) => { img.src = r.image; }, () => img.remove());
-    const words = t("n_message", inviteName(v), v.url, new Date(v.expires).toLocaleString(state.settings.language, { dateStyle: "medium", timeStyle: "short" }));
+    const words = t("n_message", inviteName(v), v.url, new Date(v.expires).toLocaleString(region(), { dateStyle: "medium", timeStyle: "short" }));
     box.replaceChildren(img, h("div", { className: "copy" }, h("code", { className: "mono" }, v.url), h("button", { type: "button", onclick: () => copy(v.url) }, t("copy"))),
       h("div", { className: "row middle" }, h("button", { type: "button", onclick: () => copy(words) }, t("n_copy_message")),
         h("select", { "aria-label": t("n_long"), onchange: async (e) => { await act("invite/save", { ...v, expires: ends(e.target.value) }, t("s_saved")); draw(); } },

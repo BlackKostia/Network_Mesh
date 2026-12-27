@@ -19,7 +19,12 @@
 	<key>CFBundleIconFile</key>
 	<string>iconfile</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>uk</string>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>uk</string>
+	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>

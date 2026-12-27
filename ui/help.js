@@ -1015,7 +1015,7 @@ function helpPart(p) {
 }
 
 function helpPage() {
-  const groups = MANUAL[state.settings.language], topics = groups.flatMap(([, list]) => list);
+  const groups = MANUAL[state.settings.language] || MANUAL.en, topics = groups.flatMap(([, list]) => list);
   const open = (id) => () => go("help", () => { helpTopic = id; helpQuery = ""; });
   const card = ([id, name, text]) => h("button", { className: "topic", onclick: open(id) }, h("strong", {}, name), h("span", { className: "dim small" }, text));
   const at = topics.findIndex(([id]) => id === helpTopic);
