@@ -234,13 +234,19 @@ type subject interface {
 
 type wgSubject struct{ name string }
 
-func (w wgSubject) read() (string, error)                          { return readWireGuard(w.name) }
-func (w wgSubject) write(text string) error                        { return writeWireGuard(w.name, text) }
-func (w wgSubject) settings(text string) (Settings, error)         { return settingsOf(w.name, text) }
-func (w wgSubject) change(text string, s Settings) (string, error) { return changed(w.name, text, s) }
-func (w wgSubject) restart() error                                 { return restartWireGuard(w.name) }
-func (w wgSubject) start() error                                   { return startWireGuard(w.name) }
-func (w wgSubject) on() bool                                       { _, on := state(serviceOf(w.name)); return on }
+func (w wgSubject) read() (string, error)                  { return readWireGuard(w.name) }
+func (w wgSubject) write(text string) error                { return writeWireGuard(w.name, text) }
+func (w wgSubject) settings(text string) (Settings, error) { return settingsOf(w.name, text) }
+func (w wgSubject) change(text string, s Settings) (string, error) {
+	text, err := changed(w.name, text, s)
+	if err == nil && isOnly(w.name) { // it may lead to the whole internet now
+		text = onlyWireGuard(text, true)
+	}
+	return text, err
+}
+func (w wgSubject) restart() error { return restartWireGuard(w.name) }
+func (w wgSubject) start() error   { return startWireGuard(w.name) }
+func (w wgSubject) on() bool       { _, on := state(serviceOf(w.name)); return on }
 func (w wgSubject) keep(text, now string) string {
 	if s, err := settingsOf(w.name, now); err == nil {
 		return onlyWireGuard(text, !s.WireGuard.PeerRoutes)

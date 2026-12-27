@@ -13,7 +13,9 @@ import (
 // routes and closes nothing. One that leads only to its own devices takes nothing
 // from the others, and without its routes nobody would reach them.
 func onlyWireGuard(text string, on bool) string {
-	on = on && takesMuch(text)
+	if on && !takesMuch(text) {
+		return text
+	}
 	var out strings.Builder
 	in := false // [Interface]
 	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {

@@ -214,7 +214,7 @@ func Find([]string) List {
 	mine, mineOnly := owned()
 	for _, n := range mine {
 		v := wg(ownService, n, slices.Contains(mineOnly, n))
-		_, v.Twin = state(wgService + n)
+		v.Twin = twin(n)
 		out.VPNs = append(out.VPNs, v)
 	}
 	services := wireguardServices()
