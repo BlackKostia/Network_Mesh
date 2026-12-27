@@ -54,8 +54,10 @@ async function openApp() {
       adb("forward", "tcp:9333", "localabstract:webview_devtools_remote_" + pid);
       const page = (await (await fetch("http://127.0.0.1:9333/json")).json()).find(p => p.type === "page");
       socket?.close();
-      socket = new WebSocket(page.webSocketDebuggerUrl);
+      const own = socket = new WebSocket(page.webSocketDebuggerUrl);
       socket.onmessage = e => { const m = JSON.parse(e.data); answers.get(m.id)?.(m); answers.delete(m.id); };
+      // Android makes the page anew when something about the phone changes, for example the country of its SIM card.
+      socket.onclose = () => { if (own !== socket) return; for (const ok of answers.values()) ok({ gone: true }); answers.clear(); };
       await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("socket")); });
       if (await js("typeof state === 'object' && !!state") !== true) throw new Error("the page is empty");
       // On a slow emulator the home screen may still come up, over the app.
@@ -67,6 +69,12 @@ async function openApp() {
     await sleep(500);
   }
 }
+const evaluate = expression => new Promise(ok => {
+  if (socket.readyState !== WebSocket.OPEN) return ok({ gone: true });
+  const id = ++last, late = setTimeout(() => { answers.delete(id); ok({ late: true }); }, 30000);
+  answers.set(id, m => { clearTimeout(late); ok(m); });
+  socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+});
 async function js(expression) {
   // A page that is not on the screen sleeps. The home screen of a slow emulator
   // comes up over the app as late as a minute after the start.
@@ -75,12 +83,20 @@ async function js(expression) {
     console.log("the app was not on the screen");
     await openApp();
   }
-  const id = ++last;
-  const m = await new Promise((ok, fail) => {
-    answers.set(id, ok);
-    setTimeout(() => fail(new Error("no answer from the page")), 30000);
-    socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-  });
+  let m = await evaluate(expression);
+  if (m.gone && ready) {
+    console.log("the page was made anew");
+    await openApp();
+    m = await evaluate(expression);
+  }
+  if (m.gone) throw new Error("the page is gone");
+  if (m.late) {
+    if (ready) {
+      shot("silent");
+      console.log("::group::the page is silent\n" + sh(`dumpsys activity activities | grep -E "ResumedActivity|${app}" | head -20; dumpsys activity lastanr | head -60; su 0 kill -3 $(pidof ${app}); sleep 2; su 0 sh -c 'cat $(ls -t /data/anr/* | head -1)' | grep -A40 '"main"' | head -60`) + "\n" + trouble() + "\n::endgroup::");
+    }
+    throw new Error("no answer from the page");
+  }
   const r = m.result;
   if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception?.value ?? r.exceptionDetails.exception?.description));
   return r?.result?.value;
