@@ -147,9 +147,15 @@ func startWireGuard(name string) error {
 	return nil
 }
 
+// starter is the part of a service that begin needs.
+type starter interface {
+	Start(args ...string) error
+	Query() (svc.Status, error)
+}
+
 // begin starts a tunnel and waits until it is there. Right after a tunnel has
 // ended, its address may still be taken for a moment.
-func begin(s *mgr.Service) error {
+func begin(s starter) error {
 	err := beginOnce(s)
 	for try := 0; try < 5 && errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS); try++ {
 		time.Sleep(time.Second)
@@ -158,10 +164,11 @@ func begin(s *mgr.Service) error {
 	return err
 }
 
-func beginOnce(s *mgr.Service) error {
+func beginOnce(s starter) error {
 	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 		return err
 	}
+	ran := 0
 	for range 240 { // the first time, Windows installs the driver
 		st, err := s.Query()
 		if err != nil {
@@ -169,7 +176,11 @@ func beginOnce(s *mgr.Service) error {
 		}
 		switch st.State {
 		case svc.Running:
-			return nil
+			// WireGuard says so as soon as IPv4 or IPv6 is ready, and ends if the
+			// other then fails.
+			if ran++; ran > 4 {
+				return nil
+			}
 		case svc.Stopped:
 			if code := services.Error(st.ServiceSpecificExitCode); st.Win32ExitCode == uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR) {
 				if code == services.ErrorDNSLookup {
