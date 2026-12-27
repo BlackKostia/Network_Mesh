@@ -247,6 +247,7 @@ func Find([]string) List {
 		}
 	}
 	out.VPNs = sorted(out.VPNs)
+	out.Needs = needsHere(out.VPNs)
 	return out
 }
 
@@ -359,6 +360,8 @@ func Helper(args []string, out io.Writer) error {
 		return addWireGuard(args[1])
 	case len(args) == 2 && args[0] == "remove":
 		return remove(args[1])
+	case len(args) == 2 && args[0] == "start":
+		return startHelper(args[1])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
 		if m != "wg" {

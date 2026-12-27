@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tries WireGuard and ZeroTier from Homebrew with the built program:
+# Tries WireGuard and ZeroTier from Homebrew, and NetBird from its maker, with the built program:
 # check-vpn.sh <program>. For throwaway machines, like check.sh.
 set -u
 exe=$1
@@ -40,4 +40,18 @@ is "ZeroTier shows off" "$(list | grep -c 'zt: ZeroTier false')" 1
 helper up zt:
 sleep 3
 is "ZeroTier shows on again" "$(list | grep -c 'zt: ZeroTier true')" 1
+
+curl -fsSL "https://pkgs.netbird.io/macos/$(uname -m | sed s/x86_64/amd64/)" -o /tmp/netbird.pkg
+sudo installer -pkg /tmp/netbird.pkg -target / >/dev/null
+netbird=/Applications/NetBird.app/Contents/MacOS/netbird
+runs() { for i in $(seq 20); do pgrep -f 'netbird service run' >/dev/null && { echo yes; return; }; sleep 1; done; echo no; }
+is "NetBird runs" "$(runs)" yes
+ls /Library/LaunchDaemons/
+sudo $netbird service stop
+sleep 3
+is "NetBird is stopped" "$(pgrep -f 'netbird service run' | wc -l | tr -d ' ')" 0
+helper start netbird
+is "NetBird runs again" "$(runs)" yes
+helper start netbird # it runs already
+is "NetBird still runs" "$(runs)" yes
 exit $bad
