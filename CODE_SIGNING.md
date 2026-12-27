@@ -28,7 +28,7 @@ The program has no accounts, advertising or usage statistics of its own, and its
 
 ## Changes to the system
 
-Changes that need administrator rights are made only after the system's own confirmation. If another program keeps Windows from finding the names of your devices, Network_Mesh writes these names into the system file `hosts` for the time being. Remote desktop is turned on only if you press the button for it, which first shows what will change. “No internet without a VPN” adds rules to the system's firewall that stay after a restart, until you turn it off. The uninstaller removes the services, the network adapter, the firewall rules and the name rules. The user's own data folder stays.
+Changes that need administrator rights are made only after the system's own confirmation. On Windows, the confirmation of the installation is enough for most of them: a service of the program then makes a fixed list of changes for users who are administrators of the computer. Showing keys, turning on remote desktop and the background service still ask. If another program keeps Windows from finding the names of your devices, Network_Mesh writes these names into the system file `hosts` for the time being. Remote desktop is turned on only if you press the button for it, which first shows what will change. “No internet without a VPN” adds rules to the system's firewall that stay after a restart, until you turn it off. The uninstaller removes the services, the network adapter, the firewall rules and the name rules. The user's own data folder stays.
 
 ## Reporting a problem
 
