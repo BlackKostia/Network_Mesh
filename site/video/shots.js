@@ -70,7 +70,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.click(".choices button:nth-child(2)"); // the invitations
     if (!await page.locator(".list .item").count()) throw new Error("No invitations");
     await page.click(".choices button:last-child");
-    await page.setViewportSize({ width: 1100, height: 880 }); // room for the whole map
+    await page.setViewportSize({ width: 1300, height: 830 }); // room for the whole map
     await shot("map");
     await page.setViewportSize({ width: 1100, height: 690 });
     await page.click("#nav-stats");
@@ -97,6 +97,13 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await shot("program");
     await page.click("#dialog .actions .primary");
     await page.clock.runFor(4000);
+    // No internet without a VPN.
+    await page.locator("#lock").click();
+    await page.click("#dialog .actions .primary");
+    await page.clock.runFor(4000);
+    if (await page.evaluate(() => lockState()) !== "down") throw new Error("The internet is not closed");
+    await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
+    await shot("lock");
     // Another computer in the same window.
     await page.click("#nav-settings");
     await page.evaluate(() => addComputer());

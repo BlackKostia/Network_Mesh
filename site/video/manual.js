@@ -8,6 +8,14 @@ const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
 const [site, out] = process.argv.slice(2);
 const android = path.join(__dirname, "../../android/app/src/main/assets/ui");
+const ICONS = {
+  bank: ["#3d6b4f", "M4 10l8-5 8 5zM6 10v7M10 10v7M14 10v7M18 10v7M4 19h16"],
+  firefox: ["#c2541b", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"],
+  mail: ["#2c5aa0", "M4 7h16v11H4zM4 7l8 6 8-6"],
+  photos: ["#7a5195", "M4 6h16v12H4zM5 17l5-6 4 4 2-2 4 4"],
+  telegram: ["#2481a8", "M5 6h14v9h-8l-4 4v-4H5z"],
+  tv: ["#3b4a63", "M4 6h16v10H4zM9 20h6"],
+};
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
 function home({ state, vpns, systemNets, device }) { // runs in the page
@@ -26,26 +34,33 @@ function home({ state, vpns, systemNets, device }) { // runs in the page
   state.pins = ["home-pc", "photos"].map((name) => ({ net: "home", host: `${name}.home-example.ts.net`, name }));
   state.modes = [{ id: "m1", name: "Робота", profiles: [], bridges: [], forwards: [], sites: [], vpns: ["nm:office"] },
     { id: "m2", name: "Дім", profiles: ["home", other.id], bridges: ["b1"], forwards: [], sites: [], vpns: ["zt:"] }];
-  vpns.splice(0, vpns.length, ...vpns.filter((v) => ["nm:office", "zt:"].includes(v.id)));
+  vpns.splice(0, vpns.length, ...vpns.filter((v) => ["nm:office", "nm:trip", "zt:"].includes(v.id)));
   systemNets.splice(0, systemNets.length, ...systemNets.filter((s) => ["wg0", "wlan0", "ztexample1"].includes(s.name)));
 }
 
 function phone() { // runs in the page
   const net = (id, name, kind, ip, peers, more) => ({ id, name, kind, alias: id, on: true, state: "on", ips: [ip], networks: [], in: 48e6, out: 9e6, peers: peers.map(([p, os, online = true], i) => ({ id: id + i, name: p, dns: `${p}.${id}.tsm`, addr: "198.18.0." + (ip.length + i), ips: ["100.64.1." + (10 + i)], os, online })), ...more });
   const state = {
-    on: true, offline: false, zerotier: true, internet: "", conflicts: [], skip: [],
+    on: true, offline: false, zerotier: true, internet: "", conflicts: [], skip: ["bank"], apps: { telegram: "trip", firefox: "office" },
     nets: [net("home", "Дім", "tailscale", "100.64.1.21", [["home-pc", "windows"], ["olha-pc", "windows"], ["photos", "linux"], ["tv", "android", false]]),
       net("parents", "Батьки", "tailscale", "100.64.2.21", [["parents-pc", "windows"]]),
-      net("office", "Офіс", "wireguard", "10.20.0.21", [], { canExit: true }), net("game", "Друзі", "zerotier", "10.147.20.21", [])],
+      net("office", "Офіс", "wireguard", "10.20.0.21", [], { canExit: true }), net("trip", "VPN для подорожей", "wireguard", "10.60.0.21", [], { canExit: true }), net("game", "Друзі", "zerotier", "10.147.20.21", [])],
     devices: [{ id: "d1", net: "game", name: "Ігровий сервер", host: "10.147.20.31", dns: "game.game.tsm", addr: "198.18.0.40" }],
   };
-  const answers = { state, "phone.update": { version: "", auto: true }, ping: 24 };
+  const answers = { state, "phone.update": { version: "", auto: true }, ping: 24,
+    "phone.apps": [["bank", "Банк"], ["firefox", "Firefox"], ["photos", "Галерея"], ["mail", "Пошта"], ["telegram", "Telegram"], ["tv", "Телебачення"]].map(([id, name]) => ({ id, name })) };
   window.Android = { ask: (id, method) => setTimeout(() => answer(id, JSON.stringify({ ok: answers[method] ?? null })), 5) };
 }
 
 (async () => {
   const server = http.createServer((q, r) => {
     const name = path.normalize(decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
+    const app = name.match(/^\/phone\/icon\/(\w+)$/);
+    if (app) { // drawn here, they are not the programs' own
+      const [color, d] = ICONS[app[1]];
+      r.writeHead(200, { "Content-Type": "image/svg+xml" });
+      return r.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${color}"/><path transform="translate(3 3) scale(.75)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`);
+    }
     const file = name.startsWith("/phone/") ? path.join(android, name.slice(6)) : path.join(site, name);
     fs.readFile(file, (e, data) => { r.writeHead(e ? 404 : 200, { "Content-Type": TYPES[path.extname(name)] || "application/octet-stream" }); r.end(data); });
   }).listen(0, "127.0.0.1");
@@ -152,6 +167,14 @@ function phone() { // runs in the page
     await page.locator(".netcard", { hasText: "Офіс" }).click();
     await dialog("program");
     await close();
+
+    // No internet without a VPN: first the choice, then how it looks while the VPN is off.
+    await page.locator("#lock").click();
+    await dialog("lock-choose");
+    await save();
+    await wait(4000);
+    await page.locator(".way", { has: page.locator("#lock") }).screenshot(file("lock"));
+    await page.evaluate(() => setLock([]));
     await page.setViewportSize({ width: 1000, height: 560 });
 
     await page.click("#nav-check");
@@ -175,6 +198,9 @@ function phone() { // runs in the page
   await page.tap("#head button.icon");
   await page.tap("#tabs button:nth-child(3)");
   await page.screenshot(file("phone-internet"));
+  await page.tap('[data-key^="l:"]:has-text("Окремий шлях"), button:has-text("Окремий шлях")');
+  await page.locator("button.row", { hasText: "Telegram" }).waitFor();
+  await page.screenshot(file("phone-apps"));
   await browser.close();
   server.close();
 })().catch((e) => { console.error(e); process.exit(1); });

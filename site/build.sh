@@ -13,7 +13,7 @@ cp -r pages/. "$out/"
 sed -i "/releases\/download/s/VERSION/$version/g" "$out/index.html" "$out/uk/index.html"
 cp ../icons/app.svg "$out/icon.svg"
 cp ../icons/app.png "$out/icon.png"
-cp ../ui/*.js ../ui/*.css ../ui/icon.png try/*.js try/*.css "$out/try/"
+cp ../ui/*.js ../ui/*.css ../ui/icon.png ../CHANGELOG*.md try/*.js try/*.css "$out/try/"
 sed 's|<script src="i18n.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|
   s|<link rel="stylesheet" href="style.css">|&\n<link rel="stylesheet" href="phone.css">|; s|<script src="app.js"></script>|&\n<script src="phone.js"></script>|' ../ui/index.html > "$out/try/index.html"
 for f in demo.js phone.css phone.js; do

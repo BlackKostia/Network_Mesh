@@ -16,6 +16,7 @@ The networks in the picture are invented.
 - **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **One program through a VPN, the rest as usual.** A program for work goes through one VPN, a game through another, and the rest of the computer directly. On Linux and Windows nothing of that program gets past the rule, also when the VPN drops. On macOS it works through a proxy, which some programs ignore.
+- **No internet without a VPN.** Choose the VPNs (WireGuard or OpenVPN) through which the computer may reach the internet, and everything else is closed. If the VPN drops, nothing goes out directly, also after a restart and when Network_Mesh is closed. Devices at home stay within reach, and for the Wi-Fi of a hotel you can open the internet for 10 minutes. For Windows and Linux.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
 - **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
 
@@ -44,7 +45,7 @@ There are also a quick window near the clock, modes that switch several networks
 | Linux | Tested on real networks. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
 | macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. |
-| Android | New. Every change is [tested](.github/workflows/android.yml) on emulated Android 11, 14, 15 and 16 against real servers of every kind, but few people have used it on their phones so far. How it works: [android](android). |
+| Android | New. Every change is [tested](.github/workflows/android.yml) on emulated Android 11, 14, 15 and 16 against real servers of every kind, but few people have used it on their phones so far. Each app can go through a network of its own. There is no NetBird yet. How it works: [android](android). |
 | Security | No independent audit yet. |
 
 Please [report problems](https://github.com/BlackKostia/Network_Mesh/issues).
@@ -114,7 +115,7 @@ Network_Mesh has no account and collects nothing. It asks GitHub for new version
 
 ## A similar program
 
-[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN and ZeroTier.
+[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN, ZeroTier and NetBird.
 
 ## Development
 

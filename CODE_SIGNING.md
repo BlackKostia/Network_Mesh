@@ -22,11 +22,13 @@ The program has no accounts, advertising or usage statistics of its own, and its
 - **Updates.** The installed program asks GitHub for the latest release. This can be turned off in the settings.
 - **The Wintun driver.** On Windows, the first feature that needs a network adapter downloads it from [wintun.net](https://www.wintun.net) and compares its checksum.
 - **The WireGuard driver.** On Windows, the first WireGuard network that is added downloads it from [wireguard.com](https://download.wireguard.com/wireguard-nt/) and compares its checksum.
+- **OpenVPN.** On Windows, the first OpenVPN network that is added downloads the engine and its drivers from [openvpn.org](https://swupdate.openvpn.org/community/releases/) and compares their checksums.
+- **Programs that a network needs.** Only if you press “Download and install”: ZeroTier, NetBird and, on Linux, the OpenVPN part of the system come from their makers or from the repositories of the system.
 - **WebView2.** If Windows does not have it, the installer gets it from Microsoft.
 
 ## Changes to the system
 
-Changes that need administrator rights are made only after the system's own confirmation. If another program keeps Windows from finding the names of your devices, Network_Mesh writes these names into the system file `hosts` for the time being. Remote desktop is turned on only if you press the button for it, which first shows what will change. The uninstaller removes the services, the network adapter, the firewall rule and the name rules. The user's own data folder stays.
+Changes that need administrator rights are made only after the system's own confirmation. If another program keeps Windows from finding the names of your devices, Network_Mesh writes these names into the system file `hosts` for the time being. Remote desktop is turned on only if you press the button for it, which first shows what will change. “No internet without a VPN” adds rules to the system's firewall that stay after a restart, until you turn it off. The uninstaller removes the services, the network adapter, the firewall rules and the name rules. The user's own data folder stays.
 
 ## Reporting a problem
 
