@@ -1458,6 +1458,8 @@ function settingsPage() {
       h("section", {}, h("h2", {}, t("s_app")),
         host.window && [
           host.os !== "darwin" && opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
+          h("label", { className: "check" }, toggle("set-ask", !s.quietQuit, (on) => set({ quietQuit: !on }), t("s_ask")),
+            h("span", {}, t("s_ask"), h("div", { className: "dim small" }, t("s_ask_h")))),
           opt("notify", t("s_notify"), t("s_notify_h")),
           hostOpt("login", t("s_login"), t("s_login_h")),
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
@@ -1469,11 +1471,7 @@ function settingsPage() {
           h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
           h("span", { className: "dim small" }, t("a_h"))),
         h("div", { className: "row" }, h("button", {
-          onclick: async () => {
-            try { await api("quit", {}); } catch { /* it may close before it answers */ }
-            closed = true;
-            document.body.replaceChildren(h("p", { className: "empty", style: "grid-column:1/-1" }, t("s_closed")));
-          },
+          onclick: () => state.settings.quietQuit ? quitNow() : askQuit(),
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
       desktopSettings(),
@@ -1497,7 +1495,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 // Ctrl+F goes to the search of the page, or of the devices, and Ctrl with a
 // number to a page of the menu.
 addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !state || $("dialog").open) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !state || document.querySelector("dialog[open]")) return;
   const p = MENU.filter(Boolean)[+e.key - 1];
   if (p && (!far || FAR_PAGES.includes(p))) go(p);
   else if (e.code === "KeyF") {

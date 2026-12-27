@@ -561,3 +561,6 @@ dialog .body { display: contents; }
 .changes ul { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
 .changes li { overflow-wrap: anywhere; }
 .changes .others ul { margin-top: 9px; }
+#quit h2 { margin: 0 0 6px; }
+#quit ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+#quit .note { margin: 0; }

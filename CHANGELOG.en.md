@@ -1,11 +1,17 @@
 # Changes
 
-## Next version
+## 0.26.0
 
+- Windows: OpenVPN networks no longer need a separate program. Add an .ovpn file, turn the network on, and it works, after a restart too. Inside is the real OpenVPN engine, so old servers and files with unusual settings work as well
+- Windows: if the server asks for a name, a password, a confirmation code or the password of a key, Network_Mesh asks for it in its own window and can remember it
+- Windows: turning such networks on and off needs no permission of the administrator. Several OpenVPN networks work at once
+- Windows: the server, the sign-in, routes, DNS and the other lines of the file are changed in the "Edit" window. If you don't confirm a change within a minute, the old settings come back
+- Windows: networks that are already in the OpenVPN program go on working as before
 - "What's new" in "Settings", under "About": the changes of every version, right in the program. What concerns other systems is folded away
 - After an update, the program says by itself what has changed since the version you had
 - What a new version brings can be read before you install it, without opening GitHub
 - Android: "What's new" is in "More", and after an update on the "Networks" page
+- Before it ends, the program asks whether to quit and shows what stops (networks, bridges, links for guests) and what goes on. You can hide it in the tray from there too. To turn the question off: "Settings", "Ask before quitting"
 
 ## 0.25.0
 

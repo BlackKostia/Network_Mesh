@@ -96,7 +96,10 @@ type Host struct {
 	OpenURL func(string)
 	Info    func() Info
 	// Mini hides the small window or, with full, makes it the usual one.
-	Mini       func(full bool)
+	Mini func(full bool)
+	// Stay is the answer to the question before the end: the program goes on,
+	// with hide without its window.
+	Stay       func(hide bool)
 	SetLogin   func(bool) error
 	SetService func(bool) error
 	SetBrowser func(bool) error
@@ -363,6 +366,13 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 			return nil, errNotFound
 		}
 		host.Mini(in.Full)
+		return nil, nil
+	})
+	post(mux, "host/stay", func(r *http.Request, in struct{ Hide bool }) (any, error) {
+		if host.Stay == nil {
+			return nil, errNotFound
+		}
+		host.Stay(in.Hide)
 		return nil, nil
 	})
 	post(mux, "host/send", func(r *http.Request, in SendFiles) (any, error) {
