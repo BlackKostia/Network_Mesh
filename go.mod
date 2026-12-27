@@ -11,7 +11,7 @@ require (
 	github.com/sagernet/sing-openvpn v0.1.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55
-	github.com/tailscale/wf v0.0.0-20240214030419-6fbb0a674ee6
+	github.com/tailscale/wf v0.0.0-20261217075928-a7e78b7e3968
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
 	github.com/wailsapp/wails/v2 v2.17.4
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
@@ -129,12 +129,12 @@ require (
 	github.com/x448/float16 v0.8.4 // indirect
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	golang.org/x/exp/typeparams v0.0.0-20260811152304-ee035b5b010f // indirect
+	golang.org/x/exp/typeparams v0.0.0-20261206190424-7640f1e0f9bf // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
-	honnef.co/go/tools v0.8.1 // indirect
+	honnef.co/go/tools v0.8.2 // indirect
 )
