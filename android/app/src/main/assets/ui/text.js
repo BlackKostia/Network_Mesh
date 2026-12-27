@@ -79,7 +79,8 @@ const TEXT = {
   e_update_forged: ['Підпис нової версії не збігається. Не встановлюйте її й напишіть розробнику.', 'The signature of the new version is wrong. Do not install it, and tell the developer.'], e_update_none: ['Нової версії немає.', 'There is no new version.'], e_update_install: ['Android не встановив нову версію: {d}', 'Android did not install the new version: {d}'],
 
   help: ['Довідка', 'Help'], always: ['Не випускати телефон без VPN', 'Keep the phone inside the VPN'], always_sub: ['«Постійний VPN» і «Блокувати з\'єднання без VPN» у налаштуваннях Android', '"Always-on VPN" and "Block connections without VPN" in the settings of Android'], about: ['Про програму', 'About'],
-  version: ['Версія', 'Version'], dev: ['Розробник', 'Developer'], dev_name: ['Недбайло Костянтин Геннадійович', 'Kostiantyn Nedbailo'], licence: ['Ліцензія', 'Licence'], code: ['Код програми', 'Source code'], parts: ['Складники', 'Parts'],
+  version: ['Версія', 'Version'], dev: ['Розробник', 'Developer'], dev_name: ['Недбайло Костянтин Геннадійович', 'Kostiantyn Nedbailo'],
+  ideas: ['Додаткові ідеї та допомога в розробці', 'Additional ideas and help with development'], ideas_name: ['Сизько Олександр Вікторович', 'Oleksandr Syzko'], mail: ['Пошта', 'Email'], licence: ['Ліцензія', 'Licence'], code: ['Код програми', 'Source code'], parts: ['Складники', 'Parts'],
   parts_text: ['Програма містить відкриті роботи інших авторів. Натисніть назву, щоб прочитати ліцензію.', 'The app contains open works of other authors. Tap a name to read its licence.'],
   parts_all: ['Усі складники', 'All parts'],
   marks: ['WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. OpenVPN, Tailscale, ZeroTier та інші назви теж належать своїм власникам. Програма з ними не пов\'язана.', 'WireGuard is a registered trademark of Jason A. Donenfeld. OpenVPN, Tailscale, ZeroTier and the other names belong to their owners too. This app is not connected with them.'],

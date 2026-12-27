@@ -12,6 +12,7 @@
 - What a new version brings can be read before you install it, without opening GitHub
 - Android: "What's new" is in "More", and after an update on the "Networks" page
 - Before it ends, the program asks whether to quit and shows what stops (networks, bridges, links for guests) and what goes on. You can hide it in the tray from there too. To turn the question off: "Settings", "Ask before quitting"
+- Android: "About" shows the same as on the computer: the developer, the thanks to Oleksandr Syzko for ideas and help, and the address for mail
 
 ## 0.25.0
 

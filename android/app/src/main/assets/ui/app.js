@@ -715,7 +715,7 @@ async function openAbout() {
   const row = (k, v) => h('.row', {}, h('.grow', {}, h('.small', {}, k), v));
   push({
     title: () => t('about'),
-    draw: () => [h('.card', {}, row(t('version'), 'Network_Mesh ' + a.version), row('Android', a.android + ', ' + a.model), row(t('dev'), t('dev_name')), row(t('licence'), 'GPL v3'), link(t('code'), page.slice(8), () => openURL(page))),
+    draw: () => [h('.card', {}, row(t('version'), 'Network_Mesh ' + a.version), row('Android', a.android + ', ' + a.model), row(t('dev'), t('dev_name')), row(t('ideas'), t('ideas_name')), row(t('mail'), 'ChessPlayerSedoy@gmail.com'), row(t('licence'), 'GPL v3'), link(t('code'), page.slice(8), () => openURL(page))),
       h('h2', {}, t('parts')), h('.card', {}, link(t('parts_all'), '', openParts)), h('p.small', {}, t('marks'))],
   });
 }
