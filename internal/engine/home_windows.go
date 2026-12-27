@@ -1,0 +1,245 @@
+package engine
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"network-mesh/internal/config"
+	"network-mesh/internal/home"
+	"network-mesh/internal/netsetup"
+	"network-mesh/internal/steer"
+)
+
+// Devices at home that use this computer as their gateway arrive on the adapter
+// for programs too. Windows itself refuses them every other way.
+
+// homeLink is how those devices go on now.
+type homeLink struct {
+	net  netip.Prefix // theirs, invalid if nobody may
+	self netip.Addr
+	vpn  int // index of the VPN's adapter, 0 while it is off
+	lan  int // of the home network, 0 unless they may go without the VPN
+}
+
+func (l homeLink) on() bool { return l.net.IsValid() }
+
+func (l homeLink) has(src netip.Addr) bool { return l.on() && src != l.self && l.net.Contains(src) }
+
+func (l homeLink) index() int {
+	if l.vpn != 0 {
+		return l.vpn
+	}
+	return l.lan
+}
+
+type homeState struct {
+	mu     sync.Mutex
+	now    homeLink
+	status string
+	moved  netip.Prefix // the computer's address now
+	open   time.Time
+	seen   map[netip.Addr]*homeDevice
+	mac    string // of the router
+	macAt  time.Time
+}
+
+type homeDevice struct{ asked, answered time.Time }
+
+// homeRecent is how long a device stays in the list.
+const homeRecent = 3 * time.Minute
+
+func (s *homeState) link() homeLink {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.now
+}
+
+func (s *homeState) mark(ip netip.Addr, answered bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.seen[ip]
+	if d == nil {
+		if s.seen == nil {
+			s.seen = map[netip.Addr]*homeDevice{}
+		}
+		if len(s.seen) >= 1024 {
+			return
+		}
+		d = &homeDevice{}
+		s.seen[ip] = d
+	}
+	if d.asked = time.Now(); answered {
+		d.answered = d.asked
+	}
+}
+
+// wayOf decides about a connection of a device. theirs is false for one of this
+// computer.
+func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.Way, theirs bool) {
+	l := s.link()
+	if !l.has(src.Addr()) {
+		return nil, false
+	}
+	s.mark(src.Addr(), false)
+	index := l.index()
+	if index == 0 {
+		return nil, true
+	}
+	w := wayThrough(index)
+	w.Valid = func() bool { n := s.link(); return n.has(src.Addr()) && n.index() == index }
+	dial, listen := w.Dial, w.Listen
+	w.Dial = func(ctx context.Context, dst netip.AddrPort) (net.Conn, error) {
+		c, err := dial(ctx, dst)
+		if err == nil && index == l.vpn {
+			s.mark(src.Addr(), true)
+		}
+		return c, err
+	}
+	w.Listen = func(dst netip.AddrPort) (net.PacketConn, error) {
+		c, err := listen(dst)
+		if err != nil || index != l.vpn {
+			return c, err
+		}
+		return &homePackets{PacketConn: c, answered: func() { s.mark(src.Addr(), true) }}, nil
+	}
+	return w, true
+}
+
+type homePackets struct {
+	net.PacketConn
+	answered func()
+}
+
+func (p *homePackets) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, from, err := p.PacketConn.ReadFrom(b)
+	if err == nil {
+		p.answered()
+	}
+	return n, from, err
+}
+
+func homeNet(c config.Config) *netsetup.Home {
+	if c.Home == nil {
+		return nil
+	}
+	p, err := netip.ParsePrefix(c.Home.Prefix)
+	if err != nil {
+		return nil
+	}
+	return &netsetup.Home{Iface: c.Home.Iface, Prefix: p.Masked().String()}
+}
+
+// homeLocked looks where the devices can go now. agreed means that the
+// administrator has set Windows up for that.
+func (m *Manager) homeLocked(agreed bool) {
+	h, s := m.cfg.Home, &m.steering.home
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.now = (homeLink{}); h == nil {
+		s.status, s.open, s.seen = "", time.Time{}, nil
+		return
+	}
+	if !agreed {
+		s.status = home.Stopped
+		return
+	}
+	was := netip.MustParsePrefix(h.Prefix)
+	i := slices.IndexFunc(systemAddrs(), func(a sysAddr) bool { return a.iface == h.Iface && a.prefix.Masked() == was.Masked() })
+	if time.Since(s.macAt) > 15*time.Second && h.MAC != "" {
+		s.macAt = time.Now()
+		if router, err := netip.ParseAddr(h.Router); err == nil {
+			go func() { // it can take seconds
+				mac := home.MACOf(router)
+				s.mu.Lock()
+				s.mac = mac
+				s.mu.Unlock()
+			}()
+		}
+	}
+	if i < 0 || s.mac != "" && s.mac != h.MAC {
+		s.status = home.Away
+		return
+	}
+	s.moved = systemAddrs()[i].prefix
+	l := homeLink{net: was.Masked(), self: s.moved.Addr()}
+	if iface, _ := config.SystemInterface(h.Net); iface != "" {
+		if x, err := net.InterfaceByName(iface); err == nil && x.Flags&net.FlagUp != 0 {
+			l.vpn = x.Index
+		}
+	}
+	switch s.status = home.Works; {
+	case l.vpn != 0 && slices.ContainsFunc(m.steering.greedy, func(g string) bool { return config.SystemPrefix+g == h.Net }):
+		s.status = home.Greedy
+	case m.steering.err != nil:
+		s.status = home.Failed
+	case l.vpn != 0:
+	case time.Now().Before(s.open):
+		s.status = home.Open
+		if x, err := net.InterfaceByName(h.Iface); err == nil {
+			l.lan = x.Index
+		}
+	default:
+		s.status = home.Down
+	}
+	s.now = l
+}
+
+// FreeHome lets the devices go without the VPN for a while.
+func (m *Manager) FreeHome(on bool) {
+	s := &m.steering.home
+	s.mu.Lock()
+	if s.open = (time.Time{}); on {
+		s.open = time.Now().Add(home.OpenTime)
+	}
+	s.mu.Unlock()
+	m.poke()
+}
+
+// Home returns the state for the window.
+func (m *Manager) Home() home.State {
+	m.mu.Lock()
+	h, failed := m.cfg.Home, m.steering.err
+	m.mu.Unlock()
+	out := home.State{Supported: true, Devices: []home.Device{}}
+	if h == nil {
+		return out
+	}
+	s := &m.steering.home
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out.On, out.VPN, out.Status = true, h.VPN, s.status
+	if out.Status == "" {
+		out.Status = home.Stopped // not looked yet
+	}
+	if out.Status == home.Failed && failed != nil {
+		out.Error = failed.Error()
+	}
+	if out.Status == home.Open {
+		out.Open = s.open.Unix()
+	}
+	was, err := netip.ParsePrefix(h.Prefix)
+	if err != nil {
+		return out
+	}
+	own := was
+	if s.moved.IsValid() && s.now.on() && s.moved != was {
+		own = s.moved
+		out.Moved, out.Was = true, was.Addr().String()
+	}
+	out.Numbers = home.LAN{Iface: h.Iface, Prefix: own}.Numbers(home.PublicDNS)
+	out.Numbers.V6 = home.Sixth(h.Iface)
+	for ip, d := range s.seen {
+		if time.Since(d.asked) > homeRecent {
+			delete(s.seen, ip)
+			continue
+		}
+		out.Devices = append(out.Devices, home.Device{IP: ip.String(), Works: time.Since(d.answered) < homeRecent})
+	}
+	slices.SortFunc(out.Devices, func(a, b home.Device) int { return strings.Compare(a.IP, b.IP) })
+	return out
+}

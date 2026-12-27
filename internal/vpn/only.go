@@ -29,6 +29,36 @@ func onlyWireGuard(text string, on bool) string {
 	return out.String()
 }
 
+// besides writes the whole internet as two halves. WireGuard for Windows closes
+// all other adapters only if it is written as one.
+func besides(text string) string {
+	var out strings.Builder
+	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(k), "AllowedIPs") {
+			v, comment, commented := strings.Cut(strings.TrimSuffix(v, "\n"), "#")
+			var l []string
+			for _, p := range strings.Split(v, ",") {
+				switch p = strings.TrimSpace(p); p {
+				case "":
+				case "0.0.0.0/0":
+					l = append(l, "0.0.0.0/1", "128.0.0.0/1")
+				case "::/0":
+					l = append(l, "::/1", "8000::/1")
+				default:
+					l = append(l, p)
+				}
+			}
+			line = k + "= " + strings.Join(l, ", ")
+			if commented {
+				line += " #" + comment
+			}
+			line += "\n"
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
 const (
 	onlyBegin = "# Network_Mesh: only for chosen programs"
 	onlyEnd   = "# Network_Mesh end"

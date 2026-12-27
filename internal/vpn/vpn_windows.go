@@ -369,6 +369,12 @@ func Helper(args []string, out io.Writer) error {
 		return remove(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
+	case len(args) == 2 && args[0] == "share":
+		m, name := split(args[1])
+		if m != "wg" {
+			return errUnknown
+		}
+		return shareHelper(name)
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
 		if m == "ovpn" {

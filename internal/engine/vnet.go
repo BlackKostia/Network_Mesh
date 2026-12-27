@@ -196,6 +196,9 @@ func Plan(dir string, c config.Config) netsetup.Plan {
 	if p.Programs = steeredPrograms(c); len(p.Programs) > 0 {
 		p.Owner = configID(dir)
 	}
+	if p.Home = homeNet(c); p.Home != nil {
+		p.Owner = configID(dir)
+	}
 	for _, b := range c.Bridges {
 		iface, ok := config.SystemInterface(b.From)
 		if !ok {

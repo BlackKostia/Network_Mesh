@@ -311,7 +311,7 @@ function attention() {
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
   for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   if (!far && ["down", "part", "names", "error", "open"].includes(lockState())) add(lockState() !== "open", t("t_lock_" + lockState()), t("t_show"), () => go("access"));
-  if (["down", "open", "moved", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + sharingState()), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
+  if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.

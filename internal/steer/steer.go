@@ -47,7 +47,7 @@ type Pick func(network string, src, dst netip.AddrPort) *Way
 
 // Ping sends an echo request and returns who answered. That is another than dst
 // if the packet had too few hops left, and then passed is true.
-type Ping func(dst netip.Addr, data []byte, hops uint8) (from netip.Addr, passed bool, err error)
+type Ping func(src, dst netip.Addr, data []byte, hops uint8) (from netip.Addr, passed bool, err error)
 
 const (
 	nic      = 1

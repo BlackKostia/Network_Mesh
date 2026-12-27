@@ -127,7 +127,7 @@ func macOf(ip4 netip.Addr, dev string) string {
 
 // atHome finds the chosen network among those of the computer.
 func atHome(was lan, l []lan) (lan, bool) {
-	l = slices.DeleteFunc(slices.Clone(l), func(x lan) bool { return !x.same(was) })
+	l = slices.DeleteFunc(slices.Clone(l), func(x lan) bool { return !x.Same(was) })
 	if len(l) == 0 {
 		return lan{}, false
 	}
@@ -170,7 +170,7 @@ func namesOf(dev string, home netip.Prefix) netip.Addr {
 			return a
 		}
 	}
-	return publicDNS
+	return PublicDNS
 }
 
 // rules is the whole table for nft. Without a VPN it closes the way of the
@@ -436,7 +436,7 @@ func Look() (*Numbers, error) {
 		return nil, ErrNoLAN
 	}
 	home := l[0]
-	n := home.numbers(dnsFor(home))
+	n := home.Numbers(dnsFor(home))
 	n.V6 = sixth(home.Iface)
 	list := home.spare()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: home.Prefix.Addr().AsSlice()})
@@ -478,7 +478,7 @@ func dnsFor(l lan) netip.Addr {
 	for _, file := range []string{"/proc/net/udp", "/proc/net/tcp"} {
 		b, _ := os.ReadFile(file)
 		if busy(string(b), l.Prefix.Addr()) {
-			return publicDNS
+			return PublicDNS
 		}
 	}
 	return l.Prefix.Addr()
@@ -536,7 +536,7 @@ func store(s saved) error {
 	if err != nil {
 		return err
 	}
-	closed := rules(now{lan: s.LAN, dns: publicDNS, routes: netsetup.Routing()}, false)
+	closed := rules(now{lan: s.LAN, dns: PublicDNS, routes: netsetup.Routing()}, false)
 	return errors.Join(write(bootFile, []byte(closed), 0o600), write(savedFile, b, 0o644))
 }
 
@@ -712,7 +712,7 @@ func (k *keeper) round() State {
 			st.Status, st.Open, n.open = Open, until.Unix(), time.Until(until)
 		}
 	}
-	dns := k.s.DNS != publicDNS
+	dns := k.s.DNS != PublicDNS
 	timeless := n
 	timeless.open = 0
 	// The time only runs down, so that alone changes nothing.
@@ -741,7 +741,7 @@ func (k *keeper) round() State {
 		permit(want, k.permits)
 		k.permAt = time.Now()
 	}
-	st.Numbers = n.lan.numbers(k.s.DNS)
+	st.Numbers = n.lan.Numbers(k.s.DNS)
 	if dns {
 		st.Numbers.DNS = st.Numbers.Gateway
 	}

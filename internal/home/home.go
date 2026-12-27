@@ -19,14 +19,15 @@ const (
 	Away    = "away"    // the computer is in another network now
 	Stopped = "stopped" // nobody looks after the rules
 	Failed  = "failed"  // see State.Error
+	Greedy  = "greedy"  // the VPN closes every other adapter
 )
 
 // OpenTime is how long the devices may go without the VPN.
 const OpenTime = time.Hour
 
-// publicDNS answers questions if the VPN brings no name server. The questions
+// PublicDNS answers questions if the VPN brings no name server. The questions
 // go through the VPN.
-var publicDNS = netip.AddrFrom4([4]byte{9, 9, 9, 9})
+var PublicDNS = netip.AddrFrom4([4]byte{9, 9, 9, 9})
 
 // State is what the window shows.
 type State struct {
@@ -82,13 +83,17 @@ type lan struct {
 	MAC    string       `json:"mac"` // of the router, to tell networks apart that use the same addresses
 }
 
-// same reports whether l is the network that was chosen, maybe on another
+// LAN is for the engine, which does the work on Windows.
+type LAN = lan
+
+// Same reports whether l is the network that was chosen, maybe on another
 // adapter or with another address of the computer.
-func (l lan) same(was lan) bool {
+func (l lan) Same(was lan) bool {
 	return l.Prefix.Masked() == was.Prefix.Masked() && (l.MAC == was.MAC || l.MAC == "" || was.MAC == "")
 }
 
-func (l lan) numbers(dns netip.Addr) *Numbers {
+// Numbers says what to type into a device in this network.
+func (l lan) Numbers(dns netip.Addr) *Numbers {
 	m := uint32(0xffffffff) << (32 - l.Prefix.Bits())
 	mask := netip.AddrFrom4([4]byte{byte(m >> 24), byte(m >> 16), byte(m >> 8), byte(m)})
 	return &Numbers{Mask: mask.String(), Gateway: l.Prefix.Addr().String(), DNS: dns.String()}

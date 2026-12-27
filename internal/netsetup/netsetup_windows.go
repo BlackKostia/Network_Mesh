@@ -174,11 +174,14 @@ func HelperArg(arg string) error {
 	defer m.Disconnect()
 	if err := removeService(m); err != nil {
 		if arg == "remove" { // nobody would come back to free the programs
-			err = errors.Join(err, steer.Guard(nil))
+			err = errors.Join(err, steer.Guard(nil), guardHome(nil))
 		}
 		return err
 	}
 	resetForwarding() // if the service could not
+	if err := guardHome(a.Plan.Home); err != nil {
+		return err
+	}
 	setHosts(nil)
 	if !slices.ContainsFunc(a.Plan.Programs, func(p Program) bool { return p.Guard }) {
 		if err := steer.Guard(nil); err != nil {
@@ -236,13 +239,13 @@ func HelperArg(arg string) error {
 	}
 	for range 80 {
 		time.Sleep(250 * time.Millisecond)
-		if there(Device, a.Plan.Addr != "") && (len(a.Plan.Programs) == 0 || open()) {
+		if there(Device, a.Plan.Addr != "") && (!a.Plan.steers() || open()) {
 			return nil
 		}
 	}
 	k.DeleteValue(planValue)
 	// Without the plan nothing would ever take the rules of the guard away.
-	return errors.Join(errors.New("the network adapter did not appear"), removeService(m), steer.Guard(nil))
+	return errors.Join(errors.New("the network adapter did not appear"), removeService(m), steer.Guard(nil), guardHome(nil))
 }
 
 func removeService(m *mgr.Mgr) error {
@@ -403,18 +406,34 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
-	var parts []func(applied, <-chan struct{}) error
+	to := map[string][]string{}
+	for _, f := range a.Plan.Forward {
+		to[f] = []string{Device}
+	}
+	if h := a.Plan.Home; h != nil {
+		if err := retry(func() error { return guardHome(h) }); err != nil {
+			return err
+		}
+		to[h.Iface] = append(to[h.Iface], ProgramsDevice)
+	}
+	fw, err := newForwarder(to, a.Plan.Home)
+	if err != nil {
+		return err
+	}
+	defer fw.close()
+	var parts []func(applied, *forwarder, <-chan struct{}) error
 	if a.Plan.Addr != "" {
 		parts = append(parts, holdNetworks)
 	}
-	if len(a.Plan.Programs) > 0 {
+	if a.Plan.steers() {
 		parts = append(parts, holdPrograms)
-	} else { // nobody else would free a program whose rule is gone
+	}
+	if len(a.Plan.Programs) == 0 { // nobody else would free a program whose rule is gone
 		go retry(func() error { return steer.Guard(nil) })
 	}
 	end, done := make(chan struct{}), make(chan error, len(parts))
 	for _, f := range parts {
-		go func() { done <- f(a, end) }()
+		go func() { done <- f(a, fw, end) }()
 	}
 	left := len(parts)
 	select {
@@ -429,7 +448,10 @@ func hold(stop <-chan struct{}) error {
 	return err
 }
 
-func holdNetworks(a applied, stop <-chan struct{}) error {
+// steers reports whether the plan needs the adapter for programs.
+func (p Plan) steers() bool { return len(p.Programs) > 0 || p.Home != nil }
+
+func holdNetworks(a applied, fw *forwarder, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(Device, "Network_Mesh", &adapterID)
 	if err != nil {
 		return err
@@ -448,11 +470,6 @@ func holdNetworks(a applied, stop <-chan struct{}) error {
 	if err := retry(func() error { return setInterface(luid, len(a.Plan.Forward) > 0) }); err != nil {
 		return err
 	}
-	fw, err := newForwarder(a.Plan.Forward, luid)
-	if err != nil {
-		return err
-	}
-	defer fw.close()
 	fw.sync()
 	session, err := ad.StartSession(1 << 22)
 	if err != nil {
@@ -549,12 +566,14 @@ func adapter(name string) (luid winipcfg.LUID, index uint32, ok bool) {
 	return luid, uint32(i.Index), err == nil
 }
 
-// forwarder lets devices of other networks reach the adapter, and nothing else
+// forwarder lets devices of other networks reach our adapters, and nothing else
 // through this computer. Windows passes packets from an adapter that forwards
 // on to every other one, so a filter refuses the rest.
 type forwarder struct {
-	names   []string
-	own     uint32 // index of the adapter
+	to   map[string][]string // which of our adapters each one may reach
+	home *Home
+
+	mu      sync.Mutex
 	filter  *wf.Session
 	changed map[winipcfg.LUID]forwarding
 }
@@ -562,88 +581,127 @@ type forwarder struct {
 type forwarding struct {
 	name  string
 	index uint32
-	rule  wf.RuleID
+	ways  string // changes when our adapters do
+	rules []wf.RuleID
 }
 
-func newForwarder(names []string, own winipcfg.LUID) (*forwarder, error) {
+func newForwarder(to map[string][]string, home *Home) (*forwarder, error) {
 	resetForwarding()
-	f := &forwarder{names: names, changed: map[winipcfg.LUID]forwarding{}}
-	if len(names) == 0 {
+	f := &forwarder{to: to, home: home, changed: map[winipcfg.LUID]forwarding{}}
+	if len(to) == 0 {
 		return f, nil
 	}
-	i, err := own.Interface()
-	if err != nil {
-		return nil, err
-	}
-	f.own = i.InterfaceIndex
 	// The filters go away together with this process.
-	err = retry(func() (err error) {
+	err := retry(func() (err error) {
 		f.filter, err = wf.New(&wf.Options{Name: "Network_Mesh", Dynamic: true})
 		return err
 	})
 	return f, err
 }
 
+func (f *forwarder) drop(rules []wf.RuleID) {
+	for _, id := range rules {
+		f.filter.DeleteRule(id)
+	}
+}
+
 // sync sets up the adapters that are there now. A VPN gets a new adapter each
 // time it connects, often with the same LUID.
 func (f *forwarder) sync() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for luid, c := range f.changed {
 		// The next adapter may get the index of one that is gone.
 		if _, index, ok := adapter(c.name); !ok || index != c.index {
-			f.filter.DeleteRule(c.rule)
+			f.drop(c.rules)
 			delete(f.changed, luid)
 		}
 	}
-	for _, n := range f.names {
+	for n, to := range f.to {
 		luid, index, ok := adapter(n)
 		if !ok {
 			continue
 		}
 		row, err := luid.IPInterface(windows.AF_INET)
-		if err != nil || row.ForwardingEnabled {
-			continue // done, or the computer already routes for this network
+		if err != nil {
+			continue
 		}
-		if _, blocked := f.changed[luid]; !blocked {
-			rule, err := f.block(index)
+		home := f.home != nil && f.home.Iface == n
+		old, ours := f.changed[luid]
+		if !ours && row.ForwardingEnabled && !home {
+			continue // the computer already routes for this network
+		}
+		var ends []uint32
+		var programs uint32
+		for _, d := range to {
+			if _, i, ok := adapter(d); ok {
+				ends = append(ends, i)
+				if d == ProgramsDevice {
+					programs = i
+				}
+			}
+		}
+		if ways := fmt.Sprint(ends); !ours || old.ways != ways {
+			// What the computer lets through without us stays as it is.
+			rules, err := f.allow(index, ends, programs, ours || !row.ForwardingEnabled)
 			if err != nil {
+				f.drop(rules)
 				continue
 			}
-			f.changed[luid] = forwarding{n, index, rule}
-			f.remember()
+			f.drop(old.rules)
+			f.changed[luid] = forwarding{n, index, ways, rules}
+			if !row.ForwardingEnabled {
+				f.remember(n)
+			}
 		}
-		setForwarding(luid, true) // if this fails, the next sync tries again
+		if !row.ForwardingEnabled {
+			setForwarding(luid, true) // if this fails, the next sync tries again
+		}
 	}
 }
 
-// block refuses packets from an adapter to all others but ours.
-func (f *forwarder) block(index uint32) (wf.RuleID, error) {
-	id, err := windows.GenerateGUID()
-	if err != nil {
-		return wf.RuleID{}, err
+// allow lets packets from an adapter go to some of ours, and refuses all others
+// if only is set.
+func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, only bool) (added []wf.RuleID, err error) {
+	add := func(r wf.Rule) error {
+		id, err := windows.GenerateGUID()
+		if err != nil {
+			return err
+		}
+		r.ID, r.Name, r.Layer = wf.RuleID(id), "Network_Mesh: only bridges", wf.LayerIPForwardV4
+		if err := f.filter.AddRule(&r); err != nil {
+			return err
+		}
+		added = append(added, r.ID)
+		return nil
 	}
-	return wf.RuleID(id), f.filter.AddRule(&wf.Rule{
-		ID: wf.RuleID(id), Name: "Network_Mesh: only bridges", Layer: wf.LayerIPForwardV4, Weight: 15,
-		Conditions: []*wf.Match{
-			{Field: wf.FieldSourceInterfaceIndex, Op: wf.MatchTypeEqual, Value: index},
-			{Field: wf.FieldDestinationInterfaceIndex, Op: wf.MatchTypeNotEqual, Value: f.own},
-		},
-		Action: wf.ActionBlock, HardAction: true,
-	})
+	from := same(wf.FieldSourceInterfaceIndex, index)
+	if programs != 0 && f.home != nil { // past guardHome
+		if err := add(wf.Rule{Sublayer: homeLayer, Weight: 9, Action: wf.ActionPermit, Conditions: []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, programs)}}); err != nil {
+			return added, err
+		}
+	}
+	if !only {
+		return added, nil
+	}
+	for _, e := range ends {
+		if err := add(wf.Rule{Weight: 15, Action: wf.ActionPermit, Conditions: []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, e)}}); err != nil {
+			return added, err
+		}
+	}
+	return added, add(wf.Rule{Weight: 14, Action: wf.ActionBlock, HardAction: true, Conditions: []*wf.Match{from}})
 }
 
-func (f *forwarder) remember() {
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.SET_VALUE|registry.WOW64_64KEY)
+// remember writes down that an adapter did not pass packets on before.
+func (f *forwarder) remember(name string) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.QUERY_VALUE|registry.SET_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return
 	}
 	defer k.Close()
-	var names []string
-	for _, c := range f.changed {
-		if !slices.Contains(names, c.name) {
-			names = append(names, c.name)
-		}
+	if names, _, _ := k.GetStringsValue(forwardValue); !slices.Contains(names, name) {
+		k.SetStringsValue(forwardValue, append(names, name))
 	}
-	k.SetStringsValue(forwardValue, names)
 }
 
 func (f *forwarder) close() {
@@ -660,8 +718,8 @@ func resetForwarding() {
 		return
 	}
 	defer k.Close()
-	names, _, _ := k.GetStringsValue(forwardValue)
-	for _, n := range names {
+	list, _, _ := k.GetStringsValue(forwardValue)
+	for _, n := range list {
 		if luid, _, ok := adapter(n); ok {
 			setForwarding(luid, false)
 		}

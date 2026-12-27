@@ -573,6 +573,13 @@ func Engine(m *engine.Manager) http.Handler {
 		img, err := m.InviteQR(in.ID)
 		return map[string]string{"image": img}, err
 	})
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Home(), nil) })
+	post(mux, "home/set", func(r *http.Request, in struct{ Home *config.Home }) (any, error) {
+		var was *config.Home
+		err := m.Update(func(c *config.Config) error { was, c.Home = c.Home, in.Home; return nil })
+		return map[string]*config.Home{"was": was}, err
+	})
+	post(mux, "home/free", func(r *http.Request, in idInput) (any, error) { m.FreeHome(in.Enabled); return nil, nil })
 	post(mux, "program/save", func(r *http.Request, in config.Program) (any, error) {
 		if in.ID == "" {
 			in.ID = config.NewID()
