@@ -1,0 +1,284 @@
+# Changes
+
+## Next version
+
+- "What's new" in "Settings", under "About": the changes of every version, right in the program. What concerns other systems is folded away
+- After an update, the program says by itself what has changed since the version you had
+- What a new version brings can be read before you install it, without opening GitHub
+- Android: "What's new" is in "More", and after an update on the "Networks" page
+
+## 0.25.0
+
+- Windows and Linux: a new protection, "No internet without a VPN", on the page "Apps and sites". You choose the VPNs through which the computer may reach the internet, and everything else is closed. If the VPN drops, nothing goes directly, not even after a restart or while Network_Mesh is closed
+- To sign in to the Wi-Fi of a hotel or a café, the internet can be opened for 10 minutes. Then it closes by itself
+- Android: an update goes on even if Android restarted the app right after you allowed the installation
+- Windows: WireGuard networks no longer need a separate program. Add a file or the settings, turn the network on, and it works, after a restart too
+- Windows: the settings of a WireGuard network are changed in the same "Edit" window as on Linux: addresses, keys, DNS, MTU, port, server and the networks behind it. Windows asks for the administrator's permission once. If you do not confirm the change within a minute, the previous settings return
+- Windows: networks that are already in the WireGuard program go on working, and they can be changed here too
+- "Add a network": the program checks by itself whether the computer has what ZeroTier, NetBird or OpenVPN needs. If not, it says so, offers "Download and install", and then goes on adding the network
+- Programs come only from official sources, and on Linux their signature is checked. On a Mac, the page of the program opens
+- If NetBird is there but its service does not run, it can be started from here
+- NetBird stands in "Networks" next to the others: switch, devices, subnets behind them, bridges, sites, modes and statistics. If the NetBird program is already connected, its network appears by itself
+- "Add", "A NetBird account or key": sign-in in the browser, a setup key, and a server of your own
+- Android: every app can go through its own network, for example Telegram through one VPN and the browser through another. See the page "Internet", "A separate way for apps"
+- Android: if the network of an app is gone, the app stays without internet instead of going directly
+- Android: TVs and printers in your Wi-Fi stay reachable while the whole internet goes through a VPN, on Android 8–12 too
+- Windows: a second copy of Network_Mesh with other settings no longer takes the protection away from programs that go through their own network
+- "Statistics": every connection says whose traffic it shows. Ethernet, for example, shows only this computer and not the whole network
+- "About": a list of the works of others in the program, with the full texts of their licenses
+- Linux: an update no longer stops with the error "Unable to fetch some archives". The program refreshes the package lists itself and tries again
+- "Install" always takes the newest version, even if the window has been open for days
+- Windows: fixed a rare crash of the service while it renewed the protection rules of programs
+- Linux: the window switcher (Alt+Tab) and the panel no longer show an empty icon instead of the program's own
+- "Apps and sites": the window of a site has the right title again
+- Windows: if you decline in the administrator's window, the program explains it in plain words
+
+## 0.24.0
+
+- Programs of Russian origin are not supported, and there are no plans for them: the list with its sources is in `ORIGIN.md`, and in short in the help. The separate setting for Yandex Browser in the rules for programs is gone
+- Windows: the rule "a program through its own network" now works for any program, however it was opened. Before, only browsers obeyed it
+- Windows: when the VPN has dropped or Network_Mesh is closed, a program with a rule has no connection. Nothing goes directly
+- Windows: a WireGuard or OpenVPN network has a new switch, "Only for chosen programs". With it, several ordinary VPNs work at once. Without it, two WireGuard networks left the computer with no internet at all
+- "WireGuard settings": the program makes the keys itself. The public key is shown at once, to copy and send to whoever runs the server, and the private one stays on the computer. No terminal or other program is needed for that any more. MTU and the local port can be set right away, under "More settings"
+- You can see which networks turn on by themselves after a restart of the computer: there is a mark next to the name on the page "Networks" and in the quick window. The network itself says what to do to have it turn on by itself
+- "About": thanks to Oleksandr Syzko for additional ideas and help with development
+
+## 0.23.0
+
+- A new window "Add a program": first tiles of programs with their icons, then networks as cards, and each says what will go through it. A new program can be saved and started at once
+- Windows: the list has all programs of the Start menu, for example Telegram or Steam
+- Programs can be found by their Ukrainian or English name, and browsers come first. Before, Firefox on Linux was lost at the end of the list under its Ukrainian name
+- For a program with a Tailscale or Headscale network, you see at once that ordinary sites go directly, and what to do to have all its internet go through the VPN
+
+## 0.22.0
+
+- "Find nearby" finds phones with a dark screen: it waits longer for them and asks again only those that are silent
+- The program asks the router of your network for the names of phones, even if the computer uses another name server
+- A device that hides its hardware address and says nothing about itself is marked "Possibly a phone" instead of showing only an address or the name of a network card
+- Devices behind a second router or a Wi-Fi extender no longer pass for its maker: you see that they are connected through another router
+- An address that the program Radmin VPN or Hamachi makes up is no longer shown as a router
+- A device that was found nearby stays in the list even when it falls asleep: you see when it was last there
+- Below the list of devices there is now "Find out why": enter the address of a phone, and the program says why it cannot be seen, for example because of a second router with a network of its own or a guest Wi-Fi
+- "Turn off the internet…" is in the menu of every device of the home network, even if the router has not been added yet. The program explains what to do, helps to add the router and offers the pause right away
+- Before a pause for a device that shares its connection, the program explains whom it will affect: behind a separate router everybody loses the internet, behind an access point or a Wi-Fi extender nobody does
+- Pauses of the internet work with older TP-Link routers too: TL-WR740N, 741ND, 840N, 841N, 845N, 940N, Archer C20, C50 and similar. Checked with the real firmware of TL-WR740N, TL-WR841N and TL-WR845N in a virtual router
+- Trial support for Linksys (Velop, EA, WRT AC) and UniFi (Dream Machine, Dream Router, Cloud Gateway)
+- Linux: together with an OpenVPN network, its keys and certificates that the system saved in the user's folder are removed too, unless another network needs them
+- Windows: if a file that an OpenVPN file needs is missing next to it, the program does not copy only half of them
+- Windows and macOS: a file that came from another device has the same mark as one downloaded from the internet, so the system warns before it starts a program from it
+
+## 0.21.0
+
+- Pauses of the internet for devices, for example those of children. Add your router in "Devices", and every device gets "Pause…": for 1, 2 or 3 hours, until the morning, until a time you choose, or until you turn it on yourself
+- A timetable for the group "Children": the internet goes off and on by itself on the days and hours you choose. If you wish, the same for new devices, in case a phone changes its address
+- Supported are TP-Link and Mercusys, Xiaomi and Redmi, MikroTik (RouterOS 7), ASUS, Keenetic, OpenWrt 22.03 and newer, Netgear and FRITZ!Box. Only OpenWrt was checked on a real system, the others on imitations, so they are marked as trial. The password of the router is stored only on this computer and does not get into a backup
+- The help has step-by-step instructions for pauses of the internet and a separate page "The pause of the internet did not work"
+- A network that the official Tailscale program holds can now be turned on and off right here: on the page "Networks", in "Overview", in the quick window, in the menu of the icon and in modes. Linux may ask for the administrator's password. Modes made earlier leave it alone
+- Networks that belong to the system and not to Network_Mesh are marked "System", with an explanation of where to change their settings
+- The network of the official Tailscale does not leave the list when it is off
+- The program could, rarely, crash if a Tailscale or Headscale network was turned off just while it was connecting. Fixed, for Android too
+- Windows: remote desktop and SSH work even if another program has damaged the system variable PATH. If the computer has no "Remote Desktop Connection", the program explains it and offers to download it from Microsoft
+- Windows: "Settings" shows whether the desktop of this computer can be opened from other devices, and what is missing for that. The button "Set up" does everything itself: first it shows what will change, and the access can be turned off in the same place
+- Before it connects to a remote desktop, the program asks the device whether it takes such connections. If not, it shows what to check on that computer
+- Help: how to open the desktop of a computer with Windows
+- Windows: the mode "For all programs" works next to the official Tailscale program. Before, Windows dropped all rules of Network_Mesh because of a shared name, and devices did not open by name
+- Windows: if the system does not ask the program for the names of devices, the program repairs that itself, without a restart. If another program is in the way, the known names are written to the system's hosts file for a while. If that does not help either, you see which antivirus the computer has and what to allow in it
+- "Find nearby" asks devices twice, so as not to miss a phone that saves its battery
+- Quick window: the button "Why does it not work?" is no longer cut off when it has too little room
+
+## 0.20.1
+
+- Windows: the quick window appears right by the clock, without a flash in its old place. It has no title bar, so it cannot be dragged away by accident
+- Windows: a maximised window stays so when it is opened again from the icon
+
+## 0.20.0
+
+- The app for Android: several Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier networks at once on a phone. The file is `network-mesh-0.20.0-android-arm64.apk` for modern phones, `arm32` for old ones. Android 8 or newer is needed
+- Android: as on a computer, the app finds new versions on GitHub itself, checks their signature and offers to update
+- Android: at the first start the app offers to put its icon on the home screen
+
+## 0.19.1
+
+- Linux: the quick window appeared in different places of the screen. Now it opens right by the clock, on whichever side of the screen the panel is, and has no title bar by which it could be dragged away
+- Windows: a WireGuard file can be added and removed right in the program, without the WireGuard window
+- Windows: ZeroTier networks can be viewed, added, changed and left right in the program
+- Windows: with an OpenVPN file, the keys and certificates next to it are added too, and after a crash or a power cut a network no longer looks as if it were on
+- Windows: shortcuts in the Start menu for programs with a network of their own
+- Windows: "Connect" over SSH opened a window in which nothing could be typed. Fixed, and if the connection fails, the window stays with an explanation
+- Remote desktop: every device has a local address of its own, so a saved password does not get to another device. On Windows the program knows the user name at once
+- Windows: the program sees that its start at sign-in was turned off in Task Manager, and commands in the terminal show their answer
+- A click on a notification opens the window of the program
+- Windows: the quick window did not always hide when the big window was maximised, and at a scale of 125% and more it did not appear by the clock. Fixed
+
+## 0.19.0
+
+- Sending files: the "⋯" menu next to a device, "Send a file". In Tailscale and Headscale networks the file goes straight to your device, also to a phone with the official app (Taildrop)
+- For WireGuard, OpenVPN, ZeroTier and Wi-Fi the program makes a link and a QR code by which the file is downloaded in a browser. Your computer gives the file out, without servers of others
+- The program takes files from your devices into the downloads folder. The folder can be changed, and taking files can be turned off
+
+## 0.18.0
+
+- A quick window by the clock: a click on the icon shows networks with switches, modes and pinned devices. A click outside the window hides it. On a Mac it is in the menu of the icon
+- A device can be pinned in its "⋯" menu, to copy its address or connect quickly
+
+## 0.17.0
+
+- "Why does it not work?" in "Diagnostics" and "Overview": enter a site, the name of a device or an address with a port. The program finds the network itself, goes the whole way from the internet to the port and the site, names the cause and shows a button that helps
+- The check also sees why an address opens in Network_Mesh but not in other programs: "For all programs" is off, names do not work, or another network takes the address
+- If the port is closed, the program shows which common ports of the device are open
+- The explanation can be copied and sent to whoever helps you
+
+## 0.16.0
+
+- A damaged settings file no longer keeps the program from starting: it takes the last good copy and says so. The sign-ins to networks are not lost
+- A network that has lost its server shows "No link" instead of "Connected". If all of them have, the program suggests checking the internet
+- The causes of failures are explained in words: the server was not found, it does not answer, the certificate does not fit, there is something else at the address. The technical text opens separately
+- A network that could not start tries again by itself. If its saved sign-in is damaged, there is a button "Sign in again"
+- The icon by the clock shows the state: grey when everything is off, with an orange dot when something needs attention
+- The window remembers its size
+- "Report a problem" prepares a report in which names, addresses and keys are replaced. The program sends nothing by itself
+- Fixed: the page "Networks" did not open until you had signed in to a new Tailscale network
+- Fixed: on Linux the scroll bar was drawn over dialogs, and a double click selected their title
+- If a page cannot be shown, the program says so and offers to send a report
+- The program keeps a log in its folder, so the cause of a failure can be found later too
+- Keys: Ctrl+F opens the search, Ctrl+1…9 switch pages
+- While the window is hidden, it does not load the processor
+
+## 0.15.0
+
+- "Find nearby" shows what the devices are: router, phone, computer, printer, camera, TV, speaker, file storage and so on, with their names, makers and models
+- When the kind is not certain, the program writes "Possibly" and explains what it judged by. If a phone hides its maker, you see that too
+- The search runs only after you press the button and sends nothing to the internet
+- Every device in all networks has an icon of its kind, and you can also search by kind or maker
+- Every release now has a digital signature. The program checks it and does not install an update whose files were replaced
+- Windows: the file of an update is checked once more with administrator rights right before the installation
+- The local proxy and temporary ports work only for the person who started the program, not for other accounts of the computer
+- A bridge to a subnet: the limit "only chosen ones" also covers ping, and the answer goes through the network to which the bridge leads
+- Control from a browser (`network-mesh serve`): the key is no longer kept in a cookie. After the update, open the address from `network-mesh url` once more
+- Restoring from a copy: its bridges are off at first, until you allow them to be turned on
+
+## 0.14.1
+
+- "Networks": the list is grouped by kind, and so is the choice of a network in windows
+- The network of the official Tailscale program, tailscale0 before, shows its devices, account and name, like other Tailscale networks
+- Linux: if the system does not find short names without a dot, the program notices it, shows a name that works (for example nas.tsm) and explains the cause in "Diagnostics"
+- Invitations: a device that had just appeared in the network could press "Open" and get no access. Fixed
+
+## 0.14.0
+
+- All networks are equal. Instead of "Networks" and "Other VPNs" there is now one page, "Networks": Tailscale, Headscale, WireGuard, OpenVPN and ZeroTier in one list, with the technology only as a label next to the name. Wi-Fi, Ethernet and Docker are a separate group below
+- For every network you see its address, server, speed, devices and everything that goes through it: bridges, sites, ports, programs, spare ways
+- One button, "Add". It asks what you were given: an account, the address of a server, the code of a network, WireGuard settings, or a .conf or .ovpn file
+- "Devices" of all networks. If a network does not say who is in it, a device can be added by its address or found nearby
+- Sites, local ports and "Connect" work through any network, even when the same address exists somewhere else
+- Modes turn all networks on and off. Old modes leave WireGuard, OpenVPN and ZeroTier alone until you add them to the mode
+- Bridges and programs remember the connection itself, not the adapter it got this time
+- WireGuard and OpenVPN can be removed from the program, and their log can be read
+- There is a program for macOS too, a separate .pkg file. The first start and the limits are described in the README
+- Windows: the program was checked on real Windows Server 2022 and 2025, together with WireGuard and ZeroTier
+- Windows: other devices reach a bridge to one port. Before, the firewall kept them out; now the installer adds a permission for the program
+- Windows: a bridge from a network of the computer opens only what it was made for, and goes on working after the VPN has reconnected
+- Linux: a bridge from a VPN network goes on working after that VPN has reconnected
+- Windows: turning ZeroTier off no longer hangs, and errors with administrator rights explain their cause
+- After an update from 0.13.0 you may have to open the window by hand
+
+## 0.13.0
+
+- Several computers in one window: networks, bridges, spare ways, statistics and diagnostics of your other computers. The choice of a computer is at the top of the menu, the permission and the code are in "Settings", "Several computers"
+- Computers see each other only through a common Tailscale or Headscale network. The permission is off at first, the access is tied to the device, and a code works once
+- `network-mesh share NETWORK` gives a code on a server without a screen
+- Fixed mixed-up texts in the windows "Connect", the "Log" of a bridge and restoring from a copy (they appeared in 0.10.0 and 0.11.0)
+
+## 0.12.0
+
+- Invitations: a link or a QR code that opens one service to a guest, for an hour up to a month. "Bridges", "Invitations", or the "⋯" menu next to a device
+- A guest sees a site right in the browser. For SSH, a remote desktop or a database, the page shows an address that is open only to the guest's device
+- A guest can come from a Tailscale or Headscale network, from Wi-Fi, another VPN or the internet (Tailscale Funnel)
+- You can let in only one guest, extend the time or end it earlier. Open connections are then closed too
+
+## 0.11.0
+
+- Single programs: on the page "Apps and sites" you can choose a program and the network through which it goes. Other programs work as always
+- On Linux the program gets a network adapter of its own, so no connection or question for a name goes past the rule, and no administrator rights are needed
+- Browsers open in a separate profile, so the one for work and the usual one run side by side
+- A shortcut in the menu of programs and the command `network-mesh run`
+- On Windows the rule works through a proxy: reliably for browsers, while for other programs it depends on them
+
+## 0.10.0
+
+- Spare ways: if several networks lead to a device, join them in "Devices", "Spare ways". When one network does not answer, connections of bridges, ports, programs and the browser go through another by themselves, and return later
+- The program compares names and suggests which devices are seen in several networks
+- A spare network can be chosen for a site
+- The program itself notices equal addresses in different networks and two VPNs that take the whole internet, and offers a remedy. Changes to a VPN are undone after 60 seconds unless you confirm them
+- Notifications about moving to a spare way and back
+- The line of a device is simpler: rare actions are behind the button "⋯"
+
+## 0.9.2
+
+- The section "About" in the settings: version, developer and email, source code, license and the button "Report a problem". The check for updates is there now too
+- The developer is named in the package for Linux and in the installer for Windows
+
+## 0.9.1
+
+- The help covers all kinds of networks equally: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet and Docker. Each has a page of its own with steps, an example and special points
+- New topics: a table that compares what they can do, and what to do when networks get in each other's way
+- "Overview" shows and switches other VPNs too. Without Tailscale networks the program no longer looks empty
+- The sign "?" next to a VPN opens the help for its kind, and for Headscale the program suggests the command that approves routes
+
+## 0.9.0
+
+- A new page, "Statistics": the speed now and the traffic of 5 minutes, an hour, a day and 30 days for Tailscale networks, other VPNs, bridges, ports and networks of the computer
+- For Tailscale networks you see the share of every device, the delay to it and the way: directly or through a relay
+- The chart shows the numbers under the pointer, opens as a table and marks the time when the program did not run
+- "Overview" and the cards of networks show the speed now
+- The data is kept only on this computer and can be cleared
+
+## 0.8.0
+
+- The mode "For all programs": one switch, and devices of all networks open by name in any program, not only in the browser. The administrator's password is needed once
+- Equal addresses in different networks are no trouble: every device has a lasting address of its own on the computer. The routes of other VPNs and the rest of the internet do not change
+- A new layout of the program: "Overview" shows what works and what needs attention, the devices of all networks are on one page, and the access of programs, sites and ports are on the page "Apps and sites"
+- The first start leads through the steps: add a network, sign in, open the access
+- New help: tasks with steps, drawings, a glossary, a search and buttons that open the page you need. The sign "?" on pages leads to its topic
+- Diagnostics checks whether a device is reachable for all programs, and says what is in the way
+
+## 0.7.4
+
+- The list of devices fits into the window: the buttons "Connect" and "Port" no longer hide behind the edge, and devices that are online come first
+- Cards of bridges, sites and ports, the map and the windows of settings look right in a small window and with long names
+- A change of the settings of a network that is off no longer turns it on
+- The buttons that save are always in sight, and Esc does not lose what you typed
+- Removing bridges, sites, ports and modes has to be confirmed
+- An error of turning a VPN on stays on the screen, and every page reminds you of a change that is not confirmed
+- Selected text, the choice by keyboard and open windows are not disturbed when the data is renewed
+- The log can be refreshed and copied, messages are seen above windows, and you can be reminded of a new version later
+
+## 0.7.3
+
+- All settings of WireGuard and OpenVPN are now changed in the window of the program, the window of the system is no longer needed
+- Long lists of networks are easy to read and change: search, pasting a whole list, checking to which network an address belongs
+- WireGuard keys can be shown and copied
+
+## 0.7.2
+
+- Networks and VPNs that are on and off are easy to tell apart: a green dot and a caption mean that the connection works, those that are off are grey
+- The colour of dots means the state everywhere, also on the map and next to bridges
+- Settings of WireGuard, OpenVPN and ZeroTier: click the name of a connection in the list "Other VPNs", then "Edit"
+- Changes to a connection that is on have to be confirmed within a minute, otherwise the previous settings return
+- Ukrainian names of connections are no longer shown as question marks
+
+## 0.7.1
+
+- "Other VPNs" shows OpenVPN and WireGuard connections from the network menu of Ubuntu 24.04 and Mint 22
+- VPNs that another program started are seen too
+- A connection can be added from an `.ovpn` or `.conf` file
+
+## 0.7.0
+
+- Control of WireGuard, OpenVPN and ZeroTier on the page "Networks"
+- Updates from the window of the program
+- Windows: bridges to a whole device and a subnet from networks of the computer (not checked on real Windows yet)
+
+## 0.6.0
+
+- Diagnostics, map, modes, limits and a log of bridges, SSH and remote desktop, notifications, backup, help

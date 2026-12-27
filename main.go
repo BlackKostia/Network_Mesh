@@ -42,6 +42,15 @@ import (
 //go:embed ui
 var uiFiles embed.FS
 
+//go:embed CHANGELOG.md
+var changesUK string
+
+//go:embed CHANGELOG.en.md
+var changesEN string
+
+// changes is what the window shows as "What's new".
+var changes = map[string]string{"uk": changesUK, "en": changesEN}
+
 var version = "0.25.0"
 
 const usage = `Network_Mesh %s
@@ -228,7 +237,7 @@ func serve(ctx context.Context, stop func(), dir string, ui fs.FS, port int) err
 	}
 	defer closeAll()
 	r := remote{Addr: ln.Addr().String(), Token: rand.Text(), Version: version}
-	shell := api.Shell(api.Engine(m), ui, api.Host{Quit: stop})
+	shell := api.Shell(api.Engine(m), ui, api.Host{Quit: stop, Changes: changes})
 	srv := &http.Server{Handler: api.RequireToken(r.Token, shell)}
 	go srv.Serve(ln)
 	forget, err := r.save(dir)

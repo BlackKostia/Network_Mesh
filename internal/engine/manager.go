@@ -72,10 +72,12 @@ type Manager struct {
 	measured   chan struct{} // closed once the statistics are saved
 	files      files
 	recovery   *config.Recovery
+	news       string // see State.UpdatedFrom
 }
 
 // New loads the configuration from dir and starts everything that is enabled.
 func New(dir string) (*Manager, error) {
+	news := updatedFrom(dir)
 	cfg, recovery, err := config.LoadSafe(dir)
 	if err != nil {
 		return nil, err
@@ -106,7 +108,7 @@ func New(dir string) (*Manager, error) {
 		kick: make(chan struct{}, 1), done: make(chan struct{}),
 		conns: map[string]*conn{}, closing: map[string]*conn{}, wipe: map[string]bool{},
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
-		official: officialClient{from: askTailscale}, netbird: officialClient{from: askNetBird}, stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery,
+		official: officialClient{from: askTailscale}, netbird: officialClient{from: askNetBird}, stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery, news: news,
 	}
 	if err := m.loadComputers(); err != nil {
 		cancel()
@@ -976,6 +978,9 @@ type State struct {
 	Net      NetState         `json:"net"`
 	Exe      string           `json:"exe"`
 	Version  string           `json:"version"`
+	// UpdatedFrom is the version that ran here before this one, until the user
+	// has seen what is new. It is "?" if that one did not leave its number.
+	UpdatedFrom string `json:"updatedFrom,omitempty"`
 }
 
 // State returns a snapshot for the UI.
@@ -994,7 +999,7 @@ func (m *Manager) State() State {
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
-		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery,
+		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news,
 	}
 	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)
 	s.AllApps = m.allAppsStateLocked(have)

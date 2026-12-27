@@ -8,7 +8,7 @@ let farMisses = 0;         // questions without an answer in a row
 const FAR_PAGES = ["home", "networks", "devices", "bridges", "stats", "check", "help"];
 const farName = () => own?.computers.list.find((c) => c.id === far)?.name || "?";
 // What stays with this computer, whichever is on the screen.
-const isLocal = (path) => /^(host\b|open$|quit$|computers\/)/.test(path);
+const isLocal = (path) => /^(host\b|open$|quit$|changes$|computers\/)/.test(path);
 const apiPath = (path) => "/api/" + (far && !isLocal(path) ? `on/${far}/` : "") + path;
 
 // showComputer switches the whole window. Nothing of the other computer may

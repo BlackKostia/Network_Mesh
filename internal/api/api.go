@@ -116,6 +116,8 @@ type Host struct {
 	VPN           *VPNHost
 	Programs      *ProgramsHost
 	Desktop       *DesktopHost // nil if this is not Windows
+	// Changes are the texts of CHANGELOG.md, by language.
+	Changes map[string]string
 	// Permit asks for the administrator's password and sets up the network.
 	// With force, it does so again although nothing seems to be missing.
 	Permit func(force bool) error
@@ -255,6 +257,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		}
 		reply(w, i, nil)
 	})
+	mux.HandleFunc("GET /api/changes", func(w http.ResponseWriter, r *http.Request) { reply(w, host.Changes, nil) })
 	set := func(f func(bool) error) func(r *http.Request, in idInput) (any, error) {
 		return func(r *http.Request, in idInput) (any, error) {
 			if f == nil {
@@ -614,6 +617,7 @@ func Engine(m *engine.Manager) http.Handler {
 		m.RecoverySeen()
 		return nil, nil
 	})
+	post(mux, "news/seen", func(r *http.Request, in struct{}) (any, error) { return nil, m.NewsSeen() })
 	post(mux, "device/seek", func(r *http.Request, in struct {
 		IP string `json:"ip"`
 	}) (any, error) {

@@ -264,7 +264,7 @@ function networks() {
     return h('.empty', {}, h('h3', {}, t('no_nets')), h('p', {}, t('no_nets_text')), h('.buttons', {}, button(t('add_title'), () => push(addPage()), 'first')));
   }
   return [
-    newVersion(),
+    newVersion() || news(),
     mainSwitch(),
     state.on && state.privateDNS && note('warn', t('private_dns'), t('private_dns_text', { a: state.privateDNS }), button(t('to_settings'), () => ask('phone.settings', {}).catch(oops))),
     conflicts(),
@@ -625,6 +625,7 @@ function more() {
       link(t('always'), t('always_sub'), () => ask('phone.settings', { page: 'vpn' }).catch(oops)),
       link(t('icon_add'), t('icon_sub'), async () => { if (await ask('phone.icon').catch(oops) === false) toast(t('icon_no')); }),
       link(t('updates'), up && (up.found ? t('up_new', { a: up.found.version }) : t('up_yours') + ': ' + up.version), openUpdates),
+      link(t('up_what'), t('up_what_sub'), openChanges),
       link(t('about'), '', openAbout)),
   ];
 }
@@ -662,7 +663,7 @@ function openUpdates() {
         said,
         !f && h('.buttons', {}, button(t('up_look'), () => doIt({ act: 'look' }), 'first')),
         h('.card', {}, h('.row', {}, h('.grow', {}, h('.name', {}, t('up_auto')), h('.small', {}, t('up_auto_sub'))), toggle(up.auto, t('up_auto'), (on) => doIt({ act: 'auto', on })))),
-        f && f.notes && [h('h2', {}, t('up_what')), h('.card', {}, h('.pad.notes', {}, f.notes.trim()))],
+        f && f.notes && [h('h2', {}, t('up_what')), h('.card', {}, h('.pad.text', {}, changeList(readNotes(f.notes))))],
       ];
     },
   };
@@ -672,6 +673,39 @@ function openUpdates() {
     readUpdate({}).catch(() => {}).finally(() => setTimeout(watch, up && up.busy ? 500 : 2000));
   };
   watch();
+}
+
+// ---- What is new
+
+// readChanges returns the versions of CHANGELOG.md, the newest first, with the
+// changes that name Android. The others are about computers.
+function readChanges(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) out.push({ version: line.slice(3).trim(), changes: [] });
+    else if (line.startsWith('- ') && line.includes('Android') && out.length) out[out.length - 1].changes.push(line.slice(2).trim());
+  }
+  return out;
+}
+// readNotes reads the notes of one release, which are in both languages.
+function readNotes(notes) {
+  const [uk, en] = notes.split(/^## English\s*$/m);
+  const text = LANG && en || uk;
+  const [v] = readChanges('## \n' + text);
+  return v.changes.length ? v.changes : text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim());
+}
+const changeList = (l) => h('ul', {}, l.map((c) => h('li', {}, c.replace(/^Android: /, '').replace(/[`*]/g, '').replace(/^./, (x) => x.toUpperCase()))));
+
+const news = () => up && up.from && h('.card.alert', {}, link(t('up_done', { a: up.version }), t('up_what'), openChanges));
+function openChanges() {
+  const list = readChanges(CHANGES[LANG]).filter((v) => v.changes.length);
+  push({
+    title: () => t('up_what'),
+    draw: () => list.map((v) => [
+      h('h2', {}, (/^\d/.test(v.version) ? t('version') + ' ' : '') + v.version + (up && v.version === up.version ? ' (' + t('up_yours_tag') + ')' : '')),
+      h('.card', {}, h('.pad.text', {}, changeList(v.changes)))]),
+  });
+  if (up && up.from) readUpdate({ act: 'seen' }).catch(() => {});
 }
 
 async function openAbout() {

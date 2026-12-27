@@ -441,6 +441,12 @@ if (newer) {
   await until("the app says so", () => /Оновлено до версії 999|Updated to version 999/.test(sh("dumpsys notification --noredact")), 20);
   await openApp();
   check("the networks are still there", (await ask("state")).nets.length === 6);
+  check("tells what is new", await js("readUpdate({}).then(() => !!up.from && !!news())") === true);
+  await js("openChanges()");
+  await sleep(1000);
+  shot("changes");
+  check("shows the changes", await js("document.querySelectorAll('#main li').length > 5 && !document.querySelector('#main').textContent.includes('Windows')") === true);
+  await until("tells it once", () => js("readUpdate({}).then(() => !up.from)"), 5);
   check("no more updates", (await ask("phone.update", { act: "look" })).found === null);
 }
 

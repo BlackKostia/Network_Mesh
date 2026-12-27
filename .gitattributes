@@ -1,0 +1,2 @@
+# They are built into the program, also on Windows, where git would write CRLF.
+CHANGELOG*.md text eol=lf

@@ -253,7 +253,7 @@
 
 Перш ніж пропонувати підтримку ще однієї програми, перевірте її походження: [ORIGIN.uk.md](ORIGIN.uk.md).
 
-Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json`, `main.go` і цьому файлі, описати її в `CHANGELOG.md`, а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
+Код і випуски: https://github.com/BlackKostia/Network_Mesh. Новий випуск: підняти версію у `wails.json`, `main.go` і цьому файлі, описати її в `CHANGELOG.md` і `CHANGELOG.en.md` (їх показує й сама програма, «Що нового»), а потім на сторінці [Actions → Release](https://github.com/BlackKostia/Network_Mesh/actions/workflows/release.yml) натиснути «Run workflow». Сценарій перевіряє, збирає та публікує версію, а встановлені програми знаходять її самі.
 
 Сценарій [Actions → Check](https://github.com/BlackKostia/Network_Mesh/actions/workflows/check.yml) встановлює програму на справжні Windows і Linux та перевіряє мережі для всіх програм, мости, службу, вікно, WireGuard і ZeroTier. Для Mac те саме робить [macOS](.github/workflows/macos.yml), для телефонів [Android](.github/workflows/android.yml), а [Packages](.github/workflows/packages.yml) перевіряє пакети й демонстрацію на сайті.
 

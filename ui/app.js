@@ -261,7 +261,8 @@ function render() {
     body = h("div", { className: "page" }, empty(t("broken"), t("broken_t"), h("div", { className: "row middle" }, primary(t("i_report"), () => showReport(e)))));
   }
   const next = host.update?.new;
-  $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), next && page !== "settings" && later !== next.version && updateNote(next, true), trialNote(), body].filter(Boolean));
+  const news = next && page !== "settings" && later !== next.version ? updateNote(next, true) : !far && state.updatedFrom && newsNote();
+  $("main").replaceChildren(...[farNote(), lost && h("div", { className: "note bad" }, t(noToken ? "e_no_token" : "lost")), news, trialNote(), body].filter(Boolean));
   drawMap();
   drawChart();
   for (const [k, top] of scroll) {
@@ -1352,7 +1353,8 @@ function updateNote(r, canHide) {
   return h("div", { className: "note update" }, h("strong", { className: "grow" }, t("u_new", r.version)),
     h("div", { className: "row" },
       r.canInstall && h("button", { className: "primary", disabled: busy, onclick: installUpdate }, t(busy ? "u_busy" : "u_install")),
-      h("button", { onclick: () => openURL(r.page) }, t(r.canInstall ? "u_notes" : "u_page")),
+      r.notes && h("button", { onclick: () => showNext(r) }, t("u_notes")),
+      !r.canInstall && h("button", { onclick: () => openURL(r.page) }, t("u_page")),
       canHide && !busy && h("button", { className: "quiet", onclick: () => { later = r.version; render(); } }, t("u_later")),
       busy && h("span", { className: "dim small" }, t("u_busy_h"))));
 }
@@ -1427,6 +1429,7 @@ function aboutProgram(watch) {
       h("dt", {}, t("i_parts")), h("dd", {}, h("button", { className: "link", onclick: showNotices }, t("i_parts_show")))),
     u?.new && updateNote(u.new),
     h("div", { className: "row wrap" },
+      h("button", { onclick: showChanges }, t("u_notes")),
       u && !u.new && h("button", { onclick: checkUpdate }, t("u_check")),
       h("button", { onclick: showReport }, t("i_report"))),
     watch);

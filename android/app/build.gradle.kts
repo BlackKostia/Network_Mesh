@@ -37,6 +37,26 @@ android {
     }
 }
 
+// What the page "What's new" shows. It is a script, because the pages may load
+// nothing else.
+abstract class Changes : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val uk: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val en: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val texts = listOf(uk, en).map { it.get().asFile.readText() }
+        out.get().file("ui/changes.js").asFile.apply { parentFile.mkdirs() }
+            .writeText("'use strict';\nconst CHANGES = " + groovy.json.JsonOutput.toJson(texts) + ";\n")
+    }
+}
+val changes = tasks.register<Changes>("changes") {
+    uk.set(rootDir.parentFile.resolve("CHANGELOG.md"))
+    en.set(rootDir.parentFile.resolve("CHANGELOG.en.md"))
+}
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(changes, Changes::out) } }
+
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {

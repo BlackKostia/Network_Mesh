@@ -72,8 +72,13 @@ jobs:
             echo "::error::Version $version is already published. Raise the version first."
             exit 1
           fi
-          awk -v v="$version" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          grep -q . "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md says nothing about $version"; exit 1; }
+          # The program shows the part in its own language, see ui/changes.js.
+          for file in CHANGELOG.md CHANGELOG.en.md; do
+            [ "$file" = CHANGELOG.md ] || printf '## English\n' >> "$RUNNER_TEMP/notes.md"
+            awk -v v="$version" '/^## /{on = ($2 == v)} on && !/^## /' "$file" > "$RUNNER_TEMP/part.md"
+            grep -q . "$RUNNER_TEMP/part.md" || { echo "::error::$file says nothing about $version"; exit 1; }
+            cat "$RUNNER_TEMP/part.md" >> "$RUNNER_TEMP/notes.md"
+          done
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@v7
