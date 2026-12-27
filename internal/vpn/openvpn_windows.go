@@ -596,6 +596,16 @@ func openvpnReady() bool {
 	return err == nil && string(b) == openvpnVersion && exists(openvpnExe()) && there
 }
 
+// nativeArch is that of the computer. A computer with an ARM processor runs this
+// program too, but needs drivers of its own.
+func nativeArch() string {
+	var process, native uint16
+	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil && native == 0xaa64 { // IMAGE_FILE_MACHINE_ARM64
+		return "arm64"
+	}
+	return runtime.GOARCH
+}
+
 func system32(name string) string {
 	dir, err := windows.GetSystemDirectory()
 	if err != nil {
@@ -639,7 +649,7 @@ func provideOpenVPN(again bool) error {
 // fetchOpenVPN takes the engine out of OpenVPN's own installation file, which is
 // not run, and the drivers from where OpenVPN publishes them.
 func fetchOpenVPN() error {
-	files := openvpnDownloads[runtime.GOARCH]
+	files := openvpnDownloads[nativeArch()]
 	next := openvpnDir("next")
 	if err := errors.Join(os.RemoveAll(next), os.MkdirAll(filepath.Join(next, "msi"), 0o700)); err != nil {
 		return err
@@ -694,7 +704,7 @@ func fetchOpenVPN() error {
 
 // unpackDriver takes the files for this Windows out of an archive of drivers.
 func unpackDriver(b []byte, name, to string) error {
-	folder := "dist.win10/" + runtime.GOARCH
+	folder := "dist.win10/" + nativeArch()
 	if name == "dco" {
 		folder = "win10"
 		if windows.RtlGetVersion().BuildNumber >= 22000 {

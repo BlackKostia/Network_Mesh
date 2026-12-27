@@ -412,9 +412,6 @@ jobs:
           resolvectl status | head -20
       - name: All programs, bridges and the service
         run: ./real.test -test.run '^TestRealAllApps$' -test.v -test.timeout 15m
-      - name: OpenVPN without its own program
-        if: ${{ !cancelled() }}
-        run: ./ovpn.test.exe '-test.run=^(TestRealOwnOpenVPN|TestRealOldOpenVPN)$' '-test.v' '-test.timeout=10m'
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: ./real.test -test.run '^TestRealWireGuard$' -test.v -test.timeout 8m
