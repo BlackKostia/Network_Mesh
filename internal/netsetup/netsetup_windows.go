@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -117,15 +118,15 @@ func validIface(name string) bool {
 	return name != "" && len(name) <= 256 && !strings.ContainsFunc(name, func(r rune) bool { return r < ' ' })
 }
 
-// protected reports whether only administrators can replace exe.
-func protected(exe string) bool {
+// Protected reports whether only administrators can replace exe.
+func Protected(exe string) bool {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	return err == nil && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(dir)+`\`)
 }
 
 // Request asks for the administrator's confirmation and applies the plan.
 func Request(exe string, plan Plan) error {
-	if !protected(exe) {
+	if !Protected(exe) {
 		return ErrNotInstalled
 	}
 	b, err := json.Marshal(applied{mySID(), plan})
@@ -145,7 +146,7 @@ func HelperArg(arg string) error {
 	if err != nil {
 		return err
 	}
-	if !protected(exe) {
+	if !Protected(exe) {
 		return ErrNotInstalled
 	}
 	var a applied
@@ -195,7 +196,7 @@ func HelperArg(arg string) error {
 		}
 		return nil
 	}
-	if err := fetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll")); err != nil {
+	if err := FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll"); err != nil {
 		return fmt.Errorf("network driver: %w", err)
 	}
 	b, err := json.Marshal(a)
@@ -273,15 +274,29 @@ func removeService(m *mgr.Mgr) error {
 	return err
 }
 
-// fetchDriver gets the signed driver from its author, unless it is there. Its
-// checksum is part of this program.
-func fetchDriver(path string) error {
-	if _, err := os.Stat(path); err == nil {
-		return nil
+// FetchDriver gets a signed driver from its author, unless it is there. The
+// checksum of the archive is part of this program. In member, %s stands for the
+// kind of processor.
+//
+// Next to the file stands the checksum it came with, so that a new version of
+// this program gets the driver it needs. If that fails, the old one has to do.
+func FetchDriver(path, url, sum, member string) error {
+	_, err := os.Stat(path)
+	if err != nil {
+		return fetchDriver(path, url, sum, member)
 	}
+	if had, err := os.ReadFile(path + ".sum"); err == nil && string(had) != sum {
+		if err := fetchDriver(path, url, sum, member); err != nil {
+			log.Printf("the driver %s stays as it is: %v", path, err)
+		}
+	}
+	return nil
+}
+
+func fetchDriver(path, url, sum, member string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", pinned.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return err
 	}
@@ -294,14 +309,14 @@ func fetchDriver(path string) error {
 	if err != nil {
 		return err
 	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != pinned.SHA256 {
-		return fmt.Errorf("the file from %s is not the expected one (%s)", pinned.URL, r.Status)
+	if got := sha256.Sum256(b); hex.EncodeToString(got[:]) != sum {
+		return fmt.Errorf("the file from %s is not the expected one (%s)", url, r.Status)
 	}
 	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		return err
 	}
-	f, err := z.Open(pinned.DLLZipPath(runtime.GOARCH))
+	f, err := z.Open(fmt.Sprintf(member, runtime.GOARCH))
 	if err != nil {
 		return err
 	}
@@ -309,7 +324,15 @@ func fetchDriver(path string) error {
 	if b, err = io.ReadAll(f); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	next := path + ".new" // or a power cut could leave half of it for good
+	if err := os.WriteFile(next, b, 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(next)
+	if err := os.Rename(next, path); err != nil { // the old one is in use
+		return err
+	}
+	return os.WriteFile(path+".sum", []byte(sum), 0o644)
 }
 
 // OpenAdapter connects this process to the adapter.

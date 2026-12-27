@@ -156,6 +156,17 @@ jobs:
           Stop-Service Tailscale
           Set-Service Tailscale -StartupType Disabled
           exit $code
+      # Nothing but this program is there yet. The service only talks to programs
+      # from its own folder.
+      - name: WireGuard without its own program
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
+          & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
+          exit $code
       - name: WireGuard
         if: ${{ !cancelled() }}
         run: |
@@ -243,23 +254,63 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # The internet is closed without a VPN. An update leaves it so, and
-          # without the program it is free again.
+          # without the program it is free again. A WireGuard network goes on after
+          # an update, and ends with the program.
           function Test-Web { [bool](curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/ | Where-Object { $_ -ne '000' }) }
+          $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          "[Interface]`nPrivateKey = $key`nAddress = 10.75.0.1/24" | Set-Content nm-last.conf
+          foreach ($a in @('add', "$PWD\nm-last.conf"), @('up', 'wg:nm-last')) { Start-Process -Wait $env:NM_REAL_EXE (@('helper', 'vpn') + $a) }
           $wg = 'C:\Program Files\WireGuard'
           $dir = New-Item -Force -ItemType Directory "$wg\Data\Configurations"
-          "[Interface]`nPrivateKey = $(& "$wg\wg.exe" genkey)`nAddress = 10.74.0.1/24`n[Peer]`nPublicKey = $(& "$wg\wg.exe" genkey | & "$wg\wg.exe" pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.1:51820" | Set-Content "$dir\nm-last.conf"
-          Start-Process -Wait $env:NM_REAL_EXE @('helper', 'lock', 'set', 'wg:nm-last', '""')
+          "[Interface]`nPrivateKey = $(& "$wg\wg.exe" genkey)`nAddress = 10.74.0.1/24`n[Peer]`nPublicKey = $(& "$wg\wg.exe" genkey | & "$wg\wg.exe" pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.1:51820" | Set-Content "$dir\nm-way.conf"
+          Start-Process -Wait $env:NM_REAL_EXE @('helper', 'lock', 'set', 'wg:nm-way', '""')
           (Get-ItemProperty HKLM:\Software\Network_Mesh).Error
           $closed = -not (Test-Web)
+          $before = Get-CimInstance Win32_Service -Filter "Name='NetworkMeshWireGuard`$nm-last'"
           Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
           $kept = -not (Test-Web) -and (Get-Service NetworkMeshLock).Status -eq 'Running'
+          $after = Get-CimInstance Win32_Service -Filter "Name='NetworkMeshWireGuard`$nm-last'"
+          "before: $($before.State) $($before.ProcessId), after an update: $($after.State) $($after.ProcessId)"
+          if ($before.State -ne 'Running' -or $after.State -ne 'Running' -or $before.ProcessId -eq $after.ProcessId) { exit 1 }
           Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S','_?=C:\Program Files\Network_Mesh'
           "closed: $closed, after an update: $kept, free without the program: $(Test-Web)"
           if (-not $closed -or -not $kept -or -not (Test-Web)) { exit 1 }
           if (netsh wfp show filters file=- | Select-String 'Network_Mesh protection') { throw 'filters are left' }
-          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
+          if (-not (Test-Path 'C:\Program Files\Network_Mesh\WireGuard\nm-last.conf.dpapi')) { throw 'the network is lost' }
+          if (ipconfig | Select-String '10.75.0.1') { throw 'the adapter is left' }
+          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
+
+  # Many new laptops have such a processor, and the driver is another one there.
+  windows-arm:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Install
+        run: |
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+      # Nothing but this program is there yet. The service only talks to programs
+      # from its own folder.
+      - name: WireGuard without its own program
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item real.test.exe 'C:\Program Files\Network_Mesh\real.test.exe'
+          & 'C:\Program Files\Network_Mesh\real.test.exe' '-test.run=^TestRealOwnWireGuard$' '-test.v' '-test.timeout=10m'
+          $code = $LASTEXITCODE
+          Start-Sleep 3 # Windows may still look at the file
+          Remove-Item 'C:\Program Files\Network_Mesh\real.test.exe' -ErrorAction SilentlyContinue
+          exit $code
 
   window:
     needs: build
