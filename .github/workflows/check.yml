@@ -489,7 +489,7 @@ jobs:
           web() { curl -s -o /dev/null -m 5 http://1.1.1.1/; }
           printf '[Interface]\nPrivateKey = %s\nAddress = 10.74.0.1/24\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.1:51820\n' "$(wg genkey)" "$(wg genkey | wg pubkey)" | sudo install -m 600 /dev/stdin /etc/wireguard/nm-last.conf
           # Whatever goes wrong, GitHub has to hear of it.
-          trap 'sudo systemctl disable --now network-mesh-lock 2> /dev/null; sudo nft delete table inet network_mesh_lock 2> /dev/null || true' EXIT
+          trap 'sudo systemctl disable --now network-mesh-lock 2> /dev/null || true; sudo nft delete table inet network_mesh_lock 2> /dev/null || true' EXIT
           sudo "$NM_REAL_EXE" helper lock set wg:nm-last ''
           ! web || exit 1
           sudo dpkg -i newer/*.deb
