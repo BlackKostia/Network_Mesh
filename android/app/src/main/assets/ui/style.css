@@ -1,17 +1,17 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f4f5f3; --panel: #ffffff; --sunk: #ebeeea; --line: #dcdfd9;
   --ink: #1b211d; --dim: #5d6760; --accent: #1f5f4a; --on-accent: #ffffff;
   --ok: #1d7a4b; --warn: #8f5a00; --bad: #b3261e;
   --ok-bg: #e0f1e7; --warn-bg: #f9ecd2; --bad-bg: #fbe5e2;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #151917; --panel: #1e2421; --sunk: #272e2a; --line: #353e39;
-    --ink: #e8ece9; --dim: #a0aba4; --accent: #7fcfae; --on-accent: #0f2219;
-    --ok: #7bd3a1; --warn: #eebd62; --bad: #ff9c92;
-    --ok-bg: #1d3a2b; --warn-bg: #3d3014; --bad-bg: #48211d;
-  }
+/* look.js sets it. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151917; --panel: #1e2421; --sunk: #272e2a; --line: #353e39;
+  --ink: #e8ece9; --dim: #a0aba4; --accent: #7fcfae; --on-accent: #0f2219;
+  --ok: #7bd3a1; --warn: #eebd62; --bad: #ff9c92;
+  --ok-bg: #1d3a2b; --warn-bg: #3d3014; --bad-bg: #48211d;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }

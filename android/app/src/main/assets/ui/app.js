@@ -56,7 +56,7 @@ function icon(name) {
 }
 
 let state = null;
-let tab = 'networks';
+let tab = LOOK.get('tab') || 'networks';
 let pages = []; // what is open above the tab: {title, draw, live}
 let expected = null; // the switch that has just been turned, until the state agrees
 let justAdded = ''; // the network whose sign-in page should open by itself
@@ -664,10 +664,22 @@ function more() {
       link(t('help'), '', () => push({ title: () => t('help'), draw: () => HELP.map((x) => h('.card', {}, h('.pad.text', {}, h('h3', {}, x[LANG]), x[2 + LANG].map((p) => h('p', {}, p))))) })),
       link(t('always'), t('always_sub'), () => ask('phone.settings', { page: 'vpn' }).catch(oops)),
       link(t('icon_add'), t('icon_sub'), async () => { if (await ask('phone.icon').catch(oops) === false) toast(t('icon_no')); }),
+      link(t('look'), t('look_' + look), chooseLook),
       link(t('updates'), up && (up.found ? t('up_new', { a: up.found.version }) : t('up_yours') + ': ' + up.version), openUpdates),
       link(t('up_what'), t('up_what_sub'), openChanges),
       link(t('about'), '', openAbout)),
   ];
+}
+
+let look = LOOK.get('theme') || '';
+function chooseLook() {
+  sheet(h('h3', {}, t('look')), h('div', { role: 'radiogroup', 'aria-label': t('look') },
+    ['', 'light', 'dark'].map((v) => radio(v === look, t('look_' + v), '', () => {
+      $('sheet').close();
+      look = v;
+      draw();
+      ask('phone.theme', { theme: v }).catch(oops);
+    }))));
 }
 
 let up = null; // what is known about new versions
