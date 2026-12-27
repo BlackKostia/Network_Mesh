@@ -76,7 +76,7 @@
           <li>You see who came in, and who was refused.</li>
         </ul>
       </div>
-      <img src="img/map.en.webp" width="2200" height="1760" loading="lazy" alt="Map of bridges: seven networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
+      <img src="img/map.en.webp" width="2600" height="1660" loading="lazy" alt="Map of bridges: nine networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
     </div>
     <div class="show turned">
       <div class="side">
@@ -88,12 +88,20 @@
     </div>
     <div class="show">
       <div class="side">
+        <h2>No internet without a VPN</h2>
+        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when Network_Mesh is closed.</p>
+        <p>The printer and the television at home stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. For Windows and Linux, with WireGuard and OpenVPN.</p>
+      </div>
+      <img src="img/lock.en.webp" width="2200" height="1380" loading="lazy" alt="The protection is on and the VPN is off: the internet is closed, with buttons to connect the VPN or to open the internet for 10 minutes">
+    </div>
+    <div class="show turned">
+      <div class="side">
         <h2>Something does not open? Ask why</h2>
         <p>Write what does not open: a site, a device or an address. The program goes the whole way step by step, names the cause, and offers a button that helps, if there is one.</p>
       </div>
       <img src="img/why.en.webp" width="2200" height="1380" loading="lazy" alt="The answer to why a laptop does not open: the network works, the device was found, but it is turned off">
     </div>
-    <div class="show turned">
+    <div class="show">
       <div class="side">
         <h2>Your usual Tailscale, in the same list</h2>
         <p>If Tailscale's own app runs on this computer too, its network and devices appear here, marked “System”. One switch turns it on and off for the whole computer.</p>
@@ -139,7 +147,7 @@
       <div><h3>Spare ways</h3><p>If a network stops answering, connections to a device go through another one, and later return.</p></div>
       <div><h3>Several computers</h3><p>Manage the networks and bridges of your other computers from the same window, if they allow it.</p></div>
       <div><h3>Statistics</h3><p>Speed and traffic for the last 5 minutes to 30 days. The history stays on your computer.</p></div>
-      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard there too, and on Linux those of OpenVPN.</p></div>
+      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard there too, and on Linux those of OpenVPN. If a network needs a program that is missing, Network_Mesh offers to install it.</p></div>
       <div><h3>Updates</h3><p>The program finds new versions and checks that nobody has changed them on the way.</p></div>
     </div>
     <details class="deep">
@@ -149,6 +157,7 @@
         <li>“For all programs” gives each Tailscale or Headscale device its own lasting address on this computer. Two networks may have a device with the same name or address, and both stay reachable in SSH, remote desktop, databases and browsers.</li>
         <li>There are also local ports, a SOCKS5 and HTTP proxy, and rules for single sites.</li>
         <li>On Linux, a program with its own network lives in a separate network namespace, so nothing of it gets past the rule. On Windows, a virtual adapter and the system's own filters do that. Windows itself looks up the addresses of sites, so your usual provider may see their names.</li>
+        <li>“No internet without a VPN” is kept by the system's own firewall: nftables on Linux, the Windows Filtering Platform on Windows. If the server of a VPN changes, you have to allow the new one.</li>
         <li>A command-line version runs on servers and shows the same interface in a browser.</li>
         <li><a href="https://github.com/BlackKostia/Network_Mesh#how-it-works">How it works</a></li>
       </ul>
@@ -196,10 +205,10 @@
       <tr><th>Price</th><td>Free. The code is open under the GNU GPL v3.</td></tr>
       <tr><th>Accounts</th><td>None of its own. You sign in to each network as usual, and the keys stay on your computer.</td></tr>
       <tr><th>What it sends</th><td>It asks GitHub for new versions, which you can turn off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the README says how to stop that.</td></tr>
-      <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once.</td></tr>
+      <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once. The system also asks when you change its VPNs, give a program its own network or turn on “No internet without a VPN”.</td></tr>
       <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
-      <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps.</td></tr>
-      <tr><th>Android</th><td>New. It keeps networks of all these kinds on at the same time. Bridges and pauses of the internet need a computer.</td></tr>
+      <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. There is no protection “No internet without a VPN”.</td></tr>
+      <tr><th>Android</th><td>New. It keeps all these networks on at the same time, except NetBird. Each app on the phone can go through a network of its own, for example Telegram through one VPN and the browser through another. Bridges and pauses of the internet need a computer.</td></tr>
     </table>
   </section>
 </main>

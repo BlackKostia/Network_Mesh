@@ -126,6 +126,7 @@
   const vpns = [
     { id: "nm:office", auto: "yes", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
     { id: "nm:client", auto: "no", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
+    { id: "nm:trip", auto: "no", kind: "WireGuard", name: L("VPN for trips", "VPN для подорожей"), on: false, edit: true, devs: [] },
     { id: "zt:", auto: "yes", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
     { id: "ts:", auto: "yes", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
     { id: "nb:", auto: "yes", kind: "NetBird", name: "NetBird", on: true, system: true, devs: ["wt0"] },
@@ -133,12 +134,16 @@
   const host = {
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
     vpn: { vpns, hidden: false, canImport: true }, programs: { full: true, menu: true, shortcuts: ["p1"] }, update: { version: "VERSION", new: null, busy: false },
+    lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
   };
   window.demoStart?.({ state, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
     "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
       wireguard: { interface: "wg0", addresses: ["10.20.0.2/24"], peerRoutes: true,
         peers: [{ was: "x", publicKey: "ExampleExampleExampleExampleExampleExampleE=", endpoint: "vpn.example.com:51820", allowedIPs: ["10.20.0.0/24", "10.20.0.60/32", "10.30.0.0/16"], keepAlive: 25 }] } },
+    "nm:trip": { id: "nm:trip", kind: "WireGuard", name: L("VPN for trips", "VPN для подорожей"), auto: false, dns: ["10.60.0.1"], routes: [], search: [], metric: -1,
+      wireguard: { interface: "wg1", addresses: ["10.60.0.2/32"], peerRoutes: true,
+        peers: [{ was: "x", publicKey: "ExampleExampleExampleExampleExampleExampleI=", endpoint: "vpn.example.net:51820", allowedIPs: ["0.0.0.0/0", "::/0"], keepAlive: 25 }] } },
     "nm:client": { id: "nm:client", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), remote: "vpn.client.example.net:1194", user: "contractor", dns: [], routes: ["10.80.0.0/16"], search: [], metric: -1, default: false, options: {} },
   };
   const vpnOf = (id) => vpns.find((v) => v.id === id || v.devs.some((d) => "if:" + d === id));
@@ -295,6 +300,8 @@
     "file/forget": ({ id }) => { state.files = state.files.filter((f) => f.id !== id); },
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
+    "host/lock": async ({ vpns: chosen }) => { await later(500); Object.assign(host.lock, { on: chosen.length > 0, vpns: chosen, open: 0 }); },
+    "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
     "invite/save": (v) => {
       const old = find(state.invites, v.id);
       if (old) { old.expires = v.expires; return { id: v.id }; }
