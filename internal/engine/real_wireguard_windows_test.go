@@ -320,6 +320,13 @@ func TestRealWireGuardService(t *testing.T) {
 		}
 	}
 	expect(t, "on again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
+	// The word that may go without a question of Windows leaves it alone.
+	if out, err := exec.Command(exe, "helper", "vpn", "remove", id).CombinedOutput(); err == nil {
+		t.Errorf("removed as if it were ours: %s", out)
+	}
+	if v, there := find(); !there || !v.On || v.Edit {
+		t.Errorf("after the refusal: %+v %v", v, there)
+	}
 	if err := vpn.Remove(id); err != nil {
 		t.Fatal(err)
 	}
