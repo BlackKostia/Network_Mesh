@@ -144,8 +144,18 @@ func startWireGuard(name string) error {
 	return nil
 }
 
-// begin starts a tunnel and waits until it is there.
+// begin starts a tunnel and waits until it is there. Right after a tunnel has
+// ended, its address may still be taken for a moment.
 func begin(s *mgr.Service) error {
+	err := beginOnce(s)
+	for try := 0; try < 5 && errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS); try++ {
+		time.Sleep(time.Second)
+		err = beginOnce(s)
+	}
+	return err
+}
+
+func beginOnce(s *mgr.Service) error {
 	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 		return err
 	}

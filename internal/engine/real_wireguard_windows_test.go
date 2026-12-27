@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.zx2c4.com/wireguard/windows/ringlogger"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
 	"network-mesh/internal/config"
@@ -49,6 +51,13 @@ func TestRealOwnWireGuard(t *testing.T) {
 	_, err = vpn.Import(file)
 	code("the same name again", "vpn_name_taken", err)
 	dir := `C:\Program Files\Network_Mesh\WireGuard`
+	defer func() {
+		if t.Failed() {
+			var b strings.Builder
+			err := ringlogger.DumpTo(filepath.Join(dir, "log.bin"), &b, false)
+			t.Logf("%v %s", err, b.String()[max(0, b.Len()-6000):])
+		}
+	}()
 	files, err := os.ReadDir(dir)
 	if err != nil || !slices.ContainsFunc(files, func(f os.DirEntry) bool { return f.Name() == name+".conf.dpapi" }) || slices.ContainsFunc(files, func(f os.DirEntry) bool { return f.Name() == name+".conf" }) {
 		t.Errorf("%v %v", files, err)
@@ -222,7 +231,28 @@ func TestRealOwnWireGuard(t *testing.T) {
 	if v := find(); v.On || v.Auto == "yes" {
 		t.Errorf("off: %+v", v)
 	}
+	// The address of a tunnel that has just ended may still be there.
+	loopback, err := winipcfg.LUIDFromIndex(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken := netip.MustParsePrefix("10.73.0.1/32")
+	if err := loopback.AddIPAddress(taken); err != nil {
+		t.Fatal(err)
+	}
+	freed := make(chan error)
+	go func() {
+		time.Sleep(3 * time.Second)
+		freed <- loopback.DeleteIPAddress(taken)
+	}()
+	start = time.Now()
 	set(true)
+	if err := <-freed; err != nil {
+		t.Error(err)
+	}
+	if d := time.Since(start); d < 3*time.Second {
+		t.Errorf("on after %v, so the address was not in the way", d)
+	}
 	works("on again")
 	if err := vpn.Remove(id); err != nil {
 		t.Fatal(err)
