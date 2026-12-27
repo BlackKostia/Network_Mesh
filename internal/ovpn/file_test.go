@@ -3,6 +3,7 @@ package ovpn
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -53,7 +54,8 @@ remote b.example
 	}
 	for _, bad := range []string{"up x\n", "setenv opt plugin x\n", "----up x\n", "\"up\" x\n", "<ca>\n</ca>x\nup x\n", " <ca> # x\n </ca>\nup x\n",
 		"<ca>\n" + strings.Repeat("a", 255) + "</ca>\nup x\n<ca>\n</ca>\n", "route " + strings.Repeat("1", 251) + "up x\n", "client\x00\nup x\n", "\vup x\n",
-		"<connection>\nup x\n</connection>\n", "key absent\n", "key ..\\\\x\n"} {
+		"<connection>\nup x\n</connection>\n", "key absent\n",
+		"<connection>\n<tls-crypt>\n </connection>\nup x\n</tls-crypt>\n</connection>\n", "key ..\\\\x\n"} {
 		x := f
 		x.Conf += bad
 		if x.Check() == nil {
@@ -66,6 +68,44 @@ remote b.example
 		if x.Check() == nil {
 			t.Errorf("a part named %q passed", name)
 		}
+	}
+}
+
+func TestBeside(t *testing.T) {
+	top := t.TempDir()
+	dir := filepath.Join(top, "in")
+	os.MkdirAll(filepath.Join(dir, "keys"), 0o700)
+	for name, text := range map[string]string{"in/ca.crt": "CA", "in/keys/me.key": "KEY", "secret.txt": "S"} {
+		if err := os.WriteFile(filepath.Join(top, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.Symlink(filepath.Join(top, "secret.txt"), filepath.Join(dir, "link")) // Windows may not allow it
+	read := Beside(dir)
+	for name, want := range map[string]string{"ca.crt": "CA", `keys\me.key`: "KEY", "keys/me.key": "KEY", `C:\Users\x\ca.crt`: "CA", "/etc/openvpn/ca.crt": "CA", "other/ca.crt": "CA"} {
+		if b, err := read(name); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", name, b, err)
+		}
+	}
+	for _, name := range []string{"../secret.txt", filepath.Join(top, "secret.txt"), `\\server\share\x`, `\\server\share`, `\\.\pipe\x`, "C:secret.txt", "ca.crt:x", "link", "..", ".", "/", ""} {
+		if b, err := read(name); err == nil {
+			t.Errorf("%s: %q", name, b)
+		}
+	}
+}
+
+func TestPartNames(t *testing.T) {
+	f, err := Prepare("remote a\nca VERSION.DLL\ncert me.crt\n", files(map[string]string{"VERSION.DLL": "x", "me.crt": "y"}))
+	if err != nil || f.Parts["VERSION.DLL.pem"] == nil || f.Parts["me.crt"] == nil || f.Check() != nil {
+		t.Errorf("%+v %v %v", f, err, f.Check())
+	}
+	f = Files{Conf: "remote a\nca x.dll\n", Parts: map[string][]byte{"x.dll": nil}}
+	if f.Check() == nil {
+		t.Error("a library passed")
+	}
+	f = Files{Conf: "remote a\n", Parts: map[string][]byte{"x.dll": nil}}
+	if f.Check() == nil {
+		t.Error("a library that nothing names passed")
 	}
 }
 

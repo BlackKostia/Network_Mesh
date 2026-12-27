@@ -38,3 +38,21 @@ func TestPace(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, s.Reconnect) // the computer wakes up
 	hear("hold release", 0, 3500*time.Millisecond)
 }
+
+// TestRefusedCode plays a server that refuses instead of taking the code.
+func TestRefusedCode(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	s := NewSession(Login{}, nil)
+	s.conn = a
+	s.password("Verification Failed: 'Auth' ['CRV1:R,E:id:Ym9i:The code']")
+	s.password("Need 'Auth' username/password")
+	if q := s.Status().Question; q == nil || q.Kind != "code" {
+		t.Fatalf("%+v", q)
+	}
+	s.password("Verification Failed: 'Auth'")
+	if err := s.Answer(Answer{Code: "123"}); err == nil {
+		t.Error("an answer to nothing")
+	}
+}

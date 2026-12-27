@@ -277,6 +277,7 @@ func (s *Session) password(rest string) {
 			s.dynamic = reason // not a refusal, but the next question
 		} else {
 			s.badLogin = true
+			s.status.Question = nil // another one follows
 		}
 	case strings.HasPrefix(rest, "Need '"):
 		s.need = what
@@ -372,6 +373,9 @@ func (s *Session) Answer(a Answer) error {
 			break
 		}
 		f := strings.SplitN(s.dynamic, ":", 5)
+		if len(f) != 5 {
+			return fmt.Errorf("nothing was asked")
+		}
 		s.answerLogin("CRV1::" + f[2] + "::" + a.Code)
 		s.dynamic = ""
 	case "proxy":

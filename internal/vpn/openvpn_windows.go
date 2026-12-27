@@ -176,19 +176,7 @@ func (o ownOpenVPN) vpn() VPN {
 
 // prepareOpenVPN reads a file with all that belongs to it.
 func prepareOpenVPN(file, text string) (ovpn.Files, error) {
-	f, err := ovpn.Prepare(text, func(name string) ([]byte, error) {
-		if !filepath.IsAbs(name) {
-			name = filepath.Join(filepath.Dir(file), name)
-		}
-		b, err := os.ReadFile(name)
-		if errors.Is(err, os.ErrNotExist) { // a full path often is that of another computer
-			b, err = os.ReadFile(filepath.Join(filepath.Dir(file), filepath.Base(name)))
-		}
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, &ovpn.MissingError{Name: filepath.Base(name)}
-		}
-		return b, err
-	})
+	f, err := ovpn.Prepare(text, ovpn.Beside(filepath.Dir(file)))
 	var missing *ovpn.MissingError
 	switch {
 	case errors.As(err, &missing):

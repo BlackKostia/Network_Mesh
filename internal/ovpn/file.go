@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -181,6 +183,10 @@ func Prepare(text string, read func(name string) ([]byte, error)) (Files, error)
 		if block != "" {
 			t := strings.TrimLeft(l, " \t\v\f\r")
 			end := strings.HasPrefix(t, "</"+block+">") // whatever follows it
+			// For OpenVPN the outer block would end here.
+			if within && strings.HasPrefix(t, "</connection>") {
+				return Files{}, fmt.Errorf("%w: <%s>", ErrNotOpenVPN, block)
+			}
 			if !end && len(l) > longest && strings.Contains(l, "</") {
 				return Files{}, fmt.Errorf("%w: <%s>", ErrNotOpenVPN, block)
 			}
@@ -344,16 +350,51 @@ func (p *preparer) directive(w []string) ([]string, error) {
 	return w, nil
 }
 
+// usual are the endings of files that belong to a connection.
+var usual = []string{"", ".crt", ".pem", ".key", ".cer", ".der", ".ca", ".p12", ".pfx", ".crl", ".txt", ".conf"}
+
+func isUsual(name string) bool { return slices.Contains(usual, strings.ToLower(filepath.Ext(name))) }
+
 // part gives a file a name in the folder of the connection. Files from several
-// folders may have the same one.
+// folders may have the same one. The engine works in that folder, so nothing in
+// it may look like a program or a library.
 func (p *preparer) part(name string, b []byte) string {
 	name = filepath.Base(strings.ReplaceAll(name, `\`, "/"))
+	if !isUsual(name) {
+		name += ".pem"
+	}
 	for i, try := 2, name; ; i++ {
 		if had, ok := p.out.Parts[try]; !ok || bytes.Equal(had, b) {
 			p.out.Parts[try] = b
 			return try
 		}
 		try = fmt.Sprintf("%d-%s", i, name)
+	}
+}
+
+// Beside returns a reader for Prepare that only opens files in a folder and in
+// those below it. Whoever wrote the .ovpn file does not choose what else is read.
+// A full path often is that of another computer, so its file may lie here too.
+func Beside(dir string) func(name string) ([]byte, error) {
+	return func(name string) ([]byte, error) {
+		name = strings.ReplaceAll(name, `\`, "/")
+		base := path.Base(name)
+		missing := &MissingError{base}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		for _, try := range []string{name, base} {
+			if !filepath.IsLocal(try) || strings.Contains(try, ":") || !Plain(base) {
+				continue
+			}
+			b, err := root.ReadFile(filepath.FromSlash(try))
+			if !errors.Is(err, os.ErrNotExist) {
+				return b, err
+			}
+		}
+		return nil, missing
 	}
 }
 
@@ -371,7 +412,7 @@ func (f Files) Check() error {
 		return err
 	}
 	for name := range f.Parts {
-		if !Plain(name) {
+		if !Plain(name) || !isUsual(name) {
 			return fmt.Errorf("%w: %s", ErrNotOpenVPN, name)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -453,8 +454,11 @@ func (l *leader) once(old bool) error {
 		defer close(talked)
 		for {
 			if m, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), time.Second); err == nil {
-				l.session.Talk(m, password)
-				return
+				if isEngine(m, uint32(pid)) {
+					l.session.Talk(m, password)
+					return
+				}
+				m.Close()
 			}
 			select {
 			case <-ended:
@@ -486,6 +490,27 @@ func (l *leader) once(old bool) error {
 			}
 		}
 	}
+}
+
+// isEngine reports whether the engine is at the other end. Nobody else may hear
+// a word, whoever was at this port first.
+func isEngine(c net.Conn, pid uint32) bool {
+	there, ok := c.RemoteAddr().(*net.TCPAddr)
+	here, ok2 := c.LocalAddr().(*net.TCPAddr)
+	if !ok || !ok2 {
+		return false
+	}
+	end := func(a *net.TCPAddr) netip.AddrPort {
+		p := a.AddrPort()
+		return netip.AddrPortFrom(p.Addr().Unmap(), p.Port())
+	}
+	for range 10 {
+		if owner := steer.Owner("tcp", end(there), end(here)); owner != 0 {
+			return owner == pid
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
 }
 
 // readMessage reads one answer of OpenVPN's service.
