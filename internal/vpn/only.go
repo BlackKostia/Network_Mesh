@@ -1,6 +1,9 @@
 package vpn
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // A VPN that takes the whole internet leaves nothing to a second one: WireGuard
 // for Windows even closes every other way. If it is only for chosen programs,
@@ -32,45 +35,53 @@ func onlyWireGuard(text string, on bool) string {
 // besides writes the whole internet as two halves. WireGuard for Windows closes
 // all other adapters only if it is written as one. alone takes that back.
 func besides(text string) string {
+	return eachAllowed(text, func(l []string) (out []string) {
+		for _, p := range l {
+			switch p {
+			case "0.0.0.0/0":
+				out = append(out, "0.0.0.0/1", "128.0.0.0/1")
+			case "::/0":
+				out = append(out, "::/1", "8000::/1")
+			default:
+				out = append(out, p)
+			}
+		}
+		return out
+	})
+}
+
+func alone(text string) string {
+	return eachAllowed(text, func(l []string) []string {
+		for _, x := range [][3]string{{"0.0.0.0/1", "128.0.0.0/1", "0.0.0.0/0"}, {"::/1", "8000::/1", "::/0"}} {
+			if i := slices.Index(l, x[0]); i >= 0 && slices.Contains(l, x[1]) {
+				l[i] = x[2]
+				l = slices.DeleteFunc(l, func(p string) bool { return p == x[1] })
+			}
+		}
+		return l
+	})
+}
+
+// eachAllowed changes the lists of AllowedIPs. A line whose list stays the same
+// stays as it is written.
+func eachAllowed(text string, change func([]string) []string) string {
 	var out strings.Builder
 	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {
 		if k, v, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(k), "AllowedIPs") {
-			v, comment, commented := strings.Cut(strings.TrimSuffix(v, "\n"), "#")
+			v, comment, commented := strings.Cut(strings.TrimSpace(v), "#")
 			var l []string
-			halves := false
 			for _, p := range strings.Split(v, ",") {
-				p = strings.TrimSpace(p)
-				halves = halves || p == "0.0.0.0/0" || p == "::/0"
-				switch p {
-				case "":
-				case "0.0.0.0/0":
-					l = append(l, "0.0.0.0/1", "128.0.0.0/1")
-				case "::/0":
-					l = append(l, "::/1", "8000::/1")
-				default:
+				if p = strings.TrimSpace(p); p != "" {
 					l = append(l, p)
 				}
 			}
-			if commented {
-				comment = " #" + comment
+			if now := change(slices.Clone(l)); !slices.Equal(now, l) {
+				line = k + "= " + strings.Join(now, ", ")
+				if commented {
+					line += " #" + comment
+				}
+				line += "\n"
 			}
-			if halves {
-				line = k + "= " + strings.Join(l, ", ") + comment + besidesMark + "\n"
-			}
-		}
-		out.WriteString(line)
-	}
-	return out.String()
-}
-
-// besidesMark is at the end of the lines that besides has changed.
-const besidesMark = " # Network_Mesh: shared"
-
-func alone(text string) string {
-	var out strings.Builder
-	for line := range strings.Lines(text) {
-		if l, ok := strings.CutSuffix(strings.TrimRight(line, "\r\n"), besidesMark); ok {
-			line = strings.NewReplacer("0.0.0.0/1, 128.0.0.0/1", "0.0.0.0/0", "::/1, 8000::/1", "::/0").Replace(l) + "\n"
 		}
 		out.WriteString(line)
 	}

@@ -74,7 +74,8 @@ func (w *window) setHome(id string) error {
 			}
 		}
 	}
-	if was != nil && was.Shared && was.VPN != id {
+	w.findVPNs()
+	if was != nil && was.Shared && was.VPN != id && slices.ContainsFunc(w.vpns.Load().VPNs, func(v vpn.VPN) bool { return v.ID == was.VPN }) {
 		return vpn.Share(w.target.Exe, was.VPN, false)
 	}
 	return nil

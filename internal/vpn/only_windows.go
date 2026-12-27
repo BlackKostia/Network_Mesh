@@ -86,7 +86,24 @@ func registered(value string) []string {
 	return l
 }
 
-const onlyValue = "WireGuardOnly"
+const (
+	onlyValue   = "WireGuardOnly"
+	sharedValue = "WireGuardShared" // the networks that besides has changed
+)
+
+// register adds a name to such a list or takes it away.
+func register(value, name string, on bool) error {
+	names := slices.DeleteFunc(registered(value), func(n string) bool { return n == name })
+	if on {
+		names = append(names, name)
+	}
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringsValue(value, names)
+}
 
 // onlyHelper is the administrator's part for WireGuard.
 func onlyHelper(name string, on bool) error {
@@ -97,16 +114,7 @@ func onlyHelper(name string, on bool) error {
 		return err
 	}
 	if !isOwned(name) {
-		names := slices.DeleteFunc(registered(onlyValue), func(n string) bool { return n == name })
-		if on {
-			names = append(names, name)
-		}
-		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, scanKey, registry.SET_VALUE|registry.WOW64_64KEY)
-		if err != nil {
-			return err
-		}
-		defer k.Close()
-		if err := k.SetStringsValue(onlyValue, names); err != nil {
+		if err := register(onlyValue, name, on); err != nil {
 			return err
 		}
 	}
@@ -211,8 +219,18 @@ func rewrite(name, how string) error {
 	if how == "seal" {
 		text, err = withoutCommands(name, text)
 	} else if how == "share" {
-		text = besides(text)
+		// Kept apart from the file, which "Change" writes without comments.
+		was := text
+		if text = besides(text); text == was {
+			return nil
+		}
+		if err := register(sharedValue, name, true); err != nil {
+			return err
+		}
 	} else if how == "unshare" {
+		if !slices.Contains(registered(sharedValue), name) {
+			return nil
+		}
 		text = alone(text)
 	} else {
 		text = onlyWireGuard(text, how == "only")
@@ -220,7 +238,11 @@ func rewrite(name, how string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeWireGuard(name, text); err != nil || how == "seal" || how == "share" || how == "unshare" || !isOwned(name) {
+	err = writeWireGuard(name, text)
+	if err == nil && how == "unshare" {
+		err = register(sharedValue, name, false)
+	}
+	if err != nil || how == "seal" || how == "share" || how == "unshare" || !isOwned(name) {
 		return err
 	}
 	mark := filepath.Join(ownDir(), name+onlyMark)

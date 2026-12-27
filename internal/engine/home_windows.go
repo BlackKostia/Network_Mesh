@@ -87,10 +87,11 @@ func (s *homeState) mark(ip netip.Addr, answered bool) {
 func (s *homeState) theirs(src netip.Addr) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.set || !src.Is4() || s.own[src] {
+	if !s.set || !src.Is4() {
 		return false
 	}
-	if time.Since(s.ownAt) > time.Second { // it may be new
+	// It may be new, or belong to another device by now.
+	if age := time.Since(s.ownAt); age > 3*time.Second || !s.own[src] && age > time.Second {
 		addrs, err := net.InterfaceAddrs()
 		if err != nil {
 			return true
