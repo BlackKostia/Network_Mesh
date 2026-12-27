@@ -96,6 +96,7 @@ async function refresh(force) {
   try {
     state = await ask('state');
   } catch (e) { return oops(e); }
+  state.links = await ask('phone.links').catch(() => []);
   state.skip = state.skip || [];
   state.apps = state.apps || {};
   if (expected != null && state.on === expected) expected = null;
@@ -261,7 +262,7 @@ function first(id) {
 
 function networks() {
   if (!state.nets.length) {
-    return h('.empty', {}, h('h3', {}, t('no_nets')), h('p', {}, t('no_nets_text')), h('.buttons', {}, button(t('add_title'), () => push(addPage()), 'first')));
+    return [h('.empty', {}, h('h3', {}, t('no_nets')), h('p', {}, t('no_nets_text')), h('.buttons', {}, button(t('add_title'), () => push(addPage()), 'first'))), ownLinks()];
   }
   return [
     newVersion() || news(),
@@ -275,7 +276,45 @@ function networks() {
           h('div', {}, h('.name', {}, n.name), h('.small' + stateClass(n), {}, stateText(n)))),
         toggle(n.on, n.name, (on) => act('setNet', { id: n.id, on })))))];
     }),
+    ownLinks(),
   ];
+}
+
+// The phone's own connections: Wi-Fi, the mobile one and others. Android does
+// not let an app turn them on or off, only its settings do.
+const LINKS = ['wifi', 'mobile', 'ethernet', 'bluetooth', 'hotspot', 'vpn', 'other'];
+const linkId = (l) => l.kind + (l.dev || '');
+const linkDot = (l) => ({ main: '.ok', on: '.ok', shares: '.ok', login: '.warn', none: '.warn' }[l.state] || '');
+const linkClass = (l) => linkDot(l) === '.warn' ? '.warn' : '';
+const linkName = (l) => t('li_' + l.kind) + (l.name ? ' · ' + l.name : '');
+function ownLinks() {
+  const list = [...state.links].sort((a, b) => LINKS.indexOf(a.kind) - LINKS.indexOf(b.kind));
+  return list.length > 0 && [h('h2', {}, t('own_links')), h('.card', {}, list.map((l) => h('button.row', { 'data-key': 'l:' + linkId(l), onclick: () => push(linkPage(l)) },
+    h('span.dot' + linkDot(l)), h('.grow', {}, h('.name', {}, linkName(l)), h('.small' + linkClass(l), {}, t('ls_' + l.state))), icon('right'))))];
+}
+function linkPage(from) {
+  return {
+    live: true,
+    title: () => t('li_' + from.kind),
+    draw() {
+      // Its adapter may change on the way, for example after the Wi-Fi was off.
+      const l = state.links.find((x) => linkId(x) === linkId(from)) || state.links.find((x) => x.kind === from.kind);
+      if (!l) return h('.empty', {}, t('ls_gone'));
+      const page = { wifi: 'wifi', mobile: 'mobile', vpn: 'vpn' }[l.kind] || '';
+      const facts = [
+        copyRow(t('li_addr'), (l.ips || []).join(', ')), copyRow(t('li_router'), l.router), copyRow('DNS', (l.dns || []).join(', ')),
+        l.metered && h('.row', {}, h('.grow', {}, h('.small', {}, t('li_metered')), t('li_metered_yes'))),
+        l.in != null && h('.row', {}, h('.grow', {}, h('.small', {}, t('li_traffic')), '↓ ' + size(l.in) + ' · ↑ ' + size(l.out))),
+      ].filter(Boolean);
+      return [
+        h('.card', {}, h('.main', {}, h('span.dot' + linkDot(l)), h('.grow', {}, h('.big', {}, t('ls_' + l.state)), h('.small', {}, linkName(l))))),
+        l.kind === 'vpn' && note('', '', t('li_vpn_text')),
+        facts.length > 0 && h('.card', {}, facts),
+        h('p.hint', {}, t('li_android')),
+        h('.buttons', {}, button(t('to_settings'), () => ask('phone.settings', { page }).catch(oops), 'first')),
+      ];
+    },
+  };
 }
 
 function trouble(n) {

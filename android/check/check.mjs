@@ -194,9 +194,22 @@ await js("void turn(true)");
 const agreed = await agree();
 if (!agreed) { shot("no-question"); throw new Error("no VPN without the user's yes\n" + trouble()); }
 if (!await until("all five networks are on", () => allOn(Object.values(id)), 90)) { shot("not-on"); throw new Error("nothing to check\n" + trouble()); }
+const ownLinks = async () => Object.fromEntries((await ask("phone.links")).map(l => [l.kind, l]));
+await until("the phone's own connections are in the list", async () => {
+  const l = await ownLinks();
+  return !!l.wifi && ["main", "on"].includes(l.wifi.state) && l.wifi.ips.length > 0 && l.wifi.router !== "" && !!l.mobile && !l.vpn || l;
+});
+console.log("own connections", JSON.stringify(await ask("phone.links")));
 await until("the phone has the VPN", async () => (await ask("state")).vpn === true);
 await js("refresh(true)");
 shot("on");
+await js("document.querySelector('[data-key^=\"l:\"]').scrollIntoView()");
+await sleep(300);
+shot("own");
+await js("document.querySelector('[data-key^=\"l:wifi\"]').click()");
+await sleep(500);
+shot("own-wifi");
+await js("goBack()");
 
 const names = [["Tailscale by its name", "server.work-net.example.net", "ts work"], ["Tailscale, the other account", "server.dim.tsm", "ts home"],
   ["WireGuard", "nas.ofis.tsm", "wireguard"], ["OpenVPN with the same address", "nas.zavod.tsm", "openvpn"], ["ZeroTier", "server.druzi.tsm", "zerotier"],
@@ -217,6 +230,7 @@ await until("the app's own check", async () => (await ask("ping", { net: id["ÐžÑ
 // The phone goes from the Wi-Fi to the mobile network and back.
 if (mobile) {
   sh("svc wifi disable");
+  await until("the list says that the phone uses the mobile connection", async () => { const l = await ownLinks(); return l.wifi?.state === "off" && ["main", "none"].includes(l.mobile?.state) || l; }, 20);
   await sleep(3000);
   await everything("on the mobile network: ");
 }

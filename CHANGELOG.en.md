@@ -1,5 +1,9 @@
 # Changes
 
+## Next version
+
+- Android: the "Networks" page now also has the connections of the phone itself: Wi-Fi, mobile data, cable, hotspot and the VPN of another app. It shows which one is in use, whether it has internet, its address, router and DNS
+
 ## 0.26.0
 
 - Windows: OpenVPN networks no longer need a separate program. Add an .ovpn file, turn the network on, and it works, after a restart too. Inside is the real OpenVPN engine, so old servers and files with unusual settings work as well
