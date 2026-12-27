@@ -9,7 +9,7 @@ $env:NM_PROOF = Get-Content C:\OEM\proof.txt
 New-Item -Force -ItemType Directory C:\Users\Public\nm | Out-Null
 $ok = $true
 function Run($name, $file, $test, $cred) {
-  $a = @{ FilePath = $file; ArgumentList = "-test.run=^$test`$ -test.v -test.timeout=20m"; PassThru = $true; RedirectStandardOutput = "C:\Users\Public\nm\$name.txt"; RedirectStandardError = "C:\Users\Public\nm\$name.err"; WorkingDirectory = 'C:\Users\Public\nm' }
+  $a = @{ FilePath = $file; ArgumentList = "-test.run=^$test`$ -test.v -test.timeout=12m"; PassThru = $true; RedirectStandardOutput = "C:\Users\Public\nm\$name.txt"; RedirectStandardError = "C:\Users\Public\nm\$name.err"; WorkingDirectory = 'C:\Users\Public\nm' }
   if ($cred) { $a.Credential = $cred }
   $p = Start-Process @a; $null = $p.Handle; $p.WaitForExit()
   Say "--- $name, exit code $($p.ExitCode)`n$((Get-Content -Encoding utf8 "C:\Users\Public\nm\$name.txt", "C:\Users\Public\nm\$name.err") -join "`n")"

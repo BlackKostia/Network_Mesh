@@ -43,8 +43,8 @@ jobs:
           sudo apt-get install -y netpbm > /dev/null
           python3 lab/hear.py &
           picture() {
-            sudo python3 lab/shot.py || true
-            sudo cat /mnt/vm/s.ppm | pnmscale 0.6 | pnmtojpeg -quality 45 > s.jpg || true
+            [ -n "$2" ] || sudo python3 lab/qmp.py picture s.ppm || true
+            sudo cat "/mnt/vm/${2:-s.ppm}" | pnmscale 0.6 | pnmtojpeg -quality 45 > s.jpg || true
             echo "::group::$1.jpg"; base64 -w 0 s.jpg; echo; echo "::endgroup::"
           }
           seen=0
@@ -58,5 +58,6 @@ jobs:
             sleep 10
           done
           picture end
+          for q in 1 2 3 4; do [ ! -f /mnt/vm/question-$q.ppm ] || picture question-$q question-$q.ppm; done
           docker logs --tail 40 win || true
           cat shared/done.txt; grep -q ok shared/done.txt; ! grep -q failed shared/done.txt
