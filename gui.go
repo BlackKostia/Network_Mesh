@@ -145,6 +145,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		InstallUpdate: w.installUpdate,
 		Permit:        w.permit,
 	})
+	nameWindows()
 	err = wails.Run(&options.App{
 		Title:             "Network_Mesh",
 		Width:             size.Width,
@@ -174,6 +175,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)
 			}
+			setWindowIcons(w.target)
 			go func() {
 				// Without this, hiding instead of closing would also ignore a
 				// system shutdown.
