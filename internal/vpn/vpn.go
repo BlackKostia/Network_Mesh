@@ -50,6 +50,10 @@ type List struct {
 	Hidden bool `json:"hidden"`
 	// CanImport means that Import works here.
 	CanImport bool `json:"canImport"`
+	// Needs are the programs that have to be installed or started before a
+	// network of that kind can be added: "openvpn", "wireguard", "zerotier" or
+	// "netbird".
+	Needs map[string]Need `json:"needs"`
 }
 
 var errUnknown = errors.New("this VPN is not there any more")

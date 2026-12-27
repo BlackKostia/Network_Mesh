@@ -95,9 +95,25 @@ func (w *window) addVPN(name, text string) (string, error) {
 	if err != nil || path == "" {
 		return "", err
 	}
+	return w.importFile(path)
+}
+
+// importFile remembers the file, because it may need a program first.
+func (w *window) importFile(path string) (string, error) {
+	w.waiting.Store(path)
 	id, err := vpn.Import(path)
 	w.findVPNs()
 	return id, declined(err)
+}
+
+// provideVPN installs or starts the program that a kind of network needs. A
+// second request waits for the first one and then finds the program there.
+func (w *window) provideVPN(kind string) error {
+	w.provides.Lock()
+	defer w.provides.Unlock()
+	err := vpn.Provide(w.target.Exe, kind)
+	w.findVPNs()
+	return declined(err)
 }
 
 // vpnNameRE also has to suit the name of a network adapter.
@@ -200,4 +216,9 @@ func (w *window) netBird(server, key string) error {
 	err := vpn.JoinNetBird(server, key)
 	w.findVPNs()
 	return err
+}
+
+func (w *window) waitingFile() string {
+	path, _ := w.waiting.Load().(string)
+	return path
 }

@@ -178,7 +178,12 @@ jobs:
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
-          choco install openvpn -y --no-progress | Select-Object -Last 5
+          # As the button "Download and install" does it. Server 2022 has no WinGet.
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            $env:NM_PROVIDE = 'openvpn'
+            ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+            if ($LASTEXITCODE) { exit 1 }
+          } else { choco install openvpn -y --no-progress | Select-Object -Last 5 }
           ./real.test.exe '-test.run=^TestRealOpenVPN$' '-test.v' '-test.timeout=5m'
       - name: Sleep, no network, a dead service
         if: ${{ !cancelled() }}
@@ -190,7 +195,9 @@ jobs:
       - name: ZeroTier
         if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
         run: |
-          choco install zerotier-one -y --no-progress | Select-Object -Last 5
+          $env:NM_PROVIDE = 'zerotier'
+          ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+          if ($LASTEXITCODE) { exit 1 }
           foreach ($i in 1..60) { gh run download $env:GITHUB_RUN_ID -R $env:GITHUB_REPOSITORY -n zerotier 2>$null; if (Test-Path zt.txt) { break }; Start-Sleep 5 }
           $net, $env:NM_REAL_ZT = (Get-Content zt.txt).Split(' ')
           $cli = 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe'
@@ -203,8 +210,14 @@ jobs:
       - name: NetBird before the sign-in
         if: ${{ !cancelled() }}
         run: |
-          gh release download -R netbirdio/netbird -p 'netbird_installer_*_windows_amd64.exe' -D nb
-          Start-Process -Wait (Get-Item nb\*.exe) /S
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            $env:NM_PROVIDE = 'netbird'
+            ./real.test.exe '-test.run=^TestRealProvide$' '-test.v' '-test.timeout=5m'
+            if ($LASTEXITCODE) { exit 1 }
+          } else {
+            gh release download -R netbirdio/netbird -p 'netbird_installer_*_windows_amd64.exe' -D nb
+            Start-Process -Wait (Get-Item nb\*.exe) /S
+          }
           foreach ($i in 1..30) { if ((Get-Service Netbird -ErrorAction SilentlyContinue).Status -eq 'Running') { break }; Start-Sleep 1 }
           & 'C:\Program Files\Netbird\netbird.exe' status --json
           $env:NM_NETBIRD = 'login'
@@ -330,8 +343,7 @@ jobs:
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
-          curl -fsSL https://install.zerotier.com -o /tmp/zt.sh
-          sudo bash /tmp/zt.sh || true
+          NM_PROVIDE=zerotier ./real.test -test.run '^TestRealProvide$' -test.v -test.timeout 5m
           for i in $(seq 60); do gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n zerotier 2>/dev/null && break; sleep 5; done
           read -r net NM_REAL_ZT < zt.txt
           export NM_REAL_ZT
@@ -358,7 +370,7 @@ jobs:
           s = socket.create_server(('', 80))
           while True:
               c, _ = s.accept(); c.recv(99); c.sendall(b'far hi\n'); c.close()"
-          curl -fsSL https://pkgs.netbird.io/install.sh | sudo env SKIP_UI_APP=true sh
+          NM_PROVIDE=netbird ./real.test -test.run '^TestRealProvide$' -test.v -test.timeout 5m
           for i in $(seq 20); do netbird status --json > /dev/null 2>&1 && break; sleep 1; done
           # On a desktop, whoever sits at it owns the profile.
           sudo netbird profile claim default || true
@@ -373,6 +385,14 @@ jobs:
         if: ${{ !cancelled() }}
         env: { NEARBY_TEST: 1 }
         run: ./real.test -test.run '^TestRealNearby$' -test.v -test.timeout 2m
+      # Late, because it brings NetworkManager along.
+      - name: The OpenVPN module
+        if: ${{ !cancelled() }}
+        run: |
+          sudo "$NM_REAL_EXE" helper vpn install openvpn
+          ls /usr/lib/NetworkManager/VPN/nm-openvpn-service.name
+          ! sudo "$NM_REAL_EXE" helper vpn install bash || exit 1
+          sudo apt-get update 2>&1 | tee /tmp/apt; ! grep -E '^[EW]:' /tmp/apt
       - name: Update from the program
         if: ${{ !cancelled() }}
         run: |

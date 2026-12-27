@@ -80,7 +80,7 @@ A bridge opens a port, a whole device or a subnet, between any kinds of networks
 | Sign in to NetBird, with the browser or a setup key | Yes | Yes, not tried in a real network yet | Not tried yet |
 | Change the settings of WireGuard and OpenVPN | Yes | In their own apps | In their own apps |
 
-The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier and NetBird everywhere. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
+The VPNs stay connections of the system, so on Windows and macOS their own programs must be installed, and ZeroTier and NetBird everywhere. The app checks what is missing when you add a network and offers to install it: through WinGet on Windows, and on Linux from the packages of the system or the maker, checked against a built-in key. On a Mac it opens the maker's page. When you add WireGuard without a file, the program makes the keys itself, and the private one stays on your computer. On Linux, a change to a running VPN is undone unless you confirm it.
 
 ### Pauses of the internet
 

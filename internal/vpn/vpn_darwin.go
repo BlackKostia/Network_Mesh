@@ -152,7 +152,7 @@ func Find(known []string) List {
 		out = append(out, v)
 	}
 	out = append(out, others(out, tunnels)...)
-	return List{VPNs: sorted(out), Hidden: hidden && known == nil}
+	return List{VPNs: sorted(out), Hidden: hidden && known == nil, Needs: needsHere(out)}
 }
 
 // cgnat are the addresses of Tailscale's own client, which is not listed.
@@ -261,6 +261,9 @@ func Helper(args []string, out io.Writer) error {
 	}
 	if len(args) > 0 && args[0] == "zt" {
 		return ztHelper(args[1:], out)
+	}
+	if len(args) == 2 && args[0] == "start" {
+		return startHelper(args[1])
 	}
 	if len(args) != 2 || args[0] != "up" && args[0] != "down" {
 		return errors.New("bad request")
