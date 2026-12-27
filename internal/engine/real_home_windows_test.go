@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/home"
+	"network-mesh/internal/netsetup"
 	"network-mesh/internal/vpn"
 )
 
@@ -121,7 +123,7 @@ func TestRealHome(t *testing.T) {
 	a.run("permit")
 	state("a VPN that closes everything else", home.Greedy)
 	never("a VPN that closes everything else")
-	if err := vpn.Share(exe, id); err != nil {
+	if err := vpn.Share(exe, id, true); err != nil {
 		t.Fatal(err)
 	}
 	state("shared", home.Works)
@@ -137,6 +139,16 @@ func TestRealHome(t *testing.T) {
 	state("the VPN is off", home.Down)
 	set(id, true)
 	is("the VPN is back", "nm-home nm-home")
+
+	// Another router in a network with the same addresses, while the adapter is
+	// still there for the VPN of a program.
+	away := share
+	away.MAC = "02:00:00:00:00:99"
+	a.must("home/set", map[string]any{"home": away}, nil)
+	state("another network", home.Away)
+	never("another network")
+	a.must("home/set", map[string]any{"home": share}, nil)
+	is("at home again", "nm-home nm-home")
 
 	a.kill()
 	never("without the app")
@@ -155,6 +167,21 @@ func TestRealHome(t *testing.T) {
 	if out := shell("Get-NetAdapter -IncludeHidden | Where-Object Name -like 'tsmany*' | Format-Table Name; Get-NetIPInterface -InterfaceAlias nm-tv -AddressFamily IPv4 | Where-Object Forwarding -eq Enabled | Format-Table InterfaceAlias; netsh wfp show filters file=- | Select-String 'Network_Mesh: ' | Select-Object -First 3 | Out-String"); out != "" {
 		t.Error(out)
 	}
+	if got := asProgram("tcp", "1.1.1.1:80"); got != "nm-home" {
+		t.Errorf("after turning off the computer itself gets %s", got)
+	}
+	if len(netsetup.Greedy()) != 0 {
+		t.Error("the VPN closed other adapters before it was given back")
+	}
+	if err := vpn.Share(exe, id, false); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the VPN is as before", func() error {
+		if !slices.Contains(netsetup.Greedy(), "nm-home") {
+			return errors.New("not yet")
+		}
+		return nil
+	})
 	if err := a.call("home/free", map[string]bool{"enabled": true}, nil); err != nil && !errors.Is(err, io.EOF) {
 		t.Error(err)
 	}

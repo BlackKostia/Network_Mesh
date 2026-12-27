@@ -6,7 +6,7 @@ package vpn
 func SetOnly(string, string, bool) error { return errUnknown }
 
 // Share is only needed on Windows.
-func Share(string, string) error { return nil }
+func Share(string, string, bool) error { return nil }
 
 // RunService is only for Windows.
 func RunService([]string) error { return errUnknown }

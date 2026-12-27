@@ -141,7 +141,7 @@ func TestDevices(t *testing.T) {
 		c.Env = append(os.Environ(), "NM_HOME_DO="+what)
 		return c
 	}
-	for _, x := range [][2]string{{"nmh-lan", "direct"}, {"nmh-vpn", "vpn"}} {
+	for _, x := range [][2]string{{"nmh-lan", "direct"}, {"nmh-vpn", "vpn"}, {"nmh-tv", "tv"}} {
 		srv := do(x[0], "serve "+x[1])
 		r, _ := srv.StdoutPipe()
 		if err := srv.Start(); err != nil {
@@ -219,6 +219,15 @@ func TestDevices(t *testing.T) {
 	// The other end of the VPN gets nowhere.
 	sh("ip -n nmh-vpn route add 192.168.7.0/24 via 10.99.0.2")
 	check("on", "nmh-vpn", "tcp 192.168.7.1:80", "no")
+	sh("ip netns exec nmh-pc sysctl -qw net.ipv4.ip_forward=1") // as Docker does
+	state(Works)
+	time.Sleep(3 * time.Second)
+	check("a computer that is a router", "nmh-pc", "tcp 192.168.7.50:80", "tv 192.168.7.10")
+	check("a computer that is a router", "nmh-vpn", "tcp 192.168.7.50:80", "no")
+	works("a computer that is a router")
+	sh("ip netns exec nmh-pc sysctl -qw net.ipv4.conf.all.forwarding=0 net.ipv4.conf.default.forwarding=0")
+	time.Sleep(3 * time.Second)
+	works("no router any more")
 
 	closed := func(when string) {
 		t.Helper()
@@ -268,6 +277,28 @@ func TestDevices(t *testing.T) {
 	closed("away")
 	if out := sh("ip -n nmh-pc rule; cat /dev/null; ip netns exec nmh-pc iptables -S FORWARD || true"); strings.Contains(out, fmt.Sprint(routing)) || strings.Contains(out, table) {
 		t.Errorf("left over: %s", out)
+	}
+}
+
+func TestLocked(t *testing.T) {
+	const list = "1: FLOCK  ADVISORY  WRITE 812 00:1a:1234 0 EOF\n2: FLOCK  ADVISORY  READ 9 00:1a:77 0 EOF\n3: POSIX  ADVISORY  WRITE 9 00:1a:78 0 EOF\n"
+	if !locked(list, 1234) || locked(list, 234) || locked(list, 77) || locked(list, 78) {
+		t.Error("the list of locks is read wrong")
+	}
+}
+
+func TestRules(t *testing.T) {
+	n := now{lan: lan{"eth0", netip.MustParsePrefix("192.168.7.10/24"), netip.MustParseAddr("192.168.7.1"), ""}, ok: true, dev: "tun0", dns: PublicDNS}
+	was := bridged
+	defer func() { bridged = was }()
+	const through = `oifname "tsmany0" accept`
+	bridged = func(string) bool { return false }
+	if strings.Contains(rules(n, true), through) {
+		t.Error("devices reach the networks of the program without a bridge")
+	}
+	bridged = func(d string) bool { return d == "eth0" }
+	if !strings.Contains(rules(n, true), through) {
+		t.Error("a bridge is closed")
 	}
 }
 

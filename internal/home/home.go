@@ -89,7 +89,7 @@ type LAN = lan
 // Same reports whether l is the network that was chosen, maybe on another
 // adapter or with another address of the computer.
 func (l lan) Same(was lan) bool {
-	return l.Prefix.Masked() == was.Prefix.Masked() && (l.MAC == was.MAC || l.MAC == "" || was.MAC == "")
+	return l.Prefix.Masked() == was.Prefix.Masked() && (l.MAC == was.MAC || was.MAC == "")
 }
 
 // Numbers says what to type into a device in this network.

@@ -39,6 +39,9 @@ func (l homeLink) index() int {
 
 type homeState struct {
 	mu     sync.Mutex
+	set    bool // whether there may be packets of devices here at all
+	own    map[netip.Addr]bool
+	ownAt  time.Time
 	now    homeLink
 	status string
 	moved  netip.Prefix // the computer's address now
@@ -46,6 +49,7 @@ type homeState struct {
 	seen   map[netip.Addr]*homeDevice
 	mac    string // of the router
 	macAt  time.Time
+	missed int // how often it has not answered since
 }
 
 type homeDevice struct{ asked, answered time.Time }
@@ -78,12 +82,38 @@ func (s *homeState) mark(ip netip.Addr, answered bool) {
 	}
 }
 
+// theirs reports whether a packet comes from another device than this computer,
+// whatever the state is now: such a one must never go on as if it were ours.
+func (s *homeState) theirs(src netip.Addr) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.set || !src.Is4() || s.own[src] {
+		return false
+	}
+	if time.Since(s.ownAt) > time.Second { // it may be new
+		addrs, err := net.InterfaceAddrs()
+		if err != nil {
+			return true
+		}
+		s.own, s.ownAt = map[netip.Addr]bool{}, time.Now()
+		for _, a := range addrs {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				s.own[p.Addr().Unmap()] = true
+			}
+		}
+	}
+	return !s.own[src]
+}
+
 // wayOf decides about a connection of a device. theirs is false for one of this
 // computer.
 func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.Way, theirs bool) {
+	if !s.theirs(src.Addr()) {
+		return nil, false
+	}
 	l := s.link()
 	if !l.has(src.Addr()) {
-		return nil, false
+		return nil, true
 	}
 	s.mark(src.Addr(), false)
 	index := l.index()
@@ -140,7 +170,8 @@ func (m *Manager) homeLocked(agreed bool) {
 	h, s := m.cfg.Home, &m.steering.home
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.now = (homeLink{}); h == nil {
+	s.now, s.set = homeLink{}, h != nil
+	if h == nil {
 		s.status, s.open, s.seen = "", time.Time{}, nil
 		return
 	}
@@ -156,12 +187,19 @@ func (m *Manager) homeLocked(agreed bool) {
 			go func() { // it can take seconds
 				mac := home.MACOf(router)
 				s.mu.Lock()
-				s.mac = mac
+				// A router may miss a question or two.
+				if s.missed++; mac != "" || s.missed > 2 {
+					s.mac, s.missed = mac, 0
+				}
 				s.mu.Unlock()
+				m.poke()
 			}()
 		}
 	}
-	if i < 0 || s.mac != "" && s.mac != h.MAC {
+	if i < 0 {
+		s.mac, s.macAt = "", time.Time{} // it may be another network next time
+	}
+	if i < 0 || h.MAC != "" && s.mac != h.MAC {
 		s.status = home.Away
 		return
 	}

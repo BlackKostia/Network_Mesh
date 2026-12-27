@@ -119,8 +119,19 @@ func lans() (out []lan) {
 }
 
 func macOf(ip4 netip.Addr, dev string) string {
-	for _, n := range ip("-4", "neigh", "show", ip4.String(), "dev", dev) {
-		return n.LLAddr
+	for i := range 6 {
+		for _, n := range ip("-4", "neigh", "show", ip4.String(), "dev", dev) {
+			if n.LLAddr != "" {
+				return n.LLAddr
+			}
+		}
+		if i == 0 { // Linux asks for it before it sends anything
+			if c, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip4, 9))); err == nil {
+				c.Write([]byte{0})
+				c.Close()
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	return ""
 }
@@ -173,6 +184,9 @@ func namesOf(dev string, home netip.Prefix) netip.Addr {
 	return PublicDNS
 }
 
+// bridged reports whether a bridge leads from an adapter. Tests replace it.
+var bridged = netsetup.Forwards
+
 // rules is the whole table for nft. Without a VPN it closes the way of the
 // devices.
 func rules(n now, dns bool) string {
@@ -206,20 +220,30 @@ func rules(n now, dns bool) string {
 	if dev != "" {
 		line(`iifname "%s" ip daddr %s ct state established,related update @works { ip daddr } accept`, dev, home)
 	}
+	// Ports of containers are not new.
+	line("ct status dnat accept")
+	if dev != "" {
+		// Nobody behind the VPN comes to the devices.
+		line(`iifname "%s" ip daddr %s ct state new drop`, dev, home)
+	}
 	if !n.routes {
-		// Passing packets on is new here, so nothing else may use it. Ports of
-		// containers are not new.
-		line("ct status dnat accept")
+		// Passing packets on is new here, so nothing else may use it but bridges.
 		for _, d := range []string{card, dev} {
-			if d != "" {
+			switch {
+			case d == "":
+			case bridged(d):
 				line(`iifname "%s" oifname != "%s" ct state new drop`, d, netsetup.Device)
+			default:
+				line(`iifname "%s" ct state new drop`, d)
 			}
 		}
 	}
 	line("}")
 
 	line("chain out {")
-	line(`oifname "%s" accept`, netsetup.Device) // a bridge
+	if bridged(card) {
+		line(`oifname "%s" accept`, netsetup.Device)
+	}
 	line("ct status dnat meta l4proto { tcp, udp } ct original proto-dst != 53 accept")
 	line("ct direction original update @seen { ip saddr }")
 	if dev != "" {
@@ -234,6 +258,12 @@ func rules(n now, dns bool) string {
 	}
 	line("meta l4proto tcp reject with tcp reset")
 	line("reject with icmp type admin-prohibited\n}")
+
+	// Linux tells a device about a shorter way when both are on the same card. The
+	// device could go on with it when it is closed here.
+	line("chain own {\ntype filter hook output priority filter - 5; policy accept;")
+	line(`oifname "%s" ip daddr %s icmp type redirect drop`, card, home)
+	line("}")
 
 	line("chain leave {\ntype nat hook postrouting priority srcnat - 5;")
 	if dev != "" {
@@ -419,14 +449,26 @@ func Get() State {
 	return out
 }
 
-// running reports whether the service holds its file.
+// running reports whether the service holds its file. Only root can open that,
+// or anybody could hold it, so everybody else looks into the list of locks.
 func running() bool {
-	f, err := os.Open(readyFile)
-	if err != nil {
+	i, err := os.Stat(readyFile)
+	if err != nil || i.Mode().Perm() != 0o600 {
 		return false
 	}
-	defer f.Close()
-	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+	st, ok := i.Sys().(*syscall.Stat_t)
+	b, err := os.ReadFile("/proc/locks")
+	return ok && err == nil && st.Uid == 0 && locked(string(b), st.Ino)
+}
+
+func locked(list string, inode uint64) bool {
+	for line := range strings.Lines(list) {
+		// 1: FLOCK  ADVISORY  WRITE 812 00:1a:1234 0 EOF
+		if f := strings.Fields(line); len(f) == 8 && f[1] == "FLOCK" && f[3] == "WRITE" && strings.HasSuffix(f[5], ":"+strconv.FormatUint(inode, 10)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Look finds the numbers for a device before anything is changed.
@@ -794,11 +836,14 @@ func RunService() error {
 	if err != nil {
 		return err
 	}
-	held, err := os.OpenFile(readyFile, os.O_CREATE|os.O_RDWR, 0o644)
+	held, err := os.OpenFile(readyFile, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
 	defer held.Close()
+	if err := held.Chmod(0o600); err != nil {
+		return err
+	}
 	k := &keeper{s: s, permits: map[string]bool{}, touched: map[string]bool{}}
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()

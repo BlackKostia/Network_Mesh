@@ -5,6 +5,7 @@ package main
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"network-mesh/internal/config"
@@ -25,6 +26,7 @@ func (w *window) homeState() *home.State {
 // Windows up for them.
 func (w *window) setHome(id string) error {
 	var next *config.Home
+	greedy := false
 	if id != "" {
 		dev := func() string {
 			w.findVPNs()
@@ -43,21 +45,8 @@ func (w *window) setHome(id string) error {
 		if err != nil {
 			return err
 		}
-		if slices.Contains(netsetup.Greedy(), name) {
-			if err := vpn.Share(w.target.Exe, id); err != nil {
-				return err
-			}
-			for range 40 { // it connects anew
-				if name = dev(); name != "" {
-					break
-				}
-				time.Sleep(500 * time.Millisecond)
-			}
-			if name == "" {
-				return home.ErrOff
-			}
-		}
-		next = &config.Home{VPN: id, Net: config.SystemPrefix + name, Iface: l.Iface, Prefix: netip.PrefixFrom(l.Prefix.Addr(), l.Prefix.Bits()).String(), Router: l.Router.String(), MAC: l.MAC}
+		greedy = slices.Contains(netsetup.Greedy(), name)
+		next = &config.Home{VPN: id, Net: config.SystemPrefix + name, Iface: l.Iface, Prefix: netip.PrefixFrom(l.Prefix.Addr(), l.Prefix.Bits()).String(), Router: l.Router.String(), MAC: l.MAC, Shared: greedy}
 	}
 	var out struct{ Was *config.Home }
 	if err := w.call("POST", "home/set", map[string]*config.Home{"home": next}, &out); err != nil {
@@ -67,6 +56,26 @@ func (w *window) setHome(id string) error {
 		// Windows is still set up as before, so the window has to say the same.
 		w.call("POST", "home/set", map[string]*config.Home{"home": out.Was}, &struct{}{})
 		return err
+	}
+	was := out.Was
+	if next != nil && was != nil && was.VPN == id && was.Shared {
+		next.Shared = true
+		if err := w.call("POST", "home/set", map[string]*config.Home{"home": next}, &struct{}{}); err != nil {
+			return err
+		}
+	}
+	if greedy {
+		if err := vpn.Share(w.target.Exe, id, true); err != nil {
+			return err
+		}
+		for range 40 { // it connects anew
+			if time.Sleep(500 * time.Millisecond); !slices.Contains(netsetup.Greedy(), strings.TrimPrefix(next.Net, config.SystemPrefix)) {
+				break
+			}
+		}
+	}
+	if was != nil && was.Shared && was.VPN != id {
+		return vpn.Share(w.target.Exe, was.VPN, false)
 	}
 	return nil
 }

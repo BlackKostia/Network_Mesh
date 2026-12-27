@@ -87,7 +87,8 @@ function shareVPNForm() {
       h("div", { className: "row" }, h("button", { type: "button", onclick: () => { $("dialog").close(); go("networks"); } }, t("hv_networks")))]);
     return;
   }
-  const f = dialog(t("hv_which"), [list, h("p", { className: "dim small" }, t("hv_password"))], async () => {
+  const f = dialog(t("hv_which"), [list, h("p", { className: "dim small" }, t("hv_password")),
+    host.os === "windows" && l.some((x) => x.kind === "WireGuard") && h("p", { className: "dim small" }, t("hv_wg"))], async () => {
     if (!host.home.on || host.home.vpn !== chosen || host.home.status !== "works") await setSharing(chosen);
     if (host.home.on) await numbersForm();
   });

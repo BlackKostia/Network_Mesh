@@ -54,20 +54,20 @@ func SetOnly(exe, id string, on bool) error {
 }
 
 // Share keeps a WireGuard network, which takes the whole internet, from closing
-// every other adapter, so that devices at home can use it too.
-func Share(exe, id string) error {
+// every other adapter, so that devices at home can use it too, or gives that back.
+func Share(exe, id string, on bool) error {
 	if m, _ := split(id); m != "wg" {
 		return errUnknown
 	}
-	_, err := elevate.Run(exe, "helper", "vpn", "share", id)
+	_, err := elevate.Run(exe, "helper", "vpn", map[bool]string{true: "share", false: "unshare"}[on], id)
 	return coded(err)
 }
 
-func shareHelper(name string) error {
+func shareHelper(name, how string) error {
 	if !nameRE.MatchString(name) || wireguardFile(name) == "" {
 		return errUnknown
 	}
-	if err := asSystem(name, "share"); err != nil {
+	if err := asSystem(name, how); err != nil {
 		return err
 	}
 	if _, runs := state(serviceOf(name)); !runs {
@@ -212,13 +212,15 @@ func rewrite(name, how string) error {
 		text, err = withoutCommands(name, text)
 	} else if how == "share" {
 		text = besides(text)
+	} else if how == "unshare" {
+		text = alone(text)
 	} else {
 		text = onlyWireGuard(text, how == "only")
 	}
 	if err != nil {
 		return err
 	}
-	if err := writeWireGuard(name, text); err != nil || how == "seal" || how == "share" || !isOwned(name) {
+	if err := writeWireGuard(name, text); err != nil || how == "seal" || how == "share" || how == "unshare" || !isOwned(name) {
 		return err
 	}
 	mark := filepath.Join(ownDir(), name+onlyMark)

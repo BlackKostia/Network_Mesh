@@ -3,6 +3,7 @@ package netsetup
 import (
 	"errors"
 	"net/netip"
+	"slices"
 	"syscall"
 
 	"github.com/tailscale/wf"
@@ -12,7 +13,8 @@ import (
 // Devices at home that use this computer as their gateway arrive on the adapter
 // for programs, and the app carries them on through the VPN. Without the app or
 // the service they must not go past it, so this rule stays in Windows whatever
-// becomes of those. The IDs are known, because the list of Windows may hold what
+// becomes of those. Other networks of this computer stay open to them only if
+// it was a router before. The IDs are known, because the list of Windows may hold what
 // cannot be read.
 var (
 	homeProvider = wf.ProviderID(homeID(0))
@@ -68,10 +70,27 @@ func guardHome(home *Home) error {
 	if err := add(closed, 1, wf.ActionBlock, from); err != nil {
 		return err
 	}
+	routed := routedBefore(home.Iface)
 	for i, p := range homePrivate {
+		if !routed {
+			if err := drop(open + uint32(i)); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := add(open+uint32(i), 2, wf.ActionPermit, from, same(wf.FieldIPDestinationAddress, p)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// routedBefore reports whether an adapter passes packets on without us.
+func routedBefore(name string) bool {
+	luid, _, ok := adapter(name)
+	if !ok {
+		return false
+	}
+	row, err := luid.IPInterface(windows.AF_INET)
+	return err == nil && row.ForwardingEnabled && !slices.Contains(forwardedByUs(), name)
 }

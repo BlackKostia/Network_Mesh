@@ -337,8 +337,10 @@ func wayThrough(index int) *steer.Way {
 // for it. Those of devices at home go their own way.
 func (g *steering) ping(src, dst netip.Addr, data []byte, hops uint8) (netip.Addr, bool, error) {
 	index := int(netsetup.Usual(dst))
-	if l := g.home.link(); l.has(src) {
-		index = l.index()
+	if g.home.theirs(src) {
+		if index = 0; g.home.link().has(src) {
+			index = g.home.link().index()
+		}
 	}
 	i, err := net.InterfaceByIndex(index)
 	if err != nil {

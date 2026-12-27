@@ -26,8 +26,13 @@ func TestOnly(t *testing.T) {
 
 func TestBesides(t *testing.T) {
 	in := "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.0.0.0/8 # all\nEndpoint = a:1\n"
-	want := "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1, 10.0.0.0/8 # all\nEndpoint = a:1\n"
+	want := "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1, 10.0.0.0/8 # all # Network_Mesh: shared\nEndpoint = a:1\n"
 	if got := besides(in); got != want || besides(got) != want {
 		t.Errorf("%q", got)
+	}
+	for _, text := range []string{in, "[Peer]\nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1\n"} { // the second one was not ours
+		if got := alone(besides(text)); got != text {
+			t.Errorf("%q", got)
+		}
 	}
 }

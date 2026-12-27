@@ -30,15 +30,18 @@ func onlyWireGuard(text string, on bool) string {
 }
 
 // besides writes the whole internet as two halves. WireGuard for Windows closes
-// all other adapters only if it is written as one.
+// all other adapters only if it is written as one. alone takes that back.
 func besides(text string) string {
 	var out strings.Builder
 	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {
 		if k, v, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(k), "AllowedIPs") {
 			v, comment, commented := strings.Cut(strings.TrimSuffix(v, "\n"), "#")
 			var l []string
+			halves := false
 			for _, p := range strings.Split(v, ",") {
-				switch p = strings.TrimSpace(p); p {
+				p = strings.TrimSpace(p)
+				halves = halves || p == "0.0.0.0/0" || p == "::/0"
+				switch p {
 				case "":
 				case "0.0.0.0/0":
 					l = append(l, "0.0.0.0/1", "128.0.0.0/1")
@@ -48,11 +51,26 @@ func besides(text string) string {
 					l = append(l, p)
 				}
 			}
-			line = k + "= " + strings.Join(l, ", ")
 			if commented {
-				line += " #" + comment
+				comment = " #" + comment
 			}
-			line += "\n"
+			if halves {
+				line = k + "= " + strings.Join(l, ", ") + comment + besidesMark + "\n"
+			}
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
+// besidesMark is at the end of the lines that besides has changed.
+const besidesMark = " # Network_Mesh: shared"
+
+func alone(text string) string {
+	var out strings.Builder
+	for line := range strings.Lines(text) {
+		if l, ok := strings.CutSuffix(strings.TrimRight(line, "\r\n"), besidesMark); ok {
+			line = strings.NewReplacer("0.0.0.0/1, 128.0.0.0/1", "0.0.0.0/0", "::/1, 8000::/1", "::/0").Replace(l) + "\n"
 		}
 		out.WriteString(line)
 	}

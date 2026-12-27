@@ -459,6 +459,9 @@ type Home struct {
 	Prefix string `json:"prefix"`
 	Router string `json:"router"`
 	MAC    string `json:"mac,omitempty"`
+	// Shared means that the settings of the VPN were changed for this, see
+	// vpn.Share, and have to be changed back.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // Config is the whole file.
@@ -705,6 +708,9 @@ func (c *Config) Validate() error {
 		p, err := netip.ParsePrefix(h.Prefix)
 		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || h.Net == "" || h.Iface == "" || h.Net == h.Iface {
 			return bad("home_lan", h.Prefix)
+		}
+		if r, err := netip.ParseAddr(h.Router); err != nil || !r.Is4() || !p.Contains(r) {
+			return bad("home_lan", h.Router)
 		}
 	}
 	aliases := map[string]bool{}

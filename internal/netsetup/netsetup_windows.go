@@ -643,7 +643,7 @@ func (f *forwarder) sync() {
 		}
 		if ways := fmt.Sprint(ends); !ours || old.ways != ways {
 			// What the computer lets through without us stays as it is.
-			rules, err := f.allow(index, ends, programs, ours || !row.ForwardingEnabled)
+			rules, err := f.allow(index, ends, programs, home, ours || !row.ForwardingEnabled)
 			if err != nil {
 				f.drop(rules)
 				continue
@@ -661,8 +661,9 @@ func (f *forwarder) sync() {
 }
 
 // allow lets packets from an adapter go to some of ours, and refuses all others
-// if only is set.
-func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, only bool) (added []wf.RuleID, err error) {
+// if only is set. From the network at home, only its own devices reach the
+// programs' adapter.
+func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, home, only bool) (added []wf.RuleID, err error) {
 	add := func(r wf.Rule) error {
 		id, err := windows.GenerateGUID()
 		if err != nil {
@@ -676,16 +677,25 @@ func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, only boo
 		return nil
 	}
 	from := same(wf.FieldSourceInterfaceIndex, index)
-	if programs != 0 && f.home != nil { // past guardHome
-		if err := add(wf.Rule{Sublayer: homeLayer, Weight: 9, Action: wf.ActionPermit, Conditions: []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, programs)}}); err != nil {
-			return added, err
+	way := func(to uint32) []*wf.Match {
+		m := []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, to)}
+		if home && to == programs {
+			m = append(m, same(wf.FieldIPSourceAddress, netip.MustParsePrefix(f.home.Prefix)))
+		}
+		return m
+	}
+	if home { // past guardHome
+		for _, e := range ends {
+			if err := add(wf.Rule{Sublayer: homeLayer, Weight: 9, Action: wf.ActionPermit, Conditions: way(e)}); err != nil {
+				return added, err
+			}
 		}
 	}
 	if !only {
 		return added, nil
 	}
 	for _, e := range ends {
-		if err := add(wf.Rule{Weight: 15, Action: wf.ActionPermit, Conditions: []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, e)}}); err != nil {
+		if err := add(wf.Rule{Weight: 15, Action: wf.ActionPermit, Conditions: way(e)}); err != nil {
 			return added, err
 		}
 	}
@@ -709,6 +719,17 @@ func (f *forwarder) close() {
 	if f.filter != nil {
 		f.filter.Close()
 	}
+}
+
+// forwardedByUs lists the adapters whose forwarding a forwarder has turned on.
+func forwardedByUs() []string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	list, _, _ := k.GetStringsValue(forwardValue)
+	return list
 }
 
 // resetForwarding turns off what a forwarder has turned on.
