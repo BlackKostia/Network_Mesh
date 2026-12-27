@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: lab-quiet
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   vm:
     runs-on: ubuntu-24.04
