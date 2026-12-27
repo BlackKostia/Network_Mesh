@@ -13,6 +13,28 @@ mkdir "$dst\bin","$dst\config","$dst\log" -Force | Out-Null
 foreach ($n in 'openvpn.exe','openvpnserv.exe','tapctl.exe','*.dll') { Get-ChildItem $exe.Directory -Filter $n | Copy-Item -Destination "$dst\bin" }
 "== used"; Get-ChildItem $dst\bin | Format-Table Name,Length; Get-ChildItem $dst\bin | ForEach-Object { (Get-AuthenticodeSignature $_.FullName).Status.ToString() + ' ' + $_.Name }
 "== drivers"
+$wi = New-Object -ComObject WindowsInstaller.Installer
+$db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($msi, 0))
+function Rows($q, $cols) { $v = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($q)); $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null) | Out-Null
+  while ($r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)) { (1..$cols | ForEach-Object { $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, @($_)) }) -join ' | ' } }
+"-- tables"; (Rows 'SELECT Name FROM _Tables' 1) -join ' '
+"-- features"; Rows 'SELECT Feature, Title, Level FROM Feature' 3
+"-- binaries"; Rows 'SELECT Name FROM `Binary`' 1
+"-- media"; Rows 'SELECT DiskId, Cabinet FROM Media' 2
+"-- driver files"; Rows 'SELECT File, Component_, FileName FROM File' 3 | Select-String 'inf|sys|cat|dco|tap'
+"-- actions"; Rows 'SELECT Action, Type, Source FROM CustomAction' 3
+mkdir $lab\dark -Force | Out-Null
+$v = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @('SELECT Name, Data FROM `Binary`')); $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null) | Out-Null
+while ($r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)) {
+  $n = $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, @(1)); $z = $r.GetType().InvokeMember('DataSize', 'GetProperty', $null, $r, @(2))
+  $d = $r.GetType().InvokeMember('ReadStream', 'InvokeMethod', $null, $r, @(2, $z, 2)); [IO.File]::WriteAllBytes("$lab\dark\$n", [Text.Encoding]::Latin1.GetBytes($d)); "$n $z" }
+"-- releases"; foreach ($r in 'ovpn-dco-win','tap-windows6') { (curl.exe -s -H "Authorization: Bearer $env:GH_TOKEN" "https://api.github.com/repos/OpenVPN/$r/releases?per_page=3" | ConvertFrom-Json) | ForEach-Object { $_.tag_name; $_.assets | ForEach-Object { '   ' + $_.browser_download_url } } }
+"-- install only the drivers"
+Start-Process msiexec -ArgumentList "/i `"$msi`" /qn ADDLOCAL=Drivers,Drivers.OvpnDco,Drivers.TAPWindows6 /l*v `"$lab\i.log`"" -Wait
+Select-String $lab\i.log -Pattern 'Installation success|error status|Feature:' | ForEach-Object Line
+pnputil /enum-drivers | Select-String -Context 2,5 'ovpn|tap0901|oemvista'
+Get-ChildItem 'C:\Program Files\OpenVPN' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName
+Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -match 'OpenVPN' | Format-List DisplayName,PSChildName,SystemComponent
 Get-ChildItem $lab\x -Recurse -Filter *.inf | ForEach-Object { pnputil /add-driver $_.FullName }
 $inst = '$NetworkMesh'
 $k = "HKLM:\SOFTWARE\OpenVPN$inst"; New-Item $k -Force | Out-Null; Set-Item $k $dst
@@ -41,10 +63,11 @@ function Try-Case($name, $extra) {
   $r = [byte[]]::new(2048); $n = $p.Read($r, 0, 2048); 'service says: ' + ([Text.Encoding]::Unicode.GetString($r, 0, $n) -replace "`n", ' | ')
   $c = $null; foreach ($i in 1..20) { try { $c = [Net.Sockets.TcpClient]::new('127.0.0.1', $port); break } catch { Start-Sleep -Milliseconds 300 } }
   $s = $c.GetStream(); $s.ReadTimeout = 20000; $rd = [IO.StreamReader]::new($s); $wr = [IO.StreamWriter]::new($s); $wr.AutoFlush = $true
-  $wr.WriteLine('managepw'); $wr.WriteLine('state on'); $wr.WriteLine('hold release')
+  $wr.WriteLine('managepw'); $wr.WriteLine('state on')
   $sw = [Diagnostics.Stopwatch]::StartNew()
   try { while ($sw.Elapsed.TotalSeconds -lt 30) {
     $l = $rd.ReadLine(); if ($l -match '^>(PASSWORD|STATE|FATAL|HOLD)') { "  mgmt $l" }
+    if ($l -match '^>HOLD') { $wr.WriteLine('hold release') }
     if ($l -match "^>PASSWORD:Need 'Auth'") { $wr.WriteLine('username "Auth" "kostia"'); $wr.WriteLine('password "Auth" "secret word"') }
     if ($l -match ',CONNECTED,|^>FATAL') { break } } } catch { "$_" }
   'connected after {0:n1} s' -f $sw.Elapsed.TotalSeconds
@@ -56,7 +79,7 @@ function Try-Case($name, $extra) {
   Get-DnsClientNrptRule | Format-Table Namespace,NameServers | Out-String
   Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Format-Table InterfaceAlias,ServerAddresses | Out-String
   'name: ' + ((Resolve-DnsName x.plant.example -Type A -DnsOnly -ErrorAction SilentlyContinue | ForEach-Object IPAddress) -join ',')
-  'runs as: ' + ((Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | ForEach-Object { (Invoke-CimMethod $_ GetOwner).User }) -join ',')
+  'runs as: ' + ((Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User }) -join ',')
   $wr.WriteLine('signal SIGTERM'); Start-Sleep 4; $c.Close(); $p.Close()
   'left after the end: ' + @(Get-Process openvpn -ErrorAction SilentlyContinue).Count + ' processes, routes ' + @(Get-NetRoute -DestinationPrefix 10.50.0.0/24 -ErrorAction SilentlyContinue).Count
   Get-Content "$dst\log\$name.log" | Where-Object { $_ -notmatch 'MANAGEMENT|^$' } | Select-Object -Last 45

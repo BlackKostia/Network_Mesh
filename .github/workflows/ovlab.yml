@@ -26,3 +26,4 @@ jobs:
         with: { name: t }
       - run: ./ovlab/lab.ps1
         shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
