@@ -36,4 +36,4 @@ setsid python3 $L/serve.py > serve.log 2>&1 < /dev/null &
 sleep 2
 for n in tv other pc; do sh $L/lease.sh $n; done
 sleep 25; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
-$S 'ip -4 r; ip -6 r; uci show network; nslookup downloads.openwrt.org; (command -v apk && apk update || opkg update) 2>&1 | tail -30; date; ping -c2 8.8.8.8'
+$S 'ip -4 r; ip -6 r; uci show network; nslookup downloads.openwrt.org; (command -v apk && apk update || opkg update) 2>&1 | tail -30; date'
