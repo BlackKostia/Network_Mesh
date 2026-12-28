@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -12,14 +13,15 @@ import (
 // TestOpenWrt runs against a real OpenWrt (22.03 or later), such as its rootfs
 // in a network namespace. OPENWRT_LAB is its address, OPENWRT_CLIENT the
 // hardware address of a device behind it, and OPENWRT_PROBE a command that
-// succeeds while that device has internet.
+// succeeds while that device has internet. OPENWRT_OPEN, if set, is one that
+// succeeds while any connection that the device opened before the test lives.
 func TestOpenWrt(t *testing.T) {
 	host := os.Getenv("OPENWRT_LAB")
 	if host == "" {
 		t.Skip("OPENWRT_LAB is not set")
 	}
 	online := func() bool { return exec.Command("sh", "-c", os.Getenv("OPENWRT_PROBE")).Run() == nil }
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	if _, err := Open(ctx, &Login{Kind: "openwrt", Host: host, Password: "wrong"}); err != ErrPassword {
@@ -66,10 +68,15 @@ func TestOpenWrt(t *testing.T) {
 	}
 	_, err = r.Block(ctx, c, time.Time{})
 	step("for ever", err, false)
+	if open := os.Getenv("OPENWRT_OPEN"); open != "" {
+		if out, err := exec.Command("sh", "-c", open).CombinedOutput(); err == nil {
+			t.Fatalf("an open connection outlived the start of the pause: %s", out)
+		}
+	}
 	step("on again", r.Unblock(ctx, c, ""), true)
-	_, err = r.Block(ctx, c, time.Now().Add(6*time.Second))
-	step("for 6 seconds", err, false)
-	time.Sleep(7 * time.Second)
+	_, err = r.Block(ctx, c, time.Now().Add(15*time.Second))
+	step("for 15 seconds", err, false)
+	time.Sleep(16 * time.Second)
 	step("by itself", nil, true)
 
 	// A file that the firewall refuses must not stay.
@@ -82,4 +89,14 @@ func TestOpenWrt(t *testing.T) {
 	}
 	step("after a wrong rule", nil, true)
 	step("nothing left", r.Unblock(ctx, c, ""), true)
+
+	// A pause set by 0.28 or earlier.
+	_, err = w.run("mkdir -p "+path.Dir(wrtOld)+"; echo 'ether saddr "+mac+" counter drop' > "+wrtOld+"; fw4 reload", "")
+	step("an old pause", err, false)
+	_, err = r.Block(ctx, c, time.Time{})
+	step("moved", err, false)
+	if s, _ := w.run("ls "+wrtOld+" 2>/dev/null; true", ""); s != "" {
+		t.Fatal("the old file stayed")
+	}
+	step("nothing left of it", r.Unblock(ctx, c, ""), true)
 }

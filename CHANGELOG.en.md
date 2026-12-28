@@ -10,6 +10,9 @@
 - Before a pause the program says that the TL-WR845N and similar routers may let open connections pass, such as Google search, and how to cut them. If the network has IPv6, which these routers do not block, it warns about that too
 - The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
 - “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
+- OpenWrt routers: a pause cuts off what is already open at once, even if acceleration (flow offloading) is on in the router. Before, open sites, videos and games could go on. The same for pauses by timetable
+- MikroTik routers: at the start of a pause the program asks the router to end open IPv6 connections too
+- For brands where we have not checked yet whether a pause cuts off what is open, the program says so and tells what to do
 
 ## 0.28.0
 

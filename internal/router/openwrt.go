@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,7 +26,14 @@ type openwrt struct {
 	model string
 }
 
-const wrtFile = "/usr/share/nftables.d/chain-pre/forward/90-network-mesh.nft"
+const (
+	wrtFile = "/usr/share/nftables.d/ruleset-post/90-network-mesh.nft"
+	// wrtOld is where the pauses were up to 0.28. There the firewall had
+	// already handed an open connection to its fast path ("flow offloading"),
+	// which goes past the rules.
+	wrtOld   = "/usr/share/nftables.d/chain-pre/forward/90-network-mesh.nft"
+	wrtTable = "inet network_mesh"
+)
 
 func detectOpenWrt(ctx context.Context, w *web, _ Login) bool {
 	for _, path := range []string{"/cgi-bin/luci/", "/"} {
@@ -115,7 +123,7 @@ type wrtRule struct {
 var wrtLine = regexp.MustCompile(`^ether saddr ([0-9a-f:]{17}) (?:meta time < (\d+) )?counter drop$`)
 
 func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
-	s, err := r.run("date +%s; cat "+wrtFile+" 2>/dev/null; true", "")
+	s, err := r.run("date +%s; cat "+wrtOld+" "+wrtFile+" 2>/dev/null; true", "")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -126,6 +134,7 @@ func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
 	for line := range strings.Lines(rest) {
 		if m := wrtLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			until, _ := strconv.ParseInt(m[2], 10, 64)
+			out = slices.DeleteFunc(out, func(o wrtRule) bool { return o.mac == m[1] })
 			if until == 0 || until > now {
 				out = append(out, wrtRule{m[1], until})
 			}
@@ -134,29 +143,69 @@ func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
 	return out, now, nil
 }
 
+// wrtRules is the text of the rules, in a table of our own that comes before
+// the firewall. So a packet of a paused device never reaches the rule that
+// hands its connection to the fast path, and nor does an answer to it: answers
+// are known by the addresses of the device, both from the router's list and
+// from its own packets. The fast path itself is emptied by "fw4 reload".
+func wrtRules(rules []wrtRule, neigh string) string {
+	var sets, chain strings.Builder
+	for _, x := range rules {
+		var v4, v6 []string
+		for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
+			f := strings.Fields(line)
+			if i := slices.Index(f, "lladdr"); i < 1 || len(f) < i+2 || MAC(f[i+1]) != x.mac {
+				continue
+			}
+			switch a, err := netip.ParseAddr(f[0]); {
+			case err != nil || a.IsLinkLocalUnicast():
+			case a.Is4():
+				v4 = append(v4, a.String())
+			default:
+				v6 = append(v6, a.String())
+			}
+		}
+		id, when := strings.ReplaceAll(x.mac, ":", ""), ""
+		if x.until > 0 {
+			when = fmt.Sprintf("meta time < %d ", x.until)
+		}
+		for _, k := range []struct {
+			set, kind, ip string
+			has           []string
+		}{{"v4_" + id, "ipv4_addr", "ip", v4}, {"v6_" + id, "ipv6_addr", "ip6", v6}} {
+			fmt.Fprintf(&sets, "\tset %s {\n\t\ttype %s\n\t\tsize 1024\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n", k.set, k.kind)
+			if len(k.has) > 0 {
+				fmt.Fprintf(&sets, "\t\telements = { %s }\n", strings.Join(k.has, ", "))
+			}
+			sets.WriteString("\t}\n")
+			fmt.Fprintf(&chain, "\t\tether saddr %s %supdate @%s { %s saddr }\n", x.mac, when, k.set, k.ip)
+			fmt.Fprintf(&chain, "\t\t%s%s daddr @%s drop\n", when, k.ip, k.set)
+		}
+		fmt.Fprintf(&chain, "\t\tether saddr %s %scounter drop\n", x.mac, when)
+	}
+	return "# Pauses set by Network_Mesh. Each ends by itself.\n" +
+		"table " + wrtTable + "\ndelete table " + wrtTable + "\ntable " + wrtTable + " {\n" + sets.String() +
+		"\tchain forward {\n\t\ttype filter hook forward priority filter - 5; policy accept;\n" + chain.String() + "\t}\n}\n"
+}
+
 // save writes the rules. If the firewall does not take them, the old file
 // comes back, or the router could be without a firewall after a restart.
 func (r *openwrt) save(rules []wrtRule) error {
 	if len(rules) == 0 {
-		_, err := r.run("rm -f "+wrtFile+" && fw4 reload", "")
+		_, err := r.run("rm -f "+wrtOld+" "+wrtFile+"; nft delete table "+wrtTable+" 2>/dev/null; fw4 reload", "")
 		return err
 	}
-	var b strings.Builder
-	b.WriteString("# Pauses set by Network_Mesh. Each ends by itself.\n")
-	for _, x := range rules {
-		b.WriteString("ether saddr " + x.mac + " ")
-		if x.until > 0 {
-			fmt.Fprintf(&b, "meta time < %d ", x.until)
-		}
-		b.WriteString("counter drop\n")
+	neigh, err := r.run("ip neigh show 2>/dev/null; true", "")
+	if err != nil {
+		return err
 	}
-	_, err := r.run(`set -e; f=`+wrtFile+`; mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
+	_, err = r.run(`set -e; f=`+wrtFile+`; mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
 cat > $f
 if ! fw4 check >/dev/null 2>/tmp/network-mesh.err; then
 	if [ -f $old ]; then mv $old $f; else rm -f $f; fi
 	cat /tmp/network-mesh.err >&2; exit 1
 fi
-rm -f $old; fw4 reload`, b.String())
+rm -f $old `+wrtOld+`; fw4 reload`, wrtRules(rules, neigh))
 	return err
 }
 

@@ -617,7 +617,9 @@ func newMikroTik() *fakeMikroTik {
 		"ip/firewall/connection": {{".id": "*a", "src-address": "192.168.88.5:1000"}, {".id": "*b", "src-address": "192.168.88.55:1000"}},
 		"ip/dhcp-server/lease": {{".id": "*1", "mac-address": strings.ToUpper(phone), "address": "192.168.88.5", "host-name": "Phone", "status": "bound"},
 			{".id": "*2", "mac-address": strings.ToUpper(tablet), "address": "192.168.88.6", "status": "waiting"}},
-		"ipv6/firewall/filter": {}, "system/scheduler": {},
+		"ipv6/neighbor":            {{".id": "*1", "address": "2001:db8::5", "mac-address": strings.ToUpper(phone)}, {".id": "*2", "address": "2001:db8::55", "mac-address": strings.ToUpper(tablet)}},
+		"ipv6/firewall/connection": {{".id": "*a", "src-address": "2001:db8::5"}, {".id": "*b", "src-address": "[2001:db8::5]:1000"}, {".id": "*c", "src-address": "2001:db8::55"}},
+		"ipv6/firewall/filter":     {}, "system/scheduler": {},
 	}}
 }
 

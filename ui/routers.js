@@ -180,6 +180,9 @@ function hhmm(s) {
 }
 const timeInput = (name, value) => text(name, value, { required: true, inputMode: "numeric", maxLength: 5, placeholder: "22:00" });
 
+// openNote says what a pause does to connections that are open already.
+const openNote = (r) => r.traits.holds ? t("rt_holds") : r.traits.unproven && t("rt_unproven");
+
 function pauseForm(d) {
   const { router: r, client: c } = d, group = r.clients.filter((x) => x.group);
   const morning = r.group.to || "07:00";
@@ -190,7 +193,7 @@ function pauseForm(d) {
     c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => clientLooks(r, x).name).join(", ")),
     c.also?.length || d.near?.through ? h("div", { className: "note warn" }, t("rt_shared")) : kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
     r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
-    r.traits.holds && h("p", { className: "dim small" }, t("rt_holds")),
+    openNote(r) && h("p", { className: "dim small" }, openNote(r)),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
@@ -230,7 +233,7 @@ function groupForm(r) {
     h("div", { className: "field" }, h("span", {}, t("rt_who")), list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
       h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut", title: c.mac }, c.name), h("span", { className: "dim small mono" }, c.ip || c.mac)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
     check("new", g.new, t("rt_new_too"), t("rt_new_too_h")),
-    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net"), r.traits.holds && " " + t("rt_holds")),
+    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net"), openNote(r) && " " + openNote(r)),
     r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
   ], async (f) => {
     const devices = f.getAll("device");

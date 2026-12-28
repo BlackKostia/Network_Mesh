@@ -69,7 +69,15 @@
       <tr><th>An imitation</th><td>The program was tried on a copy of what such a router answers. It should work, but nobody has confirmed it for real yet. In the program these routers are marked “Trial support”.</td></tr>
     </table>
     <p>After every pause the program checks whether the router really turned the device off. If not, it tells you.</p>
-    <p class="care"><b>Sites do not open, but a video or a search still works?</b> TL-WR845N and similar older TP-Link models let through connections that were already open. Turn Wi-Fi off and on again on the paused device. They also block only IPv4: if your network has IPv6, turn it off on the router's page. We are still checking whether other makes do this.</p>
+    <h3 id="open">Does a pause cut off what is already open</h3>
+    <p>Sometimes new sites no longer open, but a video or Google search still works. Or the device goes online over IPv6, a second kind of address that the router does not block.</p>
+    <table class="facts">
+      <tr><th>OpenWrt</th><td>Cuts everything off at once, over IPv6 too. Checked on the real system. Hardware acceleration (hardware offloading) has not been checked yet.</td></tr>
+      <tr><th>Older TP-Link</th><td>The TL-WR845N lets through what is already open while it is in use, and does not block IPv6. Similar models probably do the same.</td></tr>
+      <tr><th>The oldest TP-Link</th><td>Cuts off what is open, but does not block IPv6. This was read in the software of TL-WR740N and not checked on a router itself.</td></tr>
+      <tr><th>The other makes</th><td>Not checked yet.</td></tr>
+    </table>
+    <p>If something keeps working, turn Wi-Fi off and on again on that device, or restart it. It did not help? Turn IPv6 off on the router's page.</p>
   </section>
 
   <section id="models">

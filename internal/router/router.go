@@ -68,6 +68,9 @@ type Traits struct {
 	User  bool `json:"user"`  // signing in needs a user name
 	Holds bool `json:"holds"` // connections that are open outlive the start of a pause
 	IPv4  bool `json:"ipv4"`  // a pause does not cover IPv6
+	// Unproven: whether a pause ends open connections and covers IPv6 was
+	// neither read in the software of the router nor tried.
+	Unproven bool `json:"unproven"`
 }
 
 type kind struct {
@@ -78,18 +81,18 @@ type kind struct {
 }
 
 var kinds = map[string]kind{
-	"tplink":   {Traits{Whole: true}, "admin", detectTPLink, openTPLink},
+	"tplink":   {Traits{Whole: true, Unproven: true}, "admin", detectTPLink, openTPLink},
 	"tpcgi":    {Traits{Holds: true, IPv4: true}, "admin", detectTPCGI, openTPCGI},
-	"tprpm":    {Traits{User: true}, "admin", detectTPRpm, openTPRpm},
-	"unifi":    {Traits{Whole: true, User: true}, "", detectUniFi, openUniFi},
-	"linksys":  {Traits{}, "admin", detectLinksys, openLinksys},
-	"xiaomi":   {Traits{}, "admin", detectXiaomi, openXiaomi},
-	"mikrotik": {Traits{Timer: true, User: true}, "admin", detectMikroTik, openMikroTik},
-	"asus":     {Traits{User: true}, "admin", detectASUS, openASUS},
-	"keenetic": {Traits{User: true}, "admin", detectKeenetic, openKeenetic},
+	"tprpm":    {Traits{User: true, IPv4: true}, "admin", detectTPRpm, openTPRpm},
+	"unifi":    {Traits{Whole: true, User: true, Unproven: true}, "", detectUniFi, openUniFi},
+	"linksys":  {Traits{Unproven: true}, "admin", detectLinksys, openLinksys},
+	"xiaomi":   {Traits{Unproven: true}, "admin", detectXiaomi, openXiaomi},
+	"mikrotik": {Traits{Timer: true, User: true, Unproven: true}, "admin", detectMikroTik, openMikroTik},
+	"asus":     {Traits{User: true, Unproven: true}, "admin", detectASUS, openASUS},
+	"keenetic": {Traits{User: true, Unproven: true}, "admin", detectKeenetic, openKeenetic},
 	"openwrt":  {Traits{Timer: true, User: true}, "root", detectOpenWrt, openOpenWrt},
-	"netgear":  {Traits{Whole: true, User: true}, "admin", detectNetgear, openNetgear},
-	"fritzbox": {Traits{User: true}, "", detectFritz, openFritz},
+	"netgear":  {Traits{Whole: true, User: true, Unproven: true}, "admin", detectNetgear, openNetgear},
+	"fritzbox": {Traits{User: true, Unproven: true}, "", detectFritz, openFritz},
 }
 
 // Those that recognise a router for certain come before the vague ones.
