@@ -3,6 +3,8 @@
 ## Next version
 
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
+- Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks. They made it look like a foreign sign of a missing picture
+- Linux Mint: the icon by the clock does not become empty after the size of the panel changes
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
 

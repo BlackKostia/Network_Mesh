@@ -23,7 +23,7 @@ const (
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
 	startTray(w, func() {
-		systray.SetTooltip("Netmost")
+		showTip("Netmost")
 		if trayTap {
 			systray.SetOnTapped(func() { go w.toggleMini() })
 		}
@@ -135,7 +135,7 @@ func trayMenu(w *window) {
 			// Some panels read the text as HTML.
 			tip += ". " + fmt.Sprintf(text["todo"], strings.NewReplacer("&", "+", "<", "(", ">", ")").Replace(todo))
 		}
-		systray.SetTooltip(tip)
+		showTip(tip)
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(list) {

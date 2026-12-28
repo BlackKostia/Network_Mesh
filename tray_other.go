@@ -15,7 +15,7 @@ const closeHides = false
 // startTray shows the icon and stays until the program ends.
 func startTray(w *window, ready func()) {
 	goruntime.LockOSThread() // Windows delivers messages to the creating thread
-	showTray(func() {
+	showTray(w.target.Dir, func() {
 		systray.SetIcon(trayIcon)
 		systray.SetTitle("Netmost")
 		systray.SetOnTapped(w.show)
