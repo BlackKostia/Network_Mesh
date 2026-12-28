@@ -26,11 +26,11 @@ function State {
     (Get-WinEvent -LogName System -MaxEvents 40 | Format-Table TimeCreated, Id, ProviderName, Message -Wrap)) | Out-String -Width 200
 }
 if ($mode -eq 'watch') {
-  $bad = 0; $told = [DateTime]::MinValue
+  $long = @(); $bad = 0; $told = [DateTime]::MinValue
   while ($true) {
-    if (Web) { $bad = 0 } else { $bad++ }
+    if (Web) { if ($bad -gt 5) { $long += "$([DateTime]::UtcNow.ToString('HH:mm:ss')):$bad" }; $bad = 0 } else { $bad++ }
     "$([DateTime]::UtcNow.ToString('HH:mm:ss.fff')) web bad=$bad" | Add-Content C:\nm\watch.log
-    if ($bad -eq 0 -and ([DateTime]::UtcNow - $told).TotalSeconds -gt 90) { $told = [DateTime]::UtcNow; $null = Say 'running' ((Tail 70) + "`n--- runner`n" + (Get-Process Runner.*, *.test -ErrorAction SilentlyContinue | Format-Table Name, Id, CPU, StartTime | Out-String) + (Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)) }
+    if ($bad -eq 0 -and ([DateTime]::UtcNow - $told).TotalSeconds -gt 90) { $told = [DateTime]::UtcNow; $null = Say 'running' ((Tail 70) + "`n--- runner`n" + (Get-Process Runner.*, *.test -ErrorAction SilentlyContinue | Format-Table Name, Id, CPU, StartTime | Out-String) + (Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue) + "`n--- longest times without the web, x4 s`n" + ($long -join ' ')) }
     if ($bad -eq 30) { netsh wfp show filters file=C:\nm\filters.xml | Out-Null; State | Set-Content C:\nm\state1.txt }
     if ($bad -ge 170) { State | Set-Content C:\nm\state2.txt; "watchdog restarts at $([DateTime]::UtcNow)" | Add-Content C:\nm\watch.log; Restart-Computer -Force; Start-Sleep 600 }
     Start-Sleep 4
