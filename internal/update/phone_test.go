@@ -37,6 +37,11 @@ func TestPhone(t *testing.T) {
 	if err != nil || r == nil || r.Version != "9.1.0" || r.Size() != 3 || r.URL() != srv.URL+"/file" {
 		t.Fatal(r, err)
 	}
+	latestURL = old
+	if got, want := r.URL(), "https://github.com/BlackKostia/Network_Mesh/releases/download/v9.1.0/"+PhoneApp("9.1.0"); got != want {
+		t.Errorf("the browser gets %s, not %s", got, want)
+	}
+	latestURL = srv.URL
 	path, err := r.Download(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

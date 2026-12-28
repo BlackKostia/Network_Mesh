@@ -3,6 +3,13 @@ package update
 import (
 	"context"
 	"runtime"
+	"strings"
+)
+
+// repoAPI and repoFiles are where the versions of the program are.
+const (
+	repoAPI   = "https://api.github.com/repos/BlackKostia/Network_Mesh/"
+	repoFiles = "https://github.com/BlackKostia/Network_Mesh/releases/download/"
 )
 
 // PhoneApp is the file of a version for Android phones with this processor.
@@ -25,8 +32,16 @@ func CheckPhone(ctx context.Context, current string) (*Release, error) {
 	return r, nil
 }
 
-// URL is where the browser gets the file.
-func (r *Release) URL() string { return r.asset.URL }
+// URL is where the browser gets the file. The signature does not cover the
+// address in GitHub's answer, so that one counts only in tests. Otherwise a
+// changed answer could bring an app with another name, which Android would
+// install without comparing keys.
+func (r *Release) URL() string {
+	if strings.HasPrefix(latestURL, repoAPI) {
+		return repoFiles + "v" + r.Version + "/" + r.asset.Name
+	}
+	return r.asset.URL
+}
 
 // Size is how many bytes that is.
 func (r *Release) Size() int64 { return r.asset.Size }
