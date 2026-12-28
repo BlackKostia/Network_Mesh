@@ -661,7 +661,7 @@ function zeroTier(x) {
   ];
 }
 
-const copyable = (label, value) => h("button", { className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
+const copyable = (label, value) => h("button", { type: "button", className: "copyable", title: t("copy_it", value), onclick: () => copy(value) }, label, h("span", { className: "dim", "aria-hidden": "true" }, "⧉"));
 
 async function showLogs(n) {
   const pre = h("pre", { className: "mono" });

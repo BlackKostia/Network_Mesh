@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -35,6 +36,9 @@ func TestDescribe(t *testing.T) {
 		d := Nearby{Gateway: c.gate}
 		describe(&d, &c.k)
 		c.want.Gateway = c.gate
+		if c.k.mac != [6]byte{} {
+			c.want.MAC = net.HardwareAddr(c.k.mac[:]).String()
+		}
 		if d != c.want {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.about, d, c.want)
 		}

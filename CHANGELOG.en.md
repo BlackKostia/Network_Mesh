@@ -11,6 +11,7 @@
 - OpenWrt routers: a pause cuts off what is already open at once, even if acceleration (flow offloading) is on in the router. Before, open sites, videos and games could go on. The same for pauses by timetable
 - MikroTik routers: at the start of a pause the program asks the router to end open IPv6 connections too
 - For brands where we have not checked yet whether a pause cuts off what is open, the program says so and tells what to do
+- The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
 
 ## 0.28.0
 

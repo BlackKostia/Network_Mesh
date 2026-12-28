@@ -36,6 +36,9 @@ func netBirdOf(s *netbird.Status) *Official {
 			Name: cmp.Or(name, ips[0]), DNS: dns, IPs: ips, Routes: []string{}, ID: d.Key,
 			Online: d.State == "Connected", Direct: d.Type == "P2P", Idle: s.Lazy && d.State == "Idle",
 		}
+		if d.Candidate.Remote == "host" { // otherwise it is of a router in between
+			p.at = lanAddr(d.Endpoint.Remote)
+		}
 		for _, n := range d.Networks { // also names, which are not a subnet
 			if r, err := netip.ParsePrefix(n); err != nil {
 				continue

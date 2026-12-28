@@ -28,6 +28,8 @@ type Nearby struct {
 	Maker   string `json:"maker,omitempty"`   // of the device
 	Chip    string `json:"chip,omitempty"`    // the maker of only its network adapter
 	Model   string `json:"model,omitempty"`   // as the device tells it
+	MAC     string `json:"mac,omitempty"`     // its hardware address, if it is really its own
+	Virtual bool   `json:"virtual,omitempty"` // that address is given by a VPN that looks like a cable
 	Hidden  bool   `json:"hidden,omitempty"`  // its hardware address is made up
 	Through bool   `json:"through,omitempty"` // another router or a Wi-Fi repeater, which shows its own hardware address
 	Last    int64  `json:"last,omitempty"`    // when it was seen, if it is not now: milliseconds
@@ -157,12 +159,15 @@ func (n *nearby) through(list []Nearby) {
 	for i := range list {
 		d := &list[i]
 		k, m := mac(d)
+		if n.many[m] && d.Kind != kRouter {
+			d.MAC = "" // it is of the router or repeater in between
+		}
 		if m == [6]byte{} || d.Gateway || d.Name != "" || d.Model != "" || len(k.told.clues) > 0 {
 			continue
 		}
 		d.Through = n.behindLocked(d.Net, d.IP, m)
 		if d.Through {
-			d.Maker, d.Chip, d.Hidden, d.Kind, d.Sure, d.By = "", "", false, "", false, ""
+			d.MAC, d.Maker, d.Chip, d.Hidden, d.Kind, d.Sure, d.By = "", "", "", false, "", false, ""
 			if k.asked {
 				d.Kind, d.By = kPhone, byRouter
 			}
@@ -212,7 +217,7 @@ func (n *nearby) list() []Nearby {
 				ask = append(ask, x)
 			}
 		}
-		d := Nearby{Net: config.SystemPrefix + x.iface, IP: x.ip.String(), Gateway: slices.Contains(n.gates, x.ip)}
+		d := Nearby{Net: config.SystemPrefix + x.iface, IP: x.ip.String(), Gateway: slices.Contains(n.gates, x.ip), Virtual: lanVPN.MatchString(x.iface)}
 		describe(&d, k)
 		out = append(out, d)
 	}
@@ -223,7 +228,7 @@ func (n *nearby) list() []Nearby {
 			if !slices.ContainsFunc(addrs, func(a sysAddr) bool { return a.iface == k.iface && a.prefix.Contains(k.ip) }) {
 				continue // the computer is in another network
 			}
-			d := Nearby{Net: config.SystemPrefix + k.iface, IP: k.ip.String(), Last: k.at.UnixMilli()}
+			d := Nearby{Net: config.SystemPrefix + k.iface, IP: k.ip.String(), Last: k.at.UnixMilli(), Virtual: lanVPN.MatchString(k.iface)}
 			describe(&d, n.of(k.neighbor))
 			out = append(out, d)
 		}
