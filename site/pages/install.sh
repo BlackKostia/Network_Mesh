@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Netmost on Linux from its own package repository:
-#   curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh
+#   curl -fsSL https://netmost.github.io/install.sh | sh
 # New versions then come together with the other updates of the system.
 # To undo: remove the package network-mesh and the files that this script lists.
 set -eu
