@@ -51,7 +51,10 @@ type Info struct {
 	// whether one is turned on again after that. Those that cannot be are missing.
 	Watch   map[string]watch.State `json:"watch,omitempty"`
 	Returns map[string]bool        `json:"returns,omitempty"`
-	Update  *Update                `json:"update"`
+	// Ahead is the latest time that the clock of the computer has shown, if it
+	// has been put back since. See watch.Clock.
+	Ahead  *time.Time `json:"ahead,omitempty"`
+	Update *Update    `json:"update"`
 	// Programs says how rules for single programs work here.
 	Programs *Programs `json:"programs"`
 }

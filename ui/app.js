@@ -935,7 +935,7 @@ const NODE = "node:";
 const allowName = (net, a) => !a.startsWith(NODE) ? a.replace(/\/(32|128)$/, "") : netOf(net)?.peers.find((d) => NODE + d.id === a)?.name || t("b_gone");
 function when(time) {
   const d = new Date(time), lang = region(), clock = { hour: "2-digit", minute: "2-digit" };
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, clock) : d.toLocaleString(lang, { day: "2-digit", month: "2-digit", ...clock });
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, clock) : d.toLocaleString(lang, { day: "2-digit", month: "2-digit", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }), ...clock });
 }
 
 // allowField chooses who may use a bridge. Our own networks know their devices
