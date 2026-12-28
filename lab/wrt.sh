@@ -11,7 +11,7 @@ ip link add lab0 type bridge; ip link set lab0 up; ip addr add 192.168.1.250/24 
 ip tuntap add lan0 mode tap; ip link set lan0 master lab0 up
 ip tuntap add wan0 mode tap; ip addr add 203.0.113.1/24 dev wan0; ip -6 addr add 2001:db8:1::1/64 dev wan0 nodad; ip link set wan0 up
 iptables -t nat -A POSTROUTING -s 203.0.113.0/24 ! -d 203.0.113.0/24 -o "$(ip route show default | awk '{print $5; exit}')" -j MASQUERADE
-ip -6 route add 2001:db8:2::/48 via 2001:db8:1::2
+ip -6 route add 2001:db8:2::/48 via 2001:db8:1::2; ip -6 route add unreachable 2000::/3 metric 9999; ip netns list
 ip link add inet0 type dummy; ip addr add 198.51.100.1/32 dev inet0; ip -6 addr add 2001:db8:ffff::1/128 dev inet0 nodad; ip link set inet0 up
 i=1; for n in tv pr pc; do
   ip netns add $n; ip link add v$n type veth peer name p$n; ip link set v$n master lab0 up; ip link set p$n netns $n name eth0
@@ -35,5 +35,5 @@ ip addr add 10.2.0.1/24 dev wg0; ip link set wg0 up
 setsid python3 $L/serve.py > serve.log 2>&1 < /dev/null &
 sleep 2
 for n in tv other pc; do sh $L/lease.sh $n; done
-sleep 8; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
+sleep 25; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
 $S 'ip -4 r; ip -6 r; uci show network; nslookup downloads.openwrt.org; (command -v apk && apk update || opkg update) 2>&1 | tail -30; date; ping -c2 8.8.8.8'
