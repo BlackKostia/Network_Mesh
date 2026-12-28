@@ -10,9 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [23.05.6, 24.10.4, 25.12.7]
+        version: [22.03.7, 23.05.6, 24.10.4, 25.12.7]
         code: [new, before]
         exclude:
+          - { version: 22.03.7, code: before }
           - { version: 23.05.6, code: before }
           - { version: 25.12.7, code: before }
     name: openwrt ${{ matrix.version }} ${{ matrix.code }}
@@ -25,7 +26,7 @@ jobs:
         with: { go-version-file: go.mod }
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 wireguard-tools busybox-static
       - if: matrix.code == 'before'
-        run: git checkout 6904025 -- internal/router/openwrt.go internal/router/openwrt_through.go internal/router/openwrt_vpn.go
+        run: git checkout f497c3b -- internal/router/openwrt_test.go internal/router/openwrt.go internal/router/openwrt_through.go internal/router/openwrt_vpn.go
       - name: Set up
         run: sudo bash lab/wrt.sh ${{ matrix.version }}
       - name: Test

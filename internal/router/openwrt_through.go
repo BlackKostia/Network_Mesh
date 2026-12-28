@@ -47,22 +47,31 @@ unhold() {
 }
 good() { trap - EXIT; set +e; rm -f $t/old*; }
 check() { "$@" >/dev/null 2>$t/err || { cat $t/err >&2; return 1; }; }
-gate() { { printf 'table inet %s\ndelete table inet %s\n' $1 $1; cat $2 $t/near; } > $t/gate; nft -f $t/gate; }
+# gate loads the table $1 from the file $2, if the firewall takes the file.
+gate() {
+	check fw4 check
+	fw4 print 2>/dev/null | grep "include.*$2" >/dev/null || { echo "fw4 does not read ruleset-post" >&2; return 1; }
+	{ printf 'table inet %s\ndelete table inet %s\n' $1 $1; cat $2 $t/near; } > $t/gate
+	check nft -f $t/gate
+}
 `
 
 // wrtGateRules keeps devices from every way out but some. It is a table of its
 // own that comes before the firewall: the firewall hands open connections to a
 // fast path ("flow offloading"), which goes past all rules. A packet of these
 // devices must not get that far, and nor must an answer to one, so their
-// addresses are noted. The sets stay when the firewall is loaded again.
+// addresses are noted: only those that belong behind the adapter, as in
+// wrtRules. The sets stay when the firewall is loaded again.
 //
 // near is for the shell function "gate", which loads the table at once: with
 // the addresses that the router knows now, and without old ones. The fast path
 // itself is emptied by "fw4 reload", and that comes after it.
 func wrtGateRules(table, lan string, out []string, who string, is func(mac string) bool, neigh string) (rules, near string) {
 	ways := `{ "` + strings.Join(append([]string{lan}, out...), `", "`) + `" }`
-	from := fmt.Sprintf(`iifname "%s" oifname != %s %s`, lan, ways, who)
-	rules = fmt.Sprintf(`table inet %[1]s {
+	from := fmt.Sprintf(`iifname "%s" %s`, lan, who)
+	rules = fmt.Sprintf(`table inet %[1]s
+flush table inet %[1]s
+table inet %[1]s {
 	set v4 {
 		type ipv4_addr
 		size 1024
@@ -75,18 +84,16 @@ func wrtGateRules(table, lan string, out []string, who string, is func(mac strin
 		flags dynamic,timeout
 		timeout 10m
 	}
+	chain learn {
+		type filter hook prerouting priority filter - 5; policy accept;
+		%[3]sfib saddr . iif oif exists update @v4 { ip saddr }
+		%[3]sfib saddr . iif oif exists update @v6 { ip6 saddr }
+	}
 	chain forward {
 		type filter hook forward priority filter - 5; policy accept;
-	}
-}
-flush chain inet %[1]s forward
-table inet %[1]s {
-	chain forward {
 		iifname != %[2]s ip daddr @v4 counter drop
 		iifname != %[2]s ip6 daddr @v6 counter drop
-		%[3]supdate @v4 { ip saddr }
-		%[3]supdate @v6 { ip6 saddr }
-		%[3]scounter drop
+		%[3]soifname != %[2]s counter drop
 	}
 }
 `, table, ways, from)
@@ -203,9 +210,8 @@ echo '%s' >> $t/new
 cat $t/new >> $t/names
 check dnsmasq --test -C $t/names
 put $t/names $d; put $t/forward $f; put $t/input $g
-check fw4 check
-good
 gate `+wrtGate+` $f
+good
 /etc/init.d/dnsmasq restart; fw4 -q reload
 again %s`, names.String(), rules, ask, near, strings.Join(hold, "\n"), wrtEnd, strings.Join(append([]string{t.MAC}, t.Devices...), " ")), "")
 	return err

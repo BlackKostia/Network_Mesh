@@ -15,6 +15,10 @@ import (
 // hardware address of a device behind it, and OPENWRT_PROBE a command that
 // succeeds while that device has internet. OPENWRT_OPEN, if set, is one that
 // succeeds while any connection that the device opened before the test lives.
+//
+// OPENWRT_FORGE, if set, is a command that sends packets from the paused device
+// in the name of a server on the internet, and succeeds if another device at
+// home still reaches that server.
 func TestOpenWrt(t *testing.T) {
 	host := os.Getenv("OPENWRT_LAB")
 	if host == "" {
@@ -73,6 +77,18 @@ func TestOpenWrt(t *testing.T) {
 			t.Fatalf("an open connection outlived the start of the pause: %s", out)
 		}
 	}
+	w := r.(*openwrt)
+	if s, _ := w.run("cat "+wrtFile, ""); strings.Contains(s, c.IP) {
+		t.Fatal("the file keeps an address: " + s)
+	}
+	if s, _ := w.run("nft list table "+wrtTable, ""); !strings.Contains(s, c.IP) {
+		t.Fatal("the address of the device is not known: " + s)
+	}
+	if forge := os.Getenv("OPENWRT_FORGE"); forge != "" {
+		if out, err := exec.Command("sh", "-c", forge).CombinedOutput(); err != nil {
+			t.Fatalf("the paused device cut others off from a server: %s", out)
+		}
+	}
 	step("on again", r.Unblock(ctx, c, ""), true)
 	_, err = r.Block(ctx, c, time.Now().Add(15*time.Second))
 	step("for 15 seconds", err, false)
@@ -80,7 +96,6 @@ func TestOpenWrt(t *testing.T) {
 	step("by itself", nil, true)
 
 	// A file that the firewall refuses must not stay.
-	w := r.(*openwrt)
 	if err := w.save([]wrtRule{{mac: "not an address"}}); err == nil {
 		t.Fatal("a wrong rule was taken")
 	}
@@ -99,4 +114,30 @@ func TestOpenWrt(t *testing.T) {
 		t.Fatal("the old file stayed")
 	}
 	step("nothing left of it", r.Unblock(ctx, c, ""), true)
+}
+
+func TestWrtRules(t *testing.T) {
+	rules := []wrtRule{{mac: phone}, {mac: tablet, until: 1700}}
+	id := strings.ReplaceAll(phone, ":", "")
+	text := wrtRules(rules)
+	for _, want := range []string{
+		"table inet network_mesh\nflush table inet network_mesh\n",
+		"ether saddr " + phone + " fib saddr . iif oif exists update @v4_" + id + " { ip saddr }\n",
+		"ether saddr " + phone + " fib saddr . iif oif exists update @v6_" + id + " { ip6 saddr }\n",
+		"ether saddr " + tablet + " meta time < 1700 fib saddr . iif oif exists update @v4_",
+		"ether saddr " + tablet + " meta time < 1700 counter drop\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	// Every address a device names itself must pass the check.
+	if strings.Count(text, "update @") != strings.Count(text, "fib saddr . iif oif exists update @") {
+		t.Errorf("an address is taken without a check:\n%s", text)
+	}
+	seen := wrtSeen(rules, "192.168.1.5 dev br-lan lladdr "+phone+" STALE\n2001:db8::5 dev br-lan lladdr "+phone+" REACHABLE\n"+
+		"fe80::5 dev br-lan lladdr "+phone+" STALE\n192.168.1.7 dev br-lan lladdr 02:00:5e:00:53:77 STALE\n192.168.1.8 dev br-lan FAILED\n")
+	if want := "add element inet network_mesh v4_" + id + " { 192.168.1.5 }\nadd element inet network_mesh v6_" + id + " { 2001:db8::5 }\n"; seen != want {
+		t.Errorf("got  %q\nwant %q", seen, want)
+	}
 }

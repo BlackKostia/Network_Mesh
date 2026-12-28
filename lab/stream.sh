@@ -7,7 +7,8 @@ serve) setsid python3 "$d/stream.py" serve >/tmp/wrt/stream.log 2>&1 </dev/null 
 	nft -f - <<X
 table inet lab { chain c { type filter hook prerouting priority -300;
 $(for i in wan0 wg0; do echo "iifname $i ip daddr 198.51.100.1 tcp dport 9000 counter comment \"$i tcp\""; echo "iifname $i ip daddr 198.51.100.1 udp dport 9000 counter comment \"$i udp\""; echo "iifname $i ip6 daddr 2001:db8:ffff::1 tcp dport 9000 counter comment \"$i tcp6\""; done)
-} }
+}
+}
 X
 ;;
 open) pkill -f 'stream.py keep'; setsid ip netns exec tv python3 "$d/stream.py" keep >/tmp/wrt/keep.log 2>&1 </dev/null & sleep 3;;

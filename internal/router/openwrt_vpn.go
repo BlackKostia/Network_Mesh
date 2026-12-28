@@ -188,9 +188,8 @@ clear
 set -e
 `+vpnRules(lan, dns, m, neigh)+`(umask 077; check uci batch)
 uci commit network; uci commit firewall
-check fw4 check
-good
 gate `+wrtVPNGate+` `+wrtVPNWall+`
+good
 fw4 -q reload; /etc/init.d/network reload; ifup `+wrtVPN+`; true`, u.String())
 	return err
 }
@@ -217,7 +216,7 @@ func (r *openwrt) Members(_ context.Context, m Members) error {
 	}
 	_, err = r.run(wrtVPNShell+`set -e
 hold $n*$x `+wrtVPNWall+`
-`+vpnRules(lan, dns, m, neigh)+"check fw4 check\ngood\ngate "+wrtVPNGate+" "+wrtVPNWall+"\nfw4 -q reload", "")
+`+vpnRules(lan, dns, m, neigh)+"gate "+wrtVPNGate+" "+wrtVPNWall+"\ngood\nfw4 -q reload", "")
 	return err
 }
 
