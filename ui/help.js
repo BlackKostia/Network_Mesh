@@ -22,7 +22,15 @@ const MANUAL = {
         { tip: "Не знаєте, чого чекати від своєї мережі? Подивіться тему **Що вміє кожна мережа**." },
         { go: "networks" },
       ]],
-      ["kinds", "Що вміє кожна мережа", "Порівняння в одній таблиці", [
+      ["kinds", "Що вміє кожна мережа", "Який VPN для чого, і порівняння в таблиці", [
+        { names: [
+          ["Tailscale", "Приватна мережа ваших пристроїв. Вхід обліковим записом, наприклад Google."],
+          ["Headscale", "Те саме, що Tailscale, але сервер тримаєте ви, знайомий або компанія."],
+          ["ZeroTier", "Приватна мережа за кодом. Зручна для спільних ігор."],
+          ["NetBird", "Схожий на Tailscale, з повністю відкритим кодом."],
+          ["WireGuard", "Швидкий VPN до сервера або VPN-сервісу за файлом .conf чи ключами."],
+          ["OpenVPN", "Старший і дуже поширений VPN до сервера за файлом .ovpn."]], plain: true },
+        "IKEv2, Cisco AnyConnect і FortiVPN тут поки не можна додати. На Linux і Mac вони з'являться у списку, якщо їх налаштовано в самій системі.",
         "У Netmost усі мережі рівноправні: мости, сайти, порти, пристрої, режими й запасні шляхи працюють з кожною. Відмінності йдуть від самих технологій.",
         { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Кілька одночасно", "Так, навіть з однаковими адресами", "Так, якщо їхні адреси різні", "Так"],
@@ -45,6 +53,7 @@ const MANUAL = {
     ]],
     ["Ваші мережі", [
       ["tailscale", "Tailscale", "Обліковий запис, імена ts.net, термін входу", [
+        "Об'єднує ваші комп'ютери й телефони в приватну мережу, хоч де вони є. Входите звичайним обліковим записом, наприклад Google, і налаштовувати роутер не треба. Найпростіший вибір, якщо починаєте з нуля. Для особистого користування безкоштовний.",
         ["На сторінці **Мережі** натисніть **Додати**, виберіть **Обліковий запис Tailscale** і дайте назву, наприклад «Робота».", "Натисніть **Увійти в браузері** та увійдіть.", "Для кожного наступного облікового запису додайте ще одну мережу."],
         { code: "ssh user@nas.tail1234.ts.net" },
         "**Особливості**",
@@ -58,6 +67,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["headscale", "Headscale", "Власний сервер замість Tailscale", [
+        "Безкоштовна заміна сервера Tailscale, яку хтось тримає в себе: ви самі, знайомий або ваша компанія. Усе інше працює, як у Tailscale. Беріть його, якщо вам дали адресу такого сервера або ви вмієте керувати власним.",
         ["На сторінці **Мережі** натисніть **Додати** й виберіть **Адресу сервера Headscale**.", "Дайте назву та вкажіть адресу свого сервера.", "Збережіть та увійдіть у браузері або вкажіть ключ авторизації."],
         { code: "https://headscale.example.com" },
         "**Особливості**",
@@ -71,6 +81,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "Файл .conf, ключі та мережі через сервер", [
+        "Сучасний і швидкий VPN. Щоб під'єднатися, потрібен файл .conf або ключі від того, хто керує сервером. Їх дають багато VPN-сервісів, робота, а деякі домашні роутери вміють створити самі. Облікового запису немає: хто має файл, той і заходить, тому нікому його не пересилайте.",
         ["На сторінці **Мережі** натисніть **Додати**. Якщо є файл .conf, виберіть **Файл налаштувань**, а якщо його немає, **Параметри WireGuard**.", "Без файлу: скопіюйте показаний публічний ключ і надішліть його тому, хто керує сервером. У відповідь отримаєте адреси й ключ сервера. Вікно тим часом можна закрити.", "Увімкніть перемикач.", "Звертайтеся до пристроїв за адресою."],
         { code: "ssh user@10.9.0.5" },
         "**Особливості**",
@@ -86,6 +97,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["openvpn", "OpenVPN", "Файл .ovpn, пароль і маршрути від сервера", [
+        "Один із найстаріших і найпоширеніших VPN, його й досі часто використовують на роботі та в навчанні. Потрібен файл .ovpn, інколи ще ім'я з паролем або код із телефона. Зазвичай повільніший за WireGuard. Якщо вам дали обидва файли, почніть із WireGuard.",
         ["На сторінці **Мережі** натисніть **Додати**, потім **Файл налаштувань** і виберіть файл .ovpn.", "Увімкніть перемикач.", "Якщо сервер питає ім'я, пароль чи код, впишіть їх у вікні, що відкриється."],
         "Далі звертайтеся до адрес мережі, у яку веде VPN:",
         { code: "ssh user@10.20.0.15" },
@@ -102,6 +114,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["zerotier", "ZeroTier", "ID мережі, схвалення та маршрути", [
+        "Теж з'єднує ваші пристрої, але за кодом мережі: ви або знайомий створюєте мережу на сайті ZeroTier, інші вписують її код, а власник схвалює кожного. Зручний, щоб разом грати в ігри, які шукають гравців лише в локальній мережі. Невелика мережа для себе безкоштовна.",
         ["На сторінці **Мережі** натисніть **Додати**, потім **Код мережі ZeroTier**.", "Якщо програми ZeroTier ще немає, натисніть **Завантажити та встановити**.", "Впишіть ID із 16 символів. Система може попросити дозвіл.", "Попросіть власника мережі схвалити цей пристрій."],
         { code: "ssh user@10.147.17.20" },
         "**Особливості**",
@@ -113,6 +126,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["netbird", "NetBird", "Вхід, ключ, пристрої", [
+        "Схожий на Tailscale: вхід через браузер, пристрої самі знаходять одне одного. Увесь його код відкритий, тож компанія може тримати його і на власному сервері. Є безкоштовний варіант.",
         ["На сторінці **Мережі** натисніть **Додати**, потім **Обліковий запис або ключ NetBird**.", "Якщо програми NetBird ще немає, натисніть **Завантажити та встановити**.", "Залиште поля порожніми, щоб увійти в браузері. Якщо вам дали ключ (setup key) або адресу власного сервера, впишіть їх."],
         "Якщо NetBird на цьому комп'ютері вже підключено, додавати нічого не треба: мережа з'явиться сама, разом зі своїми пристроями.",
         "**Особливості**",
@@ -248,7 +262,7 @@ const MANUAL = {
         ["Під'єднайте комп'ютер до мережі цього роутера.", "Відкрийте **Пристрої** й натисніть **Додати роутер**. Програма сама спробує впізнати марку. Якщо не впізнає, виберіть її зі списку.", "Введіть пароль, з яким ви відкриваєте сторінку налаштувань роутера. Це не пароль Wi-Fi. Часто він є на наклейці знизу роутера.", "Натисніть **Під'єднати**. Програма прочитає список пристроїв."],
         "**Вимкнути інтернет зараз**",
         ["У **Пристроях** виберіть угорі мережу цього роутера або натисніть **Паузи** біля нього.", "Біля потрібного пристрою натисніть **Пауза…**", "Виберіть 1, 2 чи 3 години, до ранку, свій час або **Поки не ввімкну**, і підтвердьте.", "Щоб повернути інтернет раніше, натисніть **Увімкнути** біля пристрою. Якщо саме діє розклад, інтернет буде до кінця цієї ночі, а завтра розклад спрацює знову."],
-        "Те саме є в меню **⋯** або «Відкрити доступ» біля пристрою: **Вимкнути інтернет…**. Якщо роутер ще не додано, програма спершу запропонує його додати.",
+        "Те саме є в меню **⋯** або «Дії» біля пристрою: **Вимкнути інтернет…**. Якщо роутер ще не додано, програма спершу запропонує його додати.",
         "Щоб надовго заблокувати чужий або зайвий пристрій, виберіть **Поки не ввімкну**. Якщо це хтось чужий у вашій Wi-Fi, ще змініть її пароль на сторінці роутера.",
         "**Вимикати щоночі**",
         ["Біля роутера натисніть **Розклад**.", "Увімкніть **Вимикати інтернет за розкладом** і вкажіть час, наприклад з 22:00 до 07:00.", "Виберіть дні, коли пауза починається. Ніч із п'ятниці на суботу належить до п'ятниці.", "Позначте пристрої дітей. Вони стануть групою «Діти», і паузу можна буде робити для всіх разом."],
@@ -434,7 +448,7 @@ const MANUAL = {
       ["networks", "Додати, змінити або вимкнути мережу", "Одна сторінка для всіх мереж", [
         "Сторінка **Мережі** показує всі мережі разом, згруповані за типом. Користуватися всіма можна однаково.",
         ["Натисніть **Додати** й виберіть, що вам дали: обліковий запис, адресу сервера, код мережі, параметри чи файл.", "Перемикач біля назви вмикає і вимикає мережу.", "Натисніть на мережу. Праворуч буде її стан, адреса, швидкість, пристрої та все, що ходить через неї.", "**Змінити** відкриває параметри, **Журнал** показує, що відбувалося під час підключення."],
-        "Кнопка **Відкрити доступ** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
+        "Кнопка **Дії** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
         { tip: "Після зміни параметрів увімкненого WireGuard чи OpenVPN натисніть **Залишити нові**. Якщо за хвилину цього не зробити, повернуться попередні, тож помилка не відріже вас від мережі." },
         { names: [
           ["Tailscale, встановлений окремо", "Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа теж є у списку разом із пристроями й позначкою **Системна**. Перемикач вмикає й вимикає її для всього комп'ютера, а обліковий запис і налаштування лишаються в програмі Tailscale."],
@@ -576,7 +590,15 @@ const MANUAL = {
         { tip: "Not sure what to expect from your network? See **What each network can do**." },
         { go: "networks" },
       ]],
-      ["kinds", "What each network can do", "A comparison in one table", [
+      ["kinds", "What each network can do", "Which VPN is for what, and a comparison in a table", [
+        { names: [
+          ["Tailscale", "A private network of your devices. You sign in with an account, such as Google."],
+          ["Headscale", "The same as Tailscale, but the server is run by you, a friend or a company."],
+          ["ZeroTier", "A private network by its ID. Handy for playing together."],
+          ["NetBird", "Similar to Tailscale, with all its code open."],
+          ["WireGuard", "A fast VPN to a server or a VPN service, with a .conf file or keys."],
+          ["OpenVPN", "An older and very widespread VPN to a server, with an .ovpn file."]], plain: true },
+        "IKEv2, Cisco AnyConnect and FortiVPN cannot be added here yet. On Linux and Mac they appear in the list if they are set up in the system itself.",
         "All networks are equal in Netmost: bridges, sites, ports, devices, modes and spare ways work with each of them. The differences come from the technologies themselves.",
         { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Several at once", "Yes, even with the same addresses", "Yes, if their addresses differ", "Yes"],
@@ -599,6 +621,7 @@ const MANUAL = {
     ]],
     ["Your networks", [
       ["tailscale", "Tailscale", "Account, ts.net names, how long a sign-in lasts", [
+        "Joins your computers and phones into a private network, wherever they are. You sign in with an ordinary account, such as Google, and do not have to set up the router. The easiest choice if you start from nothing. Free for personal use.",
         ["Press **Add** on the **Networks** page, choose **A Tailscale account** and give it a name, for example “Work”.", "Press **Sign in with browser** and sign in.", "Add one more network for every other account."],
         { code: "ssh user@nas.tail1234.ts.net" },
         "**What is special**",
@@ -612,6 +635,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["headscale", "Headscale", "Your own server instead of Tailscale", [
+        "A free replacement for Tailscale's server that somebody runs: you, a friend or your company. Everything else works as in Tailscale. Take it if you were given the address of such a server, or know how to run your own.",
         ["Press **Add** on the **Networks** page and choose **The address of a Headscale server**.", "Give it a name and enter the address of your server.", "Save, then sign in with the browser or use an auth key."],
         { code: "https://headscale.example.com" },
         "**What is special**",
@@ -625,6 +649,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["wireguard", "WireGuard", "The .conf file, keys and networks through the server", [
+        "A modern and fast VPN. To connect, you need a .conf file or keys from whoever runs the server. Many VPN services and workplaces give them out, and some home routers can make them. There is no account: whoever has the file gets in, so do not send it to anybody.",
         ["Press **Add** on the **Networks** page. With a .conf file choose **A settings file**, without one **WireGuard settings**.", "Without a file: copy the public key shown and send it to whoever runs the server. You get the addresses and the key of the server back. You can close the window meanwhile.", "Turn on the switch.", "Use the addresses of the devices."],
         { code: "ssh user@10.9.0.5" },
         "**What is special**",
@@ -640,6 +665,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["openvpn", "OpenVPN", "The .ovpn file, password and routes from the server", [
+        "One of the oldest and most widespread VPNs, still common at work and in education. You need an .ovpn file, sometimes also a name with a password or a code from your phone. Usually slower than WireGuard. If you were given both files, start with WireGuard.",
         ["Press **Add** on the **Networks** page, then **A settings file**, and choose the .ovpn file.", "Turn on the switch.", "If the server asks for a name, password or code, enter them in the window that opens."],
         "Then use the addresses of the network that the VPN leads to:",
         { code: "ssh user@10.20.0.15" },
@@ -656,6 +682,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["zerotier", "ZeroTier", "Network ID, approval and routes", [
+        "Also connects your devices, but by the ID of a network: you or a friend create the network on ZeroTier's site, the others type its ID, and the owner approves each of them. Handy for playing games together that look for players only in the local network. A small network for yourself is free.",
         ["Press **Add** on the **Networks** page, then **A ZeroTier network ID**.", "If the ZeroTier program is not here yet, press **Download and install**.", "Enter the ID of 16 characters. The system may ask for permission.", "Ask the owner of the network to approve this device."],
         { code: "ssh user@10.147.17.20" },
         "**What is special**",
@@ -667,6 +694,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["netbird", "NetBird", "Sign-in, setup key, devices", [
+        "Similar to Tailscale: you sign in with the browser, and the devices find each other. All its code is open, so a company can also run it on a server of its own. There is a free plan.",
         ["Press **Add** on the **Networks** page, then **A NetBird account or setup key**.", "If the NetBird program is not here yet, press **Download and install**.", "Leave the fields empty to sign in with the browser. If you were given a setup key or the address of an own server, enter them."],
         "If NetBird is already connected on this computer, there is nothing to add: the network appears by itself, with its devices.",
         "**What is special**",
@@ -802,7 +830,7 @@ const MANUAL = {
         ["Connect the computer to the network of this router.", "Open **Devices** and press **Add a router**. The program tries to recognise the make. If it can't, choose it from the list.", "Enter the password with which you open the settings page of the router. It is not the Wi-Fi password. Often it is on the label under the router.", "Press **Connect**. The program reads the list of devices."],
         "**Turn off the internet now**",
         ["In **Devices**, choose the network of this router at the top, or press **Pauses** next to it.", "Press **Pause…** next to the device.", "Choose 1, 2 or 3 hours, until morning, another time or **Until I enable it**, and confirm.", "To give the internet back earlier, press **Enable** next to the device. If the timetable is in force, the internet stays on for the rest of that night, and the timetable works again the next day."],
-        "The menu **⋯** or “Open access” next to a device has the same: **Turn off the internet…**. If the router has not been added yet, the program offers to add it first.",
+        "The menu **⋯** or “Actions” next to a device has the same: **Turn off the internet…**. If the router has not been added yet, the program offers to add it first.",
         "To block a stranger's or unneeded device for long, choose **Until I enable it**. If it is a stranger in your Wi-Fi, also change its password on the router's page.",
         "**Turn it off every night**",
         ["Press **Timetable** next to the router.", "Turn on **Turn off the internet by a timetable** and enter the time, for example from 22:00 to 07:00.", "Choose the days on which the pause begins. The night from Friday to Saturday belongs to Friday.", "Mark the children's devices. They become the group “Children”, and you can pause them all together."],
@@ -988,7 +1016,7 @@ const MANUAL = {
       ["networks", "Add, change or turn off a network", "One page for all networks", [
         "The **Networks** page shows all networks together, grouped by type. You use all of them the same way.",
         ["Press **Add** and choose what you got: an account, a server's address, a network ID, settings or a file.", "The switch next to the name turns a network on and off.", "Click a network. On the right are its state, address, speed, devices and everything that goes through it.", "**Edit** opens the settings, **Log** shows what happened while connecting."],
-        "**Open access** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
+        "**Actions** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
         { tip: "After changing a WireGuard or OpenVPN network that is on, press **Keep the new ones**. If you don't within a minute, the old settings return, so a mistake does not cut you off." },
         { names: [
           ["Tailscale installed separately", "If Tailscale's own program runs on this computer too, its network is in the list with its devices. It is marked **System**. The switch turns it on and off for the whole computer, while the account and the settings stay in Tailscale's program."],

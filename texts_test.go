@@ -234,6 +234,9 @@ func TestSite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if strings.HasPrefix(d.Name(), "google") {
+			return nil // proves to Google whose site it is, nobody reads it
+		}
 		if strings.HasSuffix(p, ".html") {
 			rel, _ := filepath.Rel(root, p)
 			rel = filepath.ToSlash(rel)
@@ -242,6 +245,10 @@ func TestSite(t *testing.T) {
 			}
 			pages[rel] = true
 			links(t, p)
+			// Whoever is thanked in the program is thanked everywhere.
+			if s := readText(t, p); strings.Contains(s, "<footer") && !strings.Contains(s, "Oleksandr Syzko") && !strings.Contains(s, "Сизько Олександр Вікторович") {
+				t.Errorf("%s does not name who helped with the program", p)
+			}
 		}
 		return nil
 	})

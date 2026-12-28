@@ -17,6 +17,10 @@
 - “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
 - The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
 - “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
+- “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
+- The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
+- Switches and question marks are easier to hit, and devices that are off are easier to read in the list
+- Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
@@ -25,6 +29,7 @@
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
 - “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
 - The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
+- Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
 
 ## 0.28.0
 
