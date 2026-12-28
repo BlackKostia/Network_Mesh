@@ -391,6 +391,12 @@ ip -n nmw-pc route add default via 10.99.0.1 dev tun0 table 77`
 	sh("ip netns exec nmw-pc sysctl -qw net.ipv4.ip_forward=1") // as NetworkManager does
 	time.Sleep(3 * time.Second)
 	works("a computer that is a router")
+	// That was for this network, so nobody else may use it.
+	check("the home network", "tcp 192.168.7.1:80", "no")
+	sh("ip -n nmw-vpn route add 192.168.7.0/24 via 10.99.0.2; ip -n nmw-lan route add 10.99.0.0/24 via 192.168.7.10")
+	if got, _ := do("nmw-vpn", "tcp 192.168.7.1:80").Output(); string(got) != "no" {
+		t.Errorf("from behind the VPN into the home network: %q", got)
+	}
 	sh("ip -n nmw-pc link del tun0")
 	closed("the VPN has just dropped")
 	state(Down)
@@ -409,6 +415,12 @@ ip -n nmw-pc route add default via 10.99.0.1 dev tun0 table 77`
 	sh("ip -n nmw-pc link set wlan0 up")
 	state(Works)
 	works("the Wi-Fi is back")
+
+	// Before the service runs there is only the table that closes everything.
+	keep.Process.Kill()
+	os.WriteFile(dir+"/closed.nft", []byte((saved{WiFi: true, LAN: lan{Iface: "wlan0", Prefix: netip.MustParsePrefix("10.77.5.1/24")}}).closed()), 0o600)
+	sh("ip netns exec nmw-pc nft -f " + dir + "/closed.nft")
+	closed("only the table")
 }
 
 func TestLocked(t *testing.T) {

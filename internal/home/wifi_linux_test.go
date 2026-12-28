@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 )
 
 func TestWiFiNames(t *testing.T) {
@@ -49,17 +51,39 @@ func TestRealWiFi(t *testing.T) {
 	}
 	sh("nmcli radio wifi on; sleep 2")
 	const name, password = `Дім; "два"`, `pa:ss,w\ord1`
-	iface, err := MakeWiFi(context.Background(), name, password)
+	iface, err := PrepareWiFi(context.Background(), name, password)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer RemoveWiFi()
+	time.Sleep(2 * time.Second)
+	if w, err := LookWiFi(); err != nil || w.Made {
+		t.Errorf("it started before its rules: %+v, %v", w, err)
+	}
+	os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("0"), 0o644)
+	bus, err := dbus.SystemBus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := nm{bus}
+	if _, err := n.prepared("lo"); err != ErrNoWiFi {
+		t.Errorf("an adapter without Wi-Fi: %v", err)
+	}
+	l, err := n.prepared(iface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.raise(l); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := exec.Command("nmcli", "-g", "connection.autoconnect", "connection", "show", nmWiFi).Output(); string(out) != "yes\n" {
+		t.Errorf("it does not start with the system: %q", out)
+	}
 	if w, err := LookWiFi(); err != nil || !w.Made || w.Name != name || w.Password != password || w.QR == "" {
 		t.Errorf("%+v, %v", w, err)
 	}
-	l, ok := made(iface)
-	if !ok {
-		t.Fatal("no address")
+	if x, ok := made(iface); !ok || x.Prefix != l.Prefix {
+		t.Fatalf("%+v, not %+v", x, l)
 	}
 	if out, err := exec.Command("sh", "-c", join+` "$1" "$2"`, "sh", name, password).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -103,10 +127,15 @@ ip route add default via 10.99.0.1 dev tun0 table 77`)
 	check("on", "vpn 10.99.0.2")
 	sh("ip link del tun0")
 	check("the VPN has dropped", "no")
-	if err := RemoveWiFi(); err != nil {
+	if b, _ := os.ReadFile("/proc/sys/net/ipv4/ip_forward"); string(b) != "1\n" {
+		t.Errorf("NetworkManager does not need forwarding: %s", b)
+	}
+	if err := endWiFi(saved{WiFi: true, LAN: l}); err != nil {
 		t.Error(err)
 	}
-	time.Sleep(time.Second)
+	if b, _ := os.ReadFile("/proc/sys/net/ipv4/ip_forward"); string(b) != "0\n" {
+		t.Errorf("forwarding stays on: %s, %+v", b, ip("link", "show", "type", "bridge"))
+	}
 	if _, ok := made(iface); ok {
 		t.Error("the network is still there")
 	}

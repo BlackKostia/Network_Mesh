@@ -56,6 +56,11 @@ func (m *Manager) watchSleep() {
 			if s.Name != "org.freedesktop.login1.Manager.PrepareForSleep" || len(s.Body) != 1 {
 				continue
 			}
+			// Any program may send a signal of that name to this one.
+			var owner string
+			if bus.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, "org.freedesktop.login1").Store(&owner) != nil || s.Sender != owner {
+				continue
+			}
 			if asleep, _ = s.Body[0].(bool); asleep {
 				m.fallAsleep(4500 * time.Millisecond)
 				hold(false)

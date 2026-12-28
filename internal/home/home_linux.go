@@ -23,6 +23,8 @@ import (
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/vpn"
+
+	"github.com/godbus/dbus/v5"
 )
 
 const (
@@ -54,6 +56,9 @@ type saved struct {
 	DNS netip.Addr `json:"dns"`
 	// WiFi means that LAN is a Wi-Fi network that this computer makes itself.
 	WiFi bool `json:"wifi,omitempty"`
+	// Routed means that the computer passed packets on before NetworkManager
+	// turned that on for the Wi-Fi network.
+	Routed bool `json:"routed,omitempty"`
 }
 
 // now is the network as it is at the moment.
@@ -66,6 +71,7 @@ type now struct {
 	dns    netip.Addr
 	open   time.Duration
 	routes bool // the computer passes packets on without us too
+	wifi   bool // lan is a Wi-Fi network of the computer
 }
 
 // deviceRE is stricter than Linux, because the names become part of rules.
@@ -221,6 +227,13 @@ func rules(n now, dns bool) string {
 	}
 	line("}")
 
+	if n.wifi {
+		// NetworkManager's own name server would ask the internet provider.
+		line("chain input {\ntype filter hook input priority filter - 5; policy accept;")
+		line(`iifname "%s" meta l4proto { tcp, udp } th dport 53 drop`, card)
+		line("}")
+	}
+
 	line("chain forward {\ntype filter hook forward priority filter - 5; policy accept;")
 	line(`iifname "%s" ip saddr %s goto out`, card, home)
 	if dev != "" {
@@ -259,9 +272,9 @@ func rules(n now, dns bool) string {
 	if n.out.Iface != "" {
 		line(`oifname "%s" meta l4proto @open accept`, n.out.Iface)
 	}
-	if n.routes {
+	if n.routes && !n.wifi {
 		// The other networks of the computer stay as they are, but names must
-		// not get past the VPN.
+		// not get past the VPN. Devices in a new Wi-Fi network never had them.
 		line("ip daddr { %s } meta l4proto { tcp, udp } th dport != 53 accept", private)
 	}
 	line("meta l4proto tcp reject with tcp reset")
@@ -637,13 +650,24 @@ WantedBy=sysinit.target
 `, nft, bootFile, exe, filepath.Base(runDir))
 }
 
+func (s saved) routes() bool {
+	if s.WiFi {
+		return s.Routed
+	}
+	return netsetup.Routing()
+}
+
+// closed is the table before the service runs.
+func (s saved) closed() string {
+	return rules(now{lan: s.LAN, out: s.LAN, dns: PublicDNS, routes: s.routes(), wifi: s.WiFi}, false)
+}
+
 func store(s saved) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	closed := rules(now{lan: s.LAN, out: s.LAN, dns: PublicDNS, routes: netsetup.Routing()}, false)
-	return errors.Join(write(bootFile, []byte(closed), 0o600), write(savedFile, b, 0o644))
+	return errors.Join(write(bootFile, []byte(s.closed()), 0o600), write(savedFile, b, 0o644))
 }
 
 // made finds the network that this computer makes itself on an adapter.
@@ -682,14 +706,18 @@ func install(id, wifi string) error {
 	if !slices.ContainsFunc(adapters(id), up) {
 		return ErrOff
 	}
+	was, had := load()
 	s := saved{VPN: id, WiFi: wifi != ""}
+	var n nm
 	if s.WiFi {
-		if !deviceRE.MatchString(wifi) || tunnel(wifi) {
+		if n.bus, err = dbus.SystemBus(); err != nil {
 			return ErrNoWiFi
 		}
-		var ok bool
-		if s.LAN, ok = made(wifi); !ok || slices.ContainsFunc(lans(), func(l lan) bool { return l.Iface == wifi }) {
-			return ErrNoWiFi
+		if s.LAN, err = n.prepared(wifi); err != nil {
+			return err
+		}
+		if s.Routed = netsetup.Routing(); had == nil && was.WiFi {
+			s.Routed = was.Routed
 		}
 		s.DNS = s.LAN.Prefix.Addr() // its DHCP server names it
 	} else {
@@ -699,7 +727,11 @@ func install(id, wifi string) error {
 		}
 		s.LAN, s.DNS = l[0], dnsFor(l[0])
 	}
-	was, had := load()
+	if had == nil && !s.WiFi {
+		if err := endWiFi(was); err != nil {
+			return err
+		}
+	}
 	os.Remove(openFile)
 	if err := errors.Join(store(s), write(unitFile, []byte(unit(exe, tool)), 0o644)); err != nil {
 		return err
@@ -715,10 +747,16 @@ func install(id, wifi string) error {
 			err = fmt.Errorf("%s does not run: %s", unitName, bytes.TrimSpace(out))
 		}
 	}
+	if err == nil && s.WiFi { // only now, as its devices have no other way
+		err = n.raise(s.LAN)
+	}
 	if err == nil {
 		return nil
 	}
-	if had == nil {
+	if s.WiFi && had == nil && !was.WiFi {
+		err = errors.Join(err, endWiFi(s))
+	}
+	if had == nil && !was.WiFi {
 		return errors.Join(err, store(was), run("systemctl restart %s", unitName))
 	}
 	return errors.Join(err, remove())
@@ -730,12 +768,18 @@ func remove() error {
 	if err := prepare(); err != nil {
 		return err
 	}
+	// First, or its devices would go on without the VPN.
+	s, err := load()
+	if err == nil {
+		if err := endWiFi(s); err != nil {
+			return err
+		}
+	}
 	if _, err := os.Stat(unitFile); err == nil {
 		if err := run("systemctl disable --now %s", unitName); err != nil {
 			return err
 		}
 	}
-	s, err := load()
 	if err == nil {
 		quiet(s.LAN.Iface)
 	}
@@ -821,7 +865,7 @@ type keeper struct {
 // round looks once, and returns the state for the window.
 func (k *keeper) round() State {
 	st := State{Supported: true, On: true, VPN: k.s.VPN, Devices: []Device{}}
-	n := now{routes: netsetup.Routing()}
+	n := now{routes: k.s.routes(), wifi: k.s.WiFi}
 	until := openUntil()
 	if k.s.WiFi {
 		st.WiFi = true
