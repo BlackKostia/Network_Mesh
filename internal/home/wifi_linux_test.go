@@ -125,6 +125,21 @@ ip route add default via 10.99.0.1 dev tun0 table 77`)
 		}
 	}
 	check("on", "vpn 10.99.0.2")
+	// The device takes an address of IPv6 by itself and names this computer as
+	// the way out, which has IPv6 and passes it on.
+	sh(`ip -n nmw-vpn addr add 2001:db8:99::1/64 dev tun0 nodad; ip -n nmw-vpn -6 route add 2001:db8:77::/64 via 2001:db8:99::2; ip addr add 2001:db8:99::2/64 dev tun0 nodad
+sysctl -qw net.ipv6.conf.all.forwarding=1; d=$(ip -n sta -o link | grep -o 'wlan[0-9]*' | head -1); ip -n sta addr add 2001:db8:77::2/64 dev $d nodad
+ip -n sta -6 route replace default via 2001:db8:77::1; ip -n sta -6 neigh replace 2001:db8:77::1 lladdr $(cat /sys/class/net/` + iface + `/address) dev $d`)
+	six := func() string { b, _ := do("sta", "tcp [2001:db8:99::1]:80").Output(); return string(b) }
+	if got := six(); got != "no" {
+		t.Errorf("IPv6: %q", got)
+	}
+	// Were it not for the setting of the network, the packet would pass.
+	sh("sysctl -qw net.ipv6.conf." + iface + ".disable_ipv6=0; ip addr add 2001:db8:77::1/64 dev " + iface + " nodad; sleep 1")
+	if got := six(); got != "vpn 2001:db8:77::2" {
+		t.Errorf("the test of IPv6 proves nothing: %q", got)
+	}
+	sh("sysctl -qw net.ipv6.conf." + iface + ".disable_ipv6=1 net.ipv6.conf.all.forwarding=0")
 	sh("ip link del tun0")
 	check("the VPN has dropped", "no")
 	if b, _ := os.ReadFile("/proc/sys/net/ipv4/ip_forward"); string(b) != "1\n" {
