@@ -11,7 +11,7 @@ main() {
   say() { printf '%s\n' "$*"; }
   fail() { say "$*" >&2; exit 1; }
 
-  [ "$(uname -s)" = Linux ] || fail "This script is for Linux. For Windows see $site"
+  [ "$(uname -s)" = Linux ] || fail "This script is for Linux. For Windows see https://netmost.github.io"
   case $(uname -m) in
     x86_64 | amd64) ;;
     *) fail "There is a package only for 64-bit Intel and AMD computers. The version without a window also runs on ARM: $releases" ;;

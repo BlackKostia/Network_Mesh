@@ -1,6 +1,6 @@
 # Changes
 
-## Next version
+## 0.29.0
 
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
 - "Devices": a second router and other devices whose address was typed in by hand are no longer marked "The router does not see it" while they are in the network
@@ -21,14 +21,14 @@
 - The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
 - Switches and question marks are easier to hit, and devices that are off are easier to read in the list
 - Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
+- “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
+- The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
 - Linux Mint: the icon by the clock does not become empty after the size of the panel changes
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
-- “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
-- The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
 - Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
 
 ## 0.28.0

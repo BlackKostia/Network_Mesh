@@ -59,7 +59,7 @@
       <tr><th>macOS 13 or later</th><td>Open the downloaded file. The first time, macOS stops it. Go to “System Settings”, “Privacy &amp; Security”, press “Open Anyway” at the bottom and enter your password. When the system asks about devices on your local network, allow it.</td></tr>
       <tr><th>Android 8 or later</th><td>Open the page on the phone, download the file and open it. The app is not in Google Play, so Android asks whether your browser may install apps. Then see <a href="#phone">“Android phone”</a>.</td></tr>
     </table>
-    <p class="care">Download the program only from this site or from <a href="https://REPO/releases/latest">BlackKostia/APP_NAME on GitHub</a>.</p>
+    <p class="care">Download the program only from this site or from <a href="https://REPO/releases/latest">BlackKostia/Network_Mesh on GitHub</a>.</p>
   </section>
 
   <section id="start">
@@ -348,9 +348,9 @@
           <li>Choose <b>“Send a file”</b> and pick one or more files.</li>
         </ol>
         <p class="result"><b>What you should see.</b> The file appears in the downloads folder of the device. The page “Devices”, tab “Files”, shows how it is going.</p>
-        <p>This works between your devices in Tailscale or Headscale. On the phone, the usual Tailscale app is enough.</p>
+        <p>The button <b>“Send to a device”</b> on the tab “Files” does the same. This works between your devices in Tailscale or Headscale. On the phone, the usual Tailscale app is enough.</p>
       </div>
-      <img src="../img/manual/menu.en.webp" width="1000" height="1032" loading="lazy" alt="The menu of the device my-phone, the second item is “Send a file”">
+      <img src="../img/manual/menu.en.webp" width="1000" height="1032" loading="lazy" alt="The menu of the device my-phone, the third item is “Send a file”">
     </div>
     <div class="part">
       <div>
@@ -425,7 +425,7 @@
         </ol>
         <p>Many models of TP-Link, Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys and UniFi will do. Most routers that internet providers hand out do not work with it yet. “Trial support” means that this make has not been checked on a real router yet, or hardly. <a href="../routers/">The full list of models, and what to do if yours is missing</a>.</p>
       </div>
-      <img src="../img/manual/router-add.en.webp" width="1000" height="920" loading="lazy" alt="The window “Add a router”: TP-Link was found, with a field for the password of the router">
+      <img src="../img/manual/router-add.en.webp" width="1000" height="1028" loading="lazy" alt="The window “Add a router”: TP-Link was found, with a field for the password of the router">
     </div>
     <div class="part">
       <div>
@@ -538,7 +538,7 @@
     </ol>
     <p>The backup has the names and addresses of your networks in it, so do not put it where everybody can see it.</p>
     <h3>Remove</h3>
-    <p>Windows: “Settings”, “Apps”. Linux: <code>sudo apt remove network-mesh</code>, on Fedora <code>sudo dnf remove network-mesh</code>. Mac: run <code>sh /Applications/APP_NAME.app/Contents/Resources/uninstall.sh</code> in a terminal. Android: like any app. On a computer the settings stay, so everything is in place if you install the program again.</p>
+    <p>Windows: “Settings”, “Apps”. Linux: <code>sudo apt remove network-mesh</code>, on Fedora <code>sudo dnf remove network-mesh</code>. Mac: run <code>sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh</code> in a terminal. Android: like any app. On a computer the settings stay, so everything is in place if you install the program again.</p>
   </section>
 
   <section id="more">
@@ -554,7 +554,7 @@
 </main>
 
 <footer><div class="wrap">
-  <p>This manual describes version 0.28.0. The networks, devices and addresses in the pictures are invented.</p>
+  <p>This manual describes version VERSION. The networks, devices and addresses in the pictures are invented.</p>
   <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a><br>Additional ideas and help with development: Oleksandr Syzko</p>
   <p>An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. WireGuard is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too.</p>
   <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
