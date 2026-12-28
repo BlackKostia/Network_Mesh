@@ -2,7 +2,7 @@
 
 [Українською](DESIGN.uk.md) · [About the program](README.md)
 
-This tells how the program is built and what experienced users should know. The [manual](https://blackkostia.github.io/Network_Mesh/manual/) tells how to use it.
+This tells how the program is built and what experienced users should know. The [manual](https://netmost.github.io/manual/) tells how to use it.
 
 ## Installation: details
 

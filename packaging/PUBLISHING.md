@@ -6,7 +6,7 @@
 
 1. **The signing key.** Run `packaging/repo/new-key.sh` on your own computer and follow what it prints: the key goes into the secret `SIGNING_KEY` of this repository, and a copy into a safe place.
 2. **GitHub Pages.** [Settings → Pages](https://github.com/BlackKostia/Network_Mesh/settings/pages), “Source”: **GitHub Actions**.
-3. **The site.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → “Run workflow”. A minute later it is at https://blackkostia.github.io/Network_Mesh/
+3. **The site.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → “Run workflow”. A minute later the package repositories are at https://blackkostia.github.io/Network_Mesh/. The pages themselves are at https://netmost.github.io/: [its own Site](https://github.com/netmost/netmost.github.io/actions/workflows/site.yml) publishes them within an hour after a release, or at once with “Run workflow”.
 
 4. **Updates.** The workflow Release signs every version with the same `SIGNING_KEY`. Its public part stands in `trusted` in `internal/update/sign.go`, and installed copies take only what it has signed. `go run ./packaging/sign/release public network-mesh.asc` turns the public key of the repositories into that line. The Android app is signed with it too. So the secret must not be exchanged for another key: installed copies would refuse the next version, and the release stops before that.
 
