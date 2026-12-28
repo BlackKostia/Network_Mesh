@@ -8,7 +8,9 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"os/exec"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -118,17 +120,28 @@ func (m *Manager) nameOfNet(id string) string {
 	return name
 }
 
+var errNoPing = errors.New("the program ping is not installed")
+
 // ping asks a device for a sign of life with the system's own program, which
 // needs no rights.
 func (s system) ping(ctx context.Context, ip netip.Addr) (float64, error) {
 	if !s.ready() {
 		return 0, ErrOffline
 	}
+	if _, err := exec.LookPath("ping"); err != nil && runtime.GOOS == "linux" { // a small system may lack it
+		return 0, errNoPing
+	}
 	text := pingOutput(ctx, s, ip)
 	if ms, ok := parsePing(text); ok {
 		return ms, nil
 	}
 	return 0, errors.New("no answer")
+}
+
+// PingThrough asks a device for a sign of life through an adapter.
+func PingThrough(ctx context.Context, iface string, ip netip.Addr) error {
+	_, err := system{iface: iface}.ping(ctx, ip)
+	return err
 }
 
 var pingRE = regexp.MustCompile(`[=<]\s?(\d+(?:[.,]\d+)?)\s?\D{0,8}(?:\s*TTL=|\s*$)`)
@@ -173,7 +186,7 @@ func (d *diagnosis) through(ctx context.Context, m *Manager, id, host string, po
 	case err == nil:
 		d.add("path", "ok", "direct", fmt.Sprintf("%.1f", ms))
 	case port == 0:
-		return d.add("path", "warn", "silent", "")
+		return d.add("path", "warn", map[bool]string{false: "silent", true: "noping"}[errors.Is(err, errNoPing)], "")
 	}
 	if port == 0 {
 		return true
@@ -226,6 +239,9 @@ func usesVPNs(c config.Config) bool {
 	}
 	for _, d := range c.Devices {
 		ids = append(ids, d.Net)
+	}
+	for _, w := range c.Watches {
+		ids = append(ids, w.Net)
 	}
 	for _, v := range c.Invites {
 		ids = append(ids, v.Net, v.Via)

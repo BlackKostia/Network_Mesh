@@ -161,6 +161,15 @@ const MANUAL = {
         { warn: "Якщо короткому імені відповідає і пристрій у вашій домашній мережі, користуйтеся повним іменем." },
         { go: "access" },
       ]],
+      ["watch", "Коли VPN обривається", "Сповіщення, повернення й перевірка потрібного", [
+        "Доки Network_Mesh працює, хоча б у значку біля годинника, програма стежить за вашими VPN. Якщо якийсь обірветься довше ніж на кілька секунд, вона скаже про це, а якщо він приніс вам увесь інтернет, то й про те, що тепер сайти відкриваються без нього.",
+        "**Повертати після обриву.** Програма сама вмикає VPN знову: одразу, а якщо не вийшло, то дедалі рідше, але не рідше ніж раз на п'ять хвилин. Після сну комп'ютера чи зникнення Wi-Fi вона чекає, доки з'явиться мережа. Те, що ви вимкнули самі, лишається вимкненим. Змінити це можна на сторінці мережі.",
+        "**Сервер не відповідає.** VPN може бути ввімкнений, а його сервер уже ні. Програма помічає це приблизно за дві хвилини. Сама вона тоді нічого не вимикає, щоб інтернет не пішов напряму. Кнопка **Підключити заново** на сторінці мережі робить це, коли вирішите ви.",
+        "**Що має відкриватися.** Додайте на сторінці мережі сайт або пристрій, який вам важливий: фотоальбом удома, принтер, сайт роботи. Програма перевіряє його щоразу, коли мережа підключилася, а потім кожні п'ять хвилин, і скаже, якщо він перестав відкриватися і чому.",
+        { list: ["У Windows програма повертає мережі WireGuard і ZeroTier, якщо система не питає дозволу щоразу. Мережі OpenVPN, додані в програмі, повертаються самі.", "У Linux програма повертає мережі, які тримає NetworkManager. Якщо пароль не збережено, вона попросить увійти.", "На Mac про обрив VPN програма лише повідомляє: система не каже, чи ви вимкнули його самі."] },
+        { tip: "Щоб під час обриву ніщо не виходило в інтернет напряму, увімкніть **Без VPN немає інтернету** на сторінці **Програми й сайти**. На Mac цього поки немає." },
+        { go: "networks" },
+      ]],
       ["lock", "Закрити інтернет, коли VPN вимкнено", "Захист усього комп'ютера від обриву VPN", [
         "Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет напряму. З увімкненим захистом **Без VPN немає інтернету** цього не станеться.",
         ["Під'єднайте VPN і перевірте, що сайти відкриваються.", "Відкрийте **Програми й сайти** і ввімкніть **Без VPN немає інтернету**.", "Виберіть, через які VPN можна виходити, і підтвердьте пароль адміністратора."],
@@ -656,6 +665,15 @@ const MANUAL = {
         "**An antivirus or another VPN blocks names.** On Windows the program first sets them up again by itself, and then writes the names that it knows into the hosts file of the system. If the antivirus does not allow that either, it has to allow Network_Mesh: find the list of trusted programs or exceptions in its settings and add network-mesh.exe. Only you do this, the program does not get around protection.",
         { warn: "If a device in your home network has the same short name, use the full name." },
         { go: "access" },
+      ]],
+      ["watch", "When a VPN breaks off", "Notifications, return, and checks of what you need", [
+        "While Network_Mesh runs, at least as the icon by the clock, it watches your VPNs. If one breaks off for more than a few seconds, the program tells you, and if it had brought you the whole internet, also that sites now open without it.",
+        "**Bring back after a break.** The program turns the VPN on again by itself: at once, and if that fails, more and more rarely, but at least every five minutes. After the computer was asleep or the Wi-Fi was gone, it waits for the network. What you have turned off yourself stays off. You can change this on the page of the network.",
+        "**The server does not answer.** A VPN can be on while its server is not. The program notices that within about two minutes. It then turns nothing off by itself, so that the internet does not go directly. The button **Connect anew** on the page of the network does it when you decide so.",
+        "**What has to open.** On the page of a network, add a site or device that matters to you: the photos at home, a printer, the site of your work. The program checks it each time the network has connected, and then every five minutes, and tells you if it stops opening, and why.",
+        { list: ["On Windows the program brings back WireGuard and ZeroTier networks, unless the system asks for permission each time. OpenVPN networks that were added in the program come back by themselves.", "On Linux the program brings back the networks that NetworkManager holds. If the password is not saved, it asks you to sign in.", "On a Mac the program only tells you that a VPN broke off: the system does not say whether you turned it off yourself."] },
+        { tip: "To let nothing out directly during a break, turn on **No internet without a VPN** on the page **Apps and sites**. A Mac does not have this yet." },
+        { go: "networks" },
       ]],
       ["lock", "Close the internet while the VPN is off", "Protection of the whole computer when a VPN drops", [
         "When a VPN drops, a computer usually goes on directly without a word. With **No internet without a VPN** turned on, this does not happen.",

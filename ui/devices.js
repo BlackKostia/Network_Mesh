@@ -191,6 +191,7 @@ function deviceMenu(d) {
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
     !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
     [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
+    state.watches && [t("wt_menu"), t("wt_menu_t"), () => watchForm(null, { net: side, host: d.host, name: d.name })],
     [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
     !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],

@@ -38,8 +38,9 @@ func (w *window) findVPNs() {
 func (w *window) watchVPNs() {
 	for {
 		w.findVPNs()
+		w.look(*w.vpns.Load())
 		pause := 5 * time.Second
-		if slices.ContainsFunc(w.vpns.Load().VPNs, func(v vpn.VPN) bool { return v.Wait != "" }) {
+		if slices.ContainsFunc(w.vpns.Load().VPNs, func(v vpn.VPN) bool { return v.Wait != "" }) || w.care.guard.Returning() {
 			pause = time.Second
 		}
 		time.Sleep(pause)
@@ -57,25 +58,25 @@ func declined(err error) error {
 }
 
 func (w *window) setVPN(id string, on bool) error {
-	err := vpn.Set(w.target.Exe, id, on)
+	err := w.byUser(id, on, func() error { return vpn.Set(w.target.Exe, id, on) })
 	w.findVPNs()
 	return declined(err)
 }
 
 func (w *window) onlyVPN(id string, on bool) error {
-	err := vpn.SetOnly(w.target.Exe, id, on)
+	err := w.byUser(id, true, func() error { return vpn.SetOnly(w.target.Exe, id, on) })
 	w.findVPNs()
 	return declined(err)
 }
 
 func (w *window) aloneVPN(id string) error {
-	err := vpn.EndTwin(w.target.Exe, id)
+	err := w.byUser(id, true, func() error { return vpn.EndTwin(w.target.Exe, id) })
 	w.findVPNs()
 	return declined(err)
 }
 
 func (w *window) answerVPN(id string, a ovpn.Answer) error {
-	err := vpn.Answer(id, a)
+	err := w.byUser(id, true, func() error { return vpn.Answer(id, a) })
 	w.findVPNs()
 	return err
 }
@@ -141,7 +142,7 @@ func (w *window) importFile(path string) (string, error) {
 func (w *window) provideVPN(kind string) error {
 	w.provides.Lock()
 	defer w.provides.Unlock()
-	err := vpn.Provide(w.target.Exe, kind)
+	err := w.byUser("", true, func() error { return vpn.Provide(w.target.Exe, kind) })
 	w.findVPNs()
 	return declined(err)
 }
@@ -151,7 +152,7 @@ var vpnNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
 
 // removeVPN deletes a connection and what leads through it.
 func (w *window) removeVPN(id string) error {
-	if err := vpn.Remove(id); err != nil {
+	if err := w.byUser(id, false, func() error { return vpn.Remove(id) }); err != nil {
 		return declined(err)
 	}
 	w.findVPNs()
@@ -180,7 +181,7 @@ func (w *window) applyMode(id string) error {
 				if v.Fixed || v.On == on || slices.Contains(m.VPNs, v.ID) != on || errors.Is(failed, elevate.ErrDeclined) {
 					continue
 				}
-				if err := vpn.Set(w.target.Exe, v.ID, on); err != nil {
+				if err := w.byUser(v.ID, on, func() error { return vpn.Set(w.target.Exe, v.ID, on) }); err != nil {
 					failed = err
 				}
 			}
@@ -232,7 +233,7 @@ func vpnSecrets(id string) (vpn.Keys, error) {
 }
 
 func (w *window) saveVPN(s vpn.Settings) error {
-	err := vpn.Save(s)
+	err := w.byUser(s.ID, true, func() error { return vpn.Save(s) })
 	w.findVPNs()
 	return declined(err)
 }
@@ -242,7 +243,7 @@ func (w *window) confirmVPN(id string, keep bool) error {
 		vpn.Keep(id)
 		return nil
 	}
-	err := vpn.Undo(id)
+	err := w.byUser(id, true, func() error { return vpn.Undo(id) })
 	w.findVPNs()
 	return declined(err)
 }

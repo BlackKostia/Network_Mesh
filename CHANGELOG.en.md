@@ -1,5 +1,12 @@
 # Changes
 
+## Next version
+
+- The program tells you when any VPN breaks off, not only Tailscale: WireGuard, OpenVPN, ZeroTier or NetBird. If the whole internet went through it, you also hear that the internet now goes without it
+- Windows and Linux: a VPN that broke off comes back by itself, also after the computer was asleep or the Wi-Fi was gone. What you have turned off yourself stays off. You can turn this off on the page of the network
+- You can see when a VPN is on but its server has stopped answering
+- “What has to open” on the page of a network: add a site or device that matters to you, and the program checks by itself whether it opens, and tells you if it stops
+
 ## 0.27.0
 
 - A dark theme, a light one, or the same as the system: "Settings", "Appearance". The frame of the window changes together with the pages
