@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
-      - run: sudo apt-get update -q && sudo apt-get install -yq network-manager dnsmasq-base wpasupplicant iw busybox-static xxd "linux-modules-extra-$(uname -r)"
+      - run: sudo apt-get update -q && sudo apt-get install -yq network-manager dnsmasq-base wpasupplicant iw busybox-static xxd; sudo apt-get install -yq "linux-modules-extra-$(uname -r)" || apt-cache search linux-modules-extra | grep azure | tail -5
       - run: sudo bash lab/wifi.sh
       - name: Test
         run: |
