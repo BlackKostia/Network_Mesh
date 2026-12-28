@@ -15,7 +15,7 @@ cd "$(dirname "$0")"
 version=${2:-$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)}
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
-find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g; s/\"softwareVersion\": \"VERSION\"/\"softwareVersion\": \"$version\"/" {} +
+find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g; s/\"softwareVersion\": \"VERSION\"/\"softwareVersion\": \"$version\"/; s/\(version\|версію\) VERSION/\1 $version/" {} +
 find "$out" \( -name index.html -o -name llms.txt -o -name robots.txt \) -exec sed -i "s|https://SITE|$address|g; s|https://REPO|$repo|g; s/APP_NAME/$name/g" {} +
 # The map for search engines names every page by its own canonical address.
 {

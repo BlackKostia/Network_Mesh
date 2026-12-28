@@ -36,4 +36,4 @@ AmneziaWG is not planned: see [ORIGIN.md](../ORIGIN.md).
 
 ## Not done yet
 
-- OpenVPN with TAP, a proxy or PKCS#12 keys, ZeroTier with browser sign-in.
+- OpenVPN with TAP, a proxy, PKCS#12 keys, a key with a password or a one-time code, ZeroTier with browser sign-in.
