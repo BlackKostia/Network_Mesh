@@ -16,6 +16,7 @@
 <link rel="alternate" hreflang="en" href="https://SITE/">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../home.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -57,6 +58,7 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-pc" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M5 5h14v10H5zM2 19h20"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 2.5h10v19H7zM11 18.5h2"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15.5 9h.1"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2.5h8l4 4v15H6zM14 2.5v4h4M9 12h6M9 16h6"/></symbol><symbol id="i-game" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.5 7l-1 2.5a2.2 2.2 0 0 1-3.8.5L15 15H9l-1.700 2a2.2 2.2 0 0 1-3.800-.5L2.500 14A5 5 0 0 1 7 7zM8 9.500v3M6.500 11h3M16 11h.1"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 7l9 6 9-6"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 12l2 2 4-4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500L21 21"/></symbol><symbol id="i-router" viewBox="0 0 24 24"><path d="M3 13h18v6H3zM7 13V5M17 13V5M7 16h.1M10.500 16h.1"/></symbol><symbol id="i-person" viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0"/></symbol><symbol id="i-net" viewBox="0 0 24 24"><path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="M3 6h18v11H3zM8 21h8M8 2l4 4 4-4"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6"/></symbol></svg>
 <div class="top"><div class="wrap">
   <header>
     <a class="brand" href="./"><img src="../icon.svg" alt="" width="32" height="32"><img src="../name.svg" alt="APP_NAME" width="126" height="23"></a>
@@ -65,108 +67,105 @@
     <a href="https://REPO">GitHub</a>
     <a href="../" lang="en" hreflang="en">English</a>
   </header>
-  <h1>Усі ваші мережі в одному вікні</h1>
-  <p class="lead">Будьте одночасно в мережах дому, роботи й друзів. Відкривайте свої пристрої, надсилайте файли й діліться тим, чим захочете. Працює з Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier і NetBird.</p>
-  <div class="start">
-    <a class="button" href="#install">Встановити</a>
-    <a class="button plain" href="../try/?lang=uk">Спробувати в браузері</a>
+  <div class="hero">
+    <div>
+      <h1>Усі ваші мережі в одному вікні</h1>
+      <p class="lead">Будьте одночасно в мережах дому, роботи й друзів. Відкривайте свої пристрої, надсилайте файли й діліться тим, чим захочете. Працює з Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier і NetBird.</p>
+      <div class="start">
+        <a class="button" id="get" href="#install">Встановити</a>
+        <a class="button plain" href="#try">Спробувати в браузері</a>
+      </div>
+      <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
+    </div>
+    <div class="nets">
+      <h2>Увімкніть мережі й натисніть пристрій</h2>
+      <div class="heads"><span>Ваш комп'ютер</span><span>Пристрої в мережах</span></div>
+      <div class="net home">
+        <label><b>Дім</b><small>WireGuard</small><input class="switch" type="checkbox" role="switch" id="net-home" autocomplete="off" checked></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-photo"/></svg><span>Фото</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pc"/></svg><span>Домашній ПК</span></button></li></ul>
+      </div>
+      <div class="net work">
+        <label><b>Робота</b><small>OpenVPN</small><input class="switch" type="checkbox" role="switch" id="net-work" autocomplete="off" checked></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span>Принтер</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg><span>Документи</span></button></li></ul>
+      </div>
+      <div class="net friends">
+        <label><b>Друзі</b><small>Tailscale</small><input class="switch" type="checkbox" role="switch" id="net-friends" autocomplete="off"></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-game"/></svg><span>Гра</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-film"/></svg><span>Фільми</span></button></li></ul>
+      </div>
+      <p class="say" aria-live="polite">Працюють дві мережі одночасно. Увімкніть третю: перші дві не вимкнуться.</p>
+    </div>
   </div>
-  <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
-  <video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 80 секунд, без звуку"></video>
 </div></div>
 
 <main class="wrap">
-  <section>
-    <div class="show turned">
-      <div class="side">
-        <h2>Один список для всіх мереж</h2>
-        <p>Дім, робота, друзі: кожна мережа вмикається одним перемикачем, і ввімкненими можна тримати скільки завгодно. Неважливо, якою програмою їх створено. Можна мати, наприклад, <a href="several-tailscale/">кілька облікових записів Tailscale одночасно</a>.</p>
-        <ul>
-          <li>Видно, які мережі працюють і з якою швидкістю.</li>
-          <li>Видно пристрої кожної мережі.</li>
-          <li>Видно, які з них увімкнуться самі після перезавантаження.</li>
-          <li>Видно, що через неї йде: мости, сайти й програми.</li>
-        </ul>
-      </div>
-      <img src="../img/networks.uk.webp" width="2200" height="1380" loading="lazy" alt="Список мереж п'яти видів і подробиці мережі WireGuard «Офіс»">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Усі пристрої в одному місці</h2>
-        <p>Домашній комп'ютер, принтер на роботі, ігровий сервер друзів: усі пристрої стоять в одному списку, і відкриваєте ви їх за іменем.</p>
-        <p>«Знайти поруч» шукає у вашому Wi-Fi телефони, телевізори, принтери й камери та каже, що це за пристрій.</p>
-      </div>
-      <img src="../img/devices.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв із кількох мереж з адресами та станом з'єднання">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>Надішліть файл без хмари</h2>
-        <p>Фото чи фільм ідуть із комп'ютера напряму на ваш телефон або інший комп'ютер у вашій мережі Tailscale чи Headscale.</p>
-        <p>Для решти людей зробіть посилання або QR-код. Файл віддає ваш комп'ютер, на чужих серверах він не лежить.</p>
-      </div>
-      <img src="../img/files.uk.webp" width="2200" height="1380" loading="lazy" alt="Файли: відео надсилається на телефон, фото вже на домашньому комп'ютері, а рецепт отримано з телефона">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Поділіться чимось одним, а не всією мережею</h2>
-        <p>Міст дає людям з однієї мережі доступ до чогось в іншій, через ваш комп'ютер. Наприклад, друзі відкриють фільми у вас удома, і більше нічого.</p>
-        <ul>
-          <li>Ви вибираєте, що відкрити й кому.</li>
-          <li>Доступ можна дати лише на кілька годин.</li>
-          <li>Видно, хто заходив і кому відмовлено.</li>
-        </ul>
-      </div>
-      <img src="../img/map.uk.webp" width="2600" height="1660" loading="lazy" alt="Карта мостів: угорі дев'ять мереж різних видів, посередині цей комп'ютер із двома мостами, внизу Docker і Wi-Fi">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>Одна програма через VPN, решта як завжди</h2>
-        <p>Виберіть програму й мережу. Наприклад, робоча пошта йде через робочий VPN, гра через інший, а все інше на комп'ютері працює як раніше. Дивіться, як увімкнути <a href="several-vpns/">два VPN одночасно</a>.</p>
-        <p>Якщо VPN обірвався, програма лишиться без зв'язку, а не піде напряму. Так працює у Linux і Windows, крім програм із Microsoft Store та більшості snap. На Mac це діє для браузерів, крім Safari.</p>
-      </div>
-      <img src="../img/program.uk.webp" width="2200" height="1380" loading="lazy" alt="Додавання програми: вибрано Firefox, а нижче картка кожної мережі каже, що через неї піде">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Без VPN немає інтернету</h2>
-        <p>Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет без нього. З цим захистом інтернет є лише через VPN, який ви вибрали. Він діє й після перезавантаження та коли APP_NAME закрито.</p>
-        <p>Принтер і телевізор удома лишаються доступними. Щоб увійти у Wi-Fi готелю, інтернет можна відкрити на 10 хвилин. Для Windows і Linux, з WireGuard та OpenVPN.</p>
-      </div>
-      <img src="../img/lock.uk.webp" width="2200" height="1380" loading="lazy" alt="Захист увімкнено, а VPN вимкнено: інтернет закрито, є кнопки «Під'єднати VPN» і «Відкрити інтернет на 10 хвилин»">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>Щось не відкривається? Спитайте чому</h2>
-        <p>Впишіть, що не відкривається: сайт, пристрій або адресу. Програма пройде весь шлях крок за кроком, назве причину й покаже кнопку, яка допоможе, якщо така є.</p>
-      </div>
-      <img src="../img/why.uk.webp" width="2200" height="1380" loading="lazy" alt="Відповідь, чому не відкривається ноутбук: мережа працює, пристрій знайдено, але він вимкнений">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Ваш звичайний Tailscale у тому самому списку</h2>
-        <p>Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа та пристрої теж є тут, з позначкою «Системна». Один перемикач вмикає й вимикає її для всього комп'ютера.</p>
-        <p>Обліковий запис і налаштування лишаються в самій програмі Tailscale.</p>
-      </div>
-      <img src="../img/official.uk.webp" width="2200" height="1380" loading="lazy" alt="Мережа офіційної програми Tailscale з позначкою «Системна» поруч із мережами інших видів">
-    </div>
-  </section>
-
-  <section id="pause">
-    <div class="show turned">
-      <div class="side">
-        <h2>Вимкніть дітям інтернет на ніч</h2>
-        <p>Зробіть паузу телефону, приставці чи телевізору на годину, до ранку або щовечора за розкладом. На самих пристроях нічого не встановлюють: APP_NAME на вашому комп'ютері просить про це роутер.</p>
-        <ul>
-          <li>Один пристрій або вся група «Діти».</li>
-          <li>«Вимкнути інтернет…» є в меню кожного домашнього пристрою.</li>
-          <li>У списку видно, хто має інтернет, а хто ні.</li>
-          <li>Пароль роутера зберігається лише на вашому комп'ютері.</li>
-        </ul>
-      </div>
-      <img src="../img/pause.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв домашньої мережі Wi-Fi: два з них без інтернету, один до 07:00">
-    </div>
+  <section id="tasks">
+    <h2>Що ви хочете зробити?</h2>
+    <p class="hint">Виберіть справу й спробуйте на схемі. Пристрої тут вигадані, нічого справжнього не вмикається.</p>
+    <div class="tasks">
+      <article class="task" id="files" data-short="Надіслати фото" data-icon="photo">
+        <h3>Надіслати файл без хмари</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Фото чи фільм ідуть із комп'ютера на ваш телефон або інший комп'ютер у вашій мережі Tailscale чи Headscale.</p>
+          <p>Для гостя у вашому Wi-Fi або для інших мереж зробіть посилання чи QR-код. Файл віддає ваш комп'ютер, на чужих серверах він не лежить.</p>
+          <button class="goto" type="button" data-page="devices">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/files.uk.webp" width="2200" height="1380" loading="lazy" alt="Файли: відео надсилається на телефон, фото вже на домашньому комп'ютері, а рецепт отримано з телефона">
+      </article>
+      <article class="task" id="bridge" data-short="Поділитися з друзями" data-icon="film">
+        <h3>Поділитися чимось одним, а не всією мережею</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Міст дає людям з однієї мережі доступ до чогось в іншій, через ваш комп'ютер. Наприклад, друзі відкриють фільми у вас удома, і більше нічого.</p>
+          <ul><li>Ви вибираєте, що відкрити й кому.</li><li>Доступ можна дати лише на кілька годин.</li><li>Видно, хто заходив і кому відмовлено.</li></ul>
+          <button class="goto" type="button" data-page="bridges">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/map.uk.webp" width="2600" height="1660" loading="lazy" alt="Карта мостів: угорі дев'ять мереж різних видів, посередині цей комп'ютер із двома мостами, внизу Docker і Wi-Fi">
+      </article>
+      <article class="task" id="programs" data-short="Дати програмі свій VPN" data-icon="mail">
+        <h3>Кожна програма через свій VPN</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Виберіть програму й мережу, а все інше на комп'ютері працює як раніше. Дивіться, як увімкнути <a href="several-vpns/">два VPN одночасно</a>.</p>
+          <p>Якщо VPN обірвався, програма лишиться без зв'язку, а не піде напряму. Так працює у Linux і Windows, крім програм із Microsoft Store та більшості snap. На Mac це діє для браузерів, крім Safari.</p>
+          <button class="goto" type="button" data-page="access">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/program.uk.webp" width="2200" height="1380" loading="lazy" alt="Додавання програми: вибрано Firefox, а нижче картка кожної мережі каже, що через неї піде">
+      </article>
+      <article class="task" id="tv" data-short="VPN для телевізора" data-icon="tv">
+        <h3>VPN для телевізора чи приставки</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Телевізор чи приставка без програми VPN може користуватися VPN вашого комп'ютера з Windows або Linux. На сам телевізор нічого не встановлюють, а комп'ютер має бути ввімкнений.</p>
+          <p>Це нова можливість: її перевірено з іншими комп'ютерами на місці телевізора, але ще не на справжньому телевізорі. <a href="vpn-for-tv/">Як це зробити, крок за кроком</a>.</p>
+          <button class="goto" type="button" data-page="devices">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/manual/home.uk.webp" width="2200" height="1280" loading="lazy" alt="Вкладка «VPN для дому»: пристрій іде в інтернет через VPN комп'ютера">
+      </article>
+      <article class="task" id="lock" data-short="Не лишитися без VPN" data-icon="shield">
+        <h3>Без VPN немає інтернету</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет без нього. З цим захистом інтернет є лише через VPN, який ви вибрали. Він діє й після перезавантаження та коли APP_NAME закрито.</p>
+          <p>Принтер і телевізор удома лишаються доступними. Щоб увійти у Wi-Fi готелю, інтернет можна відкрити на 10 хвилин. Для Windows і Linux, з WireGuard та OpenVPN.</p>
+          <button class="goto" type="button" data-page="access">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/lock.uk.webp" width="2200" height="1380" loading="lazy" alt="Захист увімкнено, а VPN вимкнено: інтернет закрито, є кнопки «Під'єднати VPN» і «Відкрити інтернет на 10 хвилин»">
+      </article>
+      <article class="task" id="pause" data-short="Вимкнути дітям інтернет" data-icon="moon">
+        <h3>Вимкнути дітям інтернет на ніч</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Зробіть паузу телефону, приставці чи телевізору на годину, до ранку або щовечора за розкладом. На самих пристроях нічого не встановлюють: APP_NAME на вашому комп'ютері просить про це роутер.</p>
+          <ul><li>Один пристрій або вся група «Діти».</li><li>«Вимкнути інтернет…» є в меню кожного домашнього пристрою.</li><li>У списку видно, хто має інтернет, а хто ні.</li><li>Пароль роутера зберігається лише на вашому комп'ютері.</li></ul>
+          <button class="goto" type="button" data-page="devices">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/pause.uk.webp" width="2200" height="1380" loading="lazy" alt="Список пристроїв домашньої мережі Wi-Fi: два з них без інтернету, один до 07:00">
+        <details><summary>Як працює пауза і які роутери підходять</summary>
     <div class="how">
-      <h3>Як працює пауза</h3>
       <ol>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME на комп'ютері з натиснутою кнопкою"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>Ви вибираєте пристрій і час</h4><p>У «Пристроях» натисніть біля нього «Пауза…» або задайте розклад для групи.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="Стрілка від комп'ютера до роутера"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>Програма звертається до роутера</h4><p>Вона входить із паролем від сторінки налаштувань роутера.</p></li>
@@ -175,16 +174,43 @@
       <p><strong>Які роутери.</strong> TP-Link і Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys та UniFi. На справжній системі поки перевірено OpenWrt, а старіші TP-Link на справжніх прошивках у віртуальному роутері. На TL-WR845N пауза спрацювала й удома в людини. Решту випробувано на імітаціях, тому в програмі вони мають позначку «Пробна підтримка». Більшість роутерів, які видають провайдери, поки не підходять. Дивіться <a href="routers/">повний список моделей</a>.</p>
       <p><strong>Чого чекати.</strong> Лише OpenWrt і MikroTik закінчують паузу самі. З рештою комп'ютер має бути ввімкнений, коли пауза починається й закінчується. Мобільний інтернет роутер не вимикає, а деякі роутери разом з інтернетом закривають і домашню мережу, наприклад принтер. На MikroTik, ASUS, Netgear і Linksys спершу ввімкніть HTTPS у роутері, інакше його пароль іде домашньою мережею без шифрування. Багато старіших TP-Link шифрувати його не вміють.</p>
     </div>
+        </details>
+      </article>
+      <article class="task" id="why" data-short="Дізнатися, чому не працює" data-icon="search">
+        <h3>Щось не відкривається? Спитайте чому</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Впишіть, що не відкривається: сайт, пристрій або адресу. Програма пройде весь шлях крок за кроком, назве причину й покаже кнопку, яка допоможе, якщо така є.</p>
+          <button class="goto" type="button" data-page="check">Відкрити це в програмі</button>
+        </div>
+        <img class="shot" src="../img/why.uk.webp" width="2200" height="1380" loading="lazy" alt="Відповідь, чому не відкривається ноутбук: мережа працює, пристрій знайдено, але він вимкнений">
+      </article>
+    </div>
+  </section>
+
+  <section id="try">
+    <h2>Спробуйте саму програму</h2>
+    <p>Це справжнє вікно APP_NAME з вигаданими мережами. Натискайте що завгодно: на вашому комп'ютері нічого не зміниться.</p>
+    <div class="window">
+      <div class="screen"><img src="../img/networks.uk.webp" width="2200" height="1380" loading="lazy" alt="Список мереж п'яти видів і подробиці мережі WireGuard «Офіс»"><a class="button" href="../try/?lang=uk">Запустити</a></div>
+    </div>
+    <details class="film"><summary>Або подивіться відео, 80 секунд без звуку</summary><video controls muted playsinline preload="none" poster="../img/poster.uk.jpg" width="1920" height="1080" src="../img/demo.uk.mp4" aria-label="Демонстрація, 80 секунд, без звуку"></video></details>
   </section>
 
   <section>
     <h2>Що ще вміє програма</h2>
     <div class="more">
+      <div><h3>Один список для всіх мереж</h3><p>Видно, які мережі працюють, з якою швидкістю, що через них іде та які ввімкнуться самі після перезавантаження. Можна мати й <a href="several-tailscale/">кілька облікових записів Tailscale одночасно</a>.</p></div>
+      <div><h3>Усі пристрої за іменем</h3><p>Домашній комп'ютер, принтер на роботі, ігровий сервер друзів стоять в одному списку. «Знайти поруч» шукає у вашому Wi-Fi телефони, телевізори, принтери й камери.</p></div>
+      <div><h3>Ваш звичайний Tailscale</h3><p>Мережа й пристрої офіційної програми Tailscale теж є в списку, з позначкою «Системна». Обліковий запис лишається в самій програмі Tailscale.</p></div>
       <div><h3>Швидке вікно</h3><p>Клік по значку біля годинника показує ваші мережі й пристрої, якими ви користуєтеся найчастіше.</p></div>
       <div><h3>Запрошення</h3><p>Посилання або QR-код відкриває гостеві один сайт чи сервіс на кілька годин або днів. Гість нічого не встановлює.</p></div>
       <div><h3>Режими</h3><p>Одним натисканням вмикають потрібні зараз мережі й мости, а решту вимикають.</p></div>
       <div><h3>Ваш комп'ютер здалеку</h3><p>Робочий стіл іншого комп'ютера відкривається просто зі списку пристроїв. У Windows Pro програма допоможе й дозволити такий доступ.</p></div>
       <div><h3>Запасні шляхи</h3><p>Якщо мережа не відповідає, з'єднання з пристроєм ідуть через іншу, а потім повертаються.</p></div>
+      <div><h3>VPN, які повертаються</h3><p>Якщо VPN обірвався, програма скаже про це, а у Windows і Linux сама ввімкне його знову. Те, що ви вимкнули самі, лишиться вимкненим.</p></div>
+      <div><h3>Нагляд за важливим</h3><p>Додайте сайт або пристрій у «Що має відкриватися». Програма перевірятиме його й скаже, якщо він перестане відкриватися.</p></div>
+      <div><h3>Світла й темна тема</h3><p>Вікно має світлу або темну тему чи таку, як у системі. Програма говорить українською й англійською.</p></div>
       <div><h3>Кілька комп'ютерів</h3><p>Мережами й мостами на інших ваших комп'ютерах можна керувати з того самого вікна, якщо вони це дозволили.</p></div>
       <div><h3>Статистика</h3><p>Швидкість і трафік від останніх 5 хвилин до 30 днів. Історія лишається на вашому комп'ютері.</p></div>
       <div><h3>Параметри VPN</h3><p>Мережі WireGuard, OpenVPN, ZeroTier і NetBird додаються в тому самому вікні у Linux і Windows. Ключі WireGuard програма створює сама. Там змінюються й усі параметри WireGuard та OpenVPN. Якщо для мережі бракує програми, APP_NAME запропонує її встановити.</p></div>
@@ -260,5 +286,6 @@
   <p><small>Програми російського походження не підтримуються: <a href="https://REPO/blob/main/ORIGIN.uk.md">список із джерелами</a>.</small></p>
 </div></footer>
 <script src="../copy.js"></script>
+<script src="../home.js"></script>
 </body>
 </html>

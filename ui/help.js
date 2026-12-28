@@ -196,6 +196,21 @@ const MANUAL = {
       ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
         "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа.",
         ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN, потім **Вписати в самому пристрої**, і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
+        "**Чи можна автоматично?** На сторінці **Пристрої** відкрийте меню **⋯** біля пристрою й виберіть **Через цей комп'ютер…**. Програма скаже, чи впорається роутер сам, а якщо ні, то чому і які є інші способи.",
+        "**Який роутер що вміє**",
+        { names: [
+          ["OpenWrt", "Автоматично, для вибраних пристроїв. Або тримає VPN сам. Перевірено у віртуальному комп'ютері, ще не на самому роутері й не з апаратним прискоренням (Hardware flow offloading): якщо воно ввімкнене, вимкніть його."],
+          ["TP-Link TL-WR740N, 840N, 841N, 845N, Archer C20, C50", "Автоматично не можна: шлях в інтернет у них один на весь дім."],
+          ["MikroTik", "Система роутера це дозволяє, але програма ще не вміє."],
+          ["Решта марок", "Автоматично не можна: надійного способу ми ще не знаємо."],
+          ["Будь-який роутер", "Вписати числа в пристрої або під'єднати його до Wi-Fi комп'ютера з Linux."]], plain: true },
+        "**Коли комп'ютер вимкнено**",
+        { names: [
+          ["Числа в пристрої", "Пристрій без інтернету, доки не виберете на ньому «Автоматично»."],
+          ["Через роутер", "Програма перед цим повертає роутер, як було. Якщо комп'ютер завис, пристрій чекає без інтернету."],
+          ["Wi-Fi від комп'ютера", "Цієї мережі немає. Під'єднайте пристрій до звичайного Wi-Fi."],
+          ["VPN у роутері", "Усе працює далі."]], plain: true },
+        "**Пауза інтернету.** Її робить роутер. На пристрій, у який вписано числа або який під'єднано до Wi-Fi комп'ютера, пауза не подіє.",
         { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Netmost можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
         "**Через роутер.** З роутером на OpenWrt числа не потрібні: виберіть **Через роутер і цей комп'ютер** і позначте пристрої. Комп'ютер має працювати завжди. Коли він вимикається або засинає, програма повертає роутер, як було, і пристрої йдуть напряму, без VPN.",
         "**VPN у самому роутері.** Роутер з OpenWrt може під'єднатися до VPN сам, з файлу WireGuard (.conf) від вашого VPN-сервісу. Тоді комп'ютер можна вимкнути. Візьміть для роутера окремий файл, не той, що на комп'ютері.",
@@ -377,7 +392,7 @@ const MANUAL = {
         { go: "bridges" },
       ]],
       ["files", "Надіслати файл", "Напряму на пристрій або посиланням", [
-        ["Відкрийте **Пристрої**, меню **⋯** біля потрібного, і натисніть **Надіслати файл**.", "Виберіть один або кілька файлів.", "На вкладці **Файли** видно, як ідуть справи."],
+        ["Відкрийте **Пристрої**, меню **⋯** біля потрібного, і натисніть **Надіслати файл**.", "Виберіть один або кілька файлів.", "На вкладці **Файли** видно, як ідуть справи. Там само є кнопка **Надіслати на пристрій**."],
         { names: [["Tailscale, Headscale", "Файл іде напряму на ваш пристрій: телефон, комп'ютер чи сервер, навіть якщо там лише офіційна програма Tailscale. У мережі має бути дозволено Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "Програма створить посилання й QR-код. Файл завантажують у браузері, нічого не встановлюючи."]] },
         "Файли для вас з'являються в теці завантажень. Іншу теку можна вибрати на вкладці **Файли**, там само прийом файлів вимикається.",
         "Файл за посиланням віддає ваш комп'ютер, тому програма має працювати. Копія для посилання зникає, коли закінчиться його час.",
@@ -749,6 +764,21 @@ const MANUAL = {
       ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
         "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once.",
         ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN, then **Type it into the device**, and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
+        "**Can it be automatic?** On the page **Devices** open the menu **⋯** next to the device and choose **Through this computer…**. The program says whether the router can do it by itself, and if not, why and which other ways there are.",
+        "**What each router can do**",
+        { names: [
+          ["OpenWrt", "Automatically, for the devices you choose. Or it keeps the VPN itself. Checked in a virtual computer, not on a router itself yet, and not with Hardware flow offloading: if that is on, turn it off."],
+          ["TP-Link TL-WR740N, 840N, 841N, 845N, Archer C20, C50", "Not automatically: they have one way to the internet for the whole home."],
+          ["MikroTik", "The system of the router allows it, but the program can't do it yet."],
+          ["The other makes", "Not automatically: we do not know a reliable way yet."],
+          ["Any router", "Type the numbers into the device, or connect it to the Wi-Fi of a computer with Linux."]], plain: true },
+        "**While the computer is off**",
+        { names: [
+          ["Numbers in the device", "The device has no internet until you choose “Automatic” on it."],
+          ["Through the router", "Before that the program puts the router back as it was. If the computer freezes, the device waits without internet."],
+          ["Wi-Fi from the computer", "This network is gone. Connect the device to the usual Wi-Fi."],
+          ["VPN in the router", "Everything goes on working."]], plain: true },
+        "**Pauses of the internet.** It is the router that makes them. A pause does not act on a device with typed numbers, or on one that is on the Wi-Fi of the computer.",
         { list: ["The computer has to be on and awake while you use the device. The window of Netmost may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
         "**Through the router.** With a router that runs OpenWrt you need no numbers: choose **Through the router and this computer** and tick the devices. The computer has to be on all the time. When it shuts down or goes to sleep, the program puts the router back as it was, and the devices go directly, without the VPN.",
         "**VPN in the router itself.** A router with OpenWrt can connect to the VPN by itself, with a WireGuard file (.conf) from your VPN service. Then the computer can be off. Take a separate file for the router, not the one on the computer.",
@@ -930,7 +960,7 @@ const MANUAL = {
         { go: "bridges" },
       ]],
       ["files", "Send a file", "Straight to a device, or as a link", [
-        ["Open **Devices**, the **⋯** menu next to the right one, and press **Send a file**.", "Choose one file or more.", "The **Files** tab shows how it goes."],
+        ["Open **Devices**, the **⋯** menu next to the right one, and press **Send a file**.", "Choose one file or more.", "The **Files** tab shows how it goes. The button **Send to a device** there does the same."],
         { names: [["Tailscale, Headscale", "The file goes straight to your device: a phone, a computer or a server, even if it only has Tailscale's own program. The network must permit Taildrop."], ["WireGuard, OpenVPN, ZeroTier, Wi-Fi", "The program makes a link and a QR code. The file is downloaded in a browser, with nothing to install."]] },
         "Files for you appear in your downloads folder. You can choose another one on the **Files** tab, and turn accepting off there.",
         "Your computer hands out a file with a link, so the program has to work. The copy for the link goes away when its time is up.",
