@@ -1,16 +1,33 @@
 #!/bin/sh
 # Puts the site together: build.sh <output folder> [version]. The
-# version is that of the files to download, by default the one in wails.json. "Try it" is the program's
+# version is that of the files to download, by default the one in wails.json.
+# The name of the program and the addresses stand here once: all pages write them as
+# APP_NAME, https://SITE/ and https://REPO. "Try it" is the program's
 # own interface from ui/, answered by try/demo.js instead of the program;
 # try/phone.* make it fit a phone.
 set -eu
+name=Network_Mesh
+address=https://blackkostia.github.io/Network_Mesh
+repo=https://github.com/BlackKostia/Network_Mesh
 mkdir -p "$1"
 out=$(realpath "$1") # before cd, or a relative path would end up in site/
 cd "$(dirname "$0")"
 version=${2:-$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)}
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
-find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g" {} +
+find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g; s/\"softwareVersion\": \"VERSION\"/\"softwareVersion\": \"$version\"/" {} +
+find "$out" \( -name index.html -o -name llms.txt \) -exec sed -i "s|https://SITE|$address|g; s|https://REPO|$repo|g; s/APP_NAME/$name/g" {} +
+# The map for search engines names every page by its own canonical address.
+{
+  echo '<?xml version="1.0" encoding="UTF-8"?>'
+  echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+  (cd pages && find . -name index.html | LC_ALL=C sort) | while read -r page; do
+    url=$(sed -n 's/^<link rel="canonical" href="\(.*\)">$/\1/p' "$out/$page")
+    [ -n "$url" ] || { echo "$page has no canonical address" >&2; exit 1; }
+    echo "  <url><loc>$url</loc></url>"
+  done
+  echo '</urlset>'
+} > "$out/sitemap.xml"
 cp ../icons/app.svg "$out/icon.svg"
 cp ../icons/app.png "$out/icon.png"
 cp ../ui/*.js ../ui/*.css ../ui/icon.png ../CHANGELOG*.md try/*.js try/*.css "$out/try/"
