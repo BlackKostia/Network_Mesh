@@ -28,7 +28,7 @@ function homeRouter() {
   const gate = (state.nearby || []).find((d) => d.gateway && !netFor(d.net)?.vpn)?.ip;
   return sendingRouter() || (state.routers || []).find((r) => r.host.split(":")[0] === gate) || (state.routers || []).find((r) => r.traits.send && r.state !== "away");
 }
-const sentNames = (r) => r.sending.all ? t("hv_all_home") : r.sending.devices.map((mac) => { const c = r.clients.find((x) => x.mac === mac); return c?.name || c?.ip || mac; }).join(", ");
+const sentNames = (r, v = r.sending) => v.all ? t("hv_all_home") : v.devices.map((mac) => { const c = r.clients.find((x) => x.mac === mac); return c?.name || c?.ip || mac; }).join(", ");
 async function freeDevices(on) {
   sharingBusy = true;
   render();
@@ -38,8 +38,8 @@ async function freeDevices(on) {
 }
 
 // chain draws the way from a device to the internet.
-const shareChain = (cut, router) => h("div", { className: "toweb" + (cut ? " cut" : ""), role: "img", "aria-label": t(cut ? "hv_chain_cut" : router ? "hv_chain_r" : "hv_chain") },
-  h("span", {}, icon("k_tv"), t("hv_device")), h("i"), router && [h("span", {}, icon("k_router"), t("hv_router")), h("i")], h("span", {}, icon("k_computer"), t("hv_computer")), h("i", { className: "vpn" }), h("span", {}, icon("globe"), t("hv_internet")));
+const shareChain = (cut, router) => h("div", { className: "toweb" + (cut ? " cut" : ""), role: "img", "aria-label": t(cut ? "hv_chain_cut" : router === "vpn" ? "hv_chain_rv" : router ? "hv_chain_r" : "hv_chain") },
+  h("span", {}, icon("k_tv"), t("hv_device")), h("i"), router && [h("span", {}, icon("k_router"), t("hv_router")), router !== "vpn" && h("i")], router !== "vpn" && h("span", {}, icon("k_computer"), t("hv_computer")), h("i", { className: "vpn" }), h("span", {}, icon("globe"), t("hv_internet")));
 
 function shareDevice(d) {
   const known = (state.routers || []).flatMap((r) => r.clients).find((c) => c.ip === d.ip && c.name);
@@ -50,13 +50,32 @@ function shareDevice(d) {
 const sharePill = (d, s) => s === "works" || s === "moved" ? d.works ? h("span", { className: "pill ok" }, t("hv_through")) : h("span", { className: "pill warn" }, t("hv_trying"))
   : s === "open" ? h("span", { className: "pill warn" }, t("hv_direct")) : h("span", { className: "pill bad" }, t("hv_closed"));
 
+// routerVPNView is a VPN that a router itself holds. It needs no computer.
+function routerVPNView(r) {
+  const v = r.vpn, away = r.state === "away", look = away || !v.known ? "wait" : v.works ? "on" : "error";
+  if (!away && r.state !== "error") api("router/vpnlook", { id: r.id }).catch(() => {});
+  return [
+    h("div", { className: "sum " + look }, dot(look),
+      h("div", { className: "grow" }, h("strong", {}, t(away ? "hv_rv_away" : !v.known ? "hv_rv_asking" : v.works ? "hv_works" : "hv_down", v.name)), h("div", { className: "dim small" }, t("hv_rv_way", r.name))),
+      h("button", { onclick: () => routerVPNForm(r) }, t("edit")),
+      h("button", { className: "danger", onclick: () => confirmBox(t("hv_rv_off_t"), t("hv_off"), () => api("router/vpnend", { id: r.id })) }, t("hv_off"))),
+    v.trial && h("div", { className: "note warn" }, t("hv_trial_n", rtTime(v.trial)), h("div", { className: "row" },
+      primary(t("hv_keep"), () => keepSending(r)), h("button", { onclick: () => undoSending(r) }, t("hv_undo")))),
+    v.known && !v.works && !away && h("div", { className: "note bad" }, t("hv_rv_down_t")),
+    shareChain(v.known && !v.works, "vpn"),
+    h("p", {}, t("hv_rv_uses", sentNames(r, v))),
+  ];
+}
+
 function sharingView() {
-  const x = host.home, s = sharingState(), name = x.on && sharedVPN();
+  const x = host.home, s = sharingState(), name = x.on && sharedVPN(), held = (state.routers || []).filter((r) => r.vpn).map(routerVPNView);
+  if (s === "off" && held.length) return [held, h("p", {}, h("button", { className: "link", disabled: sharingBusy, onclick: () => shareVPNForm() }, t("hv_rv_too")))];
   if (s === "off") return h("div", { className: "hero" }, h("h2", {}, t("hv_hero")), h("p", { className: "dim" }, t("hv_hero_t")), shareChain(),
     h("div", { className: "row" }, primary(t("hv_start"), () => shareVPNForm(), sharingBusy)));
   const r = sendingRouter(), devices = x.devices.map(shareDevice), look = { works: "on", moved: "wait", open: "wait", away: "off" }[s] || "error";
   const again = (label) => h("button", { disabled: sharingBusy, onclick: () => setSharing(x.vpn).catch((e) => toast(e.message)) }, t(label));
   return [
+    held,
     h("div", { className: "sum " + look }, dot(look),
       h("div", { className: "grow" }, h("strong", {}, t({ works: "hv_works", moved: "hv_works", down: "hv_down", open: "hv_open", away: "hv_away" }[s] || "hv_failed", name)),
         h("div", { className: "dim small" }, r ? [t("hv_way_r", r.name), " ", t("hv_way_r_t")] : t("hv_way"))),
@@ -101,8 +120,8 @@ function shareVPNForm() {
       h("span", {}, h("strong", {}, x.name), h("span", { className: "dim small" }, x.kind + ". " + (no || t("hv_leads")))));
   }));
   if (!chosen) {
-    dialog(t("hv_which"), [l.length > 0 && list, h("div", { className: "note warn" }, t("hv_none")),
-      h("div", { className: "row" }, h("button", { type: "button", onclick: () => { $("dialog").close(); go("networks"); } }, t("hv_networks")))]);
+    dialog(t("hv_which"), [l.length > 0 && list, h("div", { className: "note warn" }, t("hv_none")), h("p", { className: "dim small" }, t("hv_rv_file_too")),
+      h("div", { className: "row" }, h("button", { type: "button", onclick: () => pickRouterVPN() }, t("hv_w_vpn")), h("button", { type: "button", onclick: () => { $("dialog").close(); go("networks"); } }, t("hv_networks")))]);
     return;
   }
   const f = dialog(t("hv_which"), [list, h("p", { className: "dim small" }, t("hv_password")),
@@ -126,7 +145,9 @@ function wayForm(id) {
     h("span", {}, h("strong", {}, name, " ", value === "type" && h("span", { className: "pill ok" }, t("hv_advised"))), chain, h("span", {}, no || text), !no && h("span", { className: "dim small" }, more)));
   const f = dialog(t("hv_how", vpnOf(id)?.name), [h("div", { className: "vpnlist", role: "radiogroup", "aria-label": t("hv_how", vpnOf(id)?.name) },
     card("type", t("hv_w_type"), t("hv_w_type_t"), t("hv_way"), shareChain()),
-    card("router", t("hv_w_router"), t("hv_w_router_t"), t("hv_w_router_pc"), shareChain(false, true), r && !can && t("hv_w_router_no", r.model || r.name)))], async () => {
+    card("router", t("hv_w_router"), t("hv_w_router_t"), t("hv_w_router_pc"), shareChain(false, true), r && !can && t("hv_w_router_no", r.model || r.name)),
+    card("vpn", t("hv_w_vpn"), t("hv_w_vpn_t"), t("hv_w_vpn_pc"), shareChain(false, "vpn"), r && !r.traits.vpn && t("hv_w_vpn_no", r.model || r.name)))], async () => {
+    if (way === "vpn") return pickRouterVPN();
     if (way === "router") {
       if (r) return sendForm(r, id);
       toast(t("hv_add_router"));
@@ -139,9 +160,8 @@ function wayForm(id) {
   f.querySelector(".actions .primary").textContent = t("hv_next");
 }
 
-// sendForm is the third step for the way through the router: which devices.
-function sendForm(r, id) {
-  const now = r.sending;
+// whoForm asks which devices at home use the VPN.
+function whoForm(r, now) {
   let all = !!now?.all;
   const list = r.clients.filter((c) => !c.self).sort((a, b) => b.online - a.online || (a.name || "я").localeCompare(b.name || "я"));
   const on = new Set(now?.devices || []), who = h("div", {}), seg = h("div", { className: "choices", role: "group", "aria-label": t("hv_whom") });
@@ -152,11 +172,21 @@ function sendForm(r, id) {
       : h("p", { className: "dim" }, t("rt_who_none")));
   };
   draw();
-  const f = dialog(t("hv_whom"), [seg, who, h("p", { className: "dim small" }, t("hv_off_pc")), h("p", { className: "dim small" }, t("hv_again"))], async () => {
+  // No device means all of them.
+  return { body: [seg, who], chosen: () => {
     if (!all && !on.size) throw new Error(t("e_rt_nobody"));
+    return all ? [] : [...on];
+  } };
+}
+
+// sendForm is the third step for the way through the router: which devices.
+function sendForm(r, id) {
+  const now = r.sending, who = whoForm(r, now);
+  const f = dialog(t("hv_whom"), [who.body, h("p", { className: "dim small" }, t("hv_off_pc")), h("p", { className: "dim small" }, t("hv_again"))], async () => {
+    const devices = who.chosen();
     toast(t("rt_working"));
     if (id) await shareIt(id);
-    await api("router/send", { id: r.id, all, devices: all ? [] : [...on] });
+    await api("router/send", { id: r.id, all: !devices.length, devices });
     await refresh(true);
     const x = sendingRouter();
     if (x?.sending.trial) trialForm(x); else toast(t("rt_saved"));
@@ -164,14 +194,48 @@ function sendForm(r, id) {
   f.querySelector(".actions .primary").textContent = t(now ? "save" : "hv_on");
 }
 
+function pickRouterVPN() {
+  const r = homeRouter();
+  if (r) return r.traits.vpn ? routerVPNForm(r) : toast(t("hv_w_vpn_no", r.model || r.name));
+  toast(t("hv_add_router"));
+  routerForm(null, "", null, (x) => x.traits.vpn ? routerVPNForm(x) : toast(t("hv_w_vpn_no", x.model || x.name)));
+}
+
+// routerVPNForm gives the router a file of WireGuard, or changes who uses it.
+function routerVPNForm(r) {
+  const now = r.vpn, who = whoForm(r, now);
+  let file = "", name = "";
+  const said = h("span", { className: "dim small", role: "status" }, now ? t("hv_rv_now", now.name) : t("hv_rv_nofile"));
+  const input = h("input", { type: "file", accept: ".conf,text/plain", hidden: true, onchange: async () => {
+    const x = input.files[0];
+    if (!x) return;
+    if (x.size > 65536) return toast(t("e_rt_vpn_file"));
+    file = await x.text();
+    name = x.name.replace(/\.[^.]*$/, "");
+    said.textContent = x.name;
+  } });
+  const f = dialog(t("hv_w_vpn"), [h("p", {}, t("hv_rv_file")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => input.click() }, t("hv_rv_pick")), said, input),
+    h("div", { className: "note" }, t("hv_rv_key")), h("h2", {}, t("hv_whom")), who.body, h("p", { className: "dim small" }, t("hv_rv_cut"))], async () => {
+    if (!file && !now) throw new Error(t("hv_rv_nofile"));
+    const devices = who.chosen();
+    toast(t(file ? "hv_rv_working" : "rt_working"));
+    await api("router/vpn", { id: r.id, name, file, all: !devices.length, devices });
+    await refresh(true);
+    const x = state.routers.find((x) => x.id === r.id);
+    if (x?.vpn?.trial) trialForm(x); else toast(t("rt_saved"));
+  });
+  $("dialog").classList.add("medium");
+  f.querySelector(".actions .primary").textContent = t(now ? "save" : "hv_on");
+}
+
 async function keepSending(r) {
   if ($("dialog").open) $("dialog").close();
-  await act("router/keep", { id: r.id }, t("hv_kept"));
+  await act(r.vpn ? "router/vpnkeep" : "router/keep", { id: r.id }, t("hv_kept"));
 }
 async function undoSending(r) {
   if ($("dialog").open) $("dialog").close();
   toast(t("rt_working"));
-  await act("router/back", { id: r.id }, t("hv_undone"));
+  await act(r.vpn ? "router/vpnend" : "router/back", { id: r.id }, t("hv_undone"));
 }
 
 // trialForm is the last step. Without an answer the router goes back.
@@ -181,7 +245,7 @@ function trialForm(r) {
     h("button", { type: "button", onclick: () => undoSending(r) }, t("hv_undo")));
   f.querySelector(".actions .primary").textContent = t("hv_keep");
   [...f.querySelectorAll(".actions button")].find((b) => b.textContent === t("cancel"))?.remove();
-  const until = new Date(r.sending.trial);
+  const until = new Date((r.vpn || r.sending).trial);
   const tick = () => {
     if (!f.isConnected || !$("dialog").open) return clearInterval(timer);
     const s = Math.max(0, Math.round((until - Date.now()) / 1000));
@@ -192,6 +256,11 @@ function trialForm(r) {
   tick();
   shareLive = () => {
     if (!f.isConnected || !$("dialog").open) { shareLive = null; return; }
+    if (r.vpn) {
+      const v = state.routers.find((x) => x.id === r.id)?.vpn;
+      if (v) api("router/vpnlook", { id: r.id }).catch(() => {});
+      return live.replaceChildren(v?.works ? h("div", { className: "note good" }, t("hv_rv_joined", v.name)) : h("div", { className: "note" }, status("wait", t("hv_rv_asking", r.vpn.name))));
+    }
     const good = (host.home?.devices || []).map(shareDevice).filter((d) => d.works);
     live.replaceChildren(good.length ? h("div", { className: "note good" }, h("strong", {}, t("hv_joined", good.map((d) => `${d.name} (${d.ip})`).join(", "))), " ", t("hv_joined_t", sharedVPN())) : h("div", { className: "note" }, status("wait", t("hv_waiting"))));
   };

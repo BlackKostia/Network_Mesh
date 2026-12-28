@@ -205,7 +205,7 @@
     <div class="part">
       <div>
         <ol>
-          <li>Add the router to the program, unless you already have: <a href="#pause">“Turn the internet off for children”</a>.</li>
+          <li>Add the router to the program, unless you already have: <a href="#pause">“Turn off the children's internet”</a>.</li>
           <li>Press <b>“Share a VPN”</b>, choose the VPN, and then <b>“Through the router and this computer”</b>.</li>
           <li>Tick the devices, or choose <b>“Everybody at home”</b>, and press <b>“Turn on”</b>.</li>
           <li>Open something from the internet on a device. If it works, press <b>“Keep”</b>. Without an answer within three minutes the router goes back to how it was.</li>
@@ -217,6 +217,25 @@
         </ul>
       </div>
       <img src="../img/manual/home-who.en.webp" width="1000" height="1048" loading="lazy" alt="The list of devices at home with the living room TV ticked">
+    </div>
+    <h3 id="home-in-router">Without the computer: a VPN in the router itself</h3>
+    <p>A router with OpenWrt can connect to the VPN by itself. Then the computer can be off, and you change nothing on the devices.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li>Get a WireGuard file from your account on the site of your VPN service. Its name ends in <b>.conf</b>.</li>
+          <li>Add the router to the program, unless you already have: <a href="#pause">“Turn off the children's internet”</a>.</li>
+          <li>Press <b>“Share a VPN”</b> and choose the way <b>“VPN in the router itself”</b>.</li>
+          <li>Choose the file, tick the devices and press <b>“Turn on”</b>. The first time this can take a minute.</li>
+          <li>Open something from the internet on a device. If it works, press <b>“Keep”</b>. Without an answer within three minutes the router goes back to how it was.</li>
+        </ol>
+        <ul>
+          <li>The router needs a file of its own. If the same file is in use on the computer too, the VPN breaks off in both places.</li>
+          <li>If the VPN drops, the chosen devices have no internet instead of going directly.</li>
+          <li>The keys of the VPN are kept only in the router.</li>
+        </ul>
+      </div>
+      <img src="../img/manual/home-file.en.webp" width="1240" height="1328" loading="lazy" alt="The window “VPN in the router itself”: a WireGuard file and the living room TV are chosen">
     </div>
     <h3>Where it is on your device</h3>
     <p>The names depend on the model and the language, so they may differ a little.</p>

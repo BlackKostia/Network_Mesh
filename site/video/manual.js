@@ -167,7 +167,7 @@ function phone() { // runs in the page
     await close();
 
     // A VPN for the television, later with another router.
-    await page.evaluate(() => { Object.assign(manualRouter, { kind: "openwrt", model: "OpenWrt" }); manualRouter.traits.send = true; });
+    await page.evaluate(() => { Object.assign(manualRouter, { kind: "openwrt", model: "OpenWrt" }); manualRouter.traits.send = manualRouter.traits.vpn = true; });
     await wait(2500);
     await page.evaluate(() => api("host/vpn", { id: "nm:trip", enabled: true }));
     await wait(4000);
@@ -206,7 +206,21 @@ function phone() { // runs in the page
     await wait(1700);
     await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
     await page.screenshot(file("home-router"));
-    await page.evaluate(async () => { await setSharing(""); await api("host/vpn", { id: "nm:trip", enabled: false }); });
+    await page.evaluate(async () => { await api("router/back", {}); await setSharing(""); await refresh(true); });
+    await wait(1500);
+    await page.evaluate(() => routerVPNForm(state.routers[0]));
+    await page.locator("#dialog .who label", { hasText: N("Living room TV", "Телевізор у вітальні") }).click();
+    await page.setInputFiles("#dialog input[type=file]", { name: N("Trips.conf", "Подорожі.conf"), mimeType: "text/plain", buffer: Buffer.from("[Interface]") });
+    await page.setViewportSize({ width: 1000, height: 1100 });
+    await dialog("home-file");
+    await page.click("#dialog .actions .primary");
+    for (let i = 0; i < 20 && !await page.locator("#dialog .note.good").count(); i++) await wait(500);
+    await save();
+    await page.setViewportSize({ width: 1100, height: 640 });
+    await wait(1700);
+    await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
+    await page.screenshot(file("home-held"));
+    await page.evaluate(async () => { await api("router/vpnend", {}); await api("host/vpn", { id: "nm:trip", enabled: false }); });
     await wait(4000);
 
     await page.click("#nav-access");

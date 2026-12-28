@@ -107,7 +107,7 @@
   // The router, which the visitor can add with any password.
   const homeRouter = {
     id: "rt1", name: L("Home router", "Домашній роутер"), net: "if:wlan0", host: "192.168.1.1", kind: "tplink", user: "admin", model: "Archer AX53",
-    traits: { timer: false, whole: true, user: false, send: false }, state: "on", seen: inDays(0), inWindow: false,
+    traits: { timer: false, whole: true, user: false, send: false, vpn: false }, state: "on", seen: inDays(0), inWindow: false,
     group: { on: true, from: "22:00", to: "07:00", days: [0, 1, 2, 3, 4], devices: [], new: false },
     clients: [["phone", 41, L("Emma's phone", "Телефон Марійки"), 1], ["tablet", 42, L("Emma's tablet", "Планшет Марійки"), 1], ["console", 50, "PlayStation", 1], ["phone", 20, L("My phone", "Мій телефон")], ["tv", 34, L("Living room TV", "Телевізор у вітальні")], ["", 77, "", 0, 1]]
       .map(([kind, ip, name, group, isNew]) => ({ mac: "02:00:5e:00:53:" + ip, ip: "192.168.1." + ip, name, given: name, near: { ip: "192.168.1." + ip, kind, by: "name", hidden: !kind }, online: true, group: !!group, new: !!isNew })),
@@ -303,6 +303,15 @@
     },
     "router/keep": async () => { await later(400); delete homeRouter.sending?.trial; },
     "router/back": async () => { await later(400); delete homeRouter.sending; if (host.home) host.home.devices = []; },
+    "router/vpn": async ({ name, file, all, devices }) => {
+      await later(1200);
+      const old = homeRouter.vpn;
+      homeRouter.vpn = { name: file ? name : old.name, all, devices, known: true, works: !file, ...file ? { trial: new Date(now() + 18e4).toISOString() } : {} };
+      if (file) setTimeout(() => { if (homeRouter.vpn) homeRouter.vpn.works = true; }, 4000);
+    },
+    "router/vpnlook": () => {},
+    "router/vpnkeep": async () => { await later(400); delete homeRouter.vpn?.trial; },
+    "router/vpnend": async () => { await later(600); delete homeRouter.vpn; },
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },

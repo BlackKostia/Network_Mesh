@@ -54,6 +54,7 @@ type savedRouter struct {
 	// Applied is what this program has blocked in the router.
 	Applied map[string]applied `json:"applied"`
 	Sending *sending           `json:"sending,omitempty"`
+	VPN     *routerVPN         `json:"vpn,omitempty"`
 }
 
 type applied struct {
@@ -85,8 +86,10 @@ type liveRouter struct {
 	err     string
 	detail  string
 	fails   int
-	next    time.Time // no try on its own before this
-	stopped bool      // until the user does something, or the router may lock itself
+	next    time.Time        // no try on its own before this
+	vpn     *router.VPNState // what the router last said at vpnAt
+	vpnAt   time.Time
+	stopped bool // until the user does something, or the router may lock itself
 }
 
 const (
@@ -421,10 +424,16 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	s.Group.On = false
 	clear(s.Pauses)
 	left := len(s.Applied)
-	sends := s.Sending != nil && s.Sending.Last != nil
+	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
 	r.mu.Unlock()
-	if sends {
-		if err := m.EndSending(ctx, id); err != nil && !force {
+	if sends || vpn {
+		if sends {
+			err = m.EndSending(ctx, id)
+		}
+		if vpn {
+			err = errors.Join(err, m.EndRouterVPN(ctx, id))
+		}
+		if err != nil && !force {
 			r.mu.Lock()
 			s.Group.On, s.Pauses = old, pauses
 			r.mu.Unlock()
@@ -859,6 +868,7 @@ type RouterState struct {
 	Clients  []RouterClient `json:"clients"`
 	InWindow bool           `json:"inWindow"` // the timetable holds now
 	Sending  *Sending       `json:"sending,omitempty"`
+	VPN      *RouterVPN     `json:"vpn,omitempty"`
 }
 
 // RouterClient is a device as the window shows it.
@@ -896,7 +906,7 @@ func (r *routers) states() []RouterState {
 		x := RouterState{ID: s.ID, Name: s.Name, Net: s.Net, Host: s.Login.Host, Kind: s.Login.Kind, User: s.Login.User, Model: s.Model,
 			State: cmp.Or(l.state, "wait"), Err: l.err, Detail: l.detail, Clients: []RouterClient{}, Group: s.Group}
 		x.Traits, _ = router.TraitsOf(s.Login.Kind)
-		x.Sending = s.sending()
+		x.Sending, x.VPN = s.sending(), s.vpn(l)
 		x.Group.Days, x.Group.Devices = slices.Clone(s.Group.Days), slices.Clone(s.Group.Devices)
 		_, x.InWindow = s.Group.window(now)
 		if !l.seen.IsZero() {

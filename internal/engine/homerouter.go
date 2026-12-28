@@ -159,6 +159,10 @@ func (m *Manager) SendDevices(ctx context.Context, id string, all bool, devices 
 	ctx, cancel := context.WithTimeout(ctx, routerTime)
 	defer cancel()
 	r.mu.Lock()
+	if s.VPN != nil {
+		r.mu.Unlock()
+		return &config.Error{Code: "rt_both"}
+	}
 	old := s.Sending
 	x := &sending{All: all, Devices: list}
 	if all {
