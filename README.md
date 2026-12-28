@@ -105,7 +105,11 @@ On Windows, WireGuard and OpenVPN are built in: nothing else has to be installed
 | OpenWrt | 22.03 or later, SSH | The router | Works |
 
 \* Trial support: checked only on imitations of the router.
-\** Trial support: checked on the real firmware of TL-WR740N, TL-WR841N and TL-WR845N in a virtual router, not on a real device.
+\** Trial support: checked on the real firmware of TL-WR740N, TL-WR841N and TL-WR845N in a virtual router; on the TL-WR845N the pause has worked on a real router too.
+
+The full list of models, and what to do if yours is missing: [Which routers work](https://blackkostia.github.io/Network_Mesh/routers/).
+
+**What is already open.** OpenWrt cuts it off at once, over IPv6 too. TL-WR845N and similar older TP-Link models let open connections go on while they are in use, so turn Wi-Fi off and on again on the device when the pause begins. The oldest ones (TL-WR740N) cut them off, judging by their firmware. Neither kind blocks IPv6. MikroTik is asked to cut them off, which has not been checked on a real router. The other makes have not been checked. [More](https://blackkostia.github.io/Network_Mesh/routers/#open).
 
 If the program ends the pause, the computer must be on then, or the program does it as soon as it is on. The router can't turn off the mobile internet of a phone. MikroTik, ASUS, Netgear and Linksys get the password unencrypted, inside your network, unless HTTPS is on in the router; many older TP-Link models can't encrypt it at all. Tenda, Netis, Google and most routers from internet providers are not supported yet.
 

@@ -21,6 +21,8 @@
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
 - “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
+- The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
+- “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
 
 ## 0.28.0
 
