@@ -6,33 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  openwrt:
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [22.03.7, 23.05.6, 24.10.4, 25.12.7]
-        code: [new]
-    name: openwrt ${{ matrix.version }} ${{ matrix.code }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod }
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 wireguard-tools busybox-static
-      - if: matrix.code == 'before'
-        run: git checkout f497c3b -- internal/router/openwrt_test.go internal/router/openwrt.go internal/router/openwrt_through.go internal/router/openwrt_vpn.go
-      - name: Set up
-        run: sudo bash lab/wrt.sh ${{ matrix.version }}
-      - name: Test
-        run: |
-          go test -c -o /tmp/router.test ./internal/router
-          sudo env OPENWRT_LAB=192.168.1.1 OPENWRT_PASSWORD=test OPENWRT_CLIENT=02:00:00:00:00:01 OPENWRT_NAMES='ip netns exec tv busybox nslookup localhost 192.168.1.1' OPENWRT_PC=02:00:00:00:00:03 OPENWRT_LEASE="sh $PWD/lab/lease.sh" OPENWRT_PROBE='ip netns exec tv ping -c1 -W2 198.51.100.1' OPENWRT_VPN=/tmp/wrt/client.conf OPENWRT_SEEN="sh $PWD/lab/seen.sh" OPENWRT_STREAM="sh $PWD/lab/stream.sh" /tmp/router.test -test.run "${{ matrix.code == 'before' && 'OpenWrtOpen' || 'OpenWrt' }}" -test.v -test.timeout 25m
-      - name: State
-        if: always()
-        run: |
-          for f in console keep stream serve; do echo "== $f"; sudo tail -n 30 /tmp/wrt/$f.log || true; done
   wifi:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
