@@ -428,6 +428,71 @@ jobs:
           path: shots
           retention-days: 7
 
+  # From the last version that was called Network_Mesh.
+  update-windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Update from the old name
+        run: |
+          gh release download v0.27.0 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
+          npm install --no-save --no-audit --no-fund playwright-core
+          $key = New-Item -Force 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          $key | Set-ItemProperty -Name network-mesh.exe -Value '--remote-debugging-port=9333'
+          Set-NetFirewallProfile -All -Enabled True
+          node packaging/windows/check-update.mjs (Get-Item old\*.exe).FullName (Get-Item network-mesh-setup-*.exe).FullName
+
+  update-linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Update from the old name
+        run: |
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          sudo loginctl enable-linger runner
+          gh release download v0.27.0 -R "$GITHUB_REPOSITORY" -p '*amd64.deb' -D old
+          sudo apt-get update -q
+          sudo apt-get install -yq ./old/*.deb
+          network-mesh service install
+          call() { curl -sSf --retry 20 --retry-all-errors --retry-delay 1 -H "Network-Mesh-Token: $(jq -r .token "$data/serve.json")" "http://$(jq -r .addr "$data/serve.json")/api/$1" "${@:2}"; }
+          for i in $(seq 30); do data=$(dirname "$(find ~/.config -name serve.json | head -1)"); [ "$data" = . ] || break; sleep 1; done
+          call profile/save -d '{"name":"Kept","alias":"kept","hostname":"kept"}'
+          # Written by the switch in the window of 0.27.0.
+          mkdir -p ~/.config/autostart
+          printf '[Desktop Entry]\nType=Application\nName=Network_Mesh\nIcon=network-mesh\nTerminal=false\nExec="/usr/bin/network-mesh" "-dir" "%s" "-hidden"\nTryExec=/usr/bin/network-mesh\n' "$data" > ~/.config/autostart/tailscale-many.desktop
+          sum=$(cat ~/.config/autostart/tailscale-many.desktop ~/.config/systemd/user/tailscale-many.service | sha256sum)
+          old=$(systemctl --user show -P MainPID tailscale-many)
+
+          sudo apt-get install -yq ./newer/*.deb
+          sleep 5
+          set -x
+          [ "$(dpkg-query -W -f '${db:Status-Abbrev}${Package} ${Version}\n' 'network-mesh*' 'netmost*' 'tailscale-many*' 2> /dev/null | grep ^ii)" = 'ii network-mesh 999.0.0' ]
+          [ "$(grep -lE '^Name=(Network_Mesh|Netmost)' /usr/share/applications/*.desktop ~/.local/share/applications/*.desktop 2> /dev/null)" = /usr/share/applications/network-mesh.desktop ]
+          grep -x Name=Netmost /usr/share/applications/network-mesh.desktop
+          [ "$(cat ~/.config/autostart/tailscale-many.desktop ~/.config/systemd/user/tailscale-many.service | sha256sum)" = "$sum" ]
+          systemctl --user is-active tailscale-many
+          systemctl --user is-enabled tailscale-many
+          new=$(systemctl --user show -P MainPID tailscale-many)
+          [ "$new" != "$old" ]
+          cmp "/proc/$new/exe" /usr/bin/network-mesh
+          call state | jq -e '.profiles | tostring | contains("\"Kept\"")'
+
   linux:
     needs: build
     runs-on: ubuntu-24.04

@@ -28,6 +28,22 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+// What was turned on before the program got its present name stays on.
+func TestEarlierName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	a := Target{"/usr/bin/network-mesh", "/home/u/data"}
+	old := strings.NewReplacer("Netmost", "Network_Mesh")
+	for file, text := range map[string]string{"autostart/tailscale-many.desktop": desktopEntry(a), "systemd/user/" + unitName: unitFile(a)} {
+		if err := writeFile(filepath.Join(dir, file), old.Replace(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !Login(a) || !ServiceInstalled(a) {
+		t.Fatal("an update has turned it off")
+	}
+}
+
 func TestUnitFile(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "my apps", "tsm")
 	os.MkdirAll(filepath.Dir(exe), 0o755)

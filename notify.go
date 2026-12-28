@@ -153,7 +153,7 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 
 func (w *window) notify(format string, args ...any) {
 	id := fmt.Sprint("network-mesh-", time.Now().UnixNano())
-	if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: id, Title: "Network_Mesh", Body: fmt.Sprintf(format, args...)}); err != nil {
+	if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: id, Title: "Netmost", Body: fmt.Sprintf(format, args...)}); err != nil {
 		log.Printf("notifications: %v", err)
 	}
 }

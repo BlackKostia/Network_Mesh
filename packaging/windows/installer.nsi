@@ -10,7 +10,10 @@ RequestExecutionLevel admin
 !include WinVer.nsh
 !include FileFunc.nsh
 
-!define NAME "Network_Mesh"
+!define NAME "Netmost"
+; Its name before. The folders keep it: services, rules of the firewall and pinned
+; shortcuts of the user point there.
+!define FOLDER "Network_Mesh"
 !define EXE "network-mesh.exe"
 ; The program used to be called Tailscale Many. The key stays, so that this
 ; installer updates the old program instead of adding a second one.
@@ -25,7 +28,7 @@ RequestExecutionLevel admin
 
 Name "${NAME}"
 OutFile "${OUT}"
-InstallDir "$PROGRAMFILES64\${NAME}"
+InstallDir "$PROGRAMFILES64\${FOLDER}"
 BrandingText "${NAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=0 "ProductName" "${NAME}"
@@ -80,7 +83,7 @@ Function .onInit
   ReadRegStr $OldDir HKLM "${UNINST_KEY}" "InstallLocation"
   ${If} $OldDir != ""
   ${AndIf} $OldDir != "$PROGRAMFILES64\${OLD_NAME}"
-  ${AndIf} $INSTDIR == "$PROGRAMFILES64\${NAME}"
+  ${AndIf} $INSTDIR == "$PROGRAMFILES64\${FOLDER}"
     StrCpy $INSTDIR $OldDir
   ${EndIf}
 FunctionEnd
@@ -137,6 +140,8 @@ Section "$(Program)"
   ${EndIf}
   Delete "$SMPROGRAMS\${OLD_NAME}.lnk"
   Delete "$DESKTOP\${OLD_NAME}.lnk"
+  Delete "$SMPROGRAMS\${FOLDER}.lnk"
+  Delete "$DESKTOP\${FOLDER}.lnk"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -168,12 +173,12 @@ Section "$(Program)"
   ; The program itself opens nothing to them until the user makes a bridge. A
   ; service cannot ask, and a refused question leaves a rule that blocks. An
   ; update keeps what the user has changed since.
-  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall show rule name="${NAME}"'
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall show rule name="${FOLDER}"'
   Pop $0
   ${If} $0 != 0
     nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${EXE}"'
     Pop $0
-    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${NAME}" dir=in action=allow program="$INSTDIR\${EXE}"'
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${FOLDER}" dir=in action=allow program="$INSTDIR\${EXE}"'
     Pop $0
   ${EndIf}
 
@@ -248,7 +253,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   ; Shortcuts of programs with a network of their own belong to the user.
   SetShellVarContext current
-  RMDir /r "$SMPROGRAMS\${NAME}"
+  RMDir /r "$SMPROGRAMS\${FOLDER}"
   SetShellVarContext all
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"

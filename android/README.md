@@ -1,4 +1,4 @@
-# Network_Mesh for Android
+# Netmost for Android
 
 [Українською](README.uk.md)
 
@@ -30,7 +30,7 @@ ANDROID_NDK_HOME=… ./build-core.sh        # the engine, for all processors
 
 `.github/workflows/release.yml` builds the app with the PC versions and puts it into the same release. `release.sh` signs it: the key is `SIGNING_KEY`, and the certificate is made from it, the same each time, because Android takes an update only with the certificate of the installed app. The version is the one in `wails.json`.
 
-The app looks for a new version once a day and checks the signature of the release (`internal/update`). The browser downloads the file, and Android installs it only if it has the certificate of the installed app. The app has no permission to install packages: Play Protect takes an app from outside of Google Play for harmful if it has one.
+The app looks for a new version once a day and checks the signature of the release (`internal/update`). The browser downloads the file, and Android installs it only if it has the certificate of the installed app. The app has no permission to install packages: Play Protect distrusts that in an app from outside of Google Play. It called the file of 0.27.0 for arm64 harmful, and no other file with the same code.
 
 AmneziaWG is not planned: see [ORIGIN.md](../ORIGIN.md).
 

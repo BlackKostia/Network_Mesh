@@ -2,15 +2,15 @@
 
 [Українською](ORIGIN.uk.md)
 
-Network_Mesh does not support or recommend programs of Russian origin. This goes for all versions: Linux, Windows, macOS and Android.
+Netmost does not support or recommend programs of Russian origin. This goes for all versions: Linux, Windows, macOS and Android.
 
 **Russian origin** means that the program was created in Russia or is developed by a company from Russia. It is about where a program or company comes from, not about anybody's citizenship or nationality.
 
-**Not supported** means that such a network can't be added, that the program gets no settings of its own, and that it is not planned. Network_Mesh does not remove such programs from the computer or get in their way. General features, such as a rule for a chosen program, treat them like any other.
+**Not supported** means that such a network can't be added, that the program gets no settings of its own, and that it is not planned. Netmost does not remove such programs from the computer or get in their way. General features, such as a rule for a chosen program, treat them like any other.
 
 ## The list
 
-These are programs for networks and VPNs, and browsers, that Network_Mesh could work with. The sources were read on 26 December 2026.
+These are programs for networks and VPNs, and browsers, that Netmost could work with. The sources were read on 26 December 2026.
 
 | Program | Developer | Evidence of the origin |
 |---|---|---|
@@ -26,5 +26,5 @@ These are programs for networks and VPNs, and browsers, that Network_Mesh could 
 ## How the list changes
 
 - A program gets here only when its origin is confirmed by the company itself, a public authority or several independent sources. Rumours and guesses are not enough.
-- Before Network_Mesh gets support for a new program, we check where it comes from.
+- Before Netmost gets support for a new program, we check where it comes from.
 - Found a mistake or have a source? [Write to us](https://github.com/BlackKostia/Network_Mesh/issues). Mistakes get corrected.

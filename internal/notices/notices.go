@@ -75,7 +75,7 @@ func Print(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "Network_Mesh contains works of others. %s\nOther names belong to their owners too.\n", Trademark)
+	fmt.Fprintf(w, "Netmost contains works of others. %s\nOther names belong to their owners too.\n", Trademark)
 	for i, text := range l.Texts {
 		fmt.Fprintf(w, "\n%s\n\n", strings.Repeat("=", 72))
 		for _, p := range l.Parts {

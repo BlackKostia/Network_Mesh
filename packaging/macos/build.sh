@@ -37,12 +37,12 @@ pkgbuild --root "$root/files" --component-plist "$root/parts.plist" --identifier
 cat > "$root/distribution.xml" <<EOT
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Network_Mesh $version</title>
+  <title>Netmost $version</title>
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
   <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
   <choices-outline><line choice="program"/></choices-outline>
-  <choice id="program" title="Network_Mesh"><pkg-ref id="$id"/></choice>
+  <choice id="program" title="Netmost"><pkg-ref id="$id"/></choice>
   <pkg-ref id="$id" version="$version">program.pkg</pkg-ref>
 </installer-gui-script>
 EOT

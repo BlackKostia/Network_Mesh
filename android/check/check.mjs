@@ -188,7 +188,7 @@ await sleep(2000);
 // The launcher may put it on the next page.
 await until("the icon is on the home screen", () => {
   sh("uiautomator dump /sdcard/ui.xml");
-  if (/(text|content-desc)="Network_Mesh"/.test(sh("cat /sdcard/ui.xml"))) return true;
+  if (/(text|content-desc)="Netmost"/.test(sh("cat /sdcard/ui.xml"))) return true;
   const [w, h] = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
   sh(`input swipe ${w * 0.9 | 0} ${h >> 1} ${w * 0.1 | 0} ${h >> 1} 200`);
   return "not there: " + sh("dumpsys shortcut").split("\n").filter(l => /Launcher:|inned|networkmesh|flags=/.test(l)).join("\n").slice(0, 900);

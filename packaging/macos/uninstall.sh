@@ -1,5 +1,5 @@
 #!/bin/sh
-# Removes Network_Mesh. Run it as an ordinary user; it asks for the password.
+# Removes Netmost. Run it as an ordinary user; it asks for the password.
 # Networks and settings stay in ~/Library/Application Support/network-mesh.
 app=/Applications/Network_Mesh.app
 exe=$app/Contents/MacOS/network-mesh
@@ -22,4 +22,4 @@ rm -rf "$HOME/Library/Caches/network-mesh"
 [ "$(readlink /usr/local/bin/network-mesh)" = "$exe" ] && sudo rm -f /usr/local/bin/network-mesh
 sudo rm -rf "$app"
 sudo pkgutil --forget com.blackkostia.networkmesh >/dev/null
-echo "Network_Mesh has been removed."
+echo "Netmost has been removed."

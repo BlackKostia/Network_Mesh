@@ -17,7 +17,7 @@ func startTray(w *window, ready func()) {
 	goruntime.LockOSThread() // Windows delivers messages to the creating thread
 	systray.Run(func() {
 		systray.SetIcon(trayIcon)
-		systray.SetTitle("Network_Mesh")
+		systray.SetTitle("Netmost")
 		systray.SetOnTapped(w.show)
 		ready()
 	}, nil)

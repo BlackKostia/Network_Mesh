@@ -16,7 +16,7 @@ const mix = (a, b, x) => a + (b - a) * x;
 
 const scenes = {
   async start(s) {
-    await s.card(`<img src="/icon.svg"><h1>Network_Mesh</h1><p>${T("All your networks in one window", "Усі ваші мережі в одному вікні")}</p>`, 2.6);
+    await s.card(`<img src="/icon.svg"><h1>Netmost</h1><p>${T("All your networks in one window", "Усі ваші мережі в одному вікні")}</p>`, 2.6);
   },
   async overview(s) {
     await s.caption(T("Tailscale, WireGuard, OpenVPN and ZeroTier side by side", "Tailscale, WireGuard, OpenVPN і ZeroTier поруч"));

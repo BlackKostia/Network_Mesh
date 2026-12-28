@@ -8,8 +8,8 @@ const MANUAL = {
   uk: [
     ["Початок", [
       ["start", "Почати", "Перші кроки для вашого типу мережі", [
-        "Network_Mesh збирає в одному вікні всі мережі цього комп'ютера: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, а також Wi-Fi, Ethernet і Docker. Їх можна вмикати, користуватися ними одночасно та з'єднувати мостами.",
-        { flow: ["Ваші програми", "Network_Mesh", "Усі ваші мережі", "Пристрої"] },
+        "Netmost збирає в одному вікні всі мережі цього комп'ютера: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, а також Wi-Fi, Ethernet і Docker. Їх можна вмикати, користуватися ними одночасно та з'єднувати мостами.",
+        { flow: ["Ваші програми", "Netmost", "Усі ваші мережі", "Пристрої"] },
         "На сторінці **Мережі** натисніть **Додати** й виберіть, що вам дали:",
         { names: [
           ["Tailscale або Headscale", "Виберіть **Обліковий запис Tailscale** або **Адресу сервера Headscale** та увійдіть. Потім увімкніть **Для всіх програм** на сторінці **Програми й сайти**."],
@@ -23,7 +23,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["kinds", "Що вміє кожна мережа", "Порівняння в одній таблиці", [
-        "У Network_Mesh усі мережі рівноправні: мости, сайти, порти, пристрої, режими й запасні шляхи працюють з кожною. Відмінності йдуть від самих технологій.",
+        "У Netmost усі мережі рівноправні: мости, сайти, порти, пристрої, режими й запасні шляхи працюють з кожною. Відмінності йдуть від самих технологій.",
         { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Кілька одночасно", "Так, навіть з однаковими адресами", "Так, якщо їхні адреси різні", "Так"],
           ["Доступ із програм цього комп'ютера", "Після ввімкнення «Для всіх програм»", "Відразу, коли VPN увімкнено", "Відразу"],
@@ -96,8 +96,8 @@ const MANUAL = {
           "Клієнти OpenVPN бачать один одного, лише якщо це дозволено на сервері (client-to-client). Від цього залежить, чи зможуть вони користуватися мостом через ваш комп'ютер.",
           "З одним сертифікатом зазвичай може працювати лише один комп'ютер.",
           "Якщо VPN запущено командою в терміналі, його видно як «Увімкнено іншою програмою». Вимкнути його можна лише там."] },
-        "У Windows окрема програма OpenVPN не потрібна. Коли ви додаєте першу мережу, Network_Mesh один раз бере з сайту OpenVPN справжній рушій і драйвери та перевіряє їх. Інші користувачі комп'ютера, які не є адміністраторами, можуть вмикати й вимикати її без дозволу.",
-        "Мережі, які вже є в програмі OpenVPN, працюють далі через неї. Окрема програма потрібна лише для файлів, ключ яких лежить на смарткартці або в сховищі сертифікатів Windows: Network_Mesh сама скаже про це.",
+        "У Windows окрема програма OpenVPN не потрібна. Коли ви додаєте першу мережу, Netmost один раз бере з сайту OpenVPN справжній рушій і драйвери та перевіряє їх. Інші користувачі комп'ютера, які не є адміністраторами, можуть вмикати й вимикати її без дозволу.",
+        "Мережі, які вже є в програмі OpenVPN, працюють далі через неї. Окрема програма потрібна лише для файлів, ключ яких лежить на смарткартці або в сховищі сертифікатів Windows: Netmost сама скаже про це.",
         "На Mac тут є перемикач для програм, які додають підключення в системні параметри, на вкладку VPN. Підключення Tunnelblick лише видно, вмикайте їх у ньому.",
         { go: "networks" },
       ]],
@@ -157,12 +157,12 @@ const MANUAL = {
           ["10.9.0.5", "WireGuard, OpenVPN або ZeroTier: адреса пристрою у VPN."], ["192.168.1.20", "Пристрій у вашій мережі Wi-Fi або Ethernet."]] },
         "Як це влаштовано. Мережі Tailscale і Headscale видають адреси з одного діапазону 100.64.0.0/10, тому вони можуть збігатися. Програма дає кожному пристрою ще одну адресу, яка є лише на цьому комп'ютері й не повторюється. Система питає програму тільки про імена цих мереж і надсилає їй тільки з'єднання на ці адреси.",
         { list: ["Решта інтернету йде як раніше.", "Маршрути WireGuard, OpenVPN, ZeroTier і офіційного Tailscale не змінюються.", "Працюють TCP, UDP і ping.", "Коли програму закрито, система повертається до звичайної роботи сама."] },
-        "**Антивірус або інший VPN блокує імена.** У Windows програма спершу сама налаштовує їх ще раз, а потім записує відомі імена в системний файл hosts. Якщо антивірус не дозволяє й цього, він має дозволити Network_Mesh: у його налаштуваннях знайдіть список довірених програм або винятків і додайте туди network-mesh.exe. Це робите лише ви, програма не обходить захист.",
+        "**Антивірус або інший VPN блокує імена.** У Windows програма спершу сама налаштовує їх ще раз, а потім записує відомі імена в системний файл hosts. Якщо антивірус не дозволяє й цього, він має дозволити Netmost: у його налаштуваннях знайдіть список довірених програм або винятків і додайте туди network-mesh.exe. Це робите лише ви, програма не обходить захист.",
         { warn: "Якщо короткому імені відповідає і пристрій у вашій домашній мережі, користуйтеся повним іменем." },
         { go: "access" },
       ]],
       ["watch", "Коли VPN обривається", "Сповіщення, повернення й перевірка потрібного", [
-        "Доки Network_Mesh працює, хоча б у значку біля годинника, програма стежить за вашими VPN. Якщо якийсь обірветься довше ніж на кілька секунд, вона скаже про це, а якщо він приніс вам увесь інтернет, то й про те, що тепер сайти відкриваються без нього.",
+        "Доки Netmost працює, хоча б у значку біля годинника, програма стежить за вашими VPN. Якщо якийсь обірветься довше ніж на кілька секунд, вона скаже про це, а якщо він приніс вам увесь інтернет, то й про те, що тепер сайти відкриваються без нього.",
         "**Повертати після обриву.** Програма сама вмикає VPN знову: одразу, а якщо не вийшло, то дедалі рідше, але не рідше ніж раз на п'ять хвилин. Після сну комп'ютера чи зникнення Wi-Fi вона чекає, доки з'явиться мережа. Те, що ви вимкнули самі, лишається вимкненим. Змінити це можна на сторінці мережі.",
         "**Сервер не відповідає.** VPN може бути ввімкнений, а його сервер уже ні. Програма помічає це приблизно за дві хвилини. Сама вона тоді нічого не вимикає, щоб інтернет не пішов напряму. Кнопка **Підключити заново** на сторінці мережі робить це, коли вирішите ви.",
         "**Що має відкриватися.** Додайте на сторінці мережі сайт або пристрій, який вам важливий: фотоальбом удома, принтер, сайт роботи. Програма перевіряє його щоразу, коли мережа підключилася, а потім кожні п'ять хвилин, і скаже, якщо він перестав відкриватися і чому.",
@@ -173,7 +173,7 @@ const MANUAL = {
       ["lock", "Закрити інтернет, коли VPN вимкнено", "Захист усього комп'ютера від обриву VPN", [
         "Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет напряму. З увімкненим захистом **Без VPN немає інтернету** цього не станеться.",
         ["Під'єднайте VPN і перевірте, що сайти відкриваються.", "Відкрийте **Програми й сайти** і ввімкніть **Без VPN немає інтернету**.", "Виберіть, через які VPN можна виходити, і підтвердьте пароль адміністратора."],
-        { list: ["Захист діє, навіть якщо ви самі вимкнули VPN, закрили Network_Mesh або перезавантажили комп'ютер.", "Пристрої домашньої мережі доступні, як і раніше.", "Імена сайтів теж питаються лише через VPN.", "До вашого комп'ютера з інтернету теж ніхто не під'єднається, крім як через VPN.", "У чужому Wi-Fi домашньою вважається його мережа. Якщо браузер бере з неї проксі сам, сайти підуть через цей проксі. Щоб цього не сталося, вимкніть у налаштуваннях системи автоматичне визначення проксі."] },
+        { list: ["Захист діє, навіть якщо ви самі вимкнули VPN, закрили Netmost або перезавантажили комп'ютер.", "Пристрої домашньої мережі доступні, як і раніше.", "Імена сайтів теж питаються лише через VPN.", "До вашого комп'ютера з інтернету теж ніхто не під'єднається, крім як через VPN.", "У чужому Wi-Fi домашньою вважається його мережа. Якщо браузер бере з неї проксі сам, сайти підуть через цей проксі. Щоб цього не сталося, вимкніть у налаштуваннях системи автоматичне визначення проксі."] },
         "**Wi-Fi у готелі чи кафе.** Щоб відкрилася сторінка входу, натисніть **Відкрити інтернет на 10 хвилин**. Потім він закриється сам.",
         { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
         { go: "access" },
@@ -181,7 +181,7 @@ const MANUAL = {
       ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
         "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа. Роутер не змінюється.",
         ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
-        { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Network_Mesh можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
+        { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Netmost можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
         "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
         "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
         { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
@@ -211,7 +211,7 @@ const MANUAL = {
       ["desktop", "Відкрити робочий стіл комп'ютера з Windows", "Віддалений стіл: налаштувати й під'єднатися", [
         "Стіл можна відкрити з будь-якого пристрою, але сам комп'ютер з Windows має це дозволяти. Типово доступ вимкнено.",
         "**На комп'ютері, до якого під'єднуються**",
-        ["Відкрийте Network_Mesh, сторінку **Налаштування**, розділ **Віддалений робочий стіл**.", "Програма покаже, чого бракує. Натисніть **Налаштувати** й прочитайте, що зміниться.", "Підтвердьте запит Windows.", "Якщо мережу підключає сам Network_Mesh, увімкніть її тут само, у списку **Відкрити також із цих мереж**."],
+        ["Відкрийте Netmost, сторінку **Налаштування**, розділ **Віддалений робочий стіл**.", "Програма покаже, чого бракує. Натисніть **Налаштувати** й прочитайте, що зміниться.", "Підтвердьте запит Windows.", "Якщо мережу підключає сам Netmost, увімкніть її тут само, у списку **Відкрити також із цих мереж**."],
         "**На іншому пристрої**",
         ["Відкрийте **Пристрої**, знайдіть комп'ютер і натисніть **Під'єднатися**.", "Введіть ім'я, яке показує той комп'ютер, і пароль облікового запису."],
         { names: [
@@ -223,7 +223,7 @@ const MANUAL = {
       ]],
       ["pause", "Вимкнути дітям інтернет на ніч", "Паузи й розклад через ваш роутер", [
         "Програма просить ваш роутер не пускати в інтернет окремі пристрої: телефон, приставку, телевізор. На самих цих пристроях нічого встановлювати не треба.",
-        { flow: ["Network_Mesh", "Ваш роутер", "Телефон дитини без інтернету"] },
+        { flow: ["Netmost", "Ваш роутер", "Телефон дитини без інтернету"] },
         "**Додати роутер (один раз)**",
         ["Під'єднайте комп'ютер до мережі цього роутера.", "Відкрийте **Пристрої** й натисніть **Додати роутер**. Програма сама спробує впізнати марку. Якщо не впізнає, виберіть її зі списку.", "Введіть пароль, з яким ви відкриваєте сторінку налаштувань роутера. Це не пароль Wi-Fi. Часто він є на наклейці знизу роутера.", "Натисніть **Під'єднати**. Програма прочитає список пристроїв."],
         "**Вимкнути інтернет зараз**",
@@ -277,7 +277,7 @@ const MANUAL = {
         "**Надійність**",
         { list: ["У Linux програма отримує власний мережевий адаптер, тож нічого не йде повз правило. Коли мережу вимкнено, зв'язку немає.", "Запити імен ідуть через ту саму мережу.", "У Linux прав адміністратора це не потребує. У Windows натисніть біля нової програми кнопку, яка дає дозвіл."] },
         "**Windows**",
-        { list: ["Правило діє для будь-якої програми: гри, месенджера, клієнта пошти. Воно охоплює всі файли з папки програми, тож оновлення йому не шкодять.", "Коли VPN обірвався або Network_Mesh закрито, програма не має зв'язку. Напряму нічого не йде.", "Програма з правилом не бачить і пристроїв домашньої мережі, наприклад принтера: усе йде лише через вибрану мережу.", "Адреси сайтів для всіх програм шукає сама Windows, тому назву сайту може бачити ваш звичайний провайдер. Те, що ви на сайті робите, він не бачить. Браузер, відкритий звідси, шукає адреси через VPN.", "Програми з Microsoft Store поки не підтримуються. Деякі ігри із захистом від шахрайства можуть не прийняти зв'язок через VPN."] },
+        { list: ["Правило діє для будь-якої програми: гри, месенджера, клієнта пошти. Воно охоплює всі файли з папки програми, тож оновлення йому не шкодять.", "Коли VPN обірвався або Netmost закрито, програма не має зв'язку. Напряму нічого не йде.", "Програма з правилом не бачить і пристроїв домашньої мережі, наприклад принтера: усе йде лише через вибрану мережу.", "Адреси сайтів для всіх програм шукає сама Windows, тому назву сайту може бачити ваш звичайний провайдер. Те, що ви на сайті робите, він не бачить. Браузер, відкритий звідси, шукає адреси через VPN.", "Програми з Microsoft Store поки не підтримуються. Деякі ігри із захистом від шахрайства можуть не прийняти зв'язок через VPN."] },
         "**Два VPN одночасно**",
         "Звичайний VPN забирає весь інтернет комп'ютера, а WireGuard у Windows ще й закриває всі інші шляхи. Тому два таких разом не працюють. Відкрийте мережу на сторінці **Мережі** й увімкніть **Лише для вибраних програм**. Після цього робоча програма може йти через один VPN, гра через другий, а решта комп'ютера напряму.",
         "**Браузери** відкриваються в окремому профілі: без ваших закладок і паролів, зате незалежно від звичайного вікна.",
@@ -411,7 +411,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["computers", "Керувати кількома комп'ютерами", "Домашній, робочий і сервер в одному вікні", [
-        "Network_Mesh на одному комп'ютері може показувати й змінювати мережі та мости на інших. Комп'ютери мають бути в одній мережі Tailscale або Headscale.",
+        "Netmost на одному комп'ютері може показувати й змінювати мережі та мости на інших. Комп'ютери мають бути в одній мережі Tailscale або Headscale.",
         ["На комп'ютері, яким хочете керувати, відкрийте **Налаштування** й увімкніть **Дозволити керувати цим комп'ютером**.", "Натисніть **Показати код**.", "На своєму комп'ютері відкрийте **Налаштування**, натисніть **Додати комп'ютер**, виберіть той комп'ютер і введіть код."],
         "Угорі меню з'явиться вибір комп'ютера. Поки ви керуєте іншим, угорі вікна видно його назву.",
         "**Сервер без екрана**",
@@ -512,7 +512,7 @@ const MANUAL = {
         { list: ["Режим «Для всіх програм» відкриває мережі лише програмам цього комп'ютера.", "Міст відкриває доступ усім, кого пускає перша мережа. Якщо треба вужче, обмежте його.", "Пароль адміністратора питає система. Програма його не бачить і сама з правами адміністратора не працює.", "Паролі SSH і віддаленого стола програма теж не бачить, а ключі авторизації на диск не записує."] },
         "**Чому Windows не питає щоразу**",
         "Windows питає дозвіл один раз, коли ви встановлюєте програму. Далі ви змінюєте мережі, мости й правила для програм без запитань. Окреме підтвердження потрібне, щоб показати ключі WireGuard, видалити мережу іншої програми, увімкнути віддалений робочий стіл, увімкнути роботу до входу в систему або встановити програму іншого розробника. Якщо ваш обліковий запис не має прав адміністратора, Windows питатиме пароль щоразу.",
-        "Програми, які ви запускаєте від свого імені, теж можуть змінити мережі через Network_Mesh без запитання. Прав адміністратора й ключів вони так не отримають. Щоб Windows питала щоразу, увімкніть це в **Налаштуваннях**.",
+        "Програми, які ви запускаєте від свого імені, теж можуть змінити мережі через Netmost без запитання. Прав адміністратора й ключів вони так не отримають. Щоб Windows питала щоразу, увімкніть це в **Налаштуваннях**.",
         "**Хто пускає в мережу**",
         { names: [["Tailscale", "Правила доступу в консолі."], ["Headscale", "Правила на вашому сервері."], ["WireGuard", "Кожен, чий ключ є на сервері. Файл .conf містить приватний ключ, тому нікому його не передавайте."], ["OpenVPN", "Сертифікат або пароль. Файл .ovpn теж часто містить ключ."], ["ZeroTier", "Власник схвалює кожен пристрій. Сам ID мережі доступу не дає, якщо мережа приватна."], ["Wi-Fi, Ethernet", "Кожен, хто в мережі. Для мостів тут обмеження найпотрібніше."]], plain: true },
         { small: "Програми російського походження не підтримуються: Radmin VPN, Amnezia VPN та AmneziaWG, AdGuard VPN, Kaspersky Secure Connection, ViPNet Client, Континент-АП, С-Терра Клиент, Яндекс.Браузер. Джерела: github.com/BlackKostia/Network_Mesh, файл ORIGIN.uk.md." },
@@ -522,8 +522,8 @@ const MANUAL = {
   en: [
     ["Getting started", [
       ["start", "Start", "First steps for your kind of network", [
-        "Network_Mesh brings all networks of this computer into one window: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, and also Wi-Fi, Ethernet and Docker. You can turn them on, use them at the same time and link them with bridges.",
-        { flow: ["Your programs", "Network_Mesh", "All your networks", "Devices"] },
+        "Netmost brings all networks of this computer into one window: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, and also Wi-Fi, Ethernet and Docker. You can turn them on, use them at the same time and link them with bridges.",
+        { flow: ["Your programs", "Netmost", "All your networks", "Devices"] },
         "Press **Add** on the **Networks** page and choose what you got:",
         { names: [
           ["Tailscale or Headscale", "Choose **A Tailscale account** or **The address of a Headscale server** and sign in. Then turn on **For all programs** on the **Apps and sites** page."],
@@ -537,7 +537,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["kinds", "What each network can do", "A comparison in one table", [
-        "All networks are equal in Network_Mesh: bridges, sites, ports, devices, modes and spare ways work with each of them. The differences come from the technologies themselves.",
+        "All networks are equal in Netmost: bridges, sites, ports, devices, modes and spare ways work with each of them. The differences come from the technologies themselves.",
         { table: [["", "Tailscale, Headscale", "WireGuard, OpenVPN, ZeroTier, NetBird", "Wi-Fi, Ethernet, Docker"],
           ["Several at once", "Yes, even with the same addresses", "Yes, if their addresses differ", "Yes"],
           ["Access from programs of this computer", "After you turn on “For all programs”", "Right away while the VPN is on", "Right away"],
@@ -610,8 +610,8 @@ const MANUAL = {
           "OpenVPN clients see each other only if the server allows it (client-to-client). This decides whether they can use a bridge through your computer.",
           "One certificate usually works on only one computer at a time.",
           "A VPN that was started by a command in a terminal shows as “Turned on by another program”. It can only be turned off there."] },
-        "On Windows, no separate OpenVPN program is needed. When you add the first network, Network_Mesh once takes the original engine and drivers from OpenVPN's site and checks them. Other users of the computer who are not administrators can turn it on and off without permission.",
-        "Networks that are already in the OpenVPN program keep working through it. The separate program is only needed for files whose key is on a smart card or in the certificate store of Windows: Network_Mesh tells you so.",
+        "On Windows, no separate OpenVPN program is needed. When you add the first network, Netmost once takes the original engine and drivers from OpenVPN's site and checks them. Other users of the computer who are not administrators can turn it on and off without permission.",
+        "Networks that are already in the OpenVPN program keep working through it. The separate program is only needed for files whose key is on a smart card or in the certificate store of Windows: Netmost tells you so.",
         "On a Mac, there is a switch for programs that add their connection to the VPN page of System Settings. Connections of Tunnelblick are only shown; turn them on there.",
         { go: "networks" },
       ]],
@@ -671,12 +671,12 @@ const MANUAL = {
           ["10.9.0.5", "WireGuard, OpenVPN or ZeroTier: the device's address in the VPN."], ["192.168.1.20", "A device in your Wi-Fi or Ethernet network."]] },
         "How it works. Tailscale and Headscale networks hand out addresses from the same range, 100.64.0.0/10, so two devices can have the same one. The program gives every device one more address, which exists only on this computer and never repeats. The system asks the program only about names in these networks and sends it only connections to those addresses.",
         { list: ["The rest of the internet goes the way it did before.", "The routes of WireGuard, OpenVPN, ZeroTier and the official Tailscale don't change.", "TCP, UDP and ping work.", "When the program is closed, the system goes back to normal by itself."] },
-        "**An antivirus or another VPN blocks names.** On Windows the program first sets them up again by itself, and then writes the names that it knows into the hosts file of the system. If the antivirus does not allow that either, it has to allow Network_Mesh: find the list of trusted programs or exceptions in its settings and add network-mesh.exe. Only you do this, the program does not get around protection.",
+        "**An antivirus or another VPN blocks names.** On Windows the program first sets them up again by itself, and then writes the names that it knows into the hosts file of the system. If the antivirus does not allow that either, it has to allow Netmost: find the list of trusted programs or exceptions in its settings and add network-mesh.exe. Only you do this, the program does not get around protection.",
         { warn: "If a device in your home network has the same short name, use the full name." },
         { go: "access" },
       ]],
       ["watch", "When a VPN breaks off", "Notifications, return, and checks of what you need", [
-        "While Network_Mesh runs, at least as the icon by the clock, it watches your VPNs. If one breaks off for more than a few seconds, the program tells you, and if it had brought you the whole internet, also that sites now open without it.",
+        "While Netmost runs, at least as the icon by the clock, it watches your VPNs. If one breaks off for more than a few seconds, the program tells you, and if it had brought you the whole internet, also that sites now open without it.",
         "**Bring back after a break.** The program turns the VPN on again by itself: at once, and if that fails, more and more rarely, but at least every five minutes. After the computer was asleep or the Wi-Fi was gone, it waits for the network. What you have turned off yourself stays off. You can change this on the page of the network.",
         "**The server does not answer.** A VPN can be on while its server is not. The program notices that within about two minutes. It then turns nothing off by itself, so that the internet does not go directly. The button **Connect anew** on the page of the network does it when you decide so.",
         "**What has to open.** On the page of a network, add a site or device that matters to you: the photos at home, a printer, the site of your work. The program checks it each time the network has connected, and then every five minutes, and tells you if it stops opening, and why.",
@@ -687,7 +687,7 @@ const MANUAL = {
       ["lock", "Close the internet while the VPN is off", "Protection of the whole computer when a VPN drops", [
         "When a VPN drops, a computer usually goes on directly without a word. With **No internet without a VPN** turned on, this does not happen.",
         ["Connect the VPN and check that sites open.", "Open **Apps and sites** and turn on **No internet without a VPN**.", "Choose the VPNs that may lead outside and confirm with the administrator's password."],
-        { list: ["It holds even if you turn the VPN off yourself, close Network_Mesh or restart the computer.", "Devices of your home network stay reachable.", "The names of sites are asked only through the VPN too.", "Nobody reaches your computer from the internet either, except through the VPN.", "In somebody else's Wi-Fi, its network counts as the home network. If the browser takes a proxy from it by itself, sites go through that proxy. To avoid this, turn off the automatic detection of a proxy in the settings of the system."] },
+        { list: ["It holds even if you turn the VPN off yourself, close Netmost or restart the computer.", "Devices of your home network stay reachable.", "The names of sites are asked only through the VPN too.", "Nobody reaches your computer from the internet either, except through the VPN.", "In somebody else's Wi-Fi, its network counts as the home network. If the browser takes a proxy from it by itself, sites go through that proxy. To avoid this, turn off the automatic detection of a proxy in the settings of the system."] },
         "**Wi-Fi in a hotel or a café.** To see its sign-in page, press **Open the internet for 10 minutes**. Then it closes by itself.",
         { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
@@ -695,7 +695,7 @@ const MANUAL = {
       ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
         "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once. The router stays as it is.",
         ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
-        { list: ["The computer has to be on and awake while you use the device. The window of Network_Mesh may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
+        { list: ["The computer has to be on and awake while you use the device. The window of Netmost may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
         "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
         "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
         { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
@@ -725,7 +725,7 @@ const MANUAL = {
       ["desktop", "Open the desktop of a Windows computer", "Remote desktop: set it up and connect", [
         "Any device can open the desktop, but the Windows computer has to allow it. At first the access is off.",
         "**On the computer that you connect to**",
-        ["Open Network_Mesh, the page **Settings**, the section **Remote desktop**.", "The program shows what is missing. Press **Set up** and read what will change.", "Confirm the prompt of Windows.", "If Network_Mesh itself connects the network, turn it on in the same place, in the list **Open it from these networks too**."],
+        ["Open Netmost, the page **Settings**, the section **Remote desktop**.", "The program shows what is missing. Press **Set up** and read what will change.", "Confirm the prompt of Windows.", "If Netmost itself connects the network, turn it on in the same place, in the list **Open it from these networks too**."],
         "**On the other device**",
         ["Open **Devices**, find the computer and press **Connect**.", "Enter the name that the computer shows, and the password of the account."],
         { names: [
@@ -737,7 +737,7 @@ const MANUAL = {
       ]],
       ["pause", "Turn off the children's internet at night", "Pauses and a timetable through your router", [
         "The program asks your router not to let single devices into the internet: a phone, a console, a television. Nothing has to be installed on those devices.",
-        { flow: ["Network_Mesh", "Your router", "The child's phone without internet"] },
+        { flow: ["Netmost", "Your router", "The child's phone without internet"] },
         "**Add the router (once)**",
         ["Connect the computer to the network of this router.", "Open **Devices** and press **Add a router**. The program tries to recognise the make. If it can't, choose it from the list.", "Enter the password with which you open the settings page of the router. It is not the Wi-Fi password. Often it is on the label under the router.", "Press **Connect**. The program reads the list of devices."],
         "**Turn off the internet now**",
@@ -791,7 +791,7 @@ const MANUAL = {
         "**How reliable it is**",
         { list: ["On Linux the program gets a network adapter of its own, so nothing goes around the rule. When the network is off, there is no connection.", "Questions about names go through the same network.", "On Linux it needs no administrator rights. On Windows, press the button next to a new program that gives permission."] },
         "**Windows**",
-        { list: ["The rule works for any program: a game, a messenger, a mail client. It covers all files in the program's folder, so updates do it no harm.", "When the VPN drops or Network_Mesh is closed, the program has no connection. Nothing goes out directly.", "A program with a rule doesn't see devices of your home network either, such as a printer: everything goes through the chosen network only.", "Windows itself looks up the addresses of sites for all programs, so your usual provider may see the name of a site. It does not see what you do there. A browser opened from here looks up addresses through the VPN.", "Programs from Microsoft Store are not supported yet. Some games with protection against cheating may refuse a connection through a VPN."] },
+        { list: ["The rule works for any program: a game, a messenger, a mail client. It covers all files in the program's folder, so updates do it no harm.", "When the VPN drops or Netmost is closed, the program has no connection. Nothing goes out directly.", "A program with a rule doesn't see devices of your home network either, such as a printer: everything goes through the chosen network only.", "Windows itself looks up the addresses of sites for all programs, so your usual provider may see the name of a site. It does not see what you do there. A browser opened from here looks up addresses through the VPN.", "Programs from Microsoft Store are not supported yet. Some games with protection against cheating may refuse a connection through a VPN."] },
         "**Two VPNs at once**",
         "An ordinary VPN takes the whole internet of the computer, and WireGuard on Windows also closes every other way. So two of them don't work together. Open the network on the **Networks** page and turn on **Only for chosen programs**. After that, a work program can go through one VPN, a game through the other, and the rest of the computer directly.",
         "**Browsers** open in a separate profile: without your bookmarks and passwords, but independent of the usual window.",
@@ -925,7 +925,7 @@ const MANUAL = {
         { go: "networks" },
       ]],
       ["computers", "Manage several computers", "Home, work and a server in one window", [
-        "Network_Mesh on one computer can show and change the networks and bridges of others. The computers have to be in the same Tailscale or Headscale network.",
+        "Netmost on one computer can show and change the networks and bridges of others. The computers have to be in the same Tailscale or Headscale network.",
         ["On the computer that you want to manage, open **Settings** and turn on **Let others manage this computer**.", "Press **Show code**.", "On your computer open **Settings**, press **Add computer**, choose the other one and enter the code."],
         "A choice of computers appears at the top of the menu. While you manage another one, its name is at the top of the window.",
         "**A server without a screen**",
@@ -1026,7 +1026,7 @@ const MANUAL = {
         { list: ["“For all programs” opens the networks only to programs of this computer.", "A bridge is open to everyone whom the first network lets through. Limit it if that is too many.", "The system asks for the administrator's password. The program never sees it and does not run as administrator itself.", "It never sees SSH and remote desktop passwords either, and does not write auth keys to disk."] },
         "**Why Windows does not ask each time**",
         "Windows asks for permission once, when you install the program. After that you change networks, bridges and rules for programs without questions. A separate confirmation is needed to show WireGuard keys, to remove a network of another program, to turn on remote desktop, to turn on work before anyone logs in, or to install another maker's program. If your account has no administrator rights, Windows asks for the password each time.",
-        "Programs that you start in your own name can change networks through Network_Mesh without a question too. They get no administrator rights and no keys that way. To have Windows ask each time, turn that on in **Settings**.",
+        "Programs that you start in your own name can change networks through Netmost without a question too. They get no administrator rights and no keys that way. To have Windows ask each time, turn that on in **Settings**.",
         "**Who lets people into the network**",
         { names: [["Tailscale", "The access rules in the console."], ["Headscale", "The rules on your server."], ["WireGuard", "Everyone whose key the server has. A .conf file contains a private key, so don't give it to anyone."], ["OpenVPN", "A certificate or a password. An .ovpn file often contains a key too."], ["ZeroTier", "The owner approves each device. The network ID alone gives no access if the network is private."], ["Wi-Fi, Ethernet", "Everyone in the network. Bridges need limits here the most."]], plain: true },
         { small: "Programs of Russian origin are not supported: Radmin VPN, Amnezia VPN and AmneziaWG, AdGuard VPN, Kaspersky Secure Connection, ViPNet Client, Continent-AP, S-Terra Client, Yandex Browser. Sources: github.com/BlackKostia/Network_Mesh, the file ORIGIN.md." },

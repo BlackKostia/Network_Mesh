@@ -9,8 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Nothing here may ask to install packages: for Play Protect such an app from outside
-         of Google Play is harmful. The browser gets new versions, see Updates.kt. -->
+    <!-- Nothing here asks to install packages: Play Protect distrusts that in an app from
+         outside of Google Play. The browser gets new versions, see Updates.kt. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
