@@ -1,14 +1,14 @@
 # Changes
 
-## Next version
+## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new
 - "Statistics": the "View" button next to "Clear" shows everything that the program has saved on the computer, and where that file is
-- Windows and Linux: “VPN for home” on the page “Devices”. A television, console or phone uses the internet through the VPN of your computer, and you install nothing on it. The program shows which four numbers to type into the network settings of the device, and tells you when it has connected. If the VPN drops, the device has no internet instead of going directly
 - The program tells you when any VPN breaks off, not only Tailscale: WireGuard, OpenVPN, ZeroTier or NetBird. If the whole internet went through it, you also hear that the internet now goes without it
-- Windows and Linux: a VPN that broke off comes back by itself, also after the computer was asleep or the Wi-Fi was gone. What you have turned off yourself stays off. You can turn this off on the page of the network
 - You can see when a VPN is on but its server has stopped answering
 - “What has to open” on the page of a network: add a site or device that matters to you, and the program checks by itself whether it opens, and tells you if it stops
+- Windows and Linux: “VPN for home” on the page “Devices”. A television, console or phone uses the internet through the VPN of your computer, and you install nothing on it. The program shows which four numbers to type into the network settings of the device, and tells you when it has connected. If the VPN drops, the device has no internet instead of going directly
+- Windows and Linux: a VPN that broke off comes back by itself, also after the computer was asleep or the Wi-Fi was gone. What you have turned off yourself stays off. You can turn this off on the page of the network
 
 ## 0.27.0
 

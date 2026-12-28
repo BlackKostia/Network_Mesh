@@ -52,7 +52,7 @@ var changesEN string
 // changes is what the window shows as "What's new".
 var changes = map[string]string{"uk": changesUK, "en": changesEN}
 
-var version = "0.27.0"
+var version = "0.28.0"
 
 const usage = `Netmost %s
 
