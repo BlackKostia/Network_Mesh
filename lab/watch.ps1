@@ -30,9 +30,9 @@ if ($mode -eq 'watch') {
   while ($true) {
     if (Web) { $bad = 0 } else { $bad++ }
     "$([DateTime]::UtcNow.ToString('HH:mm:ss.fff')) web bad=$bad" | Add-Content C:\nm\watch.log
-    if ($bad -eq 0 -and ([DateTime]::UtcNow - $told).TotalSeconds -gt 90) { $told = [DateTime]::UtcNow; $null = Say 'running' ((Tail 25) + "`n--- runner`n" + (Get-Process Runner.*, *.test -ErrorAction SilentlyContinue | Format-Table Name, Id, CPU, StartTime | Out-String) + (Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)) }
+    if ($bad -eq 0 -and ([DateTime]::UtcNow - $told).TotalSeconds -gt 90) { $told = [DateTime]::UtcNow; $null = Say 'running' ((Tail 70) + "`n--- runner`n" + (Get-Process Runner.*, *.test -ErrorAction SilentlyContinue | Format-Table Name, Id, CPU, StartTime | Out-String) + (Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)) }
     if ($bad -eq 30) { netsh wfp show filters file=C:\nm\filters.xml | Out-Null; State | Set-Content C:\nm\state1.txt }
-    if ($bad -ge 80) { State | Set-Content C:\nm\state2.txt; "watchdog restarts at $([DateTime]::UtcNow)" | Add-Content C:\nm\watch.log; Restart-Computer -Force; Start-Sleep 600 }
+    if ($bad -ge 170) { State | Set-Content C:\nm\state2.txt; "watchdog restarts at $([DateTime]::UtcNow)" | Add-Content C:\nm\watch.log; Restart-Computer -Force; Start-Sleep 600 }
     Start-Sleep 4
   }
 }
@@ -40,7 +40,7 @@ if ($mode -eq 'watch') {
 if (-not (Test-Path C:\nm\trace.log)) { exit }
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 1001, 6008, 1074, 6005, 161 } -MaxEvents 15 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Id, ProviderName, Message -Wrap | Out-String -Width 220
 $dumps = @(Get-Item C:\Windows\Minidump\*.dmp, C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue)
-$text = "started again at $([DateTime]::UtcNow.ToString('HH:mm:ss'))`n--- trace`n$(Tail 40)`n--- watch`n$((Get-Content C:\nm\watch.log -Tail 45) -join "`n")`n--- events`n$ev`n--- dumps`n$($dumps | Format-Table FullName, Length, LastWriteTime | Out-String)`n--- freed`n$(Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)`n--- filters of ours`n$((Select-String -Path C:\nm\filters.xml -Pattern 'Network_Mesh|WireGuard' -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }) -join "`n")`n--- state while off`n$(Get-Content C:\nm\state1.txt -Raw -ErrorAction SilentlyContinue)"
+$text = "started again at $([DateTime]::UtcNow.ToString('HH:mm:ss'))`n--- trace`n$(Tail 90)`n--- watch`n$((Get-Content C:\nm\watch.log -Tail 45) -join "`n")`n--- events`n$ev`n--- dumps`n$($dumps | Format-Table FullName, Length, LastWriteTime | Out-String)`n--- freed`n$(Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)`n--- filters of ours`n$((Select-String -Path C:\nm\filters.xml -Pattern 'Network_Mesh|WireGuard' -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }) -join "`n")`n--- state while off`n$(Get-Content C:\nm\state1.txt -Raw -ErrorAction SilentlyContinue)"
 $title = if ($dumps) { 'CRASHED' } elseif (Test-Path C:\nm\state2.txt) { 'LOST THE NETWORK' } else { 'RESTARTED' }
 for ($i = 0; $i -lt 60 -and -not (Say $title $text); $i++) { Start-Sleep 5 }
 if ($dumps) {

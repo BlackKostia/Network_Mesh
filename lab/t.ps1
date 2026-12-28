@@ -11,6 +11,12 @@ function Note($s) {
 function T {
   $exe, $rest = $args
   Note "> $exe $rest"
-  & $exe @rest 2>&1 | ForEach-Object { "$_"; Note "$_" }
+  $script:dump = $false
+  & $exe @rest 2>&1 | ForEach-Object {
+    "$_"
+    if ("$_" -match '^(panic|fatal|Exception)') { $script:dump = $true }
+    # Of all goroutines only what is ours.
+    if (-not $script:dump -or "$_" -match '^(panic|fatal|Exception)|running tests|Test|network-mesh|/internal/(engine|vpn|home|netsetup)/') { Note "$_" }
+  }
   Note "< $LASTEXITCODE"
 }
