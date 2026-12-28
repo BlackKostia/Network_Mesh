@@ -223,6 +223,11 @@ function phone() { // runs in the page
     await page.evaluate(async () => { await api("router/vpnend", {}); await api("host/vpn", { id: "nm:trip", enabled: false }); });
     await wait(4000);
 
+    await page.evaluate(async () => { host.os = "linux"; wifiForm("nm:trip", await api("host/homewifi", {})); });
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await dialog("home-wifi");
+    await close();
+
     await page.click("#nav-access");
     await page.setViewportSize({ width: 1000, height: 900 });
     await page.evaluate(() => programForm());

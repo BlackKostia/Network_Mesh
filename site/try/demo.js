@@ -137,6 +137,7 @@
     lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
     home: { supported: true, on: false, devices: [] },
   };
+  let ownWiFi; // a Wi-Fi network of the computer
   window.demoStart?.({ state, vpns, systemNets, device, homeRouter }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
     "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
@@ -331,6 +332,13 @@
       await later(700);
       host.home = { supported: true, on: !!id, vpn: id, status: "works", numbers: { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20" }, devices: [] };
       if (id) setTimeout(() => { if (host.home.on && !homeRouter.sending) host.home.devices = [{ ip: "192.168.1.230", works: true }]; }, 6000);
+    },
+    "host/homewifi": () => ({ state: "ready", card: "Wi-Fi", name: "Network_Mesh VPN", password: "k7mxp4hrtw2n", ...ownWiFi, qr: ownWiFi && window.demoQR }),
+    "host/homewifiset": async ({ id, name, password }) => {
+      await later(1500);
+      ownWiFi = { name, password, made: true };
+      host.home = { supported: true, on: true, wifi: true, vpn: id, status: "works", devices: [] };
+      setTimeout(() => { if (host.home.wifi) host.home.devices = [{ ip: "192.168.177.20", works: true }]; }, 5000);
     },
     "host/homefree": async ({ enabled }) => { await later(300); Object.assign(host.home, enabled ? { status: "open", open: Math.floor(Date.now() / 1000) + 3600 } : { status: "down", open: 0 }); },
     "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
