@@ -161,7 +161,11 @@ func TestRealTogether(t *testing.T) {
 			t.Errorf("lock %v: %v %s", ids, err, out)
 		}
 	}
-	t.Cleanup(func() { lock() })
+	t.Cleanup(func() {
+		if _, err := os.Stat(exe); err == nil {
+			lock()
+		}
+	}) // or the machine stays without internet
 	lock("wg:nm-a", "wg:nm-b")
 	both("with the lock", "nm-a")
 	shell("Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshWireGuard`$nm-b'\" | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }")
