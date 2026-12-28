@@ -3,27 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Network_Mesh: усі ваші мережі в одному вікні</title>
+<title>APP_NAME: усі ваші мережі в одному вікні</title>
 <meta name="description" content="Кілька мереж Tailscale і Headscale одночасно, WireGuard, OpenVPN, ZeroTier і NetBird поруч і мости між ними. Безкоштовна програма з відкритим кодом для Linux, Windows, macOS й Android.">
-<meta property="og:title" content="Network_Mesh: усі ваші мережі в одному вікні">
+<meta property="og:title" content="APP_NAME: усі ваші мережі в одному вікні">
 <meta property="og:description" content="Кілька мереж Tailscale одночасно, WireGuard, OpenVPN, ZeroTier і NetBird та мости між ними.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/uk/">
-<meta property="og:image" content="https://blackkostia.github.io/Network_Mesh/img/poster.uk.jpg">
+<meta property="og:url" content="https://SITE/uk/">
+<meta property="og:image" content="https://SITE/img/poster.uk.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://blackkostia.github.io/Network_Mesh/uk/">
-<link rel="alternate" hreflang="uk" href="https://blackkostia.github.io/Network_Mesh/uk/">
-<link rel="alternate" hreflang="en" href="https://blackkostia.github.io/Network_Mesh/">
+<link rel="canonical" href="https://SITE/uk/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/">
+<link rel="alternate" hreflang="en" href="https://SITE/">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "@id": "https://SITE/#app",
+ "name": "APP_NAME",
+ "alternateName": [
+  "Network Mesh",
+  "network-mesh"
+ ],
+ "url": "https://SITE/uk/",
+ "description": "Програма, яка тримає ввімкненими кілька мереж одночасно: облікові записи Tailscale і Headscale, WireGuard, OpenVPN, ZeroTier і NetBird, та будує мости між ними.",
+ "applicationCategory": "UtilitiesApplication",
+ "operatingSystem": "Linux, Windows 10, Windows 11, macOS 13, Android 8",
+ "softwareVersion": "VERSION",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+ "inLanguage": [
+  "en",
+  "uk"
+ ],
+ "image": "https://SITE/icon.png",
+ "screenshot": "https://SITE/img/networks.uk.webp",
+ "downloadUrl": "https://SITE/uk/#install",
+ "softwareHelp": "https://SITE/uk/manual/",
+ "sameAs": "https://REPO",
+ "author": {
+  "@type": "Person",
+  "name": "Недбайло Костянтин Геннадійович",
+  "url": "https://github.com/BlackKostia"
+ }
+}
+</script>
 </head>
 <body>
 <div class="top"><div class="wrap">
   <header>
-    <a class="brand" href="./"><img src="../icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a class="brand" href="./"><img src="../icon.svg" alt="" width="32" height="32">APP_NAME</a>
     <a href="#install">Встановити</a>
     <a href="manual/">Посібник</a>
-    <a href="https://github.com/BlackKostia/Network_Mesh">GitHub</a>
+    <a href="https://REPO">GitHub</a>
     <a href="../" lang="en" hreflang="en">English</a>
   </header>
   <h1>Усі ваші мережі в одному вікні</h1>
@@ -41,7 +79,7 @@
     <div class="show turned">
       <div class="side">
         <h2>Один список для всіх мереж</h2>
-        <p>Дім, робота, друзі: кожна мережа вмикається одним перемикачем, і ввімкненими можна тримати скільки завгодно. Неважливо, якою програмою їх створено.</p>
+        <p>Дім, робота, друзі: кожна мережа вмикається одним перемикачем, і ввімкненими можна тримати скільки завгодно. Неважливо, якою програмою їх створено. Можна мати, наприклад, <a href="several-tailscale/">кілька облікових записів Tailscale одночасно</a>.</p>
         <ul>
           <li>Видно, які мережі працюють і з якою швидкістю.</li>
           <li>Видно пристрої кожної мережі.</li>
@@ -82,7 +120,7 @@
     <div class="show turned">
       <div class="side">
         <h2>Одна програма через VPN, решта як завжди</h2>
-        <p>Виберіть програму й мережу. Наприклад, робоча пошта йде через робочий VPN, гра через інший, а все інше на комп'ютері працює як раніше.</p>
+        <p>Виберіть програму й мережу. Наприклад, робоча пошта йде через робочий VPN, гра через інший, а все інше на комп'ютері працює як раніше. Дивіться, як увімкнути <a href="several-vpns/">два VPN одночасно</a>.</p>
         <p>Якщо VPN обірвався, програма лишиться без зв'язку, а не піде напряму. Так працює у Linux і Windows, крім програм із Microsoft Store та більшості snap. На Mac це діє для браузерів, крім Safari.</p>
       </div>
       <img src="../img/program.uk.webp" width="2200" height="1380" loading="lazy" alt="Додавання програми: вибрано Firefox, а нижче картка кожної мережі каже, що через неї піде">
@@ -90,7 +128,7 @@
     <div class="show">
       <div class="side">
         <h2>Без VPN немає інтернету</h2>
-        <p>Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет без нього. З цим захистом інтернет є лише через VPN, який ви вибрали. Він діє й після перезавантаження та коли Network_Mesh закрито.</p>
+        <p>Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет без нього. З цим захистом інтернет є лише через VPN, який ви вибрали. Він діє й після перезавантаження та коли APP_NAME закрито.</p>
         <p>Принтер і телевізор удома лишаються доступними. Щоб увійти у Wi-Fi готелю, інтернет можна відкрити на 10 хвилин. Для Windows і Linux, з WireGuard та OpenVPN.</p>
       </div>
       <img src="../img/lock.uk.webp" width="2200" height="1380" loading="lazy" alt="Захист увімкнено, а VPN вимкнено: інтернет закрито, є кнопки «Під'єднати VPN» і «Відкрити інтернет на 10 хвилин»">
@@ -116,7 +154,7 @@
     <div class="show turned">
       <div class="side">
         <h2>Вимкніть дітям інтернет на ніч</h2>
-        <p>Зробіть паузу телефону, приставці чи телевізору на годину, до ранку або щовечора за розкладом. На самих пристроях нічого не встановлюють: Network_Mesh на вашому комп'ютері просить про це роутер.</p>
+        <p>Зробіть паузу телефону, приставці чи телевізору на годину, до ранку або щовечора за розкладом. На самих пристроях нічого не встановлюють: APP_NAME на вашому комп'ютері просить про це роутер.</p>
         <ul>
           <li>Один пристрій або вся група «Діти».</li>
           <li>«Вимкнути інтернет…» є в меню кожного домашнього пристрою.</li>
@@ -129,7 +167,7 @@
     <div class="how">
       <h3>Як працює пауза</h3>
       <ol>
-        <li><svg viewBox="0 0 240 120" role="img" aria-label="Network_Mesh на комп'ютері з натиснутою кнопкою"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>Ви вибираєте пристрій і час</h4><p>У «Пристроях» натисніть біля нього «Пауза…» або задайте розклад для групи.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME на комп'ютері з натиснутою кнопкою"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>Ви вибираєте пристрій і час</h4><p>У «Пристроях» натисніть біля нього «Пауза…» або задайте розклад для групи.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="Стрілка від комп'ютера до роутера"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>Програма звертається до роутера</h4><p>Вона входить із паролем від сторінки налаштувань роутера.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="Роутер зупиняє телефон і пропускає ноутбук"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>Роутер зупиняє цей пристрій</h4><p>Решта лишається в інтернеті. Коли час мине, інтернет повернеться.</p></li>
       </ol>
@@ -148,7 +186,7 @@
       <div><h3>Запасні шляхи</h3><p>Якщо мережа не відповідає, з'єднання з пристроєм ідуть через іншу, а потім повертаються.</p></div>
       <div><h3>Кілька комп'ютерів</h3><p>Мережами й мостами на інших ваших комп'ютерах можна керувати з того самого вікна, якщо вони це дозволили.</p></div>
       <div><h3>Статистика</h3><p>Швидкість і трафік від останніх 5 хвилин до 30 днів. Історія лишається на вашому комп'ютері.</p></div>
-      <div><h3>Параметри VPN</h3><p>Мережі WireGuard, OpenVPN, ZeroTier і NetBird додаються в тому самому вікні у Linux і Windows. Ключі WireGuard програма створює сама. Там змінюються й усі параметри WireGuard та OpenVPN. Якщо для мережі бракує програми, Network_Mesh запропонує її встановити.</p></div>
+      <div><h3>Параметри VPN</h3><p>Мережі WireGuard, OpenVPN, ZeroTier і NetBird додаються в тому самому вікні у Linux і Windows. Ключі WireGuard програма створює сама. Там змінюються й усі параметри WireGuard та OpenVPN. Якщо для мережі бракує програми, APP_NAME запропонує її встановити.</p></div>
       <div><h3>Оновлення</h3><p>Програма сама знаходить нові версії й перевіряє, що їх ніхто не підмінив дорогою.</p></div>
     </div>
     <details class="deep">
@@ -160,7 +198,7 @@
         <li>У Linux програма з власною мережею працює в окремому просторі мережі, тому жодне її з'єднання не оминає правило. У Windows це роблять віртуальний адаптер і фільтри самої системи. Адреси сайтів там шукає сама Windows, тож їхні назви може бачити ваш звичайний провайдер.</li>
         <li>Захист «Без VPN немає інтернету» тримає брандмауер самої системи: nftables у Linux, Windows Filtering Platform у Windows. Якщо у VPN змінився сервер, новий треба дозволити.</li>
         <li>Версія для командного рядка працює на серверах і показує той самий інтерфейс у браузері.</li>
-        <li><a href="https://github.com/BlackKostia/Network_Mesh/blob/main/README.uk.md#як-це-працює">Як це працює</a></li>
+        <li><a href="https://REPO/blob/main/README.uk.md#як-це-працює">Як це працює</a></li>
       </ul>
     </details>
   </section>
@@ -170,32 +208,32 @@
     <div class="install">
       <div id="linux">
         <h3>Linux</h3>
-        <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Скопійовано">Копіювати</button></div>
+        <div class="cmd"><code>curl -fsSL https://SITE/install.sh | sh</code><button type="button" data-done="Скопійовано">Копіювати</button></div>
         <p>Для Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora й openSUSE на 64-розрядних комп'ютерах Intel та AMD. Команда додає підписаний репозиторій, тому нові версії приходять разом з іншими оновленнями системи. За бажання спершу <a href="../install.sh">прочитайте сценарій</a>.</p>
       </div>
       <div id="windows">
         <h3>Windows 10 і 11</h3>
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Завантажити для Windows</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Завантажити для Windows</a>
         <p>Встановлювач ще не підписаний, тому Windows може показати попередження.</p>
-        <p>Кожну зміну перевіряють на справжніх Windows Server 2022 і 2025, але вдома програмою поки користувалося мало людей. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
+        <p>Кожну зміну перевіряють на справжніх Windows Server 2022 і 2025, але вдома програмою поки користувалося мало людей. <a href="https://REPO/issues">Повідомляйте про помилки</a>.</p>
       </div>
       <div id="macos">
         <h3>macOS 13 і новіші</h3>
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Завантажити для macOS</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Завантажити для macOS</a>
         <p>Для Apple silicon та Intel. Файл не підписаний Apple, тому перший раз macOS його зупинить: відкрийте «Системні параметри» → «Приватність і безпека» і натисніть «Усе одно відкрити».</p>
-        <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомляйте про помилки</a>.</p>
+        <p>Ця версія нова. <a href="https://REPO/issues">Повідомляйте про помилки</a>.</p>
       </div>
       <div id="android">
         <h3>Android 8 або новіший</h3>
         <img class="qr" src="../img/android.uk.svg" width="132" height="132" alt="QR-код, який відкриває цю сторінку на телефоні">
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Завантажити для Android</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Завантажити для Android</a>
         <p>Відкрийте файл на телефоні. Програми немає в Google Play, тому Android запитає, чи може браузер установлювати програми. Далі вона сама знаходить нові версії.</p>
-        <p>Підходить для більшості телефонів. Якщо Android каже, що програма несумісна, візьміть <a href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">файл для старих телефонів</a>.</p>
-        <p>Ця версія нова. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Напишіть, якщо щось не працює</a>.</p>
+        <p>Підходить для більшості телефонів. Якщо Android каже, що програма несумісна, візьміть <a href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">файл для старих телефонів</a>.</p>
+        <p>Ця версія нова. <a href="https://REPO/issues">Напишіть, якщо щось не працює</a>.</p>
       </div>
       <div>
         <h3>Сервери та Linux на ARM</h3>
-        <p>Візьміть <code>network-mesh-cli-linux</code> з <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">останнього випуску</a> і запустіть з командою <code>serve</code>. Програма надрукує адресу, за якою інтерфейс відкриється в браузері.</p>
+        <p>Візьміть <code>network-mesh-cli-linux</code> з <a href="https://REPO/releases/latest">останнього випуску</a> і запустіть з командою <code>serve</code>. Програма надрукує адресу, за якою інтерфейс відкриється в браузері.</p>
       </div>
     </div>
   </section>
@@ -215,9 +253,9 @@
 </main>
 
 <footer><div class="wrap">
-  <p>Розробник: Недбайло Костянтин Геннадійович, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Повідомити про проблему</a></p>
+  <p>Розробник: Недбайло Костянтин Геннадійович, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://REPO/issues">Повідомити про проблему</a></p>
   <p>Незалежний проєкт, не пов'язаний із Tailscale, WireGuard, OpenVPN, ZeroTier чи NetBird. WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам. Мережі на знімках і у відео вигадані.</p>
-  <p><small>Програми російського походження не підтримуються: <a href="https://github.com/BlackKostia/Network_Mesh/blob/main/ORIGIN.uk.md">список із джерелами</a>.</small></p>
+  <p><small>Програми російського походження не підтримуються: <a href="https://REPO/blob/main/ORIGIN.uk.md">список із джерелами</a>.</small></p>
 </div></footer>
 <script src="../copy.js"></script>
 </body>

@@ -6,7 +6,7 @@ Network_Mesh is in English and Ukrainian. Everything exists in both: the program
 
 ## Changing a text
 
-Change it in every language in the same pull request. `go test -tags headless .` compares the languages and names what is missing: a text, a topic of the help, a place for a name such as `{0}`, a section or a picture of the site, a document. A text that slipped through is shown in English.
+Change it in every language in the same pull request. On the site, write `APP_NAME`, `https://SITE/` and `https://REPO` instead of the name and the addresses: `site/build.sh` fills them in. A new page also goes into `site/pages/llms.txt`. `go test -tags headless .` compares the languages and names what is missing: a text, a topic of the help, a place for a name such as `{0}`, a section or a picture of the site, a document. A text that slipped through is shown in English.
 
 ## Adding a language
 
