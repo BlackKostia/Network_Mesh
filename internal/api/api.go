@@ -86,6 +86,9 @@ type HomeHost struct {
 	// WiFi says whether this computer can make a Wi-Fi network, with a proposal
 	// for its name, and SetWiFi shares a VPN with one. Both are nil where the
 	// program can't do that.
+	// Names has the names of the sites read that some devices open. It is nil
+	// where the engine does that itself.
+	Names   func(macs []string) error
 	WiFi    func() (*home.WiFi, error)
 	SetWiFi func(ctx context.Context, vpn, name, password string) error
 	Free    func(on bool) error
@@ -323,6 +326,9 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if s := host.Home; s != nil {
 		post(mux, "host/homelook", func(r *http.Request, in struct{}) (any, error) { return s.Look() })
 		post(mux, "host/home", func(r *http.Request, in idInput) (any, error) { return nil, s.Set(in.ID) })
+		if s.Names != nil {
+			post(mux, "host/homenames", func(r *http.Request, in struct{ MACs []string }) (any, error) { return nil, s.Names(in.MACs) })
+		}
 		if s.WiFi != nil {
 			post(mux, "host/homewifi", func(r *http.Request, in struct{}) (any, error) { return s.WiFi() })
 			post(mux, "host/homewifiset", func(r *http.Request, in struct{ ID, Name, Password string }) (any, error) {
@@ -637,6 +643,14 @@ func Engine(m *engine.Manager) http.Handler {
 		var was *config.Home
 		err := m.Update(func(c *config.Config) error { was, c.Home = c.Home, in.Home; return nil })
 		return map[string]*config.Home{"was": was}, err
+	})
+	post(mux, "visits/set", func(r *http.Request, in engine.VisitsInput) (any, error) { return nil, m.SetVisits(r.Context(), in) })
+	post(mux, "visits/off", func(r *http.Request, in struct{}) (any, error) { return nil, m.EndVisits() })
+	post(mux, "visits/clear", func(r *http.Request, in struct{ MAC string }) (any, error) { return nil, m.ClearVisits(in.MAC) })
+	post(mux, "visits/list", func(r *http.Request, in struct{ MAC, Day string }) (any, error) { return m.Visits(in.MAC, in.Day), nil })
+	post(mux, "visits/qr", func(r *http.Request, in struct{}) (any, error) {
+		img, err := m.VisitsQR()
+		return map[string]string{"image": img}, err
 	})
 	post(mux, "home/free", func(r *http.Request, in idInput) (any, error) { m.FreeHome(in.Enabled); return nil, nil })
 	post(mux, "program/save", func(r *http.Request, in config.Program) (any, error) {

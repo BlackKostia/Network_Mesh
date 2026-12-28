@@ -627,3 +627,14 @@ dialog .body { display: contents; }
 .part .lines .row { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px 6px 10px; }
 .part .lines select { width: 190px; flex: none; }
 .together .note p + p { margin-top: 5px; }
+
+/* Sites that devices open */
+.where { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.where > .pill { flex: none; }
+.filters.sites { flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+table.sites + p { margin: 10px 0 14px; }
+.filters.sites > button { margin-left: auto; }
+.times { display: flex; align-items: center; gap: 12px; }
+.times .track { flex: none; width: 150px; }
+.times i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+.note ul { margin: 6px 0 0; padding-left: 18px; }

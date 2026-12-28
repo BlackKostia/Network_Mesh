@@ -117,3 +117,8 @@ func Sixth(iface string) bool {
 		return int(r.InterfaceIndex) == i.Index && p.IsValid() && p.Bits() == 0
 	})
 }
+
+func names([]string) error { return errUnsupported }
+
+// Names is only for Linux.
+func Names() []Name { return nil }

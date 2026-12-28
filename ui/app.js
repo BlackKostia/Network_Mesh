@@ -324,6 +324,7 @@ function attention() {
   for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   if (!far && ["down", "part", "names", "error", "open"].includes(lockState())) add(lockState() !== "open", t("t_lock_" + lockState()), t("t_show"), () => go("access"));
   if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
+  if (watchOn() && ["permit", "page", "error"].includes(state.visits.state)) add(true, t("t_sites"), t("t_show"), openSites);
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   const together = clashes();
   for (const l of together) if (l.some(conflictBad)) add(false, t("tg_notice", vpnNames(clashVPNs(l))), t("tg_choose"), () => togetherForm(clashVPNs(l)));

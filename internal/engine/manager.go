@@ -70,6 +70,7 @@ type Manager struct {
 	nearby     nearby
 	cards      map[string]string // hardware addresses of peers, by their ID
 	routers    routers
+	visits     visits
 	official   officialClient // of Tailscale
 	netbird    officialClient
 	stats      *stats
@@ -129,6 +130,10 @@ func New(dir string) (*Manager, error) {
 		return nil, err
 	}
 	m.settleSecrets() // before the networks start
+	if err := m.loadVisits(); err != nil {
+		cancel()
+		return nil, err
+	}
 	registerFiles()
 	managers.Store(m, true)
 	go m.loop()
@@ -136,6 +141,7 @@ func New(dir string) (*Manager, error) {
 	go m.servePrograms()
 	go m.watchVPNs()
 	go m.watchRouters()
+	go m.watchVisits()
 	go m.watchSleep()
 	go m.watchThings()
 	return m, nil
@@ -185,6 +191,7 @@ func (m *Manager) loop() {
 }
 
 func (m *Manager) shutdown() {
+	m.visits.close()
 	if m.sendsDevices() && homeEnds() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		m.releaseDevices(ctx)
@@ -990,6 +997,8 @@ type State struct {
 	// Routers are those that the user has added, to pause the internet of
 	// devices.
 	Routers []RouterState `json:"routers"`
+	// Visits tells about the list of sites that devices at home open.
+	Visits VisitsState `json:"visits"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
@@ -1014,6 +1023,7 @@ type State struct {
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
 	system, reserves, nearby, filesDir, routers, watching := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states(), m.watchStates()
+	seen := m.visitsState()
 	hardware := m.nearby.virtual()
 	m.tellOfficial(system)
 	for i := range system {
@@ -1026,7 +1036,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
+		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, Visits: seen, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news, Secrets: m.secretsState(),
 	}
 	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)
