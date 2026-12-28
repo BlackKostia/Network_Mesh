@@ -17,6 +17,7 @@ const (
 	Down    = "down"    // the VPN is off, so the devices have no internet
 	Open    = "open"    // the VPN is off, and they may go without it for a while
 	Away    = "away"    // the computer is in another network now
+	NoWiFi  = "nowifi"  // the computer does not make its Wi-Fi network now
 	Stopped = "stopped" // nobody looks after the rules
 	Failed  = "failed"  // see State.Error
 	Greedy  = "greedy"  // the VPN closes every other adapter
@@ -38,6 +39,8 @@ type State struct {
 	Error     string `json:"error,omitempty"`
 	// Open is until when the devices may go without the VPN, in Unix seconds.
 	Open int64 `json:"open,omitempty"`
+	// WiFi means that the devices are in a Wi-Fi network of this computer.
+	WiFi bool `json:"wifi,omitempty"`
 	// Numbers are what is typed into a device.
 	Numbers *Numbers `json:"numbers,omitempty"`
 	// Moved means that the computer has another address than the one that was
@@ -73,6 +76,8 @@ var (
 	ErrNoLAN = errors.New("the computer is not in a home network")
 	// ErrOff means that the VPN must be on to be shared.
 	ErrOff = errors.New("this VPN is not connected")
+	// ErrNoWiFi means that the computer does not make the Wi-Fi network.
+	ErrNoWiFi = errors.New("the Wi-Fi network of the computer does not work")
 )
 
 // lan is the home network of the computer.
@@ -123,10 +128,15 @@ func usable(p netip.Prefix) bool {
 
 // Set shares a VPN, or stops sharing if vpn is empty. It asks for the
 // administrator's confirmation.
-func Set(exe, vpn string) error {
+// With an adapter in wifi, it is shared with the Wi-Fi network that the
+// computer makes there, and not with the home network.
+func Set(exe, vpn, wifi string) error {
 	args := []string{"helper", "home", "off"}
 	if vpn != "" {
 		args = []string{"helper", "home", "set", vpn}
+		if wifi != "" {
+			args = append(args, wifi)
+		}
 	}
 	_, err := elevate.Run(exe, args...)
 	return err
@@ -142,7 +152,9 @@ func Free(exe string, on bool) error {
 func Helper(args []string) error {
 	switch {
 	case len(args) == 2 && args[0] == "set":
-		return install(args[1])
+		return install(args[1], "")
+	case len(args) == 3 && args[0] == "set" && args[2] != "":
+		return install(args[1], args[2])
 	case len(args) != 1:
 		return errRequest
 	case args[0] == "off":
