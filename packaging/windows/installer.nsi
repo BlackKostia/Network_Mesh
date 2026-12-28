@@ -108,6 +108,8 @@ FunctionEnd
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'
   Pop $0
+  nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshQuiet'
+  Pop $0
   ; What it has closed stays closed.
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshLock'
   Pop $0
@@ -184,6 +186,10 @@ Section "$(Program)"
   nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn resume'
   Pop $0
 
+  ; Whoever has confirmed this installation is not asked again for each change.
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper quiet install'
+  Pop $0
+
   ; Moves an existing service to this copy and starts it. Without a service it
   ; does nothing.
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service update'
@@ -210,6 +216,8 @@ SectionEnd
 
 ; Networks and settings of the user stay, as the README says.
 Section "Uninstall"
+  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper quiet remove'
+  Pop $0
   nsExec::ExecToLog '"$INSTDIR\${EXE}" service remove'
   Pop $0
   ; Nobody would open the internet again.

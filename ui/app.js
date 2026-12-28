@@ -1469,6 +1469,7 @@ function settingsPage() {
           opt("notify", t("s_notify"), t("s_notify_h")),
           hostOpt("login", t("s_login"), t("s_login_h")),
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
+          host.asks != null && hostOpt("asks", t("s_asks"), t("s_asks_h")),
         ],
         h("div", { className: "field", role: "group", "aria-label": t("s_theme") }, h("span", {}, t("s_theme")),
           h("div", { className: "row theme" }, ["", "light", "dark"].map((v) =>

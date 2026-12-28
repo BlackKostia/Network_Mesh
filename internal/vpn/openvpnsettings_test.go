@@ -73,6 +73,24 @@ func TestOpenVPNSettings(t *testing.T) {
 	if _, l, _ := openvpnChanged("work", ovConf, login, func() Settings { x := want; x.Password = "new"; return x }(), there); l != (ovpn.Login{User: "bob", Password: "new"}) {
 		t.Errorf("%+v", l)
 	}
+	// The saved passwords do not go to another server.
+	saved := ovpn.Login{User: "bob", Password: "pw", Key: "k"}
+	for name, c := range map[string]struct {
+		change func(*Settings)
+		keeps  bool
+	}{
+		"nothing": {func(*Settings) {}, true}, "routes": {func(s *Settings) { s.Routes, s.Default, s.IgnoreDNS, s.DNS = nil, false, true, nil }, true},
+		"line ends": {func(s *Settings) { s.Text = strings.ReplaceAll(s.Text, "\n", "\r\n") + "\r\n" }, true},
+		"server":    {func(s *Settings) { s.Remote = "evil.example:1194:udp" }, false}, "user": {func(s *Settings) { s.User = "eve" }, false},
+		"proof": {func(s *Settings) { s.Text = strings.Replace(s.Text, "cipher AES-128-CBC\n", "", 1) }, false},
+	} {
+		x := want
+		c.change(&x)
+		_, l, err := openvpnChanged("work", ovConf, saved, x, there)
+		if kept := l.Password == "pw" && l.Key == "k"; err != nil || kept != c.keeps || !kept && (l.Password != "" || l.Key != "") {
+			t.Errorf("%s: %+v %v", name, l, err)
+		}
+	}
 	for name, change := range map[string]func(*Settings){
 		"endpoint": func(s *Settings) { s.Remote = "a b" }, "no server": func(s *Settings) { s.Remote = " " }, "port": func(s *Settings) { s.Remote = "a:0" },
 		"proto": func(s *Settings) { s.Remote = "a:1:up" }, "route": func(s *Settings) { s.Routes = []string{"x"} }, "block": func(s *Settings) { s.Text = "<key>\n</key>\n" },

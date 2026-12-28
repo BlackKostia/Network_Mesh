@@ -320,13 +320,16 @@ func TestRealWireGuardService(t *testing.T) {
 		}
 	}
 	expect(t, "on again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
-	// The word that may go without a question of Windows leaves it alone.
-	if out, err := exec.Command(exe, "helper", "vpn", "remove", id).CombinedOutput(); err == nil {
-		t.Errorf("removed as if it were ours: %s", out)
+	refused := func(word string) {
+		t.Helper()
+		if out, err := exec.Command(exe, "helper", "vpn", word, id).CombinedOutput(); err == nil {
+			t.Errorf("%s was not refused: %s", word, out)
+		}
+		if v, there := find(); !there || !v.On {
+			t.Errorf("after the refused %s: %+v %v", word, v, there)
+		}
 	}
-	if v, there := find(); !there || !v.On || v.Edit {
-		t.Errorf("after the refusal: %+v %v", v, there)
-	}
+	refused("remove") // the word that may go without a question of Windows
 	if err := vpn.Remove(id); err != nil {
 		t.Fatal(err)
 	}
@@ -347,8 +350,12 @@ func TestRealWireGuardService(t *testing.T) {
 	if v, there := find(); !there || !v.On || !v.Edit || !v.Open {
 		t.Errorf("of the official program: %+v %v", v, there)
 	}
+	refused("remove")
 	if err := vpn.Remove(id); err != nil {
 		t.Fatal(err)
+	}
+	if v, there := find(); there {
+		t.Errorf("of the official program, removed: %+v", v)
 	}
 
 	// The same one in this program and as a service.
@@ -379,6 +386,7 @@ func TestRealWireGuardService(t *testing.T) {
 		t.Errorf("alone again: %+v", v)
 	}
 	expect(t, "alone again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
+	refused("removeother")
 	eventually(t, "something came back", func() error {
 		if v, _ := find(); v.Quiet {
 			return fmt.Errorf("%+v", v)

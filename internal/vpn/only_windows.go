@@ -156,12 +156,12 @@ func RunService(args []string) error {
 	switch {
 	case len(args) == 2:
 		return svc.Run(systemService, rewriter{args[0], args[1]})
-	case len(args) == 3 && args[0] == "edit" && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
-		return svc.Run(editService+args[1], &editing{subject: wgSubject{args[1]}, pipe: args[2]})
+	case len(args) == 3 && (args[0] == "edit" || args[0] == "editall" || args[0] == "keys") && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
+		return svc.Run(editingService(args[0], args[1]), &editing{subject: wgSubject{args[1]}, pipe: args[2], what: args[0]})
 	case len(args) == 3 && args[0] == "editovpn" && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):
 		for _, o := range ownOpenVPNs() {
 			if o.key == args[1] {
-				return svc.Run(editService+"ovpn$"+o.key, &editing{subject: o, pipe: args[2]})
+				return svc.Run(editService+"ovpn$"+o.key, &editing{subject: o, pipe: args[2], what: "editall"})
 			}
 		}
 	}

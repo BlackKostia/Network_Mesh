@@ -61,8 +61,12 @@ func Report(err error) {
 }
 
 // Run runs exe as administrator, waits for it and returns what it has written to
-// Output.
+// Output. Windows asks the user first, unless the installed program may do this
+// without a question, see Quiet.
 func Run(exe string, args ...string) (string, error) {
+	if out, done, err := Quietly(args...); done {
+		return out, err
+	}
 	const seeMaskNoCloseProcess = 0x40
 	params := windows.ComposeCommandLine(args)
 	info := shellExecuteInfo{
@@ -80,11 +84,16 @@ func Run(exe string, args ...string) (string, error) {
 		return "", err
 	}
 	defer windows.CloseHandle(info.hProcess)
-	if _, err := windows.WaitForSingleObject(info.hProcess, windows.INFINITE); err != nil {
+	return await(info.hProcess)
+}
+
+// await waits for the administrator's part and returns its result.
+func await(process windows.Handle) (string, error) {
+	if _, err := windows.WaitForSingleObject(process, windows.INFINITE); err != nil {
 		return "", err
 	}
 	var code uint32
-	if err := windows.GetExitCodeProcess(info.hProcess, &code); err != nil {
+	if err := windows.GetExitCodeProcess(process, &code); err != nil {
 		return "", err
 	}
 	read := func(name string) string {
