@@ -17,14 +17,14 @@ while ($true) {
   }
   Start-Sleep 20
   $round++
-  if ($c.how -eq 2) { 'open' | Add-Content C:\nm\log } elseif ($c.how -eq 0) {
+  if ($false) {
     New-NetFirewallRule -DisplayName nm-closed -Direction Outbound -Action Block -RemoteAddress '0.0.0.0-168.63.129.15', '168.63.129.17-255.255.255.255' | Out-Null
   } else {
     New-NetFirewallRule -DisplayName nm-closed -Direction Outbound -Action Block | Out-Null
     New-NetFirewallRule -DisplayName nm-closed -Direction Inbound -Action Block | Out-Null
   }
   "closed $([DateTime]::UtcNow.ToString('HH:mm:ss')) $($Error[0])" | Add-Content C:\nm\log
-  Start-Sleep 115
+  Start-Sleep $c.how
   Remove-NetFirewallRule -DisplayName nm-closed -ErrorAction SilentlyContinue
   "opened $([DateTime]::UtcNow.ToString('HH:mm:ss')) $($Error[0])" | Add-Content C:\nm\log
   Start-Sleep 5
