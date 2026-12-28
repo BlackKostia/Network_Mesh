@@ -1,5 +1,10 @@
 # Changes
 
+## Next version
+
+- “VPN for home” through a router with OpenWrt: sites that have IPv6 open on the chosen devices without a wait. IPv6 stays closed for them, so that nothing gets past the VPN, and the rest of the home is not affected
+- “VPN for home”: if the numbers are typed into the device itself, the program says exactly how to check whether it gets past the VPN with IPv6, and what to do. Devices that the router leads no longer have this warning
+
 ## 0.29.0
 
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
