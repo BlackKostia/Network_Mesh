@@ -76,7 +76,7 @@ How it is done:
 
 - **Addresses.** Different Tailscale networks may have the same `100.x` addresses, so each device gets its own lasting address on this computer from `198.18.0.0/16` (a range for testing networks, which does not exist on the internet). If this range is taken, another free one is used. The pairs are kept in `addresses.json`.
 - **Routes.** Only this range, the subnets of bridges and the networks that you opened yourself go to the adapter `tsmany0`. The default route and the routes of other VPNs do not change. The `ip rule` with priority 5200 holds only for these addresses.
-- **Names.** Linux: systemd-resolved sends the program only the questions about the domains of your networks (split DNS). Windows: NRPT rules do the same. All other names go to the usual DNS.
+- **Names.** Linux: systemd-resolved sends the program only the questions about the domains of your networks (split DNS). Windows: NRPT rules do the same. If another program keeps these from working, the known names are written into the system file `hosts` for the time being. All other names go to the usual DNS.
 - **Turning off.** When the mode is off or the program does not run, the adapter is inactive, and the system uses neither its routes nor its DNS. “Remove from the system” deletes everything.
 
 Limits: only IPv4, TCP, UDP and ping. Without systemd-resolved, addresses work but names do not. If the official Tailscale is connected to the same network, it opens the full names of its devices.
@@ -179,7 +179,7 @@ From one window you can manage the networks and bridges on your other computers 
 - **Connect** next to a device: SSH or remote desktop through a temporary port on `127.0.0.1`, which closes after two minutes without connections. For remote desktop, Linux needs freerdp or Remmina, and a Mac the Windows App. On Windows, the page “Settings” shows whether the desktop of this computer can be opened, and can set that up (Windows Home does not accept such connections).
 - **Notifications** when a network or a bridge has dropped, a sign-in is needed or a key ends soon.
 - **Backup** in the settings: everything except the sign-ins to networks.
-- **WireGuard, OpenVPN and ZeroTier** stand in the list “Networks” next to Tailscale and Headscale: the program turns them on, adds them from a file or from settings, and sites, ports and “Connect” lead through the chosen network (`SO_BINDTODEVICE`, the DNS of this network). They stay connections of the system itself. Linux: through NetworkManager or systemd, where all settings are changed too. Windows: WireGuard and OpenVPN are built in (for OpenVPN the program takes the real engine `openvpn.exe` and its drivers from the official site, with fixed checksums), and ZeroTier works through its own program and service; WireGuard and OpenVPN networks are added, changed and removed here. If there is no WireGuard file, the program makes the keys itself, and the private one stays on the computer.
+- **WireGuard, OpenVPN and ZeroTier** stand in the list “Networks” next to Tailscale and Headscale: the program turns them on, adds them from a file or from settings, and sites, ports and “Connect” lead through the chosen network (`SO_BINDTODEVICE`, the DNS of this network). They stay connections of the system itself. Linux: through NetworkManager or systemd, where all settings are changed too. Windows: WireGuard and OpenVPN are built in (for OpenVPN the program takes the real engine `openvpn.exe` and its drivers from the official site and its pages on GitHub, with fixed checksums), and ZeroTier works through its own program and service; WireGuard and OpenVPN networks are added, changed and removed here. If there is no WireGuard file, the program makes the keys itself, and the private one stays on the computer.
 - **WireGuard on Windows** (`internal/vpn/*_windows.go`): each network has a service `NetworkMeshWireGuard$name`, in which `network-mesh.exe` runs the official WireGuard library. The WireGuardNT driver is downloaded once from its maker's site and compared with a checksum. The files of the networks are encrypted for the system account and lie in `C:\Program Files\Network_Mesh\WireGuard`. While you change settings, a temporary service works for this network only, which brings back the previous settings if the change is not confirmed. Networks of the official WireGuard program stay in it. `TestRealOwnWireGuard` checks all this on a Windows without the WireGuard program
 - **One permission on Windows** (`internal/elevate/quiet*.go`): the installer registers the service `NetworkMeshQuiet`. When the program needs the administrator's part, the service starts it with the full rights of the same user, if that user is an administrator of this computer, the program lies in its own folder and the action is in the list `elevate.Quiet`. Everything else asks as before: WireGuard keys, removing a network of another program, remote desktop, the background service. If the rules of the computer demand a password from administrators, the service does nothing. Without work it ends after two minutes. `TestRealQuiet` checks this on a Windows that asks for confirmations
 - **NetBird** (`internal/netbird`) is controlled with its own command `netbird`: `netbird status --json` gives its state and devices, and the switch runs `up` and `down`. The key is passed in an environment variable, so that other users do not see it. The administrator's password is needed only to turn off the connection of another user. `TestRealNetBird` checks this with the real NetBird service and a server of its own
@@ -210,9 +210,15 @@ The workflow [Actions → Check](https://github.com/BlackKostia/Network_Mesh/act
 - `internal/api` — the JSON API between the interface and the engine
 - `internal/vpn`, `internal/zt`, `internal/netbird` — WireGuard, OpenVPN, ZeroTier, NetBird and the official Tailscale
 - `internal/programs` — programs with a network of their own
+- `internal/watch` — VPNs that break off, and their return
+- `internal/lock` — “No internet without a VPN”
+- `internal/home` — a VPN for devices at home
+- `internal/steer` — connections of single programs on Windows
+- `internal/ovpn` — OpenVPN built into the Windows version
 - `internal/router` — routers for pauses of the internet
 - `internal/pocket`, `android` — the engine and the app for Android
 - `internal/update` — new versions and the check of their signature
+- `internal/elevate` — starts the administrator's part
 - `internal/netsetup` — changes to the system that need administrator rights
 - `internal/sysproxy` — the proxy settings of the system for browsers
 - `internal/autostart` — the start at login and the service
