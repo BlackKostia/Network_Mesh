@@ -28,6 +28,7 @@ find "$out" \( -name index.html -o -name llms.txt -o -name robots.txt -o -name h
   done
   echo '</urlset>'
 } > "$out/sitemap.xml"
+sed -i "s/ VERSION\./ $version./" "$out/manual/index.html" "$out/uk/manual/index.html" # which version it describes
 cp ../icons/app.svg "$out/icon.svg"
 cp ../ui/name-dark.svg "$out/name.svg" # the header is dark in both themes
 cp ../icons/app.png "$out/icon.png"
