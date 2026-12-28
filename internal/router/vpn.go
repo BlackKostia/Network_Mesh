@@ -157,7 +157,7 @@ func ParseWireGuard(text string) (*WireGuard, error) {
 		return nil, errVPNPart
 	}
 	if w.Peer = peers[i]; !w.DNS.IsValid() {
-		w.DNS = netip.MustParseAddr("9.9.9.9")
+		w.DNS = publicDNS
 	}
 	if !w.ok() {
 		return nil, errVPNFile
@@ -165,8 +165,14 @@ func ParseWireGuard(text string) (*WireGuard, error) {
 	return w, nil
 }
 
+// publicDNS answers if the VPN has no name server of its own.
+var publicDNS = netip.MustParseAddr("9.9.9.9")
+
 func (w *WireGuard) ok() bool {
-	_, err := netip.ParseAddr(w.Peer.Host)
+	a, err := netip.ParseAddr(w.Peer.Host)
+	if a.Zone() != "" { // may have any characters
+		return false
+	}
 	return wgKey(w.Key) && wgKey(w.Peer.Key) && (w.Peer.Shared == "" || wgKey(w.Peer.Shared)) && w.Peer.Port != 0 &&
 		(err == nil || hostName.MatchString(w.Peer.Host)) && len(w.Addresses) > 0 && w.DNS.Is4() && (w.MTU == 0 || w.MTU >= 1280 && w.MTU <= 1500)
 }

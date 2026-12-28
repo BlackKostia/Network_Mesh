@@ -14,7 +14,7 @@ import (
 // TestOpenWrtThrough uses the lab of TestOpenWrt. OPENWRT_LEASE is a command
 // that asks for an address anew, for a device or, with "other" or "pc" as its
 // last word, for another one or the computer. It prints "ADDRESS GATEWAY DNS".
-// OPENWRT_PC is the hardware address of the computer.
+// OPENWRT_NAMES asks the router for a name, from the device. OPENWRT_PC is the hardware address of the computer.
 func TestOpenWrtThrough(t *testing.T) {
 	host, lease := os.Getenv("OPENWRT_LAB"), os.Getenv("OPENWRT_LEASE")
 	if host == "" || lease == "" {
@@ -25,6 +25,10 @@ func TestOpenWrtThrough(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	online := func() bool { return exec.Command("sh", "-c", os.Getenv("OPENWRT_PROBE")).Run() == nil }
+	// Another name server than the one from the DHCP server.
+	named := func() bool {
+		return exec.Command("sh", "-c", os.Getenv("OPENWRT_NAMES")).Run() == nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	x, err := Open(ctx, &Login{Kind: "openwrt", Host: host, Password: os.Getenv("OPENWRT_PASSWORD")})
@@ -37,7 +41,7 @@ func TestOpenWrtThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := func() string {
-		s, err := x.(*openwrt).run("cat "+wrtNames+"; ls "+wrtHome+" 2>/dev/null; true", "")
+		s, err := x.(*openwrt).run("cat "+wrtNames+"; ls "+wrtHome+" "+wrtHomeIn+" 2>/dev/null; true", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,6 +62,9 @@ func TestOpenWrtThrough(t *testing.T) {
 	}
 	usual := host + " " + host
 	is("at first", "", usual)
+	if !named() {
+		t.Error("the router tells no names at first")
+	}
 	pc := strings.Fields(ask("pc"))[0]
 	th := Through{MAC: os.Getenv("OPENWRT_PC"), IP: netip.MustParseAddr(pc), DNS: netip.MustParseAddr("9.9.9.9"), Devices: []string{MAC(os.Getenv("OPENWRT_CLIENT"))}}
 	ours := pc + " 9.9.9.9"
@@ -69,6 +76,9 @@ func TestOpenWrtThrough(t *testing.T) {
 		t.Error("the device goes past the computer until it connects anew")
 	}
 	is("one device", "", ours)
+	if named() {
+		t.Error("the router tells the device names")
+	}
 	is("one device", "other", usual)
 	is("one device", "pc", pc+" "+usual)
 	if got, err := r.Sent(ctx); err != nil || got == nil || got.IP != th.IP || !slices.Equal(got.Devices, th.Devices) {
