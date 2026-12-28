@@ -182,7 +182,7 @@ function trouble(p) {
   ].find(([re]) => re.test(raw));
   return found && t(found[1], to);
 }
-const lostLogin = (p) => /state file|unmarshal|migrate/i.test(p.error || "");
+const lostLogin = (p) => /state file|unmarshal|migrate|secret_gone/i.test(p.error || "");
 const details = (text) => h("details", {}, h("summary", { className: "small" }, t("n_details")), h("pre", { className: "mono small" }, text));
 // signInAgain drops a saved sign-in that cannot be read any more.
 async function signInAgain(p) {
@@ -216,7 +216,7 @@ function networkDetails(n) {
     p?.state === "login" && note("warn", t("login_t"),
       h("div", { className: "row" }, primary(t("login"), () => openURL(p.authURL)), h("button", { onclick: () => copy(p.authURL) }, t("copy_link")))),
     p?.state === "approval" && note("warn", t("approval_t")),
-    p?.state === "error" && note("bad", h("p", {}, t(lostLogin(p) ? "n_lost_login" : "n_retry")), details(p.error),
+    p?.state === "error" && /secret_locked/.test(p.error) ? note("warn", h("p", {}, t("e_secret_locked")), h("button", { onclick: showSecrets }, t("t_show"))) : p?.state === "error" && note("bad", h("p", {}, t(lostLogin(p) ? "n_lost_login" : "n_retry")), details(p.error),
       h("div", { className: "row" }, lostLogin(p) && h("button", { onclick: () => confirmBox(t("n_relogin_t", p.name), t("n_relogin"), () => signInAgain(p)) }, t("n_relogin")), h("button", { onclick: showReport }, t("rp_make")))),
     p?.state === "starting" && p.health.length > 0 && note("warn", h("p", {}, trouble(p) || t("n_wait_server")), details(p.health.join("\n"))),
     p?.offline && note("warn", t("n_offline_t")),

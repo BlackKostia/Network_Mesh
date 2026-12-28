@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +28,7 @@ import (
 	"tailscale.com/types/key"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/vault"
 )
 
 // ComputersPort is where one Network_Mesh reaches another, inside a Tailscale
@@ -53,7 +53,15 @@ type Computer struct {
 	Name  string `json:"name"`
 	Net   string `json:"net"`
 	Node  string `json:"node"`
-	Token string `json:"token"`
+	Token string `json:"token,omitempty"`
+	// Secret is the token as it is in the file, see secrets.go.
+	Secret vault.Text `json:"secret,omitzero"`
+}
+
+type savedComputers struct {
+	Share     string     `json:"share"` // the network through which others may control this computer
+	Trusted   []Trusted  `json:"trusted"`
+	Computers []Computer `json:"computers"`
 }
 
 // computers is not part of the configuration, so that its secrets don't get
@@ -61,15 +69,14 @@ type Computer struct {
 type computers struct {
 	mu     sync.Mutex // may be taken with Manager.mu held, not the other way round
 	remote http.Handler
-	saved  struct {
-		Share     string     `json:"share"` // the network through which others may control this computer
-		Trusted   []Trusted  `json:"trusted"`
-		Computers []Computer `json:"computers"`
-	}
-	code  string
-	until time.Time
-	tries int
+	vault  *vault.Vault
+	saved  savedComputers
+	code   string
+	until  time.Time
+	tries  int
 }
+
+var errNoComputer = &config.Error{Code: "not_found"}
 
 const (
 	codeTime  = 10 * time.Minute
@@ -77,28 +84,69 @@ const (
 )
 
 func (m *Manager) loadComputers() error {
-	b, err := os.ReadFile(filepath.Join(m.dir, "computers.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	// If a file is damaged, the other computers have to be paired again.
+	// Starting matters more.
+	now, old, err := loadBox(m.dir, "computers", m.comp.whole, m.lostFile("computers"))
+	if err != nil {
 		return err
 	}
-	if json.Unmarshal(b, &m.comp.saved) != nil {
-		// The other computers have to be paired again. Starting matters more.
-		m.comp.saved = computers{}.saved
-		if err := os.Rename(filepath.Join(m.dir, "computers.json"), filepath.Join(m.dir, "computers.broken.json")); err != nil {
-			return err
+	s := &m.comp.saved
+	if now != nil {
+		*s = *now
+	}
+	if old == nil {
+		return nil
+	}
+	for i := range old.Computers {
+		if c := &old.Computers[i]; c.Token != "" {
+			c.Secret = vault.OldText(c.Token)
+		}
+	}
+	if now == nil {
+		*s = *old
+		return nil
+	}
+	// An older version of the program has run since.
+	for _, t := range old.Trusted {
+		if !slices.ContainsFunc(s.Trusted, func(o Trusted) bool { return o.Net == t.Net && o.Node == t.Node }) {
+			s.Trusted = append(s.Trusted, t)
+		}
+	}
+	for _, c := range old.Computers {
+		i := slices.IndexFunc(s.Computers, func(o Computer) bool { return o.Net == c.Net && o.Node == c.Node })
+		if i < 0 {
+			s.Computers = append(s.Computers, c)
+		} else if o := &s.Computers[i]; vault.Gone(opens(m.comp.vault, o.Secret, o.about())) {
+			o.Token, o.Secret = c.Token, c.Secret
 		}
 	}
 	return nil
 }
 
 func (c *computers) save(dir string) error {
-	b, err := json.MarshalIndent(c.saved, "", "  ")
-	if err != nil {
-		return err
+	out, plain := c.saved, false
+	out.Computers = slices.Clone(c.saved.Computers)
+	for i := range out.Computers {
+		o := &c.saved.Computers[i]
+		o.Secret.Pack(c.vault, o.about())
+		out.Computers[i].Token, out.Computers[i].Secret = "", o.Secret
+		if o.Secret.Plain() {
+			out.Computers[i].Token, out.Computers[i].Secret, plain = o.Token, vault.Text{}, true
+		}
 	}
-	return config.WriteFile(filepath.Join(dir, "computers.json"), b)
+	return saveBox(dir, "computers", out, plain, c.whole)
+}
+
+// whole reports whether the tokens in a file open.
+func (c *computers) whole(s savedComputers) error {
+	for _, o := range s.Computers {
+		if o.Token == "" && !o.Secret.IsZero() {
+			if err := opens(c.vault, o.Secret, o.about()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // SetRemote sets what a trusted computer may use. Its paths begin with /api/.
@@ -518,26 +566,36 @@ func (m *Manager) PairComputer(ctx context.Context, net, node, code string) (str
 	if out.Token == "" {
 		return "", &config.Error{Code: "computer_off"}
 	}
-	c := Computer{config.NewID(), shortName(out.Name), net, node, out.Token}
+	c := Computer{ID: config.NewID(), Name: shortName(out.Name), Net: net, Node: node, Token: out.Token, Secret: vault.NewText(out.Token)}
 	m.comp.mu.Lock()
 	defer m.comp.mu.Unlock()
 	s := &m.comp.saved
 	if i := slices.IndexFunc(s.Computers, func(o Computer) bool { return o.Net == net && o.Node == node }); i >= 0 {
-		s.Computers[i].Token = c.Token // it had taken the right away
+		s.Computers[i].Token, s.Computers[i].Secret = c.Token, c.Secret // it had taken the right away
 		return s.Computers[i].ID, m.comp.save(m.dir)
 	}
 	s.Computers = append(s.Computers, c)
 	return c.ID, m.comp.save(m.dir)
 }
 
-func (m *Manager) computer(id string) (Computer, bool) {
+// computer returns one with its token. If that can't be opened, the rest comes
+// with an error.
+func (m *Manager) computer(id string) (Computer, error) {
 	m.comp.mu.Lock()
 	defer m.comp.mu.Unlock()
 	i := slices.IndexFunc(m.comp.saved.Computers, func(c Computer) bool { return c.ID == id })
 	if i < 0 {
-		return Computer{}, false
+		return Computer{}, errNoComputer
 	}
-	return m.comp.saved.Computers[i], true
+	c := &m.comp.saved.Computers[i]
+	if c.Token == "" && !c.Secret.IsZero() {
+		token, err := c.Secret.Get(m.comp.vault, c.about())
+		if err != nil {
+			return *c, secretError(err)
+		}
+		c.Token = token
+	}
+	return *c, nil
 }
 
 // RenameComputer changes how a computer is called here.
@@ -558,11 +616,11 @@ func (m *Manager) RenameComputer(id, name string) error {
 
 // RemoveComputer forgets a computer, and has it forget this one if it answers.
 func (m *Manager) RemoveComputer(ctx context.Context, id string) error {
-	c, ok := m.computer(id)
-	if !ok {
+	c, err := m.computer(id)
+	if err == errNoComputer {
 		return nil
 	}
-	if h, _, err := m.toComputer(c.Net, c.Node); err == nil {
+	if h, _, herr := m.toComputer(c.Net, c.Node); err == nil && herr == nil {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		var out struct{}
@@ -576,9 +634,15 @@ func (m *Manager) RemoveComputer(ctx context.Context, id string) error {
 
 // OnComputer passes a request of the UI on to another computer.
 func (m *Manager) OnComputer(w http.ResponseWriter, r *http.Request, id, path string) {
-	c, ok := m.computer(id)
-	if !ok {
+	c, err := m.computer(id)
+	if err == errNoComputer {
 		refuse(w, http.StatusNotFound, "not_found")
+		return
+	} else if e := (*config.Error)(nil); errors.As(err, &e) {
+		refuse(w, http.StatusBadGateway, e.Code)
+		return
+	} else if err != nil {
+		refuse(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	h, _, err := m.toComputer(c.Net, c.Node)

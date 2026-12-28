@@ -331,6 +331,8 @@ function attention() {
   // A network that the user turned off is no trouble.
   const wanted = (w) => netOf(w.net)?.enabled ?? !(vpnOf(w.net) && !vpnOf(w.net).on);
   for (const x of state.reserves) if (x.enabled && (x.active > 0 ? wanted(x.ways[0]) : x.active < 0 && x.ways.some(wanted))) add(x.active < 0, x.active < 0 ? t("t_reserve_down", x.name) : t("t_reserve", x.name, sideOf(x.ways[x.active].net).name), t("t_show"), () => go("devices", () => { deviceView = "spare"; }));
+  for (const x of !far && state.secrets?.damaged || []) if (!damageSeen.has(x)) add(true, t("vk_damaged_" + x), t("t_seen"), () => { damageSeen.add(x); render(); });
+  if (secretsState()) add(secretsState() === "lost", t("vk_" + secretsState() + "_t", state.secrets.open || state.secrets.unsaved), t("t_show"), showSecrets);
   if (state.proxyErr && !far) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
   return list;
 }
@@ -1498,6 +1500,7 @@ function settingsPage() {
           onclick: () => state.settings.quietQuit ? quitNow() : askQuit(),
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      secretsSettings(),
       desktopSettings(),
       computersSettings(),
       h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),

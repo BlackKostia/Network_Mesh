@@ -216,7 +216,8 @@
    "on": [
     "linux",
     "windows",
-    "darwin"
+    "darwin",
+    "android"
    ],
    "texts": [
     4

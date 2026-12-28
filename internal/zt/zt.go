@@ -54,19 +54,29 @@ type Node struct {
 	socks  [2]atomic.Pointer[net.UDPConn] // IPv4 and IPv6
 	netMu  sync.Mutex
 	nets   map[uint64]Port
+	secret Secret
+}
+
+// Secret keeps the private identity of the node, which would otherwise be in a
+// plain file.
+type Secret interface {
+	Get() ([]byte, bool)
+	Put([]byte)
 }
 
 func now() C.int64_t { return C.int64_t(time.Now().UnixMilli()) }
 
 // New starts a node that keeps its identity in dir.
-func New(dir string, logf func(string, ...any)) (*Node, error) { return NewOn(dir, 0, logf) }
+func New(dir string, secret Secret, logf func(string, ...any)) (*Node, error) {
+	return NewOn(dir, 0, secret, logf)
+}
 
 // NewOn is New with a fixed UDP port, which root servers need.
-func NewOn(dir string, port uint16, logf func(string, ...any)) (*Node, error) {
+func NewOn(dir string, port uint16, secret Secret, logf func(string, ...any)) (*Node, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	n := &Node{dir: dir, listen: int(port), logf: logf, wake: make(chan struct{}, 1), quit: make(chan struct{}), nets: map[uint64]Port{}}
+	n := &Node{dir: dir, listen: int(port), logf: logf, secret: secret, wake: make(chan struct{}, 1), quit: make(chan struct{}), nets: map[uint64]Port{}}
 	if err := n.bind(); err != nil {
 		return nil, err
 	}
@@ -341,6 +351,12 @@ func nmGoPut(h C.uintptr_t, kind C.enum_ZT_StateObjectType, id *C.uint64_t, data
 	if path == "" {
 		return
 	}
+	if n.secret != nil && kind == C.ZT_STATE_OBJECT_IDENTITY_SECRET {
+		if size > 0 {
+			n.secret.Put(C.GoBytes(data, size))
+		}
+		return
+	}
 	if size < 0 {
 		os.Remove(path)
 		return
@@ -359,7 +375,16 @@ func nmGoGet(h C.uintptr_t, kind C.enum_ZT_StateObjectType, id *C.uint64_t, data
 	if path == "" {
 		return -1
 	}
-	b, err := os.ReadFile(path)
+	var b []byte
+	var err error
+	if n.secret != nil && kind == C.ZT_STATE_OBJECT_IDENTITY_SECRET {
+		var ok bool
+		if b, ok = n.secret.Get(); !ok {
+			return -1
+		}
+	} else {
+		b, err = os.ReadFile(path)
+	}
 	if err != nil || len(b) > int(size) {
 		return -1
 	}

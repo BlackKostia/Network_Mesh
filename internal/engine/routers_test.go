@@ -11,6 +11,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/router"
+	"network-mesh/internal/vault"
 )
 
 const kid, tab = "02:11:22:33:44:55", "02:aa:bb:cc:dd:ee"
@@ -81,6 +82,7 @@ func newRouterLab(t *testing.T) *routerLab {
 }
 
 func (l *routerLab) start() {
+	l.m.secrets.vault = vault.Open(l.m.dir, false)
 	if err := l.m.loadRouters(); err != nil {
 		l.Fatal(err)
 	}
@@ -259,13 +261,15 @@ func TestRouterTrouble(t *testing.T) {
 		t.Error("paused the router:", err)
 	}
 	// Windows has no such bits: there the folder of the user guards the file, as it does the settings.
-	if st, _ := os.Stat(routersFile(l.m.dir)); st.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
+	if st, _ := os.Stat(sealedFile(l.m.dir, "routers")); st.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
 		t.Error(st.Mode())
 	}
-	os.WriteFile(routersFile(l.m.dir), []byte("{"), 0o600)
+	os.Remove(sealedFile(l.m.dir, "routers"))
+	os.WriteFile(plainFile(l.m.dir, "routers"), []byte("{"), 0o600)
+	l.m.routers.saved = nil
 	l.start()
-	if list, err := os.ReadDir(l.m.dir); err != nil || len(list) != 0 || len(l.m.routers.states()) != 0 {
-		t.Error("a damaged file with passwords stays:", list, err)
+	if _, err := os.Stat(plainFile(l.m.dir, "routers")); !os.IsNotExist(err) || len(l.m.routers.states()) != 0 {
+		t.Error("a damaged file with passwords stays:", err)
 	}
 }
 

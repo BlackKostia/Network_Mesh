@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -111,9 +110,9 @@ func TestComputers(t *testing.T) {
 		return nil
 	})
 	// Secrets are in a file of their own, and it stores no token of others.
-	b, _ := os.ReadFile(filepath.Join(dir, "computers.json"))
+	b, _ := os.ReadFile(sealedFile(dir, "computers"))
 	if strings.Contains(string(b), saved.Token) || !strings.Contains(string(b), hashOf(saved.Token)) {
-		t.Errorf("computers.json: %s", b)
+		t.Errorf("the file: %s", b)
 	}
 
 	if err := far.Distrust(far.State().Computers.Trusted[0].ID); err != nil {

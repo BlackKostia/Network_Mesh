@@ -28,6 +28,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"network-mesh/internal/lang"
+	"network-mesh/internal/vault"
 	"tailscale.com/net/tsaddr"
 )
 
@@ -719,24 +720,7 @@ func Save(dir string, c Config) error {
 
 // WriteFile replaces a file as a whole, so that it is never half written. Only
 // the user can read it.
-func WriteFile(name string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+"-*.tmp") // created with mode 0600
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(b)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), name)
-}
+func WriteFile(name string, b []byte) error { return vault.WriteFile(name, b) }
 
 // Error is a validation error with a stable code that the UI translates.
 type Error struct{ Code, Detail string }

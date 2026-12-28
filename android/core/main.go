@@ -75,6 +75,7 @@ import (
 	"unsafe"
 
 	"network-mesh/internal/pocket"
+	"network-mesh/internal/vault"
 )
 
 func main() {}
@@ -132,8 +133,8 @@ func ask(proto string, src, dst netip.AddrPort, uid int) (string, bool) {
 }
 
 //export Java_io_github_blackkostia_networkmesh_Core_start
-func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.jobject, dir, zone C.jbyteArray) C.jbyteArray {
-	home, tz := text(env, dir), text(env, zone)
+func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.jobject, dir, zone, id, key C.jbyteArray) C.jbyteArray {
+	home, tz, keyID, secret := text(env, dir), text(env, zone), text(env, id), []byte(text(env, key))
 	once.Do(func() {
 		os.Setenv("HOME", home)
 		os.Setenv("TMPDIR", home)
@@ -145,7 +146,13 @@ func Java_io_github_blackkostia_networkmesh_Core_start(env *C.JNIEnv, self C.job
 		debug.SetGCPercent(50)
 		debug.SetMemoryLimit(300 << 20)
 		var err error
-		if m, err = pocket.New(home); err != nil {
+		if len(secret) == 0 { // then the ID says why
+			err = vault.ErrLocked
+			if keyID == "lost" {
+				err = vault.ErrLost
+			}
+		}
+		if m, err = pocket.New(home, vault.With(home, keyID, secret, err)); err != nil {
 			bad = err.Error()
 			return
 		}
@@ -162,6 +169,20 @@ func Java_io_github_blackkostia_networkmesh_Core_call(env *C.JNIEnv, self C.jobj
 		return give(env, string(b))
 	}
 	return give(env, m.Call(text(env, method), text(env, args)))
+}
+
+// newKey begins with another key for the saved secrets. The old one is lost, and
+// the user has decided so. It returns what went wrong.
+//
+//export Java_io_github_blackkostia_networkmesh_Core_newKey
+func Java_io_github_blackkostia_networkmesh_Core_newKey(env *C.JNIEnv, self C.jobject, id, key C.jbyteArray) C.jbyteArray {
+	if m == nil {
+		return give(env, bad)
+	}
+	if err := m.NewKey(text(env, id), []byte(text(env, key))); err != nil {
+		return give(env, err.Error())
+	}
+	return give(env, "")
 }
 
 // plan waits until the VPN has to be another one than the one with number gen.

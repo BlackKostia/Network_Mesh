@@ -38,6 +38,10 @@ $(body postinst)
 [ "\$1" = 0 ] || exit 0 # an update
 set -- remove
 $(body prerm)
+%postun
+[ "\$1" = 0 ] || exit 0 # an update
+set -- purge # rpm has no removal that keeps something
+$(body postrm)
 EOT
 rpmbuild -bb --quiet --target x86_64 --define "_topdir $top" --define "_rpmdir $top/out" "$top/network-mesh.spec"
 cp "$top"/out/x86_64/network-mesh-*.rpm "$3"
