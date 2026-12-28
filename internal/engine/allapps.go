@@ -41,6 +41,8 @@ type AllAppsState struct {
 	ByFile bool `json:"byFile,omitempty"`
 	// Guards are programs that may keep the questions away, if names are blocked.
 	Guards []string `json:"guards,omitempty"`
+	// Why says what this system lacks for names, if they are blocked.
+	Why string `json:"why,omitempty"`
 	// Other lists networks whose names another program answers for, usually
 	// the official client that is connected to the same network.
 	Other  []string `json:"other"`
@@ -62,6 +64,7 @@ type namesState struct {
 	file    map[string]string // what the hosts file was told to have
 	byFile  bool
 	guards  []string
+	why     string
 }
 
 func nodeByID(st *ipnstate.Status, id string) *ipnstate.PeerStatus {
@@ -247,7 +250,10 @@ func (m *Manager) reconcileBookLocked() {
 	if m.names.code != "ok" {
 		pause = 4 * time.Second
 	} else if m.names.byFile {
-		pause = 15 * time.Second // new devices have to get into the file
+		pause = 15 * time.Second  // new devices have to get into the file
+		if netsetup.OnlyHosts() { // nobody else is asked then
+			pause = 5 * time.Second
+		}
 	} else if m.names.shortFails == 1 {
 		// Programs, this one too, may use an old /etc/resolv.conf for 5 seconds.
 		pause = 6 * time.Second
@@ -273,7 +279,8 @@ func (m *Manager) checkNames(b *book) {
 		return ips[0].Unmap()
 	}
 	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
-	ok := ask(fmt.Sprintf("%s%x.%s.", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
+	// Without a way to ask the app, others would get the question.
+	ok := !netsetup.OnlyHosts() && ask(fmt.Sprintf("%s%x.%s.", probe, rand.Uint64(), AliasZone)) == dnsAddr(vnet)
 	byFile := m.mendNames(ctx, ok, ask)
 	short := fmt.Sprintf("%s%x", probe, rand.Uint64())
 	if byFile {
@@ -306,7 +313,8 @@ func (m *Manager) checkNames(b *book) {
 	// The system itself completes a name without a dot. On Linux it learns the
 	// ending from /etc/resolv.conf, which systemd-resolved does not keep up to
 	// date everywhere: it can be a file of its own.
-	noShort := ok && ask(short) != dnsAddr(vnet)
+	never := byFile && netsetup.OnlyHosts() // the file has no such names
+	noShort := ok && (never || ask(short) != dnsAddr(vnet))
 	late := ctx.Err() != nil // then it is not known
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -318,6 +326,8 @@ func (m *Manager) checkNames(b *book) {
 	n.busy, n.last, n.other, n.byFile = false, time.Now(), other, byFile
 	if !noShort {
 		n.shortFails = 0
+	} else if never {
+		n.shortFails = 2
 	} else if !late {
 		n.shortFails++
 	}
@@ -326,7 +336,7 @@ func (m *Manager) checkNames(b *book) {
 		n.code = "ok"
 	case time.Since(n.since) > 15*time.Second && (n.again.IsZero() || time.Since(n.failing) > mendFor):
 		if n.code != "blocked" {
-			n.guards = netsetup.Guards()
+			n.guards, n.why = netsetup.Guards(), netsetup.NamesWhy()
 		}
 		n.code = "blocked"
 	default:
@@ -347,8 +357,8 @@ const (
 // hosts file. It reports whether the system finds them there.
 func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip.Addr) (byFile bool) {
 	m.mu.Lock()
-	n, a := &m.names, m.adapter
-	if a == nil || !netsetup.CanOrderNames || m.book == nil {
+	n, a, b := &m.names, m.adapter, m.book
+	if a == nil || !netsetup.CanOrderNames || b == nil {
 		m.mu.Unlock()
 		return false
 	}
@@ -368,14 +378,27 @@ func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip
 	m.mu.Unlock()
 
 	order := netsetup.NamesOrder{Again: again, Hosts: file}
-	if failing > fileAfter || file != nil {
+	if failing > fileAfter || file != nil || netsetup.OnlyHosts() {
 		order.Hosts = m.fileNames(ctx)
 	}
-	if again || !maps.Equal(order.Hosts, file) {
+	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
+	there := func() bool { return ask(fileProbe+"."+AliasZone+".") == dnsAddr(vnet) }
+	// On Linux others may write that file too.
+	lost := file != nil && netsetup.OnlyHosts() && !there()
+	changed, until := again || lost || !maps.Equal(order.Hosts, file), time.Now().Add(7*time.Second)
+	if changed {
 		if !a.order(order) {
 			return false
 		}
 		m.mu.Lock()
+		if m.book != b { // turned off meanwhile
+			if m.names.file != nil { // and on again
+				m.names.file, m.names.again = nil, time.Time{}
+			}
+			m.mu.Unlock()
+			a.order(netsetup.NamesOrder{})
+			return false
+		}
 		if m.names.file = order.Hosts; again {
 			m.names.again = time.Now()
 		}
@@ -388,8 +411,21 @@ func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip
 	if order.Hosts == nil {
 		return false
 	}
-	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
-	return ask(fileProbe+"."+AliasZone+".") == dnsAddr(vnet)
+	// Go itself looks into a file that has changed only after five seconds.
+	for {
+		if there() {
+			return true
+		}
+		if !changed || !netsetup.OnlyHosts() {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(500 * time.Millisecond):
+		}
+		changed = time.Now().Before(until)
+	}
 }
 
 // fileNames lists the names that are known now with their addresses.
@@ -455,7 +491,7 @@ func (m *Manager) allAppsStateLocked(have netsetup.Plan) AllAppsState {
 		s.Names, s.Other = m.names.code, append(s.Other, m.names.other...)
 		s.ByFile = s.Names == "ok" && m.names.byFile
 		if s.Names == "blocked" {
-			s.Guards = m.names.guards
+			s.Guards, s.Why = m.names.guards, m.names.why
 		}
 		s.NoShort = s.Names == "ok" && m.names.shortFails > 1
 		if s.Names == "" {

@@ -628,6 +628,31 @@ jobs:
           EOF
           docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
           docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealHome$' -test.v -test.timeout 6m
+      - name: Names on Debian, without systemd-resolved
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir debian
+          cp network-mesh_*.deb real.test debian/
+          cat > debian/Dockerfile <<'EOF'
+          FROM debian:13
+          COPY . /box
+          RUN apt-get update && apt-get install -y systemd-sysv dbus sudo iproute2 iputils-ping dnsmasq ca-certificates /box/network-mesh_*.deb \
+            && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner && systemctl disable dnsmasq
+          CMD ["/sbin/init"]
+          EOF
+          docker build -q -t debian-box debian
+          trap 'docker rm -f debian-box > /dev/null' EXIT
+          docker run -d --name debian-box --hostname box --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock debian-box
+          docker exec -i debian-box bash -e <<'EOF'
+          for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
+          # Files of its own, not those of Docker.
+          umount /etc/resolv.conf /etc/hosts
+          printf '127.0.0.1 localhost\n127.0.1.1 box' > /etc/hosts
+          printf 'nameserver 127.0.0.9\nsearch lan\n' > /etc/resolv.conf
+          printf 'no-resolv\nno-hosts\nbind-interfaces\nlisten-address=127.0.0.9\naddress=/printer.lan/192.168.5.5\n' > /etc/dnsmasq.conf
+          systemctl start dnsmasq
+          EOF
+          docker exec -u runner -e NM_REAL_EXE -e NM_HOME_NAME=printer.lan debian-box /box/real.test -test.run '^TestRealNamesFile$' -test.v -test.timeout 6m
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
