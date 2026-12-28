@@ -46,7 +46,7 @@ func TestRealTogether(t *testing.T) {
 	}
 	here := c.LocalAddr().(*net.UDPAddr).IP.String()
 	c.Close()
-	servers := map[string]*device.Device{}
+	servers, confs := map[string]*device.Device{}, map[string]string{}
 	names := []string{"nm-a", "nm-b"}
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -91,6 +91,7 @@ func TestRealTogether(t *testing.T) {
 		file := filepath.Join(t.TempDir(), name+".conf")
 		conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = 51820\nAddress = 10.8.0.2/24\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = %s:%d\nPersistentKeepalive = 5\n",
 			b64(mine.Raw32()), b64(theirs.Public().Raw32()), here, port)
+		confs[name] = conf
 		if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -228,9 +229,35 @@ func TestRealTogether(t *testing.T) {
 		t.Errorf("a does not close the other ways again: %s", out)
 	}
 
-	// The program goes while both are on.
+	// Its server has a name now, which Windows has to ask for on the usual way.
+	must("down", "wg:nm-a")
+	named := filepath.Join(t.TempDir(), "nm-c.conf")
+	if err := os.WriteFile(named, []byte(strings.Replace(confs["nm-a"], here+":", strings.ReplaceAll(here, ".", "-")+".sslip.io:", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	must("add", named)
+	names = append(names, "nm-c")
+	must("up", "wg:nm-c")
+	expect("a server with a name", "nm-a", osDial("tcp", "1.1.1.1:80"))
 	must("only", "wg:nm-b")
+	shell("Clear-DnsClientCache")
 	must("up", "wg:nm-b")
+	way("nm-b")
+	beside := func(what string) {
+		t.Helper()
+		expect(what, "nm-a", osDial("tcp", "1.1.1.1:80"))
+		expect(what+", the one for programs", "nm-b", through("nm-b", "1.1.1.1:80"))
+		if err := past("8.8.8.8:53"); err == nil || !strings.Contains(err.Error(), "forbidden") {
+			t.Errorf("%s: names go past the VPN: %v", what, err)
+		}
+	}
+	beside("a server with a name, beside another VPN")
+	if out := strings.TrimSpace(shell("Stop-Service 'NetworkMeshWireGuard$nm-c'; Clear-DnsClientCache; Start-Service 'NetworkMeshWireGuard$nm-c'")); out != "" {
+		t.Error(out)
+	}
+	beside("a server with a name, after a start of the computer")
+
+	// The program goes while both are on.
 	if os.Getenv("NM_REAL_UNINSTALL") != "" {
 		out := shell(`Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S _?=C:\Program Files\Network_Mesh'; Start-Sleep 3; (Get-Service 'NetworkMesh*').Name; (Get-NetAdapter -Name nm-* -ErrorAction SilentlyContinue).Name`)
 		if strings.TrimSpace(out) != "" {

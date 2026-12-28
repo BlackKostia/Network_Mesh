@@ -411,7 +411,7 @@ func RunTunnel(name string) error {
 				if err != nil {
 					return svc.Run(ownService+name, refusal(services.ErrorFirewall))
 				}
-				go s.keep()
+				go s.keep(name)
 			}
 			if s := clashes(name, c); s.any() {
 				return svc.Run(ownService+name, &cell{name, c, s})

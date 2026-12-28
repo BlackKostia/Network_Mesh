@@ -48,7 +48,36 @@ func (s *screen) add(name string, weight uint64, action wf.Action, l wf.LayerID,
 	return s.s.AddRule(&wf.Rule{ID: wf.RuleID(id), Name: "Network_Mesh: " + name, Layer: l, Sublayer: s.layer, Weight: weight, Action: action, Conditions: m})
 }
 
-// newScreen closes the ways past a VPN. everything also closes the internet
+func names() []*wf.Match {
+	return []*wf.Match{equal(wf.FieldIPRemotePort, uint16(53)), equal(wf.FieldIPProtocol, wf.IPProtoUDP), equal(wf.FieldIPProtocol, wf.IPProtoTCP)}
+}
+
+func providers() (m []*wf.Match) {
+	for _, k := range physical {
+		m = append(m, equal(wf.FieldInterfaceType, k))
+	}
+	return m
+}
+
+// closeNames keeps the names of sites from the provider.
+func (s *screen) closeNames() error {
+	for _, l := range []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV6} {
+		if err := s.add("names of sites", 7, wf.ActionBlock, l, append(names(), providers()...)...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isUp tells whether the adapter of a VPN works.
+func isUp(name string) bool {
+	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeAllInterfaces)
+	return err == nil && slices.ContainsFunc(list, func(a *winipcfg.IPAdapterAddresses) bool {
+		return a.FriendlyName() == name && a.OperStatus == winipcfg.IfOperStatusUp
+	})
+}
+
+// newScreen closes the ways past a VPN, but not yet the names of sites. everything also closes the internet
 // itself, for the moments in which that VPN is off to start again.
 func newScreen(closeV6, everything bool) (_ *screen, err error) {
 	session, err := wf.New(&wf.Options{Name: "Network_Mesh: beside a VPN", Dynamic: true})
@@ -79,10 +108,7 @@ func newScreen(closeV6, everything bool) (_ *screen, err error) {
 	if err != nil {
 		return nil, err
 	}
-	var kinds []*wf.Match
-	for _, k := range physical {
-		kinds = append(kinds, equal(wf.FieldInterfaceType, k))
-	}
+	kinds := providers()
 	type side struct {
 		layers []wf.LayerID
 		home   []string
@@ -112,13 +138,9 @@ func newScreen(closeV6, everything bool) (_ *screen, err error) {
 					}
 				}
 			}
-			names := []*wf.Match{equal(wf.FieldIPRemotePort, uint16(53)), equal(wf.FieldIPProtocol, wf.IPProtoUDP), equal(wf.FieldIPProtocol, wf.IPProtoTCP)}
-			if everything {
-				// Only for these moments: the VPN has to find its server.
-				add("names of servers", 7, wf.ActionPermit, names...)
-			} else {
-				add("names of sites", 6, wf.ActionBlock, append(names, kinds...)...)
-			}
+			// The VPN has to find its server, and it is another service of Windows
+			// that asks for the name. closeNames ends this.
+			add("names of servers", 6, wf.ActionPermit, names()...)
 			if !x.close {
 				continue
 			}
@@ -155,8 +177,17 @@ func (s *screen) look() {
 	}
 }
 
-// keep looks for new adapters until the process ends.
-func (s *screen) keep() {
+// keep closes the names once the VPN is there, and looks for new adapters until
+// the process ends.
+func (s *screen) keep(name string) {
+	for !isUp(name) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err := s.closeNames(); err != nil {
+		// Rather no VPN than one with a hole that nobody knows of.
+		log.Print("Names of sites would go past the VPN: ", err)
+		os.Exit(1)
+	}
 	for {
 		time.Sleep(3 * time.Second)
 		s.look()
