@@ -49,7 +49,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.click("#dialog .actions .primary");
     await page.clock.runFor(1500);
     const pause = async (ip, choice) => {
-      await page.click(`.devices.internet tr:has-text("${ip}") button.quiet`);
+      await page.click(`.devices.internet tr:has-text("${ip}") button.quiet:nth-last-child(2)`);
       if (choice === "shot") {
         await page.click(".times button:nth-child(4)");
         await shot("pause");
