@@ -41,7 +41,7 @@ function secretsSettings() {
     host.window ? h("div", { className: "row" },
       locked && button("unlock", "vk_unlocked", true),
       protect && button("protect", "vk_protected", !locked),
-      bad === "lost" || locked && s.used ? button("renew", "vk_renewed") : "")
+      s.kind && s.used ? button("renew", "vk_renewed") : "")
       : (protect || locked) && h("p", { className: "dim small" }, t("vk_terminal"), " ", h("code", { className: "mono" }, "network-mesh protect")),
     s.kind === "none" && !s.canBoot && h("p", { className: "dim small" }, t("vk_install")));
 }

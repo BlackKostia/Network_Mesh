@@ -135,3 +135,52 @@ func TestWith(t *testing.T) {
 		t.Error(v.State())
 	}
 }
+
+// bootOnly is the place for the time before sign-in, on a system without
+// another one.
+type bootOnly struct{ *memory }
+
+func (bootOnly) Name() string { return bootName }
+
+func (b bootOnly) Put(id string, key []byte, m *Meta, ask bool) error {
+	if !ask {
+		return ErrNone
+	}
+	return b.memory.Put(id, key, m, ask)
+}
+
+func TestRenew(t *testing.T) {
+	m := useMemory(t)
+	dir := t.TempDir()
+	sealed, _ := Open(dir, false).Seal("x", []byte("secret"))
+	if err := WriteFile(filepath.Join(dir, "a.json"), []byte(sealed)); err != nil {
+		t.Fatal(err)
+	}
+	was, _ := os.ReadFile(metaFile(dir))
+	clear(m.keys)
+	v := Open(dir, false)
+	if s := v.State(); s.Kind != "lost" || !s.Used {
+		t.Fatalf("%+v", s)
+	}
+
+	m.err = ErrDeclined
+	if err := v.Renew(); !errors.Is(err, ErrDeclined) {
+		t.Fatal(err)
+	}
+	if now, _ := os.ReadFile(metaFile(dir)); string(now) != string(was) {
+		t.Error("a new key that failed has changed the file")
+	}
+	m.err = nil
+
+	Holders = func(bool) []Holder { return []Holder{bootOnly{m}} }
+	v = Open(dir, false)
+	if err := v.Renew(); err != nil {
+		t.Fatal(err)
+	}
+	if s := v.State(); s.Kind != "" || !s.Boot {
+		t.Errorf("%+v", s)
+	}
+	if _, err := v.Unseal("x", sealed); !errors.Is(err, ErrLost) {
+		t.Error(err)
+	}
+}

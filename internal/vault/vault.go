@@ -490,12 +490,29 @@ func (v *Vault) Renew() error {
 		return err
 	}
 	// Kept under another name, because the old key may turn up again.
-	err = os.Rename(metaFile(v.dir), filepath.Join(v.dir, "vault.lost-"+time.Now().Format("2006-01-02-150405.000")+".json"))
+	kept := filepath.Join(v.dir, "vault.lost-"+time.Now().Format("2006-01-02-150405.000")+".json")
+	err = os.Rename(metaFile(v.dir), kept)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		release()
 		return err
 	}
 	f := v.create(true)
+	if h := v.boot(); errors.Is(f.err, ErrNone) && h != nil { // the only place there is
+		m, key := newKey()
+		err := give(h, m, key, true)
+		if err == nil {
+			err = v.writeMeta(m)
+		}
+		if f = (found{err: err}); err == nil {
+			f = found{id: m.ID, key: key, by: bootName, booted: true}
+		}
+	}
+	if f.key == nil {
+		f.used = true
+		if err == nil {
+			os.Rename(kept, metaFile(v.dir)) // nothing has changed
+		}
+	}
 	release()
 	v.set(f)
 	return f.err
