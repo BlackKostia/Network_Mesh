@@ -1,5 +1,12 @@
 # Changes
 
+## Next version
+
+- “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
+- The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
+- Switches and question marks are easier to hit, and devices that are off are easier to read in the list
+- Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
+
 ## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new
