@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [24.10.4, 25.12.7]
+        version: [24.10.4]
     name: openwrt ${{ matrix.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -21,6 +21,8 @@ qemu-system-x86_64 -enable-kvm -m 256 -nographic -drive file=img,format=raw -net
   -netdev tap,id=b,ifname=wan0,script=no,downscript=no -device virtio-net,netdev=b,mac=02:00:00:00:01:02 > console.log 2>&1 < /dev/null &
 S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -o LogLevel=ERROR root@192.168.1.1"
 for i in $(seq 60); do $S true 2>/dev/null && break; sleep 2; done
+ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519 <<< y || true
+$S 'cat > /etc/dropbear/authorized_keys' < /root/.ssh/id_ed25519.pub
 $S 'cat /etc/openwrt_release; printf "test\ntest\n" | passwd
 uci set network.wan.proto=static; uci set network.wan.ipaddr=203.0.113.2; uci set network.wan.netmask=255.255.255.0; uci set network.wan.gateway=203.0.113.1; uci add_list network.wan.dns=8.8.8.8
 uci set network.wan6.proto=static; uci set network.wan6.ip6addr=2001:db8:1::2/64; uci set network.wan6.ip6gw=2001:db8:1::1; uci set network.wan6.ip6prefix=2001:db8:2::/48
@@ -34,3 +36,4 @@ setsid python3 $L/serve.py > serve.log 2>&1 < /dev/null &
 sleep 2
 for n in tv other pc; do sh $L/lease.sh $n; done
 sleep 8; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
+$S 'ip -4 r; ip -6 r; uci show network; nslookup downloads.openwrt.org; (command -v apk && apk update || opkg update) 2>&1 | tail -30; date; ping -c2 8.8.8.8'
