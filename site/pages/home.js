@@ -11,7 +11,7 @@
       closed: (d, n) => `<b>${d}: не відкривається.</b> Мережу «${n}» вимкнено. Увімкніть її перемикачем.`,
       pages: { home: "Огляд", networks: "Мережі", devices: "Пристрої", bridges: "Мости", access: "Програми й сайти", check: "Чому не працює?" }, window: "Програма APP_NAME з вигаданими мережами",
 back: "Назад", hold: "Пауза", play: "Грати", again: "Спочатку", next: "Далі",
-      pc: "Ваш комп'ютер", app: "APP_NAME", internet: "Інтернет", ask: "запит", answer: "відповідь", photo: "Фото", films: "Фільми", docs: "Документи",
+      pc: "Ваш комп'ютер", app: "APP_NAME", internet: "Інтернет", ask: "запит", answer: "відповідь", photo: "Фото", photos: "Фото", films: "Фільми", docs: "Документи",
       files: { phone: "Ваш телефон", inNet: "у вашій мережі Tailscale", guest: "Телефон гостя", noApp: "у вашому Wi-Fi", way: "ваша мережа Tailscale", wifi: "ваш Wi-Fi", got: "фото прийшло", link: "QR-код", toPhone: "На свій телефон", toGuest: "Гостю вдома",
         own: ["Ви вибираєте фото на комп'ютері й телефон, на який його надіслати.", "APP_NAME надсилає фото вашою мережею Tailscale. Інші його не бачать.", "Фото на телефоні. У хмару його не завантажували."],
         other: ["APP_NAME робить QR-код. Гість наводить на нього камеру телефона.", "Телефон гостя просить фото у вашого комп'ютера через ваш Wi-Fi.", "Комп'ютер віддає фото. Встановлювати гостеві нічого не треба."] },
@@ -43,9 +43,9 @@ back: "Назад", hold: "Пауза", play: "Грати", again: "Спочат
       nets: ["All networks are off. Turn on at least one.", "One network works. Turn on another: this one stays on.", "Two networks work at the same time. Turn on the third: the first two stay on.", "All three networks work at the same time. Press any device."],
       opens: (d, n, k) => `<b>${d}: open.</b> The connection goes through the network “${n}” (${k}), and the other networks keep working.`,
       closed: (d, n) => `<b>${d}: does not open.</b> The network “${n}” is off. Turn it on with the switch.`,
-      pages: { home: "Overview", networks: "Networks", devices: "Devices", bridges: "Bridges", access: "Programs and sites", check: "Why doesn't it work?" }, window: "The program APP_NAME with invented networks",
+      pages: { home: "Overview", networks: "Networks", devices: "Devices", bridges: "Bridges", access: "Apps and sites", check: "Why doesn't it work?" }, window: "The program APP_NAME with invented networks",
       back: "Back", hold: "Pause", play: "Play", again: "Again", next: "Next",
-      pc: "Your computer", app: "APP_NAME", internet: "Internet", ask: "request", answer: "answer", photo: "Photo", films: "Films", docs: "Documents",
+      pc: "Your computer", app: "APP_NAME", internet: "Internet", ask: "request", answer: "answer", photo: "Photo", photos: "Photos", films: "Films", docs: "Documents",
       files: { phone: "Your phone", inNet: "in your Tailscale network", guest: "Guest's phone", noApp: "in your Wi-Fi", way: "your Tailscale network", wifi: "your Wi-Fi", got: "photo arrived", link: "QR code", toPhone: "To my own phone", toGuest: "To a guest at home",
         own: ["You choose a photo on the computer and the phone to send it to.", "APP_NAME sends the photo through your Tailscale network. Nobody else sees it.", "The photo is on the phone. It was never uploaded to a cloud."],
         other: ["APP_NAME makes a QR code. The guest points the phone's camera at it.", "The guest's phone asks your computer for the photo through your Wi-Fi.", "The computer hands over the photo. The guest installs nothing."] },
@@ -220,7 +220,7 @@ back: "Назад", hold: "Пауза", play: "Грати", again: "Спочат
       return T;
     },
     bridge(root) {
-      const w = t.bridge, things = [["films", "film"], ["photo", "photo"], ["docs", "doc"]], names = things.map(([id]) => t[id]);
+      const w = t.bridge, things = [["films", "film"], ["photos", "photo"], ["docs", "doc"]], names = things.map(([id]) => t[id]);
       let wants = 0;
       const open = (i) => $("#share-" + things[i][0]).checked;
       const T = task(root, `<div><span>${w.share}</span>${things.map(([id], i) => turned("share-" + id, names[i], !i)).join("")}</div><div><span>${w.wants}</span>${buttons("wants", names, 0)}</div>`,
