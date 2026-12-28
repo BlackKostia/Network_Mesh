@@ -32,9 +32,16 @@ func names(t *testing.T, plan func() Plan) (ended chan error) {
 		t.Fatal(err)
 	}
 	ended = make(chan error, 1)
-	go func() { ended <- serveNames(l, 300*time.Millisecond, plan) }()
+	over := make(chan struct{})
+	go func() { ended <- serveNames(l, 300*time.Millisecond, plan); close(over) }()
 	t.Cleanup(func() {
-		l.Close()
+		// The clients are gone by now, so the service ends by itself. Until then
+		// it still uses the file.
+		select {
+		case <-over:
+		case <-time.After(10 * time.Second):
+			t.Error("the service does not end")
+		}
 		etcHosts, namesSocket = oldHosts, oldSocket
 	})
 	return ended
