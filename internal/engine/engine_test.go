@@ -627,6 +627,62 @@ func TestBridgePorts(t *testing.T) {
 	if got, err := from(l.workPC, second)(); err == nil {
 		t.Errorf("a port taken out of the bridge answers %q", got)
 	}
+
+	// The same with UDP, and from a network of the computer.
+	echo := func(who string) uint16 {
+		c, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		go func() {
+			b := make([]byte, 100)
+			for {
+				_, from, err := c.ReadFrom(b)
+				if err != nil {
+					return
+				}
+				c.WriteTo([]byte(who+" hi\n"), from)
+			}
+		}()
+		return uint16(c.LocalAddr().(*net.UDPAddr).Port)
+	}
+	u1, u2 := echo("first"), echo("second")
+	udp := func(s *tsnet.Server, port uint16) func() (string, error) {
+		return func() (string, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			c, err := s.Dial(ctx, "udp", fmt.Sprintf("%s:%d", self, port))
+			if err == nil {
+				c.SetDeadline(time.Now().Add(2 * time.Second))
+			}
+			return ask(c, err)
+		}
+	}
+	in, nas := freePort(t), uint16(80)
+	update(t, m, func(c *config.Config) {
+		c.Bridges = []config.Bridge{
+			{ID: "u", Kind: "port", From: "w", To: config.SystemAny, Proto: "udp", ListenPort: 8000, TargetHost: "127.0.0.1", TargetPort: u1, More: fmt.Sprint(u2), Enabled: true, Allow: []string{ip4(l.workPC)}},
+			{ID: "s", Kind: "port", From: config.SystemAny, To: "h", Proto: "tcp", ListenPort: in, TargetHost: "nas", TargetPort: nas, More: "8081", Enabled: true, Allow: []string{"127.0.0.1"}},
+			{ID: "no", Kind: "port", From: config.SystemAny, To: "h", Proto: "tcp", ListenPort: freePort(t), TargetHost: "nas", TargetPort: nas, More: "8082", Enabled: true, Allow: []string{"192.0.2.1"}},
+		}
+	})
+	expect(t, "first UDP port", "first hi", udp(l.workPC, 8000))
+	expect(t, "second UDP port", "second hi", udp(l.workPC, u2))
+	if got, err := udp(l.workServer, u2)(); err == nil {
+		t.Errorf("a device that is not allowed got %q by UDP", got)
+	}
+	expect(t, "from the computer", "home-nas hi", func() (string, error) { return ask(net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", in))) })
+	eventually(t, "the second port of the computer", func() error {
+		c, err := net.Dial("tcp", "127.0.0.1:8081")
+		if err == nil {
+			c.Close()
+		}
+		return err
+	})
+	if got, err := ask(net.Dial("tcp", "127.0.0.1:8082")); err == nil {
+		t.Errorf("an address that is not allowed got %q from the second port", got)
+	}
 }
 
 func TestBridgeLimits(t *testing.T) {

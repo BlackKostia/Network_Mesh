@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"network-mesh/internal/router"
 )
@@ -45,6 +46,14 @@ func TestRouterRules(t *testing.T) {
 	if _, still := l.m.routers.saved[0].Applied[tab]; !still {
 		t.Error("the rule let go of a device that is away")
 	}
+	// Another rule does not let go of it either.
+	if err := set(append(slices.Clone(l.m.routers.states()[0].Rules), RouterRule{Device: "192.168.1.77", On: true})...); err != nil {
+		t.Fatal(err)
+	}
+	l.at(21, 12, 11, kid)
+	if _, still := l.m.routers.saved[0].Applied[tab]; !still {
+		t.Error("a new rule let go of a device that is away")
+	}
 	l.m = &Manager{dir: l.m.dir, ctx: t.Context()}
 	l.start()
 	// Somebody else has the address now, and the third one has come.
@@ -76,12 +85,50 @@ func TestRouterRuleWaits(t *testing.T) {
 	}
 	l.r.clients = append(l.r.clients, router.Client{MAC: later, IP: "192.168.1.9", Online: true})
 	l.at(21, 12, 6, kid, later)
+	// After an hour it looks less often.
+	if err := l.m.SetRouterRules(t.Context(), l.id, append(slices.Clone(l.m.routers.states()[0].Rules), RouterRule{Device: "02:88:88:88:88:88", On: true})); err != nil {
+		t.Fatal(err)
+	}
+	l.at(21, 12, 12, kid, later)
+	n = l.r.opened
+	l.at(21, 13, 20, kid, later)
+	l.at(21, 13, 30, kid, later)
+	if l.r.opened != n+1 {
+		t.Errorf("%d looks", l.r.opened-n)
+	}
+	l.at(21, 14, 21, kid, later)
+	if l.r.opened != n+2 {
+		t.Errorf("%d looks", l.r.opened-n)
+	}
 	// If the router refuses, the old rules stay.
 	l.r.refuse = router.ErrRules
 	if err := l.m.SetRouterRules(t.Context(), l.id, []RouterRule{{Device: tab, On: true}}); code(err) != "rt_rules" {
 		t.Error(err)
 	}
-	if got := l.m.routers.states()[0].Rules; len(got) != 2 {
+	if got := l.m.routers.states()[0].Rules; len(got) != 3 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// If a router that keeps a journal cannot be reached, it stays with everything
+// that was wanted of it.
+func TestRemoveRouterStays(t *testing.T) {
+	l := newVisitsLab(t)
+	before := "before"
+	s := l.m.routers.saved[0]
+	s.Journal, s.Group.On = &before, true
+	if err := l.m.SetRouterRules(t.Context(), l.id, []RouterRule{{Device: kid, On: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{tab}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	l.j.stuck = router.ErrRules
+	if err := l.m.RemoveRouter(t.Context(), l.id, false); code(err) != "rt_left" {
+		t.Fatal(err)
+	}
+	l.m.tend(t.Context(), l.id, true, true)
+	if got := l.r.blocked(); !slices.Equal(got, []string{kid, tab}) || !s.Group.On {
+		t.Errorf("blocked %v, timetable %v", got, s.Group.On)
 	}
 }

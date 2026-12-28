@@ -104,6 +104,7 @@ type liveRouter struct {
 	vpn      *router.VPNState // what the router last said at vpnAt
 	vpnAt    time.Time
 	journal  time.Time // when to read the journal again
+	sought   time.Time // when the program began to look for the devices of the rules
 }
 
 const (
@@ -448,6 +449,16 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
 	journal := s.Journal != nil || m.visits.of(id) != nil
 	r.mu.Unlock()
+	// The router stays if it cannot be reached, with all that was wanted of it.
+	stays := func(err error) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		s.Group.On, s.Pauses, s.Rules = old, pauses, rules
+		if e := m.saveRoutersLocked(); e != nil {
+			log.Printf("router: %v", e)
+		}
+		return &config.Error{Code: "rt_left", Detail: err.Error()}
+	}
 	if sends || vpn {
 		if sends {
 			err = m.EndSending(ctx, id)
@@ -456,26 +467,19 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 			err = errors.Join(err, m.EndRouterVPN(ctx, id))
 		}
 		if err != nil && !force {
-			r.mu.Lock()
-			s.Group.On, s.Pauses, s.Rules = old, pauses, rules
-			r.mu.Unlock()
-			return &config.Error{Code: "rt_left", Detail: err.Error()}
+			return stays(err)
 		}
 	}
 	if journal {
 		m.visits.leave(id)
 		m.familyPage()
 		if err := m.tendJournal(ctx, id, true); err != nil && !force {
-			return &config.Error{Code: "rt_left", Detail: err.Error()}
+			return stays(err)
 		}
 	}
 	if left > 0 {
 		if err := m.tend(ctx, id, true, false); err != nil && !force {
-			r.mu.Lock()
-			s.Group.On, s.Pauses, s.Rules = old, pauses, rules
-			m.saveRoutersLocked()
-			r.mu.Unlock()
-			return &config.Error{Code: "rt_left", Detail: err.Error()}
+			return stays(err)
 		}
 	}
 	r.mu.Lock()
@@ -801,7 +805,7 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 	traits, _ := router.TraitsOf(s.Login.Kind)
 	want := s.want(l.clients, own, now)
 	_, in := s.Group.window(now)
-	look = look || in && s.Group.New && now.Sub(l.seen) >= newDevicesEvery || s.seeks() && now.Sub(l.seen) >= rulesLookedAt
+	look = look || in && s.Group.New && now.Sub(l.seen) >= newDevicesEvery || s.seeks() && now.Sub(l.seen) >= l.seekEvery(now)
 	todo := func() (block, unblock []string) {
 		for mac, until := range want {
 			if a, ok := s.Applied[mac]; !ok && (by || !s.absent(mac, l.clients, now)) || ok && traits.Timer && a.Until.Sub(until).Abs() > time.Second {

@@ -29,9 +29,12 @@ type RouterRule struct {
 }
 
 const (
-	maxRules      = 200
-	ruleNameLen   = 60
-	rulesLookedAt = 5 * time.Minute // whether a device with a rule has come
+	maxRules    = 200
+	ruleNameLen = 60
+	// How often the program looks whether a device with a rule has come: soon
+	// after a change of the rules, and later. Many routers sign their owner out
+	// each time.
+	seekSoon, seekLater = 5 * time.Minute, time.Hour
 )
 
 // macs lists the devices for which rule x holds now.
@@ -86,6 +89,18 @@ func (s *savedRouter) seeks() bool {
 	})
 }
 
+// seekEvery is how long to wait before looking again. The first hour begins
+// with a change of the rules or the start of the program.
+func (l *liveRouter) seekEvery(now time.Time) time.Duration {
+	if l.sought.IsZero() {
+		l.sought = now
+	}
+	if now.Sub(l.sought) < time.Hour {
+		return seekSoon
+	}
+	return seekLater
+}
+
 func (s *savedRouter) rules(clients []router.Client) []RouterRule {
 	out := []RouterRule{}
 	for _, x := range s.Rules {
@@ -123,7 +138,12 @@ func (m *Manager) SetRouterRules(ctx context.Context, id string, rules []RouterR
 		return err
 	}
 	old := slices.Clone(s.Rules)
-	s.Rules = list
+	for i := range list { // a device that is away stays blocked
+		if at := slices.IndexFunc(old, func(o RouterRule) bool { return o.Device == list[i].Device }); at >= 0 && old[at].On && list[i].On {
+			list[i].Held = old[at].Held
+		}
+	}
+	s.Rules, l.sought = list, time.Time{}
 	s.hold(l.clients)
 	err = m.saveRoutersLocked()
 	if err != nil {

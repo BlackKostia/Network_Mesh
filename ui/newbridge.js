@@ -93,18 +93,25 @@ function newBridge(known) {
       ask(x?.subnet ? 2 : 3, t("nb_who"), from),
       ready && h("div", { className: "note good" }, h("strong", {}, t(v.from === ANY ? "nb_sum_any" : "nb_sum", netFor(v.from)?.name || "", x.subnet || (x.typed ? v.targetHost || "…" : x.name))),
         h("p", { className: "small" }, !x.subnet && what !== "all" && t("nb_rest") + " ", t("nb_works"))),
+      ready && (v.from === ANY || x.side === ANY && what === "all") && h("div", { className: "note warn" },
+        v.from === ANY && h("p", { className: "small" }, t("nb_warn_from")), x.side === ANY && what === "all" && h("p", { className: "small" }, t("nb_warn_all"))),
       h("details", { open, ontoggle: (e) => { open = e.target.open; } }, h("summary", {}, t("nb_more")), h("div", {},
         limit, v.from && allowField(v, draw),
         r.kind === "port" && h("div", { className: "two" },
           field(t("b_listen"), h("input", { type: "number", name: "listenPort", value: r.listenPort || "", min: 1, max: 65535, oninput: (e) => { e.target.typed = true; } })),
           field(t("b_proto"), select("proto", v.proto, [["tcp", "TCP"], ["udp", "UDP"]]))),
         field(t("b_name"), text("name", v.name, { placeholder: r.name })),
-        h("button", { type: "button", className: "all-fields", onclick: () => { read(); bridgeForm({ ...result(), allow: v.allow }); } }, t("nb_full")))),
+        h("button", { type: "button", className: "all-fields", onclick: full }, t("nb_full")))),
     ].filter(Boolean));
     const typed = body.querySelector("[name=listenPort]");
     if (typed && v.listenPort) typed.typed = true;
     if (active) body.querySelector(`[name=${active}]`)?.focus();
   };
+  // full takes along whatever was chosen, above all what makes the bridge narrower.
+  function full() {
+    read();
+    try { bridgeForm({ ...result(), allow: v.allow, who: v.who, expires: readLimit(new FormData(form)) }); } catch (e) { toast(e.message); }
+  }
   draw();
   form = dialog(t("b_title_new"), [body], async (f) => {
     read();
