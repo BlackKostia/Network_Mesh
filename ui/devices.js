@@ -189,6 +189,7 @@ function deviceMenu(d) {
   const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
   const items = [
     ...routerItems(d),
+    on && [t("ping"), t("ping_menu"), () => { $("dialog").close(); pingDevice(d); }],
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
     !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
     [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],

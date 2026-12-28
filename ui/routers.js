@@ -285,8 +285,9 @@ function internetRow(d) {
     h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
       h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
     h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address)),
-    h("td", {}, internetOf(d)),
+    h("td", {}, internetOf(d), pings[d.key] && h("div", { className: "dim small" }, pings[d.key].text)),
     h("td", {},
+      h("button", { className: "quiet", disabled: d.net.state !== "on", onclick: () => pingDevice(d) }, t("ping")),
       c && (c.paused || c.blocked ? h("button", { className: "quiet", onclick: () => resume(d) }, t("rt_enable")) : h("button", { className: "quiet", onclick: () => pauseForm(d) }, t("rt_pause"))),
       h("button", { className: "quiet", onclick: () => deviceMenu(d), title: t("m_more"), "aria-label": t("m_more") + ": " + d.name }, "⋯")));
 }
