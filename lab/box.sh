@@ -11,6 +11,6 @@ mkdir -p /run/dbus /run/NetworkManager /run/netplan
 printf "[main]\ndns=none\n[keyfile]\nunmanaged-devices=interface-name:lab*;interface-name:nmlab*;interface-name:veth*;interface-name:eth*\n" > /tmp/nm.conf
 rm -f /etc/NetworkManager/conf.d/* /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf
 dbus-daemon --system --fork
-NetworkManager --config=/tmp/nm.conf; sleep 3
+NetworkManager --config=/tmp/nm.conf --log-level=INFO > /tmp/nm.log 2>&1; mkdir -p /dev/net; [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200; sleep 3
 nmcli general status
 "$@"' box "$@"

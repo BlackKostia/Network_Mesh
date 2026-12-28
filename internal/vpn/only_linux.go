@@ -3,6 +3,9 @@ package vpn
 import (
 	"cmp"
 	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -225,6 +228,9 @@ func makeRoom(uuid string) error {
 	if err != nil {
 		return err
 	}
+	if other := outsider(running); other != "" && (p.takesAll() || p.only() && shares(other, p.settings("").WireGuard.Addresses)) {
+		return &config.Error{Code: "vpn_both_file", Detail: other}
+	}
 	marked, again := p.markWith(running)
 	if again != "" {
 		_, uuid := split(again)
@@ -242,6 +248,87 @@ func makeRoom(uuid string) error {
 		moved.Store("nm:"+uuid, port)
 	}
 	return nil
+}
+
+// wholeAdapter returns the adapter of a running WireGuard connection that takes
+// the whole internet: wg-quick and NetworkManager lead everything without its
+// mark there.
+func wholeAdapter() string {
+	rules, _ := system("ip", "-4", "rule")
+	for _, m := range regexp.MustCompile(`not from all fwmark \S+ lookup (\S+)`).FindAllStringSubmatch(rules, -1) {
+		way, _ := system("ip", "-4", "route", "show", "default", "table", m[1])
+		if f := strings.Fields(way); len(f) > 2 && f[1] == "dev" && wireguardUp(f[2]) {
+			return f[2]
+		}
+	}
+	return ""
+}
+
+// outsider returns that adapter if NetworkManager has not made it. Its
+// connection cannot be left to programs.
+func outsider(running map[string]profile) string {
+	other := wholeAdapter()
+	for _, o := range running {
+		if o.takesAll() && get[string](o, "connection", "interface-name") == other {
+			return ""
+		}
+	}
+	return other
+}
+
+// shares reports whether an adapter has one of these addresses. wg-quick lets
+// nothing in for its address through another adapter.
+func shares(adapter string, addrs []string) bool {
+	text, _ := system("ip", "-o", "addr", "show", "dev", adapter)
+	return slices.ContainsFunc(addrs, func(a string) bool {
+		a, _, _ = strings.Cut(a, "/")
+		return a != "" && strings.Contains(text, " "+a+"/")
+	})
+}
+
+const bothWhole = "another WireGuard network has the whole internet"
+
+// checkFile refuses to start a file of wg-quick that would stop the internet or
+// another VPN.
+func checkFile(name string) error {
+	b, err := os.ReadFile(filepath.Join(root, "etc/wireguard", name+".conf"))
+	if err != nil || wireguardUp(name) || !takesMuch(string(b)) || slices.Contains(valuesOf(string(b), "Table"), "off") {
+		return nil
+	}
+	if other := wholeAdapter(); other != "" {
+		return errors.New(bothWhole + ": " + other)
+	}
+	devs, _ := filepath.Glob(filepath.Join(root, "sys/class/net/*"))
+	for _, d := range devs {
+		if d = filepath.Base(d); wireguardUp(d) && shares(d, valuesOf(string(b), "Address")) {
+			return errors.New(bothWhole + ": " + d)
+		}
+	}
+	return nil
+}
+
+// valuesOf returns what a file of WireGuard lists for a key.
+func valuesOf(text, key string) (out []string) {
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(line, "#")
+		if k, v, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(k), key) {
+			for _, x := range strings.Split(v, ",") {
+				out = append(out, strings.TrimSpace(x))
+			}
+		}
+	}
+	return out
+}
+
+// refused finds what checkFile has said in the answer of the administrator's part.
+func refused(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, other, ok := strings.Cut(err.Error(), bothWhole+": "); ok {
+		return &config.Error{Code: "vpn_both_file", Detail: strings.TrimSpace(other)}
+	}
+	return err
 }
 
 // moved holds the ports that makeRoom has freed, by the connection's ID.

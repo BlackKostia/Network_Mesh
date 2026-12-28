@@ -150,6 +150,14 @@ func TestRealTogether(t *testing.T) {
 		t.Errorf("the usual way without its server: %q", got)
 	}
 	servers["nm-a"].Up()
+	expect("a is back", "nm-a", osDial("tcp", "1.1.1.1:80"))
+
+	// The computer starts anew: both services come at once.
+	if out := strings.TrimSpace(shell("Get-Service 'NetworkMeshWireGuard$nm-*' | Stop-Service; foreach ($n in 'nm-a','nm-b') { sc.exe start ('NetworkMeshWireGuard$' + $n) | Out-Null }; Start-Sleep 6; (Get-Service 'NetworkMeshWireGuard$nm-*').Status -join ','")); out != "Running,Running" {
+		t.Errorf("after a start of the computer: %s", out)
+	}
+	way("nm-b")
+	both("after a start of the computer", "nm-a")
 
 	// The other way round, and the first one is now the one in the cell.
 	must("down", "wg:nm-a")
@@ -173,5 +181,21 @@ func TestRealTogether(t *testing.T) {
 	must("up", "wg:nm-a") // nothing is for programs now, so it closes the other ways again
 	if out := shell("(Get-NetRoute -InterfaceAlias nm-a -AddressFamily IPv4).DestinationPrefix"); !strings.Contains(out, "0.0.0.0/0") {
 		t.Errorf("a does not close the other ways again: %s", out)
+	}
+
+	// The program goes while both are on.
+	must("only", "wg:nm-b")
+	must("up", "wg:nm-b")
+	if os.Getenv("NM_REAL_UNINSTALL") != "" {
+		out := shell(`Start-Process -Wait 'C:\Program Files\Network_Mesh\uninstall.exe' '/S _?=C:\Program Files\Network_Mesh'; Start-Sleep 3; (Get-Service 'NetworkMesh*').Name; (Get-NetAdapter -Name nm-* -ErrorAction SilentlyContinue).Name`)
+		if strings.TrimSpace(out) != "" {
+			t.Errorf("left after the program was removed: %s", out)
+		}
+		c, err := net.DialTimeout("tcp", "github.com:443", 20*time.Second)
+		if err != nil {
+			t.Errorf("no internet after the program was removed: %v", err)
+		} else {
+			c.Close()
+		}
 	}
 }

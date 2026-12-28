@@ -3,7 +3,7 @@ name: Lab NetworkManager
 on:
   push:
     branches: [claude/project-thread-huj13r]
-    paths: ['**_linux*.go', 'lab/**', '.github/workflows/lab-nm.yml']
+    paths: ['**_linux*.go', 'lab/**', '.github/workflows/lab-nm.yml', 'internal/pocket/real_openvpn_together_test.go']
 permissions:
   contents: read
 concurrency:
@@ -11,8 +11,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -20,8 +24,14 @@ jobs:
           go-version-file: go.mod
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q network-manager wireguard-tools >/dev/null
+          sudo apt-get install -y -q network-manager network-manager-openvpn wireguard-tools nftables >/dev/null
+          CGO_ENABLED=0 go build -tags headless -o net.bin .
+          sed 's/^libc=.*/libc=2.35/' packaging/deb/build.sh > packaging/deb/lab.sh; sh packaging/deb/lab.sh net.bin 0.0.1 "$PWD/lab.deb"
           go test -c -tags headless -o real.test ./internal/engine
-          sudo bash lab/box.sh timeout 200 bash lab/nm.sh 2>&1 || true
+          go test -c -tags headless -o ovpn.test ./internal/pocket
+      - run: sudo NM_REAL_TOGETHER=1 NM_REAL_BOX=1 NM_REAL_DEB="$PWD/lab.deb" bash lab/box.sh ./real.test -test.run '^(TestRealTogether|TestRealBesideWgQuick)$' -test.v -test.timeout 8m
+      - if: always()
+        run: |
+          sudo ip netns pids nmbox | xargs -r sudo kill -9 || true
           sudo ip netns del nmbox || true
-          sudo NM_REAL_TOGETHER=1 bash lab/box.sh ./real.test -test.run '^TestRealTogether$' -test.v -test.timeout 4m
+          sudo NM_REAL_OPENVPN=1 bash lab/box.sh ./ovpn.test -test.run '^TestRealOpenVPNTogether$' -test.v -test.timeout 5m

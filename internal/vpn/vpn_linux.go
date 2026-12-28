@@ -485,7 +485,7 @@ func Set(exe, id string, on bool) error {
 		return setNetBird(exe, on)
 	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
-	return err
+	return refused(err)
 }
 
 // Helper does the administrator's part. It starts only what is in folders that
@@ -526,6 +526,11 @@ func Helper(args []string, out io.Writer) error {
 	u, ok := units[m]
 	if !ok || !nameRE.MatchString(name) {
 		return errUnknown
+	}
+	if m == "wg" && up {
+		if err := checkFile(name); err != nil {
+			return err
+		}
 	}
 	_, err := system("systemctl", verb, u.unit+name+".service")
 	if m == "wg" && !up && wireguardUp(name) {

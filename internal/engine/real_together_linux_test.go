@@ -169,10 +169,87 @@ func TestRealTogether(t *testing.T) {
 				t.Errorf("through the dead one: %s", got)
 			}
 			shell("sudo ip link set nmlab1 up")
+			// The server is gone for a while and comes back.
+			expect("the server is back", "nmsame1", internet, "server1")
+			// The computer sleeps, and later starts anew: both come at once.
+			for _, id := range []string{a, b} {
+				must(exec.Command("nmcli", "connection", "modify", strings.TrimPrefix(id, "nm:"), "connection.autoconnect", "yes").Run())
+			}
+			sleep := func(on bool) {
+				if out := shell(fmt.Sprintf("busctl call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Sleep b %v", on)); strings.TrimSpace(out) != "" {
+					t.Fatal(out)
+				}
+			}
+			sleep(true)
+			time.Sleep(2 * time.Second)
+			if got := ask("nmsame2", internet); got != "nothing" {
+				t.Errorf("asleep: %s", got)
+			}
+			sleep(false)
+			t.Log("after a sleep")
+			all("server2")
+			if os.Getenv("NM_REAL_BOX") != "" {
+				shell("pkill -x NetworkManager; sleep 2; ip link del nmsame1; ip link del nmsame2; NetworkManager --config=/tmp/nm.conf")
+				t.Log("after a restart")
+				all("server2")
+			}
+			if deb := os.Getenv("NM_REAL_DEB"); deb != "" {
+				t.Log(shell("dpkg --force-depends -i " + deb + " 2>&1 | tail -3; dpkg --force-depends -r network-mesh 2>&1 | tail -3"))
+				if _, err := os.Stat("/usr/bin/network-mesh"); err == nil {
+					t.Error("the program is still there")
+				}
+				t.Log("after the program is removed")
+				all("server2")
+			}
 			must(vpn.Set("", b, false))
 			if got := ask("nmsame2", internet); got != "nothing" {
 				t.Errorf("through one that is off: %s", got)
 			}
 		})
+	}
+}
+
+// TestRealBesideWgQuick has wg-quick hold the whole internet, which this program
+// cannot change. A second one must not stop everything.
+func TestRealBesideWgQuick(t *testing.T) {
+	if os.Getenv("NM_REAL_BOX") == "" {
+		t.Skip("NM_REAL_BOX is not set")
+	}
+	dir := t.TempDir()
+	mine, other := key.NewNode(), key.NewNode()
+	conf := func(name, address string) string {
+		file := filepath.Join(dir, name+".conf")
+		os.WriteFile(file, []byte(fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.9:51820\n", b64(mine.Raw32()), address, b64(other.Public().Raw32()))), 0o600)
+		return file
+	}
+	first, second := conf("nmquick", "10.8.0.2/32"), conf("nmsecond", "10.8.0.2/32")
+	id, err := vpn.Import(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vpn.Remove(id)
+	if out, err := exec.Command("wg-quick", "up", first).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	defer exec.Command("wg-quick", "down", first).Run()
+	refused := func(what string, err error) {
+		t.Helper()
+		var e *config.Error
+		if !errors.As(err, &e) || e.Code != "vpn_both_file" || e.Detail != "nmquick" {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	refused("both whole", vpn.Set("", id, true))
+	if err := vpn.SetOnly("", id, true); err != nil {
+		t.Fatal(err)
+	}
+	refused("for programs, the same address", vpn.Set("", id, true))
+	// And the other way round: a file in its folder beside a running one.
+	os.MkdirAll("/etc/wireguard", 0o700)
+	b, _ := os.ReadFile(second)
+	os.WriteFile("/etc/wireguard/nmthird.conf", b, 0o600)
+	defer os.Remove("/etc/wireguard/nmthird.conf")
+	if err := vpn.Helper([]string{"up", "wg:nmthird"}, io.Discard); err == nil || !strings.Contains(err.Error(), "has the whole internet: nmquick") {
+		t.Errorf("a second file: %v", err)
 	}
 }
