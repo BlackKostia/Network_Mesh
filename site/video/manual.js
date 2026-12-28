@@ -83,12 +83,20 @@ function phone() { // runs in the page
     return page;
   };
   const file = (name) => ({ path: path.join(out, `${name}.${lang}.png`) });
+  // The program draws its pages anew every second and a half. When that happens in
+  // the middle of a picture, its element is gone, and the new one is taken.
+  const picture = async (element, name, tries = 5) => {
+    try { await element.screenshot(file(name)); } catch (e) {
+      if (tries < 2 || !/not attached/.test(e.message)) throw e;
+      await picture(element, name, tries - 1);
+    }
+  };
 
   await (async () => {
     const page = await open(`/try/?lang=${lang}`, { viewport: { width: 1000, height: 560 } }, `window.demoStart = ${home}`);
     const wait = (ms) => page.clock.runFor(ms);
     const says = (key) => page.evaluate((k) => t(k), key), exactly = async (key) => new RegExp(`^${await says(key)}$`);
-    const dialog = async (name) => { await page.evaluate(() => document.activeElement?.blur()); await wait(300); await page.locator("#dialog").screenshot(file(name)); };
+    const dialog = async (name) => { await page.evaluate(() => document.activeElement?.blur()); await wait(300); await picture(page.locator("#dialog"), name); };
     const close = async () => { await page.evaluate(() => $("dialog").close()); await wait(300); };
     const save = async () => { await page.click("#dialog .actions .primary"); await wait(2500); };
     const menu = async (name) => { await page.locator("table.devices tbody tr", { hasText: name }).locator("button", { hasText: "⋯" }).click(); await wait(300); };
@@ -133,7 +141,7 @@ function phone() { // runs in the page
     await dialog("bridge-form");
     await page.setViewportSize({ width: 1000, height: 640 });
     await close();
-    await page.locator(".list .item").first().screenshot(file("bridge"));
+    await picture(page.locator(".list .item").first(), "bridge");
 
     await page.click(".choices button:nth-child(2)");
     await page.locator("button", { hasText: await says("n_add") }).first().click();
@@ -179,7 +187,7 @@ function phone() { // runs in the page
     await dialog("lock-choose");
     await save();
     await wait(4000);
-    await page.locator(".way", { has: page.locator("#lock") }).screenshot(file("lock"));
+    await picture(page.locator(".way", { has: page.locator("#lock") }), "lock");
     await page.evaluate(() => setLock([]));
     await page.setViewportSize({ width: 1000, height: 560 });
 
@@ -188,7 +196,7 @@ function phone() { // runs in the page
     await page.click(".why form button");
     await wait(1500);
     await page.addStyleTag({ content: ".why { padding: 20px !important; }" });
-    await page.locator(".why").screenshot(file("why"));
+    await picture(page.locator(".why"), "why");
 
     await page.setViewportSize({ width: 380, height: 560 });
     await page.evaluate(() => { document.body.classList.remove("phone"); $("tabs").remove(); setMini(true); });
