@@ -236,23 +236,20 @@ func measure(t *testing.T, who string, dial func(ctx context.Context, network, a
 	if c == nil {
 		return
 	}
-	var waits []time.Duration
-	for b := []byte{1}; len(waits) < 200; {
-		begun := time.Now()
+	const times = 300
+	asked := time.Now()
+	for i, b := 0, []byte{1}; i < times; i++ {
 		if _, err := c.Write(b); err != nil {
-			break
+			t.Errorf("%s: %v", who, err)
+			return
 		}
 		if _, err := c.Read(b); err != nil {
-			break
+			t.Errorf("%s: %v", who, err)
+			return
 		}
-		waits = append(waits, time.Since(begun))
 	}
+	wait := time.Since(asked) / times // the clock of Windows takes steps
 	c.Close()
-	if len(waits) == 0 {
-		t.Errorf("%s: no answer", who)
-		return
-	}
-	slices.Sort(waits)
 	work := func() float64 {
 		s, _ := strconv.ParseFloat(shell("(Get-Process network-mesh | Measure-Object CPU -Sum).Sum.ToString([Globalization.CultureInfo]::InvariantCulture)"), 64)
 		return s
@@ -270,7 +267,7 @@ func measure(t *testing.T, who string, dial func(ctx context.Context, network, a
 	}
 	took := time.Since(begun).Seconds()
 	c.Close()
-	t.Logf("%s: %.0f Mbit/s, half of the answers within %v, the app took %.1f s of the processor for %.2f GB", who, float64(n)*8/1e6/took, waits[len(waits)/2], work()-before, float64(n)/1e9)
+	t.Logf("%s: %.0f Mbit/s, an answer takes %v, the app took %.1f s of the processor for %.2f GB", who, float64(n)*8/1e6/took, wait, work()-before, float64(n)/1e9)
 }
 
 // tunnelHome makes a network at home of a tunnel with two peers: a television, and
@@ -278,7 +275,7 @@ func measure(t *testing.T, who string, dial func(ctx context.Context, network, a
 func tunnelHome(t *testing.T, name string) (tv *netstack.Net) {
 	t.Helper()
 	mine, myPort := key.NewNode(), freeUDPPort(t)
-	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = 10.74.0.1/24\n", b64(mine.Raw32()), myPort)
+	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = 10.74.0.1/24\nTable = off\n", b64(mine.Raw32()), myPort)
 	peer := func(allowed string, addrs ...netip.Addr) *netstack.Net {
 		theirs, port := key.NewNode(), freeUDPPort(t)
 		tun, stack, err := netstack.CreateNetTUN(addrs, nil, 1420)
@@ -324,12 +321,36 @@ func TestRealHomeDirect(t *testing.T) {
 	}
 	defer vpn.Set(exe, lan, false)
 	eventually(t, "the computer has its network at home", func() error {
-		if got := asProgram("tcp", "1.1.1.1:80"); got != "router" {
-			return errors.New(got)
+		_, err := net.InterfaceByName("nm-lan")
+		return err
+	})
+	index := 0
+	if x, err := net.InterfaceByName("nm-lan"); err == nil {
+		index = x.Index
+	}
+	own := wayThrough(index)
+	// As at home, the router is the way to everything, but this machine keeps its
+	// own. A way to 1.1.1.1 alone would go past the app.
+	if out := shell("New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias nm-lan -RouteMetric 5000 -PolicyStore ActiveStore | Out-Null"); out != "" {
+		t.Fatal(out)
+	}
+	eventually(t, "the router answers the computer", func() error {
+		c, err := own.Dial(context.Background(), netip.MustParseAddrPort("1.1.1.1:80"))
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(4 * time.Second))
+		io.WriteString(c, "GET")
+		b := make([]byte, 20)
+		if n, _ := c.Read(b); string(b[:n]) != "router" {
+			return fmt.Errorf("%q", b[:n])
 		}
 		return nil
 	})
-	measure(t, "the computer itself", new(net.Dialer).DialContext)
+	measure(t, "the computer itself", func(ctx context.Context, _, addr string) (net.Conn, error) {
+		return own.Dial(ctx, netip.MustParseAddrPort(addr))
+	})
 	// The names of sites need the hardware address of the device.
 	if n, err := home.Find(); err != nil {
 		t.Error(err)
@@ -352,8 +373,14 @@ func TestRealHomeDirect(t *testing.T) {
 	is("at first", "nothing nothing")
 	a.must("home/set", map[string]any{"home": config.Home{VPN: home.Direct, Iface: "nm-lan", Prefix: "10.74.0.1/24", Router: "10.74.0.3"}}, nil)
 	a.run("permit")
-	is("without a VPN", "router router")
 	var s home.State
+	eventually(t, "it works", func() error {
+		if err := a.call("home", nil, &s); err != nil || s.Status != home.Works {
+			return fmt.Errorf("%+v, %v", s, err)
+		}
+		return nil
+	})
+	is("without a VPN", "router router")
 	if err := a.call("home", nil, &s); err != nil || s.Status != home.Works || len(s.Devices) != 1 || s.Devices[0] != (home.Device{IP: "10.74.0.2", Works: true}) {
 		t.Errorf("%+v, %v", s, err)
 	}
