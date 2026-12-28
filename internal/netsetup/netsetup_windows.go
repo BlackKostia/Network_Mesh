@@ -119,10 +119,7 @@ func validIface(name string) bool {
 }
 
 // Protected reports whether only administrators can replace exe.
-func Protected(exe string) bool {
-	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
-	return err == nil && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(dir)+`\`)
-}
+func Protected(exe string) bool { return elevate.Protected(exe) }
 
 // Request asks for the administrator's confirmation and applies the plan.
 func Request(exe string, plan Plan) error {

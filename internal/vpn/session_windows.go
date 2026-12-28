@@ -7,8 +7,6 @@ import (
 	"errors"
 	"log"
 	"net"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -22,7 +20,6 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
-	"network-mesh/internal/steer"
 )
 
 // The settings of WireGuard hold keys, so Windows shows them to nobody but the
@@ -30,6 +27,10 @@ import (
 // long as the user edits one connection. It reads and writes that connection
 // and no other, and brings the old settings back if nobody confirms the new
 // ones or if the app is gone. So one confirmation is enough for all of it.
+//
+// The installed program needs none for a change, see elevate.Quiet, but then
+// such a session does not tell the keys. For them there is a session of another
+// kind, which always needs a confirmation and does nothing else.
 //
 // The two talk through a pipe, which the app opens for its user and the system
 // only. Each end makes sure that the other is a part of this program.
@@ -76,21 +77,6 @@ func (a answer) err() error {
 	return nil
 }
 
-// ours reports whether a program from this program's folder, which only
-// administrators can change, is at the other end of a pipe.
-func ours(c net.Conn, find func(windows.Handle, *uint32) error) bool {
-	p, ok := c.(interface{ Fd() uintptr })
-	if !ok {
-		return false
-	}
-	var pid uint32
-	if find(windows.Handle(p.Fd()), &pid) != nil {
-		return false
-	}
-	own, err := os.Executable()
-	return err == nil && strings.EqualFold(filepath.Dir(steer.Path(pid)), filepath.Dir(steer.Real(own)))
-}
-
 // session is the app's end.
 type session struct {
 	mu   sync.Mutex // one question at a time
@@ -98,6 +84,7 @@ type session struct {
 	in   *json.Decoder
 	used time.Time
 	dead bool
+	all  bool         // the administrator has confirmed it, so it tells keys too
 	ends atomic.Int64 // when a change on trial is undone, 0 if there is none
 }
 
@@ -124,17 +111,21 @@ func drop(id string, s *session) {
 	}
 }
 
-// begun returns the session for a connection. If there is none, the
-// administrator has to allow it.
-func begun(id string) (*session, error) {
+// onlyKeys marks the session that tells the keys of a connection.
+const onlyKeys = " keys"
+
+// begun returns the session for a connection, or the one for its keys. If there
+// is none, the administrator has to allow it.
+func begun(key string) (*session, error) {
 	openMu.Lock()
 	defer openMu.Unlock()
-	if s := sessionOf(id); s != nil {
+	id, keys := strings.CutSuffix(key, onlyKeys)
+	if s := sessionOf(key); s != nil {
 		s.mu.Lock()
 		// The service ends by itself a little later.
 		fresh := !s.dead && time.Since(s.used) < editIdle-time.Minute
 		if !fresh && !s.dead {
-			drop(id, s)
+			drop(key, s)
 		}
 		s.mu.Unlock()
 		if fresh {
@@ -164,7 +155,16 @@ func begun(id string) (*session, error) {
 			got <- c
 		}
 	}()
-	if _, err := elevate.Run(exe, "helper", "vpn", "edit", id, pipe); err != nil {
+	all := false
+	if keys {
+		_, err = elevate.Run(exe, "helper", "vpn", "keys", id, pipe)
+	} else if _, done, qerr := elevate.Quietly("helper", "vpn", "edit", id, pipe); done {
+		err = qerr
+	} else {
+		all = true
+		_, err = elevate.Run(exe, "helper", "vpn", "editall", id, pipe)
+	}
+	if err != nil {
 		return nil, err
 	}
 	var c net.Conn
@@ -177,13 +177,13 @@ func begun(id string) (*session, error) {
 	if c == nil {
 		return nil, &config.Error{Code: "vpn_session"}
 	}
-	if !ours(c, windows.GetNamedPipeClientProcessId) {
+	if !elevate.Ours(c, windows.GetNamedPipeClientProcessId) {
 		c.Close()
 		return nil, &config.Error{Code: "vpn_session"}
 	}
-	s := &session{conn: c, in: json.NewDecoder(c), used: time.Now()}
+	s := &session{conn: c, in: json.NewDecoder(c), used: time.Now(), all: all}
 	sessionMu.Lock()
-	sessions[id] = s
+	sessions[key] = s
 	sessionMu.Unlock()
 	return s, nil
 }
@@ -258,17 +258,25 @@ func (w wgSubject) keep(text, now string) string {
 type editing struct {
 	subject
 	pipe     string
+	what     string // "edit", "keys", or "editall" for both
 	before   string // the settings that surely worked, while a change is on trial
 	trial    *time.Timer
 	ends     time.Time
 	fileOnly bool // whoever ends this wants no tunnel to start
 }
 
+func editingService(what, name string) string {
+	if what == "keys" { // beside a change that may be on trial
+		return editService + "keys$" + name
+	}
+	return editService + name
+}
+
 // openEditing is the administrator's part: it starts the service.
-func openEditing(id, pipe string) error {
+func openEditing(what, id, pipe string) error {
 	m, name := split(id)
-	service, what, key := editService+name, "edit", name
-	if o, ok := findOwnOpenVPN(name); m == "ovpn" && ok {
+	service, key := editingService(what, name), name
+	if o, ok := findOwnOpenVPN(name); m == "ovpn" && ok && what != "keys" {
 		service, what, key = editService+"ovpn$"+o.key, "editovpn", o.key
 	} else if m != "wg" || !nameRE.MatchString(name) || wireguardFile(name) == "" {
 		return errUnknown
@@ -337,7 +345,7 @@ func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 		return false, 1
 	}
 	defer c.Close()
-	if !ours(c, windows.GetNamedPipeServerProcessId) {
+	if !elevate.Ours(c, windows.GetNamedPipeServerProcessId) {
 		return false, 1
 	}
 	orders, quit := make(chan order), make(chan struct{})
@@ -391,6 +399,9 @@ func (e *editing) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 
 func (e *editing) obey(o order) (a answer) {
 	text, err := e.read()
+	if (o.Do == "keys") != (e.what == "keys") && e.what != "editall" {
+		err = errUnknown
+	}
 	if err == nil {
 		switch o.Do {
 		case "get":

@@ -52,7 +52,7 @@ var changesEN string
 // changes is what the window shows as "What's new".
 var changes = map[string]string{"uk": changesUK, "en": changesEN}
 
-var version = "0.26.1"
+var version = "0.27.0"
 
 const usage = `Network_Mesh %s
 
@@ -132,6 +132,11 @@ func main() {
 			err = lock.Helper(flag.Args()[2:])
 		case "home":
 			err = home.Helper(flag.Args()[2:])
+		case "quiet": // in Windows, see elevate.Quiet
+			var exe string
+			if exe, err = os.Executable(); err == nil {
+				err = elevate.Setup(exe, flag.Arg(2))
+			}
 		default:
 			err = netsetup.Helper(os.Stdin)
 		}
@@ -145,6 +150,8 @@ func main() {
 		err = lock.RunService()
 	case "homeservice": // started by the system, see home.Set
 		err = home.RunService()
+	case "quietservice": // started by Windows, see elevate.Quiet
+		err = elevate.RunService()
 	case "vpnservice": // for a moment, see vpn.SetOnly and vpn.Get
 		err = vpn.RunService(flag.Args()[1:])
 	case "vpntunnel": // started by Windows, one WireGuard connection
@@ -183,7 +190,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "vpntunnel" && a != "vpnlead" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)

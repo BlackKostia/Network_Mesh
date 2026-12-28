@@ -39,6 +39,7 @@ type Info struct {
 	CanServ  bool      `json:"canServe"` // the system can run the program as a service
 	Login    bool      `json:"login"`    // starts at login
 	Service  bool      `json:"service"`  // installed as a service
+	Asks     *bool     `json:"asks"`     // Windows asks before each change; nil if there is no choice
 	CanProxy bool      `json:"canProxy"` // the program can change the system's proxy settings
 	Browser  bool      `json:"browser"`  // browsers get the proxy from the system
 	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
@@ -115,6 +116,7 @@ type Host struct {
 	Stay       func(hide bool)
 	SetLogin   func(bool) error
 	SetService func(bool) error
+	SetAsks    func(bool) error // whether Windows asks before each change
 	SetBrowser func(bool) error
 	// SaveFile and PickFile show the system's file dialog. An empty name or
 	// text means that the user closed it.
@@ -287,6 +289,7 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	}
 	post(mux, "host/login", set(host.SetLogin))
 	post(mux, "host/service", set(host.SetService))
+	post(mux, "host/asks", set(host.SetAsks))
 	post(mux, "host/browser", set(host.SetBrowser))
 	post(mux, "host/connect", func(r *http.Request, in Remote) (any, error) {
 		if host.Connect == nil {

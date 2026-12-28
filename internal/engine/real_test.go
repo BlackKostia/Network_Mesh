@@ -994,7 +994,7 @@ func TestRealZeroTier(t *testing.T) {
 		}
 	}()
 	patient := func(what string) {
-		for range 12 { // two computers take a while to find each other
+		for i := range 12 { // two computers take a while to find each other
 			if got, _ := osDial("tcp", far+":80")(); got != "" {
 				break
 			}
@@ -1003,6 +1003,11 @@ func TestRealZeroTier(t *testing.T) {
 				line = `& 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe' -q peers`
 			}
 			t.Logf("%s waits for the other computer\n%s", what, shell(line))
+			if i == 4 && what == "the network" && !onWindows {
+				// Between GitHub's machines ZeroTier sometimes keeps a way on which
+				// nothing comes back. The program has not done anything yet.
+				t.Log("ZeroTier looks for another way", shell("sudo systemctl restart zerotier-one"))
+			}
 			time.Sleep(8 * time.Second)
 		}
 		expect(t, what, "zerotier hi", osDial("tcp", far+":80"))
