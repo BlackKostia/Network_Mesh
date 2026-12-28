@@ -47,6 +47,14 @@ type Peer struct {
 	State    string   `json:"status"`
 	Type     string   `json:"connectionType"` // "P2P" or "Relayed"
 	Networks []string `json:"networks"`       // subnets behind it that are in use, or names
+	// How the device was reached: "host" is its own address.
+	Candidate Ends `json:"iceCandidateType"`
+	Endpoint  Ends `json:"iceCandidateEndpoint"`
+}
+
+// Ends has something about both ends of a connection. The local one is not used.
+type Ends struct {
+	Remote string `json:"remote"`
 }
 
 // On reports whether the network is meant to be there, also while it connects.
