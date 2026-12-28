@@ -46,12 +46,9 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 	if !t.ok() {
 		return errThrough
 	}
-	lan, err := r.run("uci -q get network.lan.device || uci -q get network.lan.ifname || echo br-lan", "")
+	lan, err := r.home()
 	if err != nil {
 		return err
-	}
-	if lan = strings.TrimSpace(lan); lan == "" || strings.ContainsAny(lan, " \n\"") {
-		return odd("the home network of the router")
 	}
 	note, err := json.Marshal(t)
 	if err != nil {
@@ -115,15 +112,15 @@ again %s`, names.String(), rules.String(), strings.Join(hold, "\n"), wrtEnd, str
 	if err != nil {
 		return err
 	}
-	return r.trial(trial)
+	return r.trialOf(wrtTrial, wrtShell, trial)
 }
 
-// trial has the router go back by itself. Its number tells a later trial from
-// this one.
-func (r *openwrt) trial(d time.Duration) error {
+// trialOf has the router go back by itself, with the function "back" of shell.
+// The number in file tells a later trial from this one.
+func (r *openwrt) trialOf(file, shell string, d time.Duration) error {
 	id := time.Now().UnixNano()
-	script := wrtShell + fmt.Sprintf("sleep %d; [ \"$(cat %s 2>/dev/null)\" != %d ] || back", int(d/time.Second), wrtTrial, id)
-	_, err := r.run(fmt.Sprintf("echo %d > %s; cat > /tmp/network-mesh.sh; setsid sh /tmp/network-mesh.sh >/dev/null 2>&1 </dev/null &", id, wrtTrial), script)
+	script := shell + fmt.Sprintf("sleep %d; [ \"$(cat %s 2>/dev/null)\" != %d ] || back", int(d/time.Second), file, id)
+	_, err := r.run(fmt.Sprintf("echo %d > %s; cat > %[2]s.sh; setsid sh %[2]s.sh >/dev/null 2>&1 </dev/null &", id, file), script)
 	return err
 }
 
