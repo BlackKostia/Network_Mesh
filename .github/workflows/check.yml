@@ -224,6 +224,9 @@ jobs:
         run: |
           Start-Sleep 25 # or the task that frees the internet counts on from the last test
           ./real.test.exe '-test.run=^TestRealHome$' '-test.v' '-test.timeout=9m'
+      - name: Devices at home without a VPN
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealHomeDirect$' '-test.v' '-test.timeout=5m'
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
