@@ -25,8 +25,8 @@ ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519 <<< y || true
 $S 'cat > /etc/dropbear/authorized_keys' < /root/.ssh/id_ed25519.pub
 $S 'cat /etc/openwrt_release; printf "test\ntest\n" | passwd
 uci set network.wan.proto=static; uci set network.wan.ipaddr=203.0.113.2; uci set network.wan.netmask=255.255.255.0; uci set network.wan.gateway=203.0.113.1; uci add_list network.wan.dns=8.8.8.8
-uci set network.wan6.proto=static; uci set network.wan6.ip6addr=2001:db8:1::2/64; uci set network.wan6.ip6gw=2001:db8:1::1; uci set network.wan6.ip6prefix=2001:db8:2::/48
-uci commit; /etc/init.d/network restart' || true
+uci set network.wan6.proto=static; uci set network.wan6.ip6addr=2001:db8:1::2/64; uci set network.lab6=route6; uci set network.lab6.interface=wan6; uci set network.lab6.target=2001:db8::/32; uci set network.lab6.gateway=2001:db8:1::1; uci set dhcp.lan.ra_default=2; uci set network.wan6.ip6prefix=2001:db8:2::/48
+uci commit; /etc/init.d/network restart; /etc/init.d/odhcpd restart' || true
 sleep 12
 umask 077; for k in s c; do wg genkey > $k.key; wg pubkey < $k.key > $k.pub; done
 printf '[Interface]\nPrivateKey = %s\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 203.0.113.1:51820\n' "$(cat c.key)" "$(cat s.pub)" > client.conf
