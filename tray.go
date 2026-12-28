@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/systray"
@@ -42,11 +43,21 @@ type trayNet struct {
 	on, vpn  bool
 }
 
+func onClick(m *systray.MenuItem, do func()) {
+	for range m.ClickedCh {
+		go do()
+	}
+}
+
 func trayMenu(w *window) {
 	text := trayText[lang.System()] // until the engine answers
 	open := systray.AddMenuItem(text["open"], "")
 	mini := systray.AddMenuItem(text["mini"], "")
 	systray.AddSeparator()
+	// systray drops a click that nobody waits for, so each entry has somebody
+	// who does, also while the menu is being changed.
+	go onClick(open, w.show)
+	go onClick(mini, w.toggleMini)
 	clicks := make(chan int)
 	var nets [trayNetworks]netItem
 	for i := range nets {
@@ -72,15 +83,18 @@ func trayMenu(w *window) {
 	}
 	systray.AddSeparator()
 	quit := systray.AddMenuItem(text["quit"], "")
+	go onClick(quit, w.askQuit)
 
 	last, look := "", lookOn
+	var trouble steady
 	update := func() {
 		var s engine.State
 		if w.call("GET", "state", nil, &s) != nil {
 			return
 		}
 		l := w.vpns.Load()
-		if next := trayLook(s, l != nil && slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool { return v.On })); next != look {
+		todo := trouble.now(trayTrouble(s), time.Now())
+		if next := trayLook(s, l != nil && slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool { return v.On }), todo); next != look {
 			look = next
 			showLook(look)
 		}
@@ -105,7 +119,7 @@ func trayMenu(w *window) {
 				}
 			}
 		}
-		key += fmt.Sprint(list, on, fixed)
+		key += fmt.Sprint(list, on, fixed, todo)
 		for _, m := range s.Modes {
 			key += "|" + m.ID + " " + m.Name
 		}
@@ -116,7 +130,12 @@ func trayMenu(w *window) {
 		open.SetTitle(text["open"])
 		mini.SetTitle(text["mini"])
 		quit.SetTitle(text["quit"])
-		systray.SetTooltip("Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
+		tip := "Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed)
+		if todo != "" {
+			// Some panels read the text as HTML.
+			tip += ". " + fmt.Sprintf(text["todo"], strings.NewReplacer("&", "+", "<", "(", ">", ")").Replace(todo))
+		}
+		systray.SetTooltip(tip)
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(list) {
@@ -150,12 +169,6 @@ func trayMenu(w *window) {
 		update()
 		select {
 		case <-tick.C:
-		case <-open.ClickedCh:
-			w.show()
-		case <-mini.ClickedCh:
-			go w.toggleMini()
-		case <-quit.ClickedCh:
-			go w.askQuit()
 		case i := <-apply:
 			go w.applyMode(modes[i].id) // can ask for a password
 		case i := <-clicks:
@@ -163,8 +176,11 @@ func trayMenu(w *window) {
 				go w.setVPN(n.id, !n.on)
 				continue
 			}
-			var out struct{}
-			w.call("POST", "profile/enable", map[string]any{"id": nets[i].id, "enabled": !nets[i].on}, &out)
+			in := map[string]any{"id": nets[i].id, "enabled": !nets[i].on}
+			go func() {
+				var out struct{}
+				w.call("POST", "profile/enable", in, &out)
+			}()
 		}
 	}
 }

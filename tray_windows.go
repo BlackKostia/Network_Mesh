@@ -11,6 +11,13 @@ import (
 //go:embed icons/tray.ico
 var trayIcon []byte
 
+func showTray(look, ready func()) {
+	systray.Run(func() {
+		look() // there is no icon to change before
+		ready()
+	}, nil)
+}
+
 func trayVisible() bool { return true }
 
 // trayTap: a click on the icon opens the small window, the other button the menu.

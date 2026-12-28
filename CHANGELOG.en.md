@@ -1,5 +1,11 @@
 # Changes
 
+## Next version
+
+- Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
+- Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
+- The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
+
 ## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new
