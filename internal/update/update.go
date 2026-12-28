@@ -37,8 +37,6 @@ type Release struct {
 	CanInstall bool `json:"canInstall"`
 
 	asset asset
-	// Got is called with every downloaded piece, if it is set.
-	Got func(n int) `json:"-"`
 
 	// proof is what the administrator's part checks the installer against, see
 	// digestOf.
@@ -194,20 +192,7 @@ func (r *Release) Download(ctx context.Context, dir string) (string, error) {
 	}
 	defer res.Body.Close()
 	path := filepath.Join(dir, r.asset.Name)
-	return path, saveChecked(path, &counted{res.Body, r.Got}, r.asset.Digest)
-}
-
-type counted struct {
-	io.Reader
-	got func(n int)
-}
-
-func (c *counted) Read(b []byte) (int, error) {
-	n, err := c.Reader.Read(b)
-	if c.got != nil {
-		c.got(n)
-	}
-	return n, err
+	return path, saveChecked(path, res.Body, r.asset.Digest)
 }
 
 // saveChecked writes a new file and keeps it only if it has the digest.

@@ -964,8 +964,9 @@ func TestRealPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// GitHub's machines sometimes lose each other, and then it may be this one
-	// that ZeroTier no longer finds.
+	// GitHub's machines sometimes do not find each other, and then it may be this
+	// one that ZeroTier has lost. Never while somebody has a direct way here: a
+	// restart changes the port, and the other side goes on sending to the old one.
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -973,13 +974,14 @@ func TestRealPeer(t *testing.T) {
 			select {
 			case <-stop:
 				return
-			case <-time.After(time.Minute):
+			case <-time.After(4 * time.Minute):
 			}
-			near := shell("ip neigh show to 10.67.0.0/24")
-			if strings.Contains(near, "REACHABLE") || strings.Contains(near, "STALE") || strings.Contains(near, "DELAY") {
-				continue
+			peers := shell("sudo zerotier-cli peers")
+			if !slices.ContainsFunc(strings.Split(peers, "\n"), func(l string) bool {
+				return strings.Contains(l, " LEAF ") && strings.Contains(l, " DIRECT ")
+			}) {
+				t.Logf("nobody is near, ZeroTier starts again\n%s\n%s", peers, shell("sudo systemctl restart zerotier-one"))
 			}
-			t.Logf("nobody is near, ZeroTier starts again\n%s\n%s", shell("sudo zerotier-cli peers"), shell("sudo systemctl restart zerotier-one"))
 		}
 	}()
 	for seen := map[string]bool{}; len(seen) < 2; {

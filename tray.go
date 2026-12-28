@@ -22,7 +22,7 @@ const (
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
 	startTray(w, func() {
-		systray.SetTooltip("Network_Mesh")
+		systray.SetTooltip("Netmost")
 		if trayTap {
 			systray.SetOnTapped(func() { go w.toggleMini() })
 		}
@@ -116,7 +116,7 @@ func trayMenu(w *window) {
 		open.SetTitle(text["open"])
 		mini.SetTitle(text["mini"])
 		quit.SetTitle(text["quit"])
-		systray.SetTooltip("Network_Mesh. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
+		systray.SetTooltip("Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(list) {

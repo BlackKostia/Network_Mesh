@@ -6,7 +6,7 @@
 # own interface from ui/, answered by try/demo.js instead of the program;
 # try/phone.* make it fit a phone.
 set -eu
-name=Network_Mesh
+name=Netmost
 address=https://blackkostia.github.io/Network_Mesh
 repo=https://github.com/BlackKostia/Network_Mesh
 mkdir -p "$1"
@@ -29,8 +29,9 @@ find "$out" \( -name index.html -o -name llms.txt \) -exec sed -i "s|https://SIT
   echo '</urlset>'
 } > "$out/sitemap.xml"
 cp ../icons/app.svg "$out/icon.svg"
+cp ../ui/name-dark.svg "$out/name.svg" # the header is dark in both themes
 cp ../icons/app.png "$out/icon.png"
-cp ../ui/*.js ../ui/*.css ../ui/icon.png ../CHANGELOG*.md try/*.js try/*.css "$out/try/"
+cp ../ui/*.js ../ui/*.css ../ui/*.svg ../ui/icon.png ../CHANGELOG*.md try/*.js try/*.css "$out/try/"
 sed 's|<script src="help.js">|<script src="demo.js"></script>\n&|; s|<title>|<meta name="robots" content="noindex">\n&|
   s|<link rel="stylesheet" href="style.css">|&\n<link rel="stylesheet" href="phone.css">|; s|<script src="app.js"></script>|&\n<script src="phone.js"></script>|' ../ui/index.html > "$out/try/index.html"
 for f in demo.js phone.css phone.js; do

@@ -247,8 +247,6 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 		return m.State(), nil
 	case "findUpdate": // name is the version that runs
 		return m.updates.check(m.ctx, a.Name)
-	case "fetchUpdate":
-		return m.updates.fetch(m.ctx, m.dir)
 	case "update":
 		return m.updates.state(), nil
 	case "stacks": // what everything waits for, when a check on a phone gets stuck

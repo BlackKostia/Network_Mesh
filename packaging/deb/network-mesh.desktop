@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Network_Mesh
+Name=Netmost
 Comment=Tailscale, WireGuard, OpenVPN, ZeroTier and NetBird networks at once, with bridges
 Comment[uk]=Мережі Tailscale, WireGuard, OpenVPN, ZeroTier і NetBird одночасно та мости між ними
 Exec=network-mesh

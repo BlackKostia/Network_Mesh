@@ -81,20 +81,20 @@ func networkManager() (out []VPN, devices map[string]bool) {
 	devices = map[string]bool{}
 	_, err := exec.LookPath(editor)
 	window := err == nil
-	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,AUTOCONNECT,NAME", "connection", "show")
+	text, err := system("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,DEVICE,FILENAME,AUTOCONNECT,STATE,NAME", "connection", "show")
 	if err != nil {
 		return nil, devices
 	}
 	var below []string // active connections of adapters
 	for line := range strings.Lines(text) {
 		f := fields(strings.TrimRight(line, "\n"))
-		if len(f) == 7 && f[2] == "yes" && f[5] == "yes" && f[1] != "vpn" {
+		if len(f) == 8 && f[2] == "yes" && f[5] == "yes" && f[1] != "vpn" {
 			below = append(below, f[0])
 		}
-		if len(f) != 7 || foreign(f[4]) {
+		if len(f) != 8 || foreign(f[4]) {
 			continue
 		}
-		v := VPN{ID: "nm:" + f[0], Name: f[6], On: f[2] == "yes", Kind: "WireGuard", Auto: autoOf(f[5] == "yes"), Edit: true, Open: window}
+		v := VPN{ID: "nm:" + f[0], Name: f[7], On: f[2] == "yes", Starting: f[6] == "activating", Kind: "WireGuard", Auto: autoOf(f[5] == "yes"), Edit: true, Open: window}
 		switch f[1] {
 		case "wireguard":
 			devices[f[3]] = true
@@ -145,13 +145,14 @@ func services() (out []VPN, enabled map[string]bool) {
 	}
 	loaded, _ := system("systemctl", append([]string{"list-units", "--all", "--plain", "--no-legend", "--no-pager"}, pattern...)...)
 	files, _ := system("systemctl", append([]string{"list-unit-files", "--no-legend", "--no-pager"}, pattern...)...)
-	on := map[string]bool{}
+	on, starting := map[string]bool{}, map[string]bool{}
 	enabled = map[string]bool{}
 	var names []string
 	for line := range strings.Lines(loaded) {
 		if f := strings.Fields(line); len(f) > 2 {
 			names = append(names, f[0])
-			on[f[0]] = f[2] == "active" || f[2] == "activating"
+			starting[f[0]] = f[2] == "activating"
+			on[f[0]] = f[2] == "active" || starting[f[0]]
 		}
 	}
 	for line := range strings.Lines(files) {
@@ -162,12 +163,12 @@ func services() (out []VPN, enabled map[string]bool) {
 	}
 	for _, n := range names {
 		if n == ztUnit {
-			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n], Edit: true, Auto: autoOf(enabled[n])})
+			out = append(out, VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on[n], Starting: starting[n], Edit: true, Auto: autoOf(enabled[n])})
 			continue
 		}
 		for m, u := range units {
 			if name, ok := strings.CutPrefix(strings.TrimSuffix(n, ".service"), u.unit); ok && nameRE.MatchString(name) {
-				v := VPN{ID: m + ":" + name, Kind: u.kind, Name: name, On: on[n], Auto: autoOf(enabled[n])}
+				v := VPN{ID: m + ":" + name, Kind: u.kind, Name: name, On: on[n], Starting: starting[n], Auto: autoOf(enabled[n])}
 				if m == "ovp" && !enabled[n] {
 					v.Auto = "" // Debian also starts these by another file
 				}

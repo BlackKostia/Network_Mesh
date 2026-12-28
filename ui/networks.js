@@ -46,7 +46,7 @@ function byKind(list) {
   return [...out];
 }
 const kindTag = (n) => n.kind && n.kind !== n.name && h("span", { className: "kind" }, n.kind);
-// ofSystem marks a network that Network_Mesh has not set up and only uses.
+// ofSystem marks a network that Netmost has not set up and only uses.
 const ofSystem = (n) => (n.vpn ? n.vpn.system || n.vpn.fixed : !n.p && !n.computer) && h("span", { className: "kind", title: t("nw_of_system_h") }, t("nw_of_system"));
 const showNetwork = (id) => go("networks", () => { selected = netFor(id)?.id || id; });
 
@@ -60,7 +60,7 @@ function sideOf(id) {
 }
 // shown is the state for the eye. A connected network without a link to its
 // server is not as it should be, although its devices may still answer.
-const shown = (n) => n.state === "on" && n.p?.offline ? "offline" : n.state;
+const shown = (n) => n.state === "on" && (n.p?.offline || careOf(n.vpn)?.silent) ? "offline" : n.state === "off" && careOf(n.vpn)?.lost ? "lost" : n.state;
 const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
 
 // sideSelect chooses a network. what is "to" for any network or the whole
@@ -110,7 +110,7 @@ function networksPage() {
   selected = n.id;
   const line = (x) => {
     const count = devicesOf(x).length, parts = ofSystem(x) ? [t("nw_of_system")] : [];
-    if (shown(x) !== "on" && x.state !== "off") parts.push(status(shown(x), stateText(x)));
+    if (shown(x) !== "on" && shown(x) !== "off") parts.push(status(shown(x), stateText(x)));
     else if (x.state === "off") parts.push(t("st_off"));
     else {
       if (x.computer && x.ips[0]) parts.push(x.ips[0]);
@@ -132,7 +132,7 @@ function networksPage() {
     networkDetails(n));
 }
 
-const stateText = (n) => t(n.p ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : ["login", "starting"].includes(n.state) ? "st_" + n.state : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
+const stateText = (n) => t(n.p || ["offline", "lost"].includes(shown(n)) ? "st_" + shown(n) : n.vpn?.trial ? "v_trial" : ["login", "starting"].includes(n.state) ? "st_" + n.state : n.state === "wait" ? "v_wait" : n.state === "on" ? "st_on" : "st_off");
 // startsAlone says whether a network comes up after a restart of the computer:
 // "yes", "login" once the user has signed in, "open" when this program is
 // opened, "no", or nothing if that is not known.
@@ -226,7 +226,8 @@ function networkDetails(n) {
     x?.asks && note("warn", t(x.asks.kind === "page" ? "vq_page" : "vq_wants"), h("div", { className: "row" }, primary(t(x.asks.kind === "page" ? "vq_page_open" : "vq_enter"), () => answerVPN(x)))),
     x?.wait && !x.asks && note("", t("vq_wait")),
     x?.twin && note("warn", h("p", {}, t("v_twin")), h("div", { className: "row" }, h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnalone", { id: x.id }) }, t("v_twin_b")))),
-    on && !x?.twin && quietLong(x) && note("", t("v_quiet")),
+    careNote(x),
+    on && !x?.twin && !careOf(x)?.silent && quietLong(x) && note("", t("v_quiet")),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
       h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
@@ -242,7 +243,9 @@ function networkDetails(n) {
       fact("x_traffic", on ? h("button", { className: "link flows", title: t("stats"), onclick: () => go("stats", () => { statsRow = p ? "n:" + p.id : "i:" + (n.devs[0] || "").slice(3); }) }, inOut(speed(n.in || 0), speed(n.out || 0))) : "–"),
       who ? fact("nw_until", who.keyEnds ? new Date(who.keyEnds).toLocaleDateString(region()) : t("nw_forever")) : fact("nw_internet", t(on || everything !== undefined ? wide ? "yes" : "no" : "nw_unknown"))),
     autoRow(n),
+    x && returnRow(x),
     contents(n),
+    watchTile(n),
     zt && h("section", { className: "tile block" }, zeroTier(x)),
     traffic(n),
     who && on && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),

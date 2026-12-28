@@ -102,8 +102,8 @@ func withoutProxy(env []string) []string {
 	})
 }
 
-// ErrNoEngine means that Network_Mesh is not running.
-var ErrNoEngine = errors.New("Network_Mesh is not running")
+// ErrNoEngine means that Netmost is not running.
+var ErrNoEngine = errors.New("Netmost is not running")
 
 type link struct {
 	c *net.UnixConn

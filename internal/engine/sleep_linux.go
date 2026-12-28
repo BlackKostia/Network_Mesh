@@ -34,7 +34,7 @@ func (m *Manager) watchSleep() {
 			return
 		}
 		var fd dbus.UnixFD
-		if login.Call("org.freedesktop.login1.Manager.Inhibit", 0, "sleep", "Network_Mesh", "The router takes its devices back", "delay").Store(&fd) == nil {
+		if login.Call("org.freedesktop.login1.Manager.Inhibit", 0, "sleep", "Netmost", "The router takes its devices back", "delay").Store(&fd) == nil {
 			syscall.CloseOnExec(int(fd))
 			lock = os.NewFile(uintptr(fd), "inhibit")
 		}

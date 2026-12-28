@@ -57,7 +57,7 @@ func start(args []string) error {
 
 // notice shows a message without a window.
 func notice(text string) {
-	exec.Command("/usr/bin/osascript", "-e", "on run argv", "-e", `display notification (item 1 of argv) with title "Network_Mesh"`, "-e", "end run", text).Run()
+	exec.Command("/usr/bin/osascript", "-e", "on run argv", "-e", `display notification (item 1 of argv) with title "Netmost"`, "-e", "end run", text).Run()
 }
 
 // openDesktop shows the Windows desktop at addr. The program asks for the

@@ -34,14 +34,12 @@ func TestPhone(t *testing.T) {
 		t.Error("offers the same version", r, err)
 	}
 	r, err := CheckPhone(t.Context(), "9.0.9")
-	if err != nil || r == nil || r.Version != "9.1.0" || r.Size() != 3 {
+	if err != nil || r == nil || r.Version != "9.1.0" || r.Size() != 3 || r.URL() != srv.URL+"/file" {
 		t.Fatal(r, err)
 	}
-	got := 0
-	r.Got = func(n int) { got += n }
 	path, err := r.Download(t.Context(), t.TempDir())
-	if err != nil || got != 3 {
-		t.Fatal(got, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "app" {
 		t.Errorf("%q", b)

@@ -236,7 +236,7 @@ const title = (key, text, topic, ...buttons) => h("div", { className: "head" },
 function render() {
   $("nav").classList.toggle("wait", !state);
   if (!state) {
-    if (noToken) return $("main").replaceChildren(h("div", { className: "page" }, empty("Network_Mesh", t("e_no_token"))));
+    if (noToken) return $("main").replaceChildren(h("div", { className: "page" }, empty("Netmost", t("e_no_token"))));
     $("main").replaceChildren(...(far ? [farNote(), h("div", { className: "page" }, farWait())] : [h("div", { className: "page" }, empty(t("starting"), t("starting_t")))]));
     return;
   }
@@ -250,7 +250,7 @@ function render() {
   useTheme((own || state).settings.theme || "", host);
   const todo = attention().length;
   $("nav").replaceChildren(
-    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Network_Mesh"),
+    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), wordmark()),
     computerSelect() || "",
     ...MENU.map((p) => !p ? h("hr") : far && !FAR_PAGES.includes(p) ? "" :
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
@@ -312,6 +312,11 @@ function attention() {
     else if (p.state === "on" && days && days < 7) add(false, t("t_key", p.name, new Date(p.keyEnds).toLocaleDateString(region())), t("t_show"), () => showNetwork(p.id));
   }
   for (const x of !far && host.vpn?.vpns || []) if (x.asks) add(false, t("t_login", x.name), t("vq_enter"), () => answerVPN(x));
+  for (const x of !far && host.vpn?.vpns || []) {
+    const c = careOf(x);
+    if (c && !x.asks) add(!!c.stuck, t(c.silent ? "t_silent" : c.stuck ? "t_lost" : "t_returning", x.name), t("t_show"), () => showNetwork(x.id));
+  }
+  for (const w of state.watches || []) if (w.state === "bad" && !careOf(vpnOf(w.net))) add(true, t("t_shut", w.name), t("t_show"), () => showNetwork(w.net));
   const a = state.allApps;
   if (!far && (a.state === "permit" || a.state === "error" || a.names === "blocked")) add(a.state !== "permit", t(a.state === "permit" ? "t_apps_permit" : a.state === "error" ? "t_apps_error" : "t_apps_names"), t("t_show"), () => go("access"));
   for (const b of state.bridges)
@@ -1423,12 +1428,15 @@ async function showNotices() {
 }
 
 // aboutProgram tells the version, who makes the program and where its code is.
+// wordmark is the name as it is drawn next to the icon. In texts it is plain letters.
+const wordmark = () => h("div", { className: "wordmark", role: "img", ariaLabel: "Netmost" });
+
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
   const u = host.update;
   return h("section", { id: "about" }, h("h2", {}, t("i_t")),
     h("div", { className: "row" }, h("img", { src: "icon.png", width: 48, height: 48, alt: "" }),
-      h("div", {}, h("strong", {}, "Network_Mesh"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
+      h("div", {}, wordmark(), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
       h("dt", {}, t("i_developer")), h("dd", {}, t("i_developer_who")),
       h("dt", {}, t("i_ideas")), h("dd", {}, t("i_ideas_who")),

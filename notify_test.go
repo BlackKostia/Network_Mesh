@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"network-mesh/internal/api"
 	"network-mesh/internal/config"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/lock"
+	"network-mesh/internal/watch"
 )
 
 func TestWatcher(t *testing.T) {
@@ -49,4 +52,32 @@ func TestWatcher(t *testing.T) {
 	key.Profiles[0].KeyEnds = &expiry
 	step(time.Second, key, "The sign-in to “Work” expires on "+expiry.Local().Format("02.01"))
 	step(time.Second, key)
+	opens := func(is string) engine.State {
+		s := state("on", "on")
+		s.Watches = []engine.WatchState{{Watch: config.Watch{ID: "w", Name: "Photos"}, State: is}}
+		return s
+	}
+	step(time.Second, opens("wait"))
+	step(time.Second, opens("ok"))
+	step(time.Second, opens("off")) // the network tells about itself
+	step(time.Hour, opens("bad"))
+	step(11*time.Second, opens("bad"), "“Photos” does not open")
+	step(time.Second, opens("ok"))
+	step(11*time.Second, opens("ok"), "“Photos” opens again")
+}
+
+func TestNewsTexts(t *testing.T) {
+	for lang, text := range notifyText {
+		for _, kind := range []string{"lost", "back", "silent", "answers", "login", "stuck"} {
+			for _, whole := range []bool{false, true} {
+				for _, closed := range []bool{false, true} {
+					w := &window{}
+					w.locked.Store(&api.Lock{State: lock.State{On: closed}})
+					if key := w.newsKey(watch.News{Kind: kind, Whole: whole}); text[key] == "" {
+						t.Errorf("%s: no text for %s", lang, key)
+					}
+				}
+			}
+		}
+	}
 }

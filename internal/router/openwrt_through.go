@@ -17,8 +17,8 @@ const (
 	wrtHome   = "/usr/share/nftables.d/chain-pre/forward/91-network-mesh-home.nft"
 	wrtHomeIn = "/usr/share/nftables.d/chain-pre/input/91-network-mesh-home.nft"
 	wrtNames  = "/etc/dnsmasq.conf"
-	wrtBegin  = "# Network_Mesh: VPN for devices at home"
-	wrtEnd    = "# Network_Mesh: end"
+	wrtBegin  = "# Netmost: VPN for devices at home"
+	wrtEnd    = "# Netmost: end"
 	wrtRun    = "/var/run/network-mesh" // only for root, and empty after a restart
 	wrtTrial  = wrtRun + "/trial"
 )
@@ -95,7 +95,7 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 		names.WriteString("dhcp-mac=set:nm-home," + m + "\n")
 	}
 	fmt.Fprintf(&names, "dhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:router,%s\ndhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:dns-server,%s\n", t.IP, t.DNS)
-	rules.WriteString("# Network_Mesh: these devices have internet only through the VPN of a computer.\n")
+	rules.WriteString("# Netmost: these devices have internet only through the VPN of a computer.\n")
 	who := "!= { " + strings.Join(append([]string{t.MAC}, t.Except...), ", ") + " }"
 	if len(t.Devices) > 0 {
 		who = "{ " + strings.Join(t.Devices, ", ") + " }"
@@ -175,7 +175,7 @@ func (r *openwrt) Sent(context.Context) (*Through, error) {
 	b, err := base64.StdEncoding.DecodeString(s)
 	var t Through
 	if err != nil || json.Unmarshal(b, &t) != nil || !t.ok() {
-		return nil, odd("the settings of Network_Mesh in the router")
+		return nil, odd("the settings of Netmost in the router")
 	}
 	return &t, nil
 }

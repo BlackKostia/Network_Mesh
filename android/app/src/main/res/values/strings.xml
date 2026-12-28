@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Network_Mesh</string>
+    <string name="app_name" translatable="false">Netmost</string>
     <string name="channel">VPN state</string>
     <string name="starting">Connecting…</string>
     <string name="connected">Connected: %1$s</string>

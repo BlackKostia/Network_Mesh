@@ -25,5 +25,8 @@ func CheckPhone(ctx context.Context, current string) (*Release, error) {
 	return r, nil
 }
 
-// Size is how many bytes Download gets.
+// URL is where the browser gets the file.
+func (r *Release) URL() string { return r.asset.URL }
+
+// Size is how many bytes that is.
 func (r *Release) Size() int64 { return r.asset.Size }

@@ -122,6 +122,14 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 			say("noway", r.Name)
 		}
 	}
+	for _, x := range s.Watches {
+		if x.State != "ok" && x.State != "bad" {
+			continue // nobody knows, and the network tells about itself
+		}
+		if _, changed := w.settled("w"+x.ID, x.State, now); changed {
+			say(map[string]string{"ok": "opens", "bad": "shut"}[x.State], x.Name)
+		}
+	}
 	for _, b := range s.Bridges {
 		id := "b" + b.ID
 		if w.expires[id] && !b.Enabled && b.Expires == nil {
@@ -145,7 +153,7 @@ func (w *watcher) look(s engine.State, now time.Time) (out []string) {
 
 func (w *window) notify(format string, args ...any) {
 	id := fmt.Sprint("network-mesh-", time.Now().UnixNano())
-	if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: id, Title: "Network_Mesh", Body: fmt.Sprintf(format, args...)}); err != nil {
+	if err := runtime.SendNotification(w.ctx, runtime.NotificationOptions{ID: id, Title: "Netmost", Body: fmt.Sprintf(format, args...)}); err != nil {
 		log.Printf("notifications: %v", err)
 	}
 }
@@ -170,6 +178,8 @@ func (w *window) notifications() {
 		if w.call("GET", "state", nil, &s) != nil {
 			continue
 		}
+		// A server that does not answer is news enough.
+		s.Watches = slices.DeleteFunc(s.Watches, func(x engine.WatchState) bool { return x.State == "bad" && w.troubled(x.Net) })
 		for _, m := range watch.look(s, time.Now()) {
 			if s.Settings.Notify {
 				w.notify("%s", m)

@@ -45,7 +45,7 @@ func quoteAll(args []string, r *strings.Replacer) string {
 func entry(args []string, more string) string {
 	// The Exec key is unescaped twice: as a string, then as a command line.
 	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`)
-	return "[Desktop Entry]\nType=Application\nName=Network_Mesh\nIcon=network-mesh\nTerminal=false\nExec=" +
+	return "[Desktop Entry]\nType=Application\nName=Netmost\nIcon=network-mesh\nTerminal=false\nExec=" +
 		quoteAll(args, r) + "\n" + more
 }
 
@@ -68,7 +68,7 @@ var unitQuote = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`)
 
 func unitFile(t Target) string {
 	return `[Unit]
-Description=Network_Mesh: several Tailscale networks at once
+Description=Netmost: several Tailscale networks at once
 StartLimitIntervalSec=0
 # Quietly do nothing once the program has been uninstalled.
 ConditionFileIsExecutable=` + strings.ReplaceAll(t.Exe, "%", "%%") + `
@@ -83,8 +83,12 @@ WantedBy=default.target
 `
 }
 
+// has reports whether the file has the text. Files that the program wrote under
+// its name before 2027 count as well, or an update would show them as turned off.
 func has(path, text string) bool {
 	b, err := os.ReadFile(path)
+	b = bytes.ReplaceAll(b, []byte("Name=Network_Mesh\n"), []byte("Name=Netmost\n"))
+	b = bytes.ReplaceAll(b, []byte("Description=Network_Mesh: "), []byte("Description=Netmost: "))
 	return err == nil && bytes.Contains(b, []byte(text))
 }
 

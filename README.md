@@ -1,4 +1,4 @@
-# Network_Mesh
+# Netmost
 
 **All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
@@ -16,7 +16,7 @@ The networks in the picture are invented.
 - **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **One program through a VPN, the rest as usual.** A program for work goes through one VPN, a game through another, and the rest of the computer directly. On Linux and Windows nothing of that program gets past the rule, also when the VPN drops. On macOS it works through a proxy, which some programs ignore.
-- **No internet without a VPN.** Choose the VPNs (WireGuard or OpenVPN) through which the computer may reach the internet, and everything else is closed. If the VPN drops, nothing goes out directly, also after a restart and when Network_Mesh is closed. Devices at home stay within reach, and for the Wi-Fi of a hotel you can open the internet for 10 minutes. For Windows and Linux.
+- **No internet without a VPN.** Choose the VPNs (WireGuard or OpenVPN) through which the computer may reach the internet, and everything else is closed. If the VPN drops, nothing goes out directly, also after a restart and when Netmost is closed. Devices at home stay within reach, and for the Wi-Fi of a hotel you can open the internet for 10 minutes. For Windows and Linux.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
 - **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
 
@@ -60,7 +60,7 @@ There are three ways for programs to reach the devices:
 
 | Way | How | Administrator |
 |---|---|---|
-| For all programs | A virtual adapter gives each device its own lasting address from `198.18.0.0/16`, and the system asks Network_Mesh only about names in your networks. The default route and the routes of other VPNs do not change. | Once |
+| For all programs | A virtual adapter gives each device its own lasting address from `198.18.0.0/16`, and the system asks Netmost only about names in your networks. The default route and the routes of other VPNs do not change. | Once |
 | In browsers | The system's proxy settings point to a PAC file that covers only your networks and the sites you choose | No |
 | Local ports | `127.0.0.1:3390` leads to `pc:3389` | No |
 
@@ -113,11 +113,11 @@ If the program ends the pause, the computer must be on then, or the program does
 
 Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords of routers that you add are there too (`routers.json`), but not in a backup. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
-Network_Mesh has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
+Netmost has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 
 ## A similar program
 
-[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Network_Mesh adds bridges between networks and control of WireGuard, OpenVPN, ZeroTier and NetBird.
+[tailmux](https://growlyx.github.io/tailmux/) also connects several tailnets at once. If that is all you need, look at it too. Netmost adds bridges between networks and control of WireGuard, OpenVPN, ZeroTier and NetBird.
 
 ## Development
 

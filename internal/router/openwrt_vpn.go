@@ -89,7 +89,7 @@ func vpnRules(lan string, dns fmt.Stringer, m Members) string {
 		{"input", from + "meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 counter reject"},
 		{"forward", from + fmt.Sprintf(`oifname != { "%s", "%s" } counter drop`, lan, wrtVPN)},
 	} {
-		fmt.Fprintf(&b, "cat > $t/%s <<'X'\n# Network_Mesh: these devices have internet only through the VPN of the router. dns %s\n%s\nX\nput $t/%[1]s ${n}%[1]s$x\n", f[0], dns, f[1])
+		fmt.Fprintf(&b, "cat > $t/%s <<'X'\n# Netmost: these devices have internet only through the VPN of the router. dns %s\n%s\nX\nput $t/%[1]s ${n}%[1]s$x\n", f[0], dns, f[1])
 	}
 	return b.String()
 }
@@ -193,7 +193,7 @@ func (r *openwrt) Members(_ context.Context, m Members) error {
 	if err != nil {
 		return err
 	}
-	s, err := r.run("sed -n 's/^# Network_Mesh: .* dns //p' "+wrtVPNDir+"forward"+wrtVPNFile, "")
+	s, err := r.run("sed -n 's/^# Netmost: .* dns //p' "+wrtVPNDir+"forward"+wrtVPNFile, "")
 	if err != nil {
 		return err
 	}

@@ -87,7 +87,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $exe = "$env:ProgramFiles\Network_Mesh\network-mesh.exe"
           (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion
-          winget list --name Network_Mesh --accept-source-agreements --disable-interactivity
+          winget list --name Netmost --accept-source-agreements --disable-interactivity
           winget uninstall --manifest $env:MANIFEST --silent --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
           Start-Sleep 5

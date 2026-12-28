@@ -103,7 +103,7 @@ func LookWiFi() (*WiFi, error) {
 		return &WiFi{State: WiFiPart}, nil // another program looks after the networks
 	}
 	w, _ := n.card()
-	w.Name, w.Password = "Network_Mesh VPN", newPassword()
+	w.Name, w.Password = "Netmost VPN", newPassword()
 	if o, s := n.saved(); o != nil {
 		name, _ := s["802-11-wireless"]["ssid"].Value().([]byte)
 		var secret settings
@@ -178,7 +178,7 @@ func PrepareWiFi(ctx context.Context, name, password string) (string, error) {
 		home = l.Prefix
 	}
 	s := settings{
-		"connection":      {"id": v("Network_Mesh Wi-Fi"), "uuid": v(nmWiFi), "type": v("802-11-wireless"), "interface-name": v(w.iface), "autoconnect": v(was != "" && Get().WiFi), "autoconnect-priority": v(int32(10))},
+		"connection":      {"id": v("Netmost Wi-Fi"), "uuid": v(nmWiFi), "type": v("802-11-wireless"), "interface-name": v(w.iface), "autoconnect": v(was != "" && Get().WiFi), "autoconnect-priority": v(int32(10))},
 		"802-11-wireless": {"ssid": v([]byte(name)), "mode": v("ap"), "band": v("bg"), "security": v("802-11-wireless-security")},
 		"802-11-wireless-security": {"key-mgmt": v("wpa-psk"), "psk": v(password), "proto": v([]string{"rsn"}), "pairwise": v([]string{"ccmp"}),
 			"group": v([]string{"ccmp"}), "pmf": v(int32(1))}, // some televisions cannot do protected management frames

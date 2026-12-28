@@ -34,6 +34,6 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>{{.Info.Copyright}}</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Network_Mesh з'єднує ваші мережі, зокрема домашню, та будує мости між ними. / Network_Mesh connects your networks, such as the one at home, and builds bridges between them.</string>
+	<string>Netmost з'єднує ваші мережі, зокрема домашню, та будує мости між ними. / Netmost connects your networks, such as the one at home, and builds bridges between them.</string>
 </dict>
 </plist>

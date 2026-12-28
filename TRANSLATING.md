@@ -2,7 +2,7 @@
 
 [Українською](TRANSLATING.uk.md)
 
-Network_Mesh is in English and Ukrainian. Everything exists in both: the program, its help, the Android app, the installer, the site with the manual, and the descriptions on GitHub. This tells how to keep it so, and how to add one more language.
+Netmost is in English and Ukrainian. Everything exists in both: the program, its help, the Android app, the installer, the site with the manual, and the descriptions on GitHub. This tells how to keep it so, and how to add one more language.
 
 ## Changing a text
 

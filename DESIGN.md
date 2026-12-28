@@ -1,4 +1,4 @@
-# Network_Mesh: design and details
+# Netmost: design and details
 
 [Українською](DESIGN.uk.md) · [About the program](README.md)
 
@@ -57,9 +57,9 @@ The page “Apps and sites” decides how the programs of this computer get into
 
 ### No internet without a VPN
 
-A switch for Windows and Linux. You choose through which VPNs (WireGuard or OpenVPN) the computer may reach the internet. Everything else is closed: if the VPN drops or is off, sites do not see your real address. The protection also holds when Network_Mesh is closed or the computer has restarted.
+A switch for Windows and Linux. You choose through which VPNs (WireGuard or OpenVPN) the computer may reach the internet. Everything else is closed: if the VPN drops or is off, sites do not see your real address. The protection also holds when Netmost is closed or the computer has restarted.
 
-The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Network_Mesh, the protection goes with it.
+The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Netmost, the protection goes with it.
 
 ### For all programs
 
@@ -85,10 +85,10 @@ Limits: only IPv4, TCP, UDP and ping. Without systemd-resolved, addresses work b
 
 A program with a rule goes only through the chosen network, and other programs do not notice it. For example, a separate browser for the VPN at work. “Add program” shows the installed programs with their icons and then the networks as cards, each of which says what will go through it. On Windows the rule always holds for the program. On Linux, on a Mac and for browsers, start it with the button “Start”, with the shortcut in the application menu or with the command `network-mesh run "Name" [another command]`.
 
-- **Linux.** The program gets its own network space (user, network and mount namespace) with one adapter, which Network_Mesh holds. No connection can get around the rule, and questions about names go through the chosen network too. It needs no administrator rights. Ubuntu 24.04 and later need the .deb package: it adds an AppArmor profile that permits `userns`.
+- **Linux.** The program gets its own network space (user, network and mount namespace) with one adapter, which Netmost holds. No connection can get around the rule, and questions about names go through the chosen network too. It needs no administrator rights. Ubuntu 24.04 and later need the .deb package: it adds an AppArmor profile that permits `userns`.
 - **A network of the system (OpenVPN, WireGuard, Wi-Fi).** All connections are bound to its adapter. Without the adapter there is no connection.
 - **Tailscale and Headscale.** The addresses of the network go to it, and the rest of the internet goes directly, through an exit node or nowhere, as you choose.
-- **Windows.** The rule holds for any program, however it is opened. While there are such rules, all traffic that leaves the computer passes through the virtual adapter `tsmany1`: Network_Mesh asks Windows whose the connection is and passes it on through the right network, and the rest the usual way. Filters of Windows (WFP) keep a program with a rule from going past this adapter, even when Network_Mesh is closed. There is no new driver, the same Wintun does the work. Each new program has to be permitted once. A service of Windows looks up addresses by names, so your usual provider may see them.
+- **Windows.** The rule holds for any program, however it is opened. While there are such rules, all traffic that leaves the computer passes through the virtual adapter `tsmany1`: Netmost asks Windows whose the connection is and passes it on through the right network, and the rest the usual way. Filters of Windows (WFP) keep a program with a rule from going past this adapter, even when Netmost is closed. There is no new driver, the same Wintun does the work. Each new program has to be permitted once. A service of Windows looks up addresses by names, so your usual provider may see them.
 - **Browsers on Windows** get a separate profile and a proxy, and look up names through the chosen network. Chrome, Edge and Firefox have been checked on real Windows. A shortcut can be added to the Start menu.
 - **Two VPNs for the whole internet on Windows.** The switch “Only for chosen programs” of a WireGuard (`Table = off`) or OpenVPN network takes the rest of the computer off it, so several VPNs work side by side.
 - **macOS.** Browsers get a separate profile and a proxy. Other programs get only the variables `HTTP_PROXY` and `HTTPS_PROXY`. Safari does not obey the rules.
@@ -114,12 +114,12 @@ A port of a device becomes available as `127.0.0.1:port`. This is for programs t
 A television or a console gets this computer as its gateway and DNS, and its connections go on through the chosen VPN.
 
 - **Linux.** The service `network-mesh-home` holds the nftables table `network_mesh_home`, a routing table of its own and two rules for packets from the home network. Its way ends in "unreachable", so without the VPN nothing goes out. The DNS queries of the devices go to the server of the VPN.
-- **Windows.** The packets go to the adapter for programs, and Network_Mesh carries the connections on, so it has to run. A lasting rule of the Windows filter keeps the devices in when it does not. WireGuard closes all other ways when it takes `0.0.0.0/0`, so that is written as two halves while the VPN is shared.
+- **Windows.** The packets go to the adapter for programs, and Netmost carries the connections on, so it has to run. A lasting rule of the Windows filter keeps the devices in when it does not. WireGuard closes all other ways when it takes `0.0.0.0/0`, so that is written as two halves while the VPN is shared.
 - **Through the router (OpenWrt).** The router hands out the computer as gateway and DNS to the chosen devices (`/etc/dnsmasq.conf`, short leases) and drops what they send past it, IPv6 included. The first time it does so on trial: a timer in the router itself undoes it after three minutes unless the user presses “Keep”. The program takes everything back before the computer is shut down or sleeps, and sets it again afterwards. After a crash or a power cut the devices wait for the computer without internet. A device whose internet is paused keeps to the router, because only there the pause works.
 - **In the router (OpenWrt).** The router gets a WireGuard interface `nmvpn` from the user's file. The packets of the chosen devices get a mark, and a rule sends these into the routing table 5206, which has the VPN and otherwise “unreachable”. Their DNS queries go to the server of the VPN, and the firewall drops everything of theirs that would leave another way, IPv6 included. WireGuard is installed from the packages of OpenWrt if it is missing. The keys are only in the router, and the trial works as above.
 - **Own Wi-Fi (Linux).** NetworkManager holds the network (WPA2, 2.4 GHz, method “shared”, no IPv6) and its password, and gives out the addresses. The same service leads its devices to the VPN and catches their DNS queries. When sharing ends, the network goes first, so that nobody in it goes without the VPN.
 - Only IPv4 is shared. In another network, or with another router, sharing waits.
-- Not measured yet: whether Windows tells a device about the shorter way through the router (ICMP redirect) while Network_Mesh does not run.
+- Not measured yet: whether Windows tells a device about the shorter way through the router (ICMP redirect) while Netmost does not run.
 
 ## Bridges
 
@@ -171,6 +171,7 @@ From one window you can manage the networks and bridges on your other computers 
 - **Overview**: what works, what needs attention, and the main switches.
 - **Map** on the page “Bridges”: networks, devices and bridges in one picture.
 - **Statistics**: speed and amount for 5 minutes, an hour, a day and 30 days. For Tailscale networks the node itself counts, separately for each device, including the service packets of WireGuard. The program counts bridges and ports, and WireGuard, OpenVPN, ZeroTier and Wi-Fi are counted by the network adapter (`/sys/class/net`, on Windows `GetIfTable2Ex`). The history is in `stats.json` in the data folder and holds only amounts. Contents and addresses are not recorded. Delay and path are known only for Tailscale devices.
+- **When a VPN breaks off**: `internal/watch` decides, the window acts. Why a VPN is off comes from NetworkManager's signals or from the exit code of a Windows service, so that one that somebody has turned off stays off. It is turned on again after 2, 5, 15, 30, 60 and 120 seconds and then every 5 minutes, only where no password or permission is asked. On Windows, turning WireGuard off removes its service, but so does a start that fails. So once the program has tried to turn a lost network on, it goes on trying even if another program removes that service. **Leave it off** on the page of the network ends it. WireGuard counts as silent if it has sent but received nothing for a minute, OpenVPN if its server no longer answers pings that it answered before. A silent VPN is never restarted by itself, because the internet would go directly meanwhile. `internal/engine/watches.go` checks what has to open.
 - **Diagnostics**: “Why doesn't it work?” goes the way to a site, a device or an address, names the cause and offers a fix. “Check everything” does the same for all that is on.
 - **Files**: in Tailscale and Headscale networks a file goes straight to your device, also to a phone with the official app (Taildrop). For other networks the program makes a link or a QR code and hands out the file itself while it runs.
 - **The network of the official Tailscale program** is in the list, marked “System”. It can be turned on and off, and all other settings stay in Tailscale's own program.

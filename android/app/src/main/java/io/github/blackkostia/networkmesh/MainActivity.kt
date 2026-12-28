@@ -121,26 +121,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** Android asks once whether this app may install, on a page of the settings. */
-    private fun mayInstall(): Boolean {
-        if (packageManager.canRequestPackageInstalls()) return true
-        Updates.prefs(this).edit().putLong("install", System.currentTimeMillis()).apply()
-        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-        return false
-    }
-
     override fun onStart() {
         super.onStart()
         web.onResume()
         (application as App).resume()
         Updates.lookSometimes(applicationContext)
-        Updates.visible = true
-        Updates.askNow(this)
         val prefs = Updates.prefs(this)
-        // Android may end the program when the user allows it to install, also a
-        // moment after it is back on the screen. So the wish stays until it is done.
-        val since = System.currentTimeMillis() - prefs.getLong("install", 0)
-        if (since in 0..600_000 && packageManager.canRequestPackageInstalls()) Updates.install(applicationContext)
         // The first time, once the pages are there.
         if (!prefs.getBoolean("icon", false)) web.postDelayed({
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !prefs.getBoolean("icon", false)) {
@@ -151,7 +137,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        Updates.visible = false
         web.onPause() // stops the page's timers
         super.onStop()
     }
@@ -290,7 +275,6 @@ class MainActivity : ComponentActivity() {
                 val act = args.optString("act")
                 if (act == "auto") Updates.setAuto(this, args.getBoolean("on"))
                 if (act == "seen") Updates.prefs(this).edit().remove("news").apply()
-                if (act == "install" && mayInstall()) Updates.install(applicationContext)
                 val show = showUpdate
                 showUpdate = false
                 pool.execute {
