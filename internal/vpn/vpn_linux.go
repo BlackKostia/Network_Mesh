@@ -118,6 +118,14 @@ func networkManager() (out []VPN, devices map[string]bool) {
 		default:
 			continue
 		}
+		if v.CanOnly = v.Kind != "VPN"; v.CanOnly {
+			if _, p, err := load(f[0]); err == nil {
+				v.Only = p.only()
+			}
+			if port, ok := moved.Load(v.ID); ok {
+				v.Moved = port.(uint32)
+			}
+		}
 		out = append(out, v)
 	}
 	// NetworkManager starts a VPN by itself only together with another
@@ -462,6 +470,11 @@ func Set(exe, id string, on bool) error {
 	if m == "nm" {
 		// The network menu's own service checks the rights and asks for secrets.
 		switched(id, on)
+		if on {
+			if err := makeRoom(name); err != nil {
+				return err
+			}
+		}
 		_, err := system("nmcli", "--wait", "40", "connection", word, "uuid", name)
 		return err
 	}
@@ -472,7 +485,7 @@ func Set(exe, id string, on bool) error {
 		return setNetBird(exe, on)
 	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
-	return err
+	return refused(err)
 }
 
 // Helper does the administrator's part. It starts only what is in folders that
@@ -513,6 +526,11 @@ func Helper(args []string, out io.Writer) error {
 	u, ok := units[m]
 	if !ok || !nameRE.MatchString(name) {
 		return errUnknown
+	}
+	if m == "wg" && up {
+		if err := checkFile(name); err != nil {
+			return err
+		}
 	}
 	_, err := system("systemctl", verb, u.unit+name+".service")
 	if m == "wg" && !up && wireguardUp(name) {

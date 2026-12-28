@@ -8,6 +8,8 @@
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
 - “VPN for home” through a router with OpenWrt: sites that have IPv6 open on the chosen devices without a wait. IPv6 stays closed for them, so that nothing gets past the VPN, and the rest of the home is not affected
 - “VPN for home”: if the numbers are typed into the device itself, the program says exactly how to check whether it gets past the VPN with IPv6, and what to do. Devices that the router leads no longer have this warning
+- Linux and Windows: two VPNs with the same settings but different servers work together. In the window “What goes through which VPN” you choose which programs use each of them and where the rest of the internet goes. Before, two WireGuard networks that take the whole internet could stop it completely, and in Windows a second one with the same address did not turn on
+- Linux: when a VPN from a `wg-quick` file takes the whole internet, a second one like that does not turn on and leave you without a connection. The program says how to use both
 
 ## 0.29.0
 

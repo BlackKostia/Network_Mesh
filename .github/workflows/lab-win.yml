@@ -1,0 +1,52 @@
+# Experiment only, will be removed: two VPNs with the same settings.
+name: Lab Windows
+on:
+  push:
+    branches: [claude/project-thread-huj13r]
+    paths: ['**_windows*.go', 'internal/vpn/cell*.go', 'internal/pocket/real_openvpn_together_test.go', '.github/workflows/lab-win.yml']
+permissions:
+  contents: read
+concurrency:
+  group: lab-win
+  cancel-in-progress: true
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: |
+          gh release download v0.28.0 -p '*setup*.exe' -D setup
+          Start-Process -Wait (Get-ChildItem setup\*.exe | Where-Object Name -notmatch 'arm64' | Select-Object -First 1) /S
+          Get-Process network-mesh -ErrorAction SilentlyContinue | Stop-Process -Force
+          go build -tags headless -o new.exe .
+          Copy-Item -Force new.exe $env:NM_REAL_EXE
+          go test -c -tags headless -o real.test.exe ./internal/engine
+          go test -c -tags headless -o 'C:\Program Files\Network_Mesh\ovpn.test.exe' ./internal/pocket
+      - run: go test -tags headless ./internal/vpn ./internal/netsetup
+      - name: OpenVPN
+        env:
+          NM_REAL_OPENVPN: 1
+        run: |
+          $env:LAB_IP = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress
+          & 'C:\Program Files\Network_Mesh\ovpn.test.exe' '-test.run=^TestRealOpenVPNTogether$' '-test.v' '-test.timeout=6m'
+      - if: always()
+        env:
+          NM_REAL_UNINSTALL: 1
+        run: ./real.test.exe '-test.run=^TestRealTogether$' '-test.v' '-test.timeout=8m'
+      - name: What the services said
+        if: always()
+        run: Get-ChildItem 'C:\Program Files\Network_Mesh' -Recurse | Format-Table Name,Length

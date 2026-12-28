@@ -44,6 +44,10 @@ const (
 	noDriver = "the WireGuard driver could not be downloaded"
 	noServer = "the name of the server was not found"
 	taken    = "there is a network with this name already"
+
+	fell      = "the other VPN did not turn on again"
+	bothWhole = "another WireGuard network has the whole internet"
+	portTaken = "another program uses the port of this network"
 )
 
 func coded(err error) error {
@@ -56,6 +60,15 @@ func coded(err error) error {
 		return &config.Error{Code: "vpn_engine"}
 	case strings.Contains(err.Error(), noServer):
 		return &config.Error{Code: "vpn_no_server"}
+	case strings.Contains(err.Error(), fell):
+		_, name, _ := strings.Cut(err.Error(), fell+": ")
+		name, _, _ = strings.Cut(name, ":")
+		return &config.Error{Code: "vpn_fell", Detail: name}
+	case strings.Contains(err.Error(), bothWhole):
+		_, name, _ := strings.Cut(err.Error(), bothWhole+": ")
+		return &config.Error{Code: "vpn_both", Detail: "wg:" + name}
+	case strings.Contains(err.Error(), portTaken):
+		return &config.Error{Code: "vpn_port_used"}
 	case strings.Contains(err.Error(), taken):
 		_, name, _ := strings.Cut(err.Error(), taken+": ")
 		return &config.Error{Code: "vpn_name_taken", Detail: name}
@@ -142,10 +155,20 @@ func hasWireGuard() bool { return exists(programFiles("WireGuard", "wireguard.ex
 
 // startWireGuard turns a connection on, now and at each start of the computer.
 func startWireGuard(name string) error {
-	file := wireguardFile(name)
-	if file == "" { // only its service knows where the file is
+	if wireguardFile(name) == "" { // only its service knows where the file is
 		return beginService(wgService + name)
 	}
+	if err := arrange(name); err != nil {
+		return err
+	}
+	if err := installWireGuard(name); err != nil {
+		return err
+	}
+	return makeWay(name)
+}
+
+func installWireGuard(name string) error {
+	file := wireguardFile(name)
 	if !isOwned(name) {
 		return run(programFiles("WireGuard", "wireguard.exe"), "/installtunnelservice", file)
 	}
@@ -155,6 +178,13 @@ func startWireGuard(name string) error {
 	}
 	if err := FetchDriver(exe, 90*time.Second); err != nil {
 		return err
+	}
+	// Two of them may clash. The driver for that comes while there is internet: a
+	// VPN that is on may have none.
+	if names, _ := owned(); len(names) > 1 {
+		if err := netsetup.FetchWintun(exe, 30*time.Second); err != nil {
+			log.Print(err) // if it is needed, the service tries again
+		}
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -178,6 +208,9 @@ func startWireGuard(name string) error {
 	}
 	defer s.Close()
 	if err := begin(s); err != nil {
+		if err.Error() == bothWhole {
+			err = fmt.Errorf("%w: %s", err, otherWhole(name))
+		}
 		// Or it would count as turned on, and try again with each start.
 		return errors.Join(err, s.Delete())
 	}
@@ -225,10 +258,16 @@ func beginOnce(s starter) error {
 			}
 		case svc.Stopped:
 			if code := services.Error(st.ServiceSpecificExitCode); st.Win32ExitCode == uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR) {
-				if code == services.ErrorDNSLookup {
+				switch code {
+				case services.ErrorDNSLookup:
 					return errors.New(noServer)
+				case exitBoth:
+					return errors.New(bothWhole)
 				}
 				return fmt.Errorf("WireGuard: %w", code)
+			}
+			if st.Win32ExitCode == uint32(windows.ERROR_SHARING_VIOLATION) {
+				return errors.New(portTaken)
 			}
 			return fmt.Errorf("WireGuard: %w", windows.Errno(st.Win32ExitCode))
 		}
@@ -358,6 +397,27 @@ func RunTunnel(name string) error {
 	}
 	conf.PresetRootDirectory(ownDir())
 	removeLeftovers(name)
+	opened := slices.Contains(registered(openedValue), name)
+	// If the settings cannot be read, the library says so.
+	if text, err := readWireGuard(name); err == nil {
+		if c, err := conf.FromWgQuick(text, name); err == nil {
+			c.DeduplicateNetworkEntries()
+			if takesAll(c) && otherWhole(name) != "" {
+				return svc.Run(ownService+name, refusal(exitBoth))
+			}
+			if opened {
+				// Rather no VPN than one with a hole that nobody knows of.
+				s, err := newScreen(!hasV6(c), false)
+				if err != nil {
+					return svc.Run(ownService+name, refusal(services.ErrorFirewall))
+				}
+				go s.keep(name)
+			}
+			if s := clashes(name, c); s.any() {
+				return svc.Run(ownService+name, &cell{name, c, s})
+			}
+		}
+	}
 	go keepDriverOf(ownService + name)
 	return tunnel.Run(wireguardFile(name))
 }
@@ -413,7 +473,7 @@ func resumeTunnels() error {
 }
 
 func clearTunnels() error {
-	return errors.Join(pauseTunnels(), eachService(ownService, deleteService), deleteService(holdService))
+	return errors.Join(pauseTunnels(), closeAll(), eachService(ownService, deleteService), deleteService(holdService))
 }
 
 // The rest needs the system's own account, for which the files are encrypted.

@@ -326,7 +326,9 @@ function attention() {
   if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
   if (watchOn() && ["permit", "page", "error"].includes(state.visits.state)) add(true, t("t_sites"), t("t_show"), openSites);
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
-  for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
+  const together = clashes();
+  for (const l of together) if (l.some(conflictBad)) add(false, t("tg_notice", vpnNames(clashVPNs(l))), t("tg_choose"), () => togetherForm(clashVPNs(l)));
+  for (const c of state.conflicts.filter((c) => conflictBad(c) && !together.some((l) => l.includes(c)))) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
   const wanted = (w) => netOf(w.net)?.enabled ?? !(vpnOf(w.net) && !vpnOf(w.net).on);
   for (const x of state.reserves) if (x.enabled && (x.active > 0 ? wanted(x.ways[0]) : x.active < 0 && x.ways.some(wanted))) add(x.active < 0, x.active < 0 ? t("t_reserve_down", x.name) : t("t_reserve", x.name, sideOf(x.ways[x.active].net).name), t("t_show"), () => go("devices", () => { deviceView = "spare"; }));
@@ -1085,7 +1087,7 @@ function whyHelp(w, s) {
     if (s.code === "off" && state.allApps.supported) add(t("w_apps"), () => again(setApps(true)));
     else if (s.code === "short") add(t("w_copy_name"), () => copy(s.detail));
     else if (s.code === "names") add(t("access"), () => go("access"));
-    else if (s.code === "taken") { const c = state.conflicts.find((x) => x.id === w.conflict); c && add(t("x_solve"), () => conflictDialog(c)); }
+    else if (s.code === "taken") { const c = state.conflicts.find((x) => x.id === w.conflict); c && add(t("x_solve"), () => solveConflict(c)); }
   } else if (s?.key === "web" && s.code === "nohttps") add(t("w_plain"), () => openURL(w.url.replace(/^https/, "http")));
   if (!s && w.url && !far) add(t("w_open"), () => openURL(w.url));
   const name = w.host.includes(":") ? `[${w.host}]` : w.host;

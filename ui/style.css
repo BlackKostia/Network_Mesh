@@ -629,3 +629,11 @@ table.sites + p { margin: 10px 0 14px; }
 .times .track { flex: none; width: 150px; }
 .times i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
 .note ul { margin: 6px 0 0; padding-left: 18px; }
+.part h3 { display: flex; align-items: center; gap: 9px; }
+.part .num { width: 21px; height: 21px; flex: none; border-radius: 50%; background: var(--sunk); font-size: 12.5px; display: grid; place-items: center; }
+.part > .list, .part > .netcards, .part > .field { width: 100%; }
+.part .netcards { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.part .lines { gap: 6px; justify-items: start; }
+.part .lines .row { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px 6px 10px; }
+.part .lines select { width: 190px; flex: none; }
+.together .note p + p { margin-top: 5px; }

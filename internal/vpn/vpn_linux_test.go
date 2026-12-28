@@ -58,9 +58,9 @@ u5:wireguard:yes:other:/run/NetworkManager/system-connections/other.nmconnection
 		return "", nil
 	}
 	want := []VPN{
-		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home", Auto: "no"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true, Devs: []string{"tun1"}}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Starting: true, Edit: true, Auto: "no"},
+		{ID: "ovpn:home", Kind: "OpenVPN", Name: "home", Auto: "no"}, {ID: "if:tun1", Kind: "OpenVPN", Name: "tun1", On: true, Fixed: true, Devs: []string{"tun1"}}, {ID: "nm:u1", Kind: "OpenVPN", Name: "Work: main", On: true, Starting: true, Edit: true, CanOnly: true, Auto: "no"},
 		{ID: "wg:hand", Kind: "WireGuard", Name: "hand", On: true, Auto: "no", Devs: []string{"hand"}}, {ID: "wg:office", Kind: "WireGuard", Name: "office", On: true, Auto: "no", Devs: []string{"office"}}, {ID: "if:other", Kind: "WireGuard", Name: "other", On: true, Fixed: true, Devs: []string{"other"}},
-		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true, Auto: "yes"}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true, Auto: "yes"},
+		{ID: "nm:u2", Kind: "WireGuard", Name: "wg-nm", Edit: true, CanOnly: true, Auto: "yes"}, {ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", Edit: true, Auto: "yes"},
 	}
 	if got := Find([]string{"wg:office", "wg:../x", "nm:evil"}); !reflect.DeepEqual(got.VPNs, want) {
 		t.Errorf("got %+v", got.VPNs)
