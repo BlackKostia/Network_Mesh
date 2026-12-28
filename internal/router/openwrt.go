@@ -146,46 +146,56 @@ func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
 // wrtRules is the text of the rules, in a table of our own that comes before
 // the firewall. So a packet of a paused device never reaches the rule that
 // hands its connection to the fast path, and nor does an answer to it: answers
-// are known by the addresses of the device, both from the router's list and
-// from its own packets. The fast path itself is emptied by "fw4 reload".
-func wrtRules(rules []wrtRule, neigh string) string {
-	var sets, chain strings.Builder
+// are known by the addresses of the device, both from wrtSeen and from its own
+// packets. Of these only an address counts that lies behind the adapter the
+// packet came in by, or the device could cut everybody off from any server by
+// naming that server as the sender. The check stands in prerouting, because the
+// kernel of OpenWrt 22.03 does not take it in forward. "flush" leaves the known
+// addresses in place while "fw4 reload" empties the fast path.
+func wrtRules(rules []wrtRule) string {
+	var sets, learn, chain strings.Builder
 	for _, x := range rules {
-		var v4, v6 []string
-		for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
-			f := strings.Fields(line)
-			if i := slices.Index(f, "lladdr"); i < 1 || len(f) < i+2 || MAC(f[i+1]) != x.mac {
-				continue
-			}
-			switch a, err := netip.ParseAddr(f[0]); {
-			case err != nil || a.IsLinkLocalUnicast():
-			case a.Is4():
-				v4 = append(v4, a.String())
-			default:
-				v6 = append(v6, a.String())
-			}
-		}
-		id, when := strings.ReplaceAll(x.mac, ":", ""), ""
+		when := ""
 		if x.until > 0 {
 			when = fmt.Sprintf("meta time < %d ", x.until)
 		}
-		for _, k := range []struct {
-			set, kind, ip string
-			has           []string
-		}{{"v4_" + id, "ipv4_addr", "ip", v4}, {"v6_" + id, "ipv6_addr", "ip6", v6}} {
-			fmt.Fprintf(&sets, "\tset %s {\n\t\ttype %s\n\t\tsize 1024\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n", k.set, k.kind)
-			if len(k.has) > 0 {
-				fmt.Fprintf(&sets, "\t\telements = { %s }\n", strings.Join(k.has, ", "))
-			}
-			sets.WriteString("\t}\n")
-			fmt.Fprintf(&chain, "\t\tether saddr %s %supdate @%s { %s saddr }\n", x.mac, when, k.set, k.ip)
-			fmt.Fprintf(&chain, "\t\t%s%s daddr @%s drop\n", when, k.ip, k.set)
+		for _, k := range [][3]string{{"v4_", "ipv4_addr", "ip"}, {"v6_", "ipv6_addr", "ip6"}} {
+			set, ip := k[0]+strings.ReplaceAll(x.mac, ":", ""), k[2]
+			fmt.Fprintf(&sets, "\tset %s {\n\t\ttype %s\n\t\tsize 1024\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}\n", set, k[1])
+			fmt.Fprintf(&learn, "\t\tether saddr %s %sfib saddr . iif oif exists update @%s { %s saddr }\n", x.mac, when, set, ip)
+			fmt.Fprintf(&chain, "\t\t%s%s daddr @%s drop\n", when, ip, set)
 		}
 		fmt.Fprintf(&chain, "\t\tether saddr %s %scounter drop\n", x.mac, when)
 	}
 	return "# Pauses set by Network_Mesh. Each ends by itself.\n" +
-		"table " + wrtTable + "\ndelete table " + wrtTable + "\ntable " + wrtTable + " {\n" + sets.String() +
+		"table " + wrtTable + "\nflush table " + wrtTable + "\ntable " + wrtTable + " {\n" + sets.String() +
+		"\tchain learn {\n\t\ttype filter hook prerouting priority filter - 5; policy accept;\n" + learn.String() + "\t}\n" +
 		"\tchain forward {\n\t\ttype filter hook forward priority filter - 5; policy accept;\n" + chain.String() + "\t}\n}\n"
+}
+
+// wrtSeen are the commands that add the addresses the paused devices have now,
+// from the router's list of neighbours. They are not kept in the file: after a
+// restart of the router another device may have them.
+func wrtSeen(rules []wrtRule, neigh string) string {
+	var out strings.Builder
+	for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
+		f := strings.Fields(line)
+		i := slices.Index(f, "lladdr")
+		if i < 1 || len(f) < i+2 {
+			continue
+		}
+		mac := MAC(f[i+1])
+		a, err := netip.ParseAddr(f[0])
+		if err != nil || a.Zone() != "" || a.IsLinkLocalUnicast() || !slices.ContainsFunc(rules, func(x wrtRule) bool { return x.mac == mac }) {
+			continue
+		}
+		set := "v6_"
+		if a.Is4() {
+			set = "v4_"
+		}
+		fmt.Fprintf(&out, "add element %s %s%s { %s }\n", wrtTable, set, strings.ReplaceAll(mac, ":", ""), a)
+	}
+	return out.String()
 }
 
 // save writes the rules. If the firewall does not take them, the old file
@@ -199,13 +209,23 @@ func (r *openwrt) save(rules []wrtRule) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.run(`set -e; f=`+wrtFile+`; mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
-cat > $f
-if ! fw4 check >/dev/null 2>/tmp/network-mesh.err; then
+	// The table is loaded with the addresses before the reload, so that no
+	// answer slips into the fast path after it.
+	_, err = r.run(`set -e; f=`+wrtFile+`; table='`+wrtTable+`'; seen='`+wrtSeen(rules, neigh)+`'
+mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
+undo() {
 	if [ -f $old ]; then mv $old $f; else rm -f $f; fi
-	cat /tmp/network-mesh.err >&2; exit 1
-fi
-rm -f $old `+wrtOld+`; fw4 reload`, wrtRules(rules, neigh))
+	if [ -n "$2" ]; then nft delete table $table 2>/dev/null || true; [ ! -f $f ] || nft -f $f || true; fi
+	echo "$1" >&2; exit 1
+}
+cat > $f
+fw4 check >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
+fw4 print 2>/dev/null | grep "include.*$f" >/dev/null || undo "fw4 does not read ruleset-post"
+{ echo "table $table"; echo "delete table $table"; cat $f; echo "$seen"; } | nft -f - 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
+rm -f `+wrtOld+`
+fw4 reload || undo "fw4 reload failed" loaded
+nft list table $table >/dev/null 2>&1 || undo "no table after fw4 reload" loaded
+rm -f $old`, wrtRules(rules))
 	return err
 }
 
