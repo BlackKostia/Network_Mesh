@@ -30,7 +30,7 @@ ANDROID_NDK_HOME=… ./build-core.sh        # the engine, for all processors
 
 `.github/workflows/release.yml` builds the app with the PC versions and puts it into the same release. `release.sh` signs it: the key is `SIGNING_KEY`, and the certificate is made from it, the same each time, because Android takes an update only with the certificate of the installed app. The version is the one in `wails.json`.
 
-The app looks for a new version once a day, checks the signature of the release (`internal/update`) and gives the file to Android, which asks the user. Google Play does not allow this, so a version for it has to go without.
+The app looks for a new version once a day and checks the signature of the release (`internal/update`). The browser downloads the file, and Android installs it only if it has the certificate of the installed app. The app has no permission to install packages: Play Protect takes an app from outside of Google Play for harmful if it has one.
 
 AmneziaWG is not planned: see [ORIGIN.md](../ORIGIN.md).
 

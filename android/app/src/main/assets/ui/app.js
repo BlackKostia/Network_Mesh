@@ -711,9 +711,7 @@ function openUpdates() {
       return [
         h('.card', {}, h('.row', {}, h('.grow', {}, h('.small', {}, t('up_yours')), up.version))),
         f && h('.card', {}, h('.pad', {}, h('h3', {}, t('up_new', { a: f.version })), h('p.small', {}, t(up.test ? 'up_test' : 'up_keep')),
-          up.busy ? [h('progress', { max: f.size, value: f.got }), h('p.small', { role: 'status' }, t('up_getting', { a: size(f.got), b: size(f.size) }))]
-            : h('.buttons', {}, button(t('up_now'), () => doIt({ act: 'install' }), 'first')))),
-        up.problem && note('bad', '', explain(up.problem.code, up.problem.detail)),
+          h('.buttons', {}, button(t('up_now', { a: size(f.size) }), () => openURL(f.url), 'first')))),
         said,
         !f && h('.buttons', {}, button(t('up_look'), () => doIt({ act: 'look' }), 'first')),
         h('.card', {}, h('.row', {}, h('.grow', {}, h('.name', {}, t('up_auto')), h('.small', {}, t('up_auto_sub'))), toggle(up.auto, t('up_auto'), (on) => doIt({ act: 'auto', on })))),
@@ -724,7 +722,7 @@ function openUpdates() {
   push(page);
   const watch = () => {
     if (!pages.includes(page)) return;
-    readUpdate({}).catch(() => {}).finally(() => setTimeout(watch, up && up.busy ? 500 : 2000));
+    readUpdate({}).catch(() => {}).finally(() => setTimeout(watch, 2000));
   };
   watch();
 }
