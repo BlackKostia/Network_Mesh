@@ -1,0 +1,40 @@
+# Experiment only, will be removed. Does a machine get lost only because its
+# internet is closed for two minutes at a time? Nothing of ours runs here.
+name: Lab Windows
+on:
+  push:
+    branches: [claude/project-thread-7fgu7r]
+    paths: [.github/workflows/lab-win.yml]
+permissions:
+  contents: read
+  checks: write
+jobs:
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        include:
+          - { os: windows-2025, n: 9 }
+          - { os: windows-2025, n: 10 }
+          - { os: windows-2025, n: 11 }
+          - { os: windows-2025, n: 12 }
+    name: control ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults: { run: { shell: pwsh } }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Close and open
+        run: |
+          mkdir C:\nm | Out-Null
+          Copy-Item lab\closing.ps1 C:\nm
+          @{ name = "control $env:N $(if ([int]$env:N % 2) { 'all closed' } else { 'Azure open' })"; open = ([int]$env:N % 2 -eq 0); sha = $env:GITHUB_SHA; token = $env:GH_TOKEN; repo = $env:GITHUB_REPOSITORY } | ConvertTo-Json | Set-Content C:\nm\config.json
+          Register-ScheduledTask -TaskName nm-closing -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\nm\closing.ps1') | Out-Null
+          Start-ScheduledTask nm-closing
+          Start-Sleep 3600
+          Get-Content C:\nm\log -Tail 20

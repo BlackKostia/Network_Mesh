@@ -58,7 +58,7 @@ func TestOpenWrtVPN(t *testing.T) {
 		}
 	}
 	files := func() string {
-		s, err := x.(*openwrt).run("uci show network; uci show firewall; ls -R "+wrtVPNDir, "")
+		s, err := x.(*openwrt).run("uci show network; uci show firewall; find "+wrtVPNDir+" -type f 2>/dev/null; true", "")
 		must(err)
 		return s
 	}

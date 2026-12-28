@@ -33,4 +33,4 @@ ip addr add 10.2.0.1/24 dev wg0; ip link set wg0 up
 setsid python3 $L/serve.py > serve.log 2>&1 < /dev/null &
 sleep 2
 for n in tv other pc; do sh $L/lease.sh $n; done
-echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
+sleep 8; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
