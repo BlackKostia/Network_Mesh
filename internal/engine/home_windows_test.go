@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -22,8 +23,10 @@ func TestHomeNames(t *testing.T) {
 		}
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:443")
-	if err != nil {
+	if err != nil && os.Getenv("CI") == "" {
 		t.Skip(err)
+	} else if err != nil {
+		t.Fatal(err)
 	}
 	defer ln.Close()
 	go func() {

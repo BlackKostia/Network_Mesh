@@ -197,7 +197,7 @@ func (v *visits) add(mac, site string, at time.Time) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	i := slices.IndexFunc(v.saved.Devices, func(d VisitDevice) bool { return d.MAC == mac })
-	if i < 0 || v.saved.From == "" || v.page == nil || !v.page.seen(time.Now().Round(0)) || at.Before(v.page.up) || at.Before(v.saved.Devices[i].Since) {
+	if i < 0 || v.saved.From == "" || v.page == nil || !v.page.seen(time.Now().Round(0)) || at.Before(v.page.up) || !at.After(v.saved.Devices[i].Since) { // the clock of Windows takes steps
 		return
 	}
 	if v.saved.Book == nil {

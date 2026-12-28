@@ -242,7 +242,7 @@ func TestVisitsUnseen(t *testing.T) {
 	l.here = false
 	l.m.tendVisits()
 	l.j.list = []router.Visit{{MAC: kid, Site: "hidden.example", Time: time.Now()}}
-	time.Sleep(time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // the clock of Windows takes steps
 	l.here = true
 	l.m.tendVisits()
 	l.m.tendJournal(t.Context(), l.id, true)
