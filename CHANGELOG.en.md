@@ -2,13 +2,13 @@
 
 ## Next version
 
-- Linux and Windows: two VPNs with the same settings but different servers work together (in Windows only WireGuard so far). In the window “What goes through which VPN” you choose which programs use each of them and where the rest of the internet goes. Before, two WireGuard networks that take the whole internet could stop it completely, and in Windows a second one with the same address did not turn on
-- Linux: when a VPN from a `wg-quick` file takes the whole internet, a second one like that does not turn on and leave you without a connection. The program says how to use both
-- Windows: when the server of a second VPN gives OpenVPN the address that another VPN already has, the program says so and does not turn it on. Before, it looked connected but did not work
 - Two such VPNs were tried on Ubuntu 22.04 and 24.04 and on Windows Server 2022 and 2025 in GitHub's machines. Not checked yet: real sleep and restart of a computer, Windows 10 and 11 at home, computers with ARM, internet through PPPoE, networks with IPv6. If something goes wrong, turn one of the two VPNs off and write to us
 - Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain, the password store of Linux, or Android. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
 - “Site history”, a new tab on the page “Devices”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
 - “Site history” is off until you turn it on yourself. There is no hidden mode: everybody at home can open a page that says it is on. The list is only on your computer and deletes itself
+- Linux and Windows: two VPNs with the same settings but different servers work together (in Windows only WireGuard so far). In the window “What goes through which VPN” you choose which programs use each of them and where the rest of the internet goes. Before, two WireGuard networks that take the whole internet could stop it completely, and in Windows a second one with the same address did not turn on
+- Linux: when a VPN from a `wg-quick` file takes the whole internet, a second one like that does not turn on and leave you without a connection. The program says how to use both
+- Windows: when the server of a second VPN gives OpenVPN the address that another VPN already has, the program says so and does not turn it on. Before, it looked connected but did not work
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
 - Linux: with “For all programs”, device names also work on systems without the service systemd-resolved, such as Debian. Only addresses opened there before. The program does not change the computer's DNS, and takes its entries out when it is closed
 
