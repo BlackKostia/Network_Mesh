@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -82,7 +83,12 @@ type Programs struct {
 type HomeHost struct {
 	Look func() (*home.Numbers, error)
 	Set  func(vpn string) error
-	Free func(on bool) error
+	// WiFi says whether this computer can make a Wi-Fi network, with a proposal
+	// for its name, and SetWiFi shares a VPN with one. Both are nil where the
+	// program can't do that.
+	WiFi    func() (*home.WiFi, error)
+	SetWiFi func(ctx context.Context, vpn, name, password string) error
+	Free    func(on bool) error
 }
 
 // ProgramsHost starts programs that have a network of their own.
@@ -314,6 +320,12 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if s := host.Home; s != nil {
 		post(mux, "host/homelook", func(r *http.Request, in struct{}) (any, error) { return s.Look() })
 		post(mux, "host/home", func(r *http.Request, in idInput) (any, error) { return nil, s.Set(in.ID) })
+		if s.WiFi != nil {
+			post(mux, "host/homewifi", func(r *http.Request, in struct{}) (any, error) { return s.WiFi() })
+			post(mux, "host/homewifiset", func(r *http.Request, in struct{ ID, Name, Password string }) (any, error) {
+				return nil, s.SetWiFi(r.Context(), in.ID, in.Name, in.Password)
+			})
+		}
 		post(mux, "host/homefree", func(r *http.Request, in idInput) (any, error) { return nil, s.Free(in.Enabled) })
 	}
 	if p := host.Programs; p != nil {

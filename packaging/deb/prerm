@@ -9,6 +9,8 @@ if [ "$1" = remove ]; then
         nft delete table inet network_mesh_lock || true
     }
     /usr/bin/network-mesh helper home off || {
+        # The Wi-Fi network first, or its devices would go on without the VPN.
+        nmcli connection delete uuid a7e4c0de-6e65-4d65-8073-686f6d650001 2>/dev/null || true
         systemctl disable --now network-mesh-home.service || true
         rm -f /etc/systemd/system/network-mesh-home.service /etc/network-mesh/home.* || true
         systemctl daemon-reload || true

@@ -164,7 +164,25 @@ func guards(p Plan) (out []string) {
 
 // routes reports whether the computer passes packets on between all its
 // networks. The settings of single interfaces do not change this value.
-func routes() bool {
+func routes() bool { return Passes() && !onlyForWiFi() }
+
+// homeFile is the choice of internal/home.
+var homeFile = "/etc/network-mesh/home.json"
+
+// onlyForWiFi reports whether NetworkManager has turned that on for a Wi-Fi
+// network of this computer. Its other networks then stay apart as before.
+func onlyForWiFi() bool {
+	var s struct {
+		WiFi   bool `json:"wifi"`
+		Routed bool `json:"routed"`
+	}
+	b, err := os.ReadFile(homeFile)
+	return err == nil && json.Unmarshal(b, &s) == nil && s.WiFi && !s.Routed
+}
+
+// Passes reports whether Linux passes packets on between all networks now,
+// whatever the reason.
+func Passes() bool {
 	b, err := os.ReadFile("/proc/sys/net/ipv4/ip_forward")
 	return err != nil || strings.TrimSpace(string(b)) != "0"
 }

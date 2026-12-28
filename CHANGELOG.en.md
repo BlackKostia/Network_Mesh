@@ -19,6 +19,8 @@
 - Linux Mint: the icon by the clock does not become empty after the size of the panel changes
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
+- “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
+- Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
 
 ## 0.28.0
 

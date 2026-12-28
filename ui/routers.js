@@ -115,8 +115,8 @@ function removeRouter(r, force) {
 }
 
 // routerForm adds a router, or changes how to get in. A device that waits for
-// its pause comes next.
-async function routerForm(r, host, waits) {
+// its pause comes next, or whatever else the router was needed for.
+async function routerForm(r, host, waits, then) {
   let found = r ? { host: r.host, kind: r.kind } : null, manual = !!r;
   const form = dialog(t(r ? "rt_edit" : "rt_add"), [h("div", { className: "body" }, h("p", { className: "dim" }, t("rt_finding")))], async (f) => {
     if (!found) return;
@@ -126,6 +126,7 @@ async function routerForm(r, host, waits) {
     await refresh(true);
     inNetwork = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? inNetwork; // where the pauses are
     if (waits) pauseFound(waits);
+    then?.(state.routers.find((x) => x.id === id));
   });
   const go = form.querySelector(".actions .primary"), box = form.querySelector(".body");
   go.textContent = t(r ? "save" : "rt_connect");

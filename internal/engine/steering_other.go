@@ -3,6 +3,9 @@
 package engine
 
 import (
+	"os/exec"
+	"strings"
+
 	"network-mesh/internal/config"
 	"network-mesh/internal/home"
 	"network-mesh/internal/netsetup"
@@ -17,6 +20,16 @@ func homeNet(config.Config) *netsetup.Home { return nil }
 
 // Home is only for Windows. Linux shares a VPN without the engine.
 func (m *Manager) Home() home.State { return home.State{Devices: []home.Device{}} }
+
+// sharedHome is the same as Home, but on every system.
+func (m *Manager) sharedHome() home.State { return home.Get() }
+
+// homeEnds reports whether nobody will take the devices once the program has
+// ended. A service does that, so only the end of the system matters.
+func homeEnds() bool {
+	out, _ := exec.Command("systemctl", "is-system-running").Output()
+	return strings.TrimSpace(string(out)) == "stopping"
+}
 
 // FreeHome is only for Windows too.
 func (m *Manager) FreeHome(bool) {}

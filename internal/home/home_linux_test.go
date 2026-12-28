@@ -290,6 +290,152 @@ func TestDevices(t *testing.T) {
 	}
 }
 
+// TestWiFi has the devices in a network that the computer makes itself. Only
+// the Wi-Fi of it is a cable here.
+func TestWiFi(t *testing.T) {
+	if os.Geteuid() != 0 || exec.Command("ip", "netns", "add", "nmw-pc").Run() != nil {
+		t.Skip("needs root")
+	}
+	sh := func(line string) {
+		t.Helper()
+		if out, err := exec.Command("sh", "-c", line).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", line, err, out)
+		}
+	}
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-pc").Run() })
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-wg1").Run() })
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-br-x").Run() })
+	for _, ns := range []string{"nmw-lan", "nmw-vpn", "nmw-tv"} {
+		sh("ip netns add " + ns)
+		t.Cleanup(func() { exec.Command("ip", "netns", "del", ns).Run() })
+	}
+	sh(`ip link add eth0 netns nmw-pc type veth peer name eth0 netns nmw-lan; ip link add wlan0 netns nmw-pc type veth peer name wlan0 netns nmw-tv
+for n in pc lan vpn tv; do ip -n nmw-$n link set lo up; done
+for a in 203.0.113.1/32 9.9.9.9/32; do ip -n nmw-lan addr add $a dev lo; ip -n nmw-vpn addr add $a dev lo; done
+ip -n nmw-lan addr add 192.168.7.1/24 dev eth0; ip -n nmw-lan link set eth0 up
+ip -n nmw-pc addr add 192.168.7.10/24 dev eth0; ip -n nmw-pc link set eth0 up; ip -n nmw-pc route add default via 192.168.7.1
+ip -n nmw-pc addr add 10.77.5.1/24 dev wlan0; ip -n nmw-pc link set wlan0 up
+ip -n nmw-tv addr add 10.77.5.20/24 dev wlan0; ip -n nmw-tv link set wlan0 up; ip -n nmw-tv route add default via 10.77.5.1`)
+	vpnUp := `ip link add tun0 netns nmw-pc type veth peer name tun0 netns nmw-vpn
+ip -n nmw-pc addr add 10.99.0.2/24 dev tun0; ip -n nmw-pc link set tun0 up; ip -n nmw-vpn addr add 10.99.0.1/24 dev tun0; ip -n nmw-vpn link set tun0 up
+ip -n nmw-pc route add default via 10.99.0.1 dev tun0 table 77`
+	sh(vpnUp)
+	do := func(ns, what string) *exec.Cmd {
+		c := exec.Command("ip", "netns", "exec", ns, os.Args[0])
+		c.Env = append(os.Environ(), "NM_HOME_DO="+what)
+		return c
+	}
+	for _, x := range [][2]string{{"nmw-lan", "direct"}, {"nmw-vpn", "vpn"}, {"nmw-pc", "own"}} { // the last one is the name server of NetworkManager
+		srv := do(x[0], "serve "+x[1])
+		r, _ := srv.StdoutPipe()
+		if err := srv.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { srv.Process.Kill(); srv.Wait() })
+		b := make([]byte, 100)
+		if n, _ := r.Read(b); string(b[:n]) != "ready\n" {
+			t.Fatalf("%s", b[:n])
+		}
+	}
+	check := func(when, what, want string) {
+		t.Helper()
+		if got, _ := do("nmw-tv", what).Output(); string(got) != want {
+			t.Errorf("%s: %s: %q, not %q", when, what, got, want)
+		}
+	}
+	check("before", "udp 10.77.5.1:53", "own 10.77.5.20")
+
+	dir := t.TempDir()
+	b, _ := json.Marshal(saved{VPN: "test", WiFi: true, LAN: lan{Iface: "wlan0", Prefix: netip.MustParsePrefix("10.77.5.1/24")}, DNS: netip.MustParseAddr("10.77.5.1")})
+	os.MkdirAll(dir+"/etc", 0o755)
+	os.MkdirAll(dir+"/run", 0o755)
+	os.WriteFile(dir+"/etc/home.json", b, 0o644)
+	os.MkdirAll("/etc/network-mesh", 0o755)
+	os.MkdirAll(runDir, 0o755)
+	keep := exec.Command("ip", "netns", "exec", "nmw-pc", "sh", "-c", `mount --bind "$1/etc" /etc/network-mesh && mount --bind "$1/run" `+runDir+` && exec "$2"`, "sh", dir, os.Args[0])
+	keep.Env = append(os.Environ(), "NM_HOME_DO=keep")
+	keep.Stdout, keep.Stderr = os.Stdout, os.Stderr
+	if err := keep.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { keep.Process.Kill(); keep.Wait() })
+	state := func(want string) (st State) {
+		t.Helper()
+		for range 200 {
+			b, _ := os.ReadFile(dir + "/run/state.json")
+			st = State{}
+			json.Unmarshal(b, &st)
+			if st.Status == want {
+				return st
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("the state is not %s: %+v", want, st)
+		return
+	}
+	const site, names = "203.0.113.1:80", "10.77.5.1:53"
+	works := func(when string) {
+		t.Helper()
+		for _, x := range []string{"tcp " + site, "udp " + site, "udp " + names, "tcp " + names, "udp 9.9.9.9:53"} {
+			check(when, x, "vpn 10.99.0.2")
+		}
+	}
+	closed := func(when string) {
+		t.Helper()
+		for _, x := range []string{"tcp " + site, "udp " + site, "udp " + names, "tcp " + names, "udp 9.9.9.9:53"} {
+			check(when, x, "no")
+		}
+	}
+	if st := state(Works); !st.WiFi || st.Numbers != nil {
+		t.Errorf("%+v", st)
+	}
+	works("on")
+	sh("ip netns exec nmw-pc sysctl -qw net.ipv4.ip_forward=1") // as NetworkManager does
+	time.Sleep(3 * time.Second)
+	works("a computer that is a router")
+	// That was for this network, so nobody else may use it.
+	check("the home network", "tcp 192.168.7.1:80", "no")
+	sh("ip -n nmw-vpn route add 192.168.7.0/24 via 10.99.0.2; ip -n nmw-lan route add 10.99.0.0/24 via 192.168.7.10")
+	if got, _ := do("nmw-vpn", "tcp 192.168.7.1:80").Output(); string(got) != "no" {
+		t.Errorf("from behind the VPN into the home network: %q", got)
+	}
+	// Another VPN, which comes later, and a bridge of Docker.
+	sh(`ip netns add nmw-wg1; ip netns add nmw-br-x
+ip link add wg1 netns nmw-pc type veth peer name eth0 netns nmw-wg1; ip -n nmw-pc addr add 10.98.0.1/24 dev wg1; ip -n nmw-pc link set wg1 up
+ip -n nmw-pc link add br-x type bridge; ip link add v0 netns nmw-pc type veth peer name eth0 netns nmw-br-x; ip -n nmw-pc link set v0 master br-x up; ip -n nmw-pc addr add 10.97.0.1/24 dev br-x; ip -n nmw-pc link set br-x up
+for n in wg1:98 br-x:97; do d=${n%:*}; a=${n#*:}; ip -n nmw-$d addr add 10.$a.0.2/24 dev eth0; ip -n nmw-$d link set eth0 up; ip -n nmw-$d route add default via 10.$a.0.1; ip -n nmw-lan route add 10.$a.0.0/24 via 192.168.7.10; done`)
+	time.Sleep(3 * time.Second)
+	for ns, want := range map[string]string{"nmw-wg1": "no", "nmw-br-x": "direct 10.97.0.2"} {
+		if got, _ := do(ns, "tcp 192.168.7.1:80").Output(); string(got) != want {
+			t.Errorf("%s into the home network: %q, not %q", ns, got, want)
+		}
+	}
+	sh("ip -n nmw-pc link del tun0")
+	closed("the VPN has just dropped")
+	state(Down)
+	closed("the VPN is off")
+	os.WriteFile(dir+"/run/open", fmt.Appendf(nil, "%d\n", time.Now().Add(9*time.Second).Unix()), 0o644)
+	state(Open)
+	check("open", "tcp "+site, "direct 192.168.7.10")
+	check("open", "udp "+names, "direct 192.168.7.10")
+	state(Down)
+	closed("closed again")
+	sh(vpnUp)
+	state(Works)
+	works("the VPN is back")
+	sh("ip -n nmw-pc link set wlan0 down")
+	state(NoWiFi)
+	sh("ip -n nmw-pc link set wlan0 up")
+	state(Works)
+	works("the Wi-Fi is back")
+
+	// Before the service runs there is only the table that closes everything.
+	keep.Process.Kill()
+	os.WriteFile(dir+"/closed.nft", []byte((saved{WiFi: true, LAN: lan{Iface: "wlan0", Prefix: netip.MustParsePrefix("10.77.5.1/24")}}).closed()), 0o600)
+	sh("ip netns exec nmw-pc nft -f " + dir + "/closed.nft")
+	closed("only the table")
+}
+
 func TestLocked(t *testing.T) {
 	const list = "1: FLOCK  ADVISORY  WRITE 812 00:1a:1234 0 EOF\n2: FLOCK  ADVISORY  READ 9 00:1a:77 0 EOF\n3: POSIX  ADVISORY  WRITE 9 00:1a:78 0 EOF\n"
 	if !locked(list, 1234) || locked(list, 234) || locked(list, 77) || locked(list, 78) {

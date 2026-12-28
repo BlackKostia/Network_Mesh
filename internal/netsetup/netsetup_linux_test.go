@@ -78,3 +78,24 @@ unreachable 10.0.0.0/8
 		t.Error(s)
 	}
 }
+
+// A bridge made while the computer has a Wi-Fi network of its own keeps its
+// guards, although Linux passes packets on between all networks then.
+func TestRoutesWithWiFi(t *testing.T) {
+	old := homeFile
+	t.Cleanup(func() { homeFile = old })
+	homeFile = filepath.Join(t.TempDir(), "home.json")
+	for text, want := range map[string]bool{
+		`{"wifi":true}`:               false,
+		`{"wifi":true,"routed":true}`: Passes(),
+		`{"wifi":false}`:              Passes(),
+		`{`:                           Passes(),
+	} {
+		if err := os.WriteFile(homeFile, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := routes(); got != want {
+			t.Errorf("%s: routes %v, not %v", text, got, want)
+		}
+	}
+}
