@@ -2,11 +2,15 @@ package home
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"net"
 	"net/netip"
+	"os"
 	"os/exec"
 	"slices"
 	"time"
+
+	"network-mesh/internal/netsetup"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -103,7 +107,7 @@ func LookWiFi() (*WiFi, error) {
 	if o, s := n.saved(); o != nil {
 		name, _ := s["802-11-wireless"]["ssid"].Value().([]byte)
 		var secret settings
-		o.Call(nmName+".Settings.Connection.GetSecrets", dbus.FlagAllowInteractiveAuthorization, "802-11-wireless-security").Store(&secret)
+		o.Call(nmName+".Settings.Connection.GetSecrets", askUser, "802-11-wireless-security").Store(&secret)
 		if psk, _ := secret["802-11-wireless-security"]["psk"].Value().(string); psk != "" && len(name) > 0 {
 			w.Name, w.Password = string(name), psk
 		}
@@ -147,9 +151,12 @@ func freeNet() netip.Prefix {
 	return netip.MustParsePrefix("10.177.177.1/24")
 }
 
-// MakeWiFi makes the network and returns its adapter. The system may ask the
-// user for confirmation.
-func MakeWiFi(ctx context.Context, name, password string) (string, error) {
+const askUser = dbus.FlagAllowInteractiveAuthorization
+
+// PrepareWiFi writes the network down and returns its adapter. It does not start
+// before Set has closed the way past the VPN. The system may ask the user for
+// confirmation.
+func PrepareWiFi(ctx context.Context, name, password string) (string, error) {
 	if err := checkWiFi(name, password); err != nil {
 		return "", err
 	}
@@ -159,13 +166,9 @@ func MakeWiFi(ctx context.Context, name, password string) (string, error) {
 	}
 	n := nm{bus}
 	was := n.active()
-	w, dev := n.card()
+	w, _ := n.card()
 	if was != "" {
-		var p dbus.ObjectPath
-		if err := n.at(nmPath).Call(nmName+".GetDeviceByIpIface", 0, was).Store(&p); err != nil {
-			return "", err
-		}
-		w.iface, dev = was, p
+		w.iface = was
 	} else if w.State != WiFiReady {
 		return "", ErrNoWiFi
 	}
@@ -175,45 +178,97 @@ func MakeWiFi(ctx context.Context, name, password string) (string, error) {
 		home = l.Prefix
 	}
 	s := settings{
-		"connection":      {"id": v("Network_Mesh Wi-Fi"), "uuid": v(nmWiFi), "type": v("802-11-wireless"), "interface-name": v(w.iface), "autoconnect": v(true), "autoconnect-priority": v(int32(10))},
+		"connection":      {"id": v("Network_Mesh Wi-Fi"), "uuid": v(nmWiFi), "type": v("802-11-wireless"), "interface-name": v(w.iface), "autoconnect": v(was != "" && Get().WiFi), "autoconnect-priority": v(int32(10))},
 		"802-11-wireless": {"ssid": v([]byte(name)), "mode": v("ap"), "band": v("bg"), "security": v("802-11-wireless-security")},
 		"802-11-wireless-security": {"key-mgmt": v("wpa-psk"), "psk": v(password), "proto": v([]string{"rsn"}), "pairwise": v([]string{"ccmp"}),
 			"group": v([]string{"ccmp"}), "pmf": v(int32(1))}, // some televisions cannot do protected management frames
 		"ipv4": {"method": v("shared"), "address-data": v([]map[string]dbus.Variant{{"address": v(home.Addr().String()), "prefix": v(uint32(home.Bits()))}})},
 		"ipv6": {"method": v("disabled")}, // it would lead past the VPN
 	}
-	const ask = dbus.FlagAllowInteractiveAuthorization
-	o, _ := n.saved()
-	path := dbus.ObjectPath("")
-	if o != nil {
-		path, err = o.Path(), o.CallWithContext(ctx, nmName+".Settings.Connection.Update", ask, s).Err
+	if o, _ := n.saved(); o != nil {
+		err = o.CallWithContext(ctx, nmName+".Settings.Connection.Update", askUser, s).Err
 	} else {
-		err = n.at(nmPath+"/Settings").CallWithContext(ctx, nmName+".Settings.AddConnection", ask, s).Store(&path)
+		err = n.at(nmPath+"/Settings").CallWithContext(ctx, nmName+".Settings.AddConnection", askUser, s).Err
 	}
-	if err != nil {
-		return "", err
+	return w.iface, err
+}
+
+// wireless reports whether an adapter is one for Wi-Fi.
+var wireless = func(iface string) bool {
+	_, err := os.Stat("/sys/class/net/" + iface + "/phy80211")
+	return err == nil && deviceRE.MatchString(iface)
+}
+
+// prepared is the network that PrepareWiFi has written down. Its settings come
+// from the user, so root looks at what matters for the way of the devices.
+func (n nm) prepared(iface string) (lan, error) {
+	_, s := n.saved()
+	word := func(part, name string) string { x, _ := s[part][name].Value().(string); return x }
+	list, _ := s["ipv4"]["address-data"].Value().([]map[string]dbus.Variant)
+	if !wireless(iface) || word("connection", "interface-name") != iface || word("802-11-wireless", "mode") != "ap" || word("802-11-wireless-security", "key-mgmt") != "wpa-psk" ||
+		word("ipv4", "method") != "shared" || word("ipv6", "method") != "disabled" || len(list) != 1 {
+		return lan{}, ErrNoWiFi
 	}
-	var active dbus.ObjectPath
-	if err := n.at(nmPath).CallWithContext(ctx, nmName+".ActivateConnection", ask, path, dev, dbus.ObjectPath("/")).Store(&active); err != nil {
-		return "", err
+	text, _ := list[0]["address"].Value().(string)
+	bits, _ := list[0]["prefix"].Value().(uint32)
+	a, err := netip.ParseAddr(text)
+	p := netip.PrefixFrom(a, int(bits))
+	if err != nil || !usable(p) {
+		return lan{}, ErrNoWiFi
 	}
-	for range 60 {
-		if n.active() == w.iface {
-			if _, ok := made(w.iface); ok {
-				return w.iface, nil
-			}
+	for _, r := range ip("-4", "route", "show", "table", "all") {
+		if q, err := netip.ParsePrefix(r.Dst); err == nil && r.Dev != iface && q.Bits() > 1 && q.Overlaps(p) {
+			return lan{}, ErrNoWiFi
 		}
-		if prop[uint32](n, active, "Connection.Active.State") == 4 { // it has given up
+	}
+	return lan{Iface: iface, Prefix: p}, nil
+}
+
+// raise starts the network, now and with the system.
+func (n nm) raise(l lan) error {
+	o, s := n.saved()
+	var dev, active dbus.ObjectPath
+	if o == nil {
+		return ErrNoWiFi
+	}
+	if err := n.at(nmPath).Call(nmName+".GetDeviceByIpIface", 0, l.Iface).Store(&dev); err != nil {
+		return err
+	}
+	if err := n.at(nmPath).Call(nmName+".ActivateConnection", 0, o.Path(), dev, dbus.ObjectPath("/")).Store(&active); err != nil {
+		return err
+	}
+	for i := 0; ; i++ {
+		if x, ok := made(l.Iface); ok && x.Prefix == l.Prefix && n.active() == l.Iface {
 			break
 		}
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(500 * time.Millisecond):
+		if i == 60 || prop[uint32](n, active, "Connection.Active.State") == 4 { // it has given up
+			return ErrNoWiFi
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	// Update takes the whole connection, and one without its password would
+	// lose it.
+	var secret settings
+	if err := o.Call(nmName+".Settings.Connection.GetSecrets", 0, "802-11-wireless-security").Store(&secret); err != nil {
+		return err
+	}
+	for name, x := range secret["802-11-wireless-security"] {
+		s["802-11-wireless-security"][name] = x
+	}
+	s["connection"]["autoconnect"] = dbus.MakeVariant(true)
+	return o.Call(nmName+".Settings.Connection.Update", 0, s).Err
+}
+
+// others reports whether NetworkManager shares another connection.
+func (n nm) others() bool {
+	for _, a := range prop[[]dbus.ObjectPath](n, nmPath, "ActiveConnections") {
+		var s settings
+		n.at(prop[dbus.ObjectPath](n, a, "Connection.Active.Connection")).Call(nmName+".Settings.Connection.GetSettings", 0).Store(&s)
+		if m, _ := s["ipv4"]["method"].Value().(string); m == "shared" && prop[string](n, a, "Connection.Active.Uuid") != nmWiFi {
+			return true
 		}
 	}
-	RemoveWiFi()
-	return "", fmt.Errorf("%w: %s", ErrNoWiFi, w.Card)
+	return false
 }
 
 // RemoveWiFi forgets the network. NetworkManager then connects the adapter to a
@@ -227,5 +282,38 @@ func RemoveWiFi() error {
 	if o == nil {
 		return nil
 	}
-	return o.Call(nmName+".Settings.Connection.Delete", dbus.FlagAllowInteractiveAuthorization).Err
+	return o.Call(nmName+".Settings.Connection.Delete", askUser).Err
+}
+
+// endWiFi forgets the network, while its rules are still in force. It also
+// turns off what NetworkManager has turned on for it: a computer that passes
+// packets on between all its networks.
+func endWiFi(s saved) error {
+	if !s.WiFi {
+		return nil
+	}
+	if err := RemoveWiFi(); err != nil {
+		return err
+	}
+	for range 20 { // it has to be gone before its rules are
+		if x, ok := made(s.LAN.Iface); !ok || x.Prefix != s.LAN.Prefix {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if s.Routed || !netsetup.Routing() || len(ip("link", "show", "type", "bridge")) > 0 { // such as Docker's
+		return nil
+	}
+	if bus, err := dbus.SystemBus(); err == nil && (nm{bus}).others() {
+		return nil
+	}
+	err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("0"), 0o644)
+	// This has turned it off on each adapter too.
+	l, _ := net.Interfaces()
+	for _, i := range l {
+		if i.Name == netsetup.Device || netsetup.Forwards(i.Name) {
+			err = errors.Join(err, sysctl(i.Name, "forwarding", "1"))
+		}
+	}
+	return err
 }

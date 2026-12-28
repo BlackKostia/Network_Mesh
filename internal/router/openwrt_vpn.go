@@ -16,12 +16,12 @@ const (
 	wrtVPN      = "nmvpn" // the interface, and the beginning of all names in the settings
 	wrtVPNDir   = "/usr/share/nftables.d/chain-pre/"
 	wrtVPNFile  = "/92-network-mesh-vpn.nft"
-	wrtVPNTrial = "/tmp/network-mesh-vpn.trial"
+	wrtVPNTrial = wrtRun + "/vpn-trial"
 	wrtMark     = "0x10000000"
 	wrtTable    = "5206"
 )
 
-const wrtVPNShell = `n=` + wrtVPNDir + `; x=` + wrtVPNFile + `
+const wrtVPNShell = wrtFiles + `n=` + wrtVPNDir + `; x=` + wrtVPNFile + `
 clear() {
 	for s in ` + wrtVPN + ` ` + wrtVPN + `_peer ` + wrtVPN + `_way ` + wrtVPN + `_stop ` + wrtVPN + `_near ` + wrtVPN + `_rule; do uci -q delete network.$s; done
 	for s in ` + wrtVPN + `_zone ` + wrtVPN + `_lan; do uci -q delete firewall.$s; done
@@ -36,16 +36,16 @@ back() {
 
 // wrtProto installs WireGuard. The router learns of it only when its network
 // starts anew, which takes a few seconds.
-const wrtProto = `has() { ubus call network get_proto_handlers | grep -q '"wireguard"'; }
+const wrtProto = wrtFiles + `has() { ubus call network get_proto_handlers | grep -q '"wireguard"'; }
 if ! has; then
 	# The name server of the router may just have started again. opkg reports an
 	# error if one of its many lists does not come, so only the result counts.
 	for i in 1 2 3; do
 		[ ! -f /lib/netifd/proto/wireguard.sh ] || break
 		[ $i = 1 ] || sleep 4
-		if command -v apk >/dev/null; then apk add --update-cache wireguard-tools; else opkg update; opkg install wireguard-tools; fi >/tmp/network-mesh.err 2>&1
+		if command -v apk >/dev/null; then apk add --update-cache wireguard-tools; else opkg update; opkg install wireguard-tools; fi >$t/err 2>&1
 	done
-	[ -f /lib/netifd/proto/wireguard.sh ] || { tail -n3 /tmp/network-mesh.err >&2; exit 1; }
+	[ -f /lib/netifd/proto/wireguard.sh ] || { tail -n3 $t/err >&2; exit 1; }
 	setsid /etc/init.d/network restart >/dev/null 2>&1 </dev/null &
 	for i in $(seq 20); do sleep 1; ! has || break; done
 	has || { echo wireguard >&2; exit 1; }
@@ -63,7 +63,18 @@ func (r *openwrt) home() (string, error) {
 	return lan, nil
 }
 
-// vpnRules are the files for the router's firewall.
+// inHome reports whether an address is in the home network of the router.
+func (r *openwrt) inHome(lan string, a netip.Addr) (bool, error) {
+	s, err := r.run("ip -4 -o addr show dev "+lan+" 2>&1; true", "")
+	for f := range strings.FieldsSeq(s) {
+		if p, err := netip.ParsePrefix(f); err == nil && p.Contains(a) {
+			return true, nil
+		}
+	}
+	return false, err
+}
+
+// vpnRules writes the files for the router's firewall.
 func vpnRules(lan string, dns fmt.Stringer, m Members) string {
 	who := ""
 	if len(m) > 0 {
@@ -78,7 +89,7 @@ func vpnRules(lan string, dns fmt.Stringer, m Members) string {
 		{"input", from + "meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 counter reject"},
 		{"forward", from + fmt.Sprintf(`oifname != { "%s", "%s" } counter drop`, lan, wrtVPN)},
 	} {
-		fmt.Fprintf(&b, "mkdir -p ${n}%s; cat > ${n}%[1]s$x <<'X'\n# Network_Mesh: these devices have internet only through the VPN of the router. dns %s\n%s\nX\n", f[0], dns, f[1])
+		fmt.Fprintf(&b, "cat > $t/%s <<'X'\n# Network_Mesh: these devices have internet only through the VPN of the router. dns %s\n%s\nX\nput $t/%[1]s ${n}%[1]s$x\n", f[0], dns, f[1])
 	}
 	return b.String()
 }
@@ -94,15 +105,28 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 	if _, err := r.run(wrtProto, ""); err != nil {
 		return &Error{Code: "rt_vpn_install", Detail: err.Error()}
 	}
+	// There the router itself would answer, and ask the internet provider.
+	dns := w.DNS
+	if near, err := r.inHome(lan, dns); err != nil {
+		return err
+	} else if near {
+		dns = publicDNS
+	}
 	var u strings.Builder
-	set := func(name, value string) { fmt.Fprintf(&u, "set %s='%s'\n", name, value) }
+	bad := false
+	line := func(what, name, value string) {
+		// ok has looked at all of them, but this runs as root.
+		bad = bad || strings.ContainsFunc(value, func(c rune) bool { return c <= ' ' || c > '~' || c == '\'' || c == '"' || c == '\\' })
+		fmt.Fprintf(&u, "%s %s='%s'\n", what, name, value)
+	}
+	set := func(name, value string) { line("set", name, value) }
 	const net, wall = "network." + wrtVPN, "firewall." + wrtVPN
 	set(net, "interface")
 	set(net+".proto", "wireguard")
 	set(net+".private_key", w.Key)
 	set(net+".nohostroute", "1")
 	for _, a := range w.Addresses {
-		fmt.Fprintf(&u, "add_list %s.addresses='%s'\n", net, a)
+		line("add_list", net+".addresses", a.String())
 	}
 	if w.MTU != 0 {
 		set(net+".mtu", strconv.Itoa(w.MTU))
@@ -116,7 +140,7 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 	set(net+"_peer.endpoint_port", strconv.Itoa(int(w.Peer.Port)))
 	set(net+"_peer.persistent_keepalive", "25")
 	set(net+"_peer.route_allowed_ips", "0")
-	fmt.Fprintf(&u, "add_list %s_peer.allowed_ips='0.0.0.0/0'\n", net)
+	line("add_list", net+"_peer.allowed_ips", "0.0.0.0/0")
 	for _, x := range [][3]string{{"way", wrtVPN, "0"}, {"stop", "loopback", "9999"}} {
 		s := net + "_" + x[0]
 		set(s, "route")
@@ -142,17 +166,21 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 	set(wall+"_lan.src", "lan")
 	set(wall+"_lan.dest", wrtVPN)
 
+	if bad {
+		return errVPNFile
+	}
 	// The keys come in through the pipe, as others see the commands. The trial
 	// is set first: should this connection break, the router goes back anyway.
 	if err := r.trialOf(wrtVPNTrial, wrtVPNShell, trial); err != nil {
 		return err
 	}
-	_, err = r.run(wrtVPNShell+vpnRules(lan, w.DNS, m)+`umask 077
-undo() { back; echo "$1" >&2; exit 1; }
+	_, err = r.run(wrtVPNShell+`trap 'c=$?; trap - EXIT; set +e; back; exit $c' EXIT
 clear
-uci batch >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
+set -e
+`+vpnRules(lan, dns, m)+`(umask 077; check uci batch)
 uci commit network; uci commit firewall
-fw4 check >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
+check fw4 check
+good
 fw4 -q reload; /etc/init.d/network reload; ifup `+wrtVPN+`; true`, u.String())
 	return err
 }
@@ -174,8 +202,8 @@ func (r *openwrt) Members(_ context.Context, m Members) error {
 		return odd("the VPN of the router")
 	}
 	_, err = r.run(wrtVPNShell+`set -e
-umask 022
-`+vpnRules(lan, dns, m)+"fw4 check >/dev/null 2>&1; fw4 -q reload", "")
+hold $n*$x
+`+vpnRules(lan, dns, m)+"check fw4 check\ngood\nfw4 -q reload", "")
 	return err
 }
 

@@ -15,6 +15,7 @@ func TestParseWireGuard(t *testing.T) {
 		"client": "rt_vpn_file",
 		"[Interface]\nPrivateKey = x'\nset a=b\nAddress = 10.2.0.2\n[Peer]\nPublicKey = " + vpnKey + "\nAllowedIPs = 0.0.0.0/0\nEndpoint = a:1":                      "rt_vpn_file",
 		"[Interface]\nPrivateKey = " + vpnKey + "\nAddress = 10.2.0.2\n[Peer]\nPublicKey = " + vpnKey + "\nAllowedIPs = 0.0.0.0/0\nEndpoint = a'b:1":                 "rt_vpn_file",
+		"[Interface]\nPrivateKey = " + vpnKey + "\nAddress = 10.2.0.2\n[Peer]\nPublicKey = " + vpnKey + "\nAllowedIPs = 0.0.0.0/0\nEndpoint = [fe80::1%a' b]:1":      "rt_vpn_file",
 		"[Interface]\nPrivateKey = " + vpnKey + "\nAddress = 10.2.0.2\n[Peer]\nPublicKey = " + vpnKey + "\nAllowedIPs = 10.0.0.0/8\nEndpoint = a:1":                  "rt_vpn_part",
 		"[Interface]\nPrivateKey = " + vpnKey + "\nAddress = fd00::1\n[Peer]\nPublicKey = " + vpnKey + "\nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1\nEndpoint = 1.2.3.4:1": "rt_vpn_file",
 	} {

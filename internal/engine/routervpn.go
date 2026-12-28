@@ -19,6 +19,9 @@ type routerVPN struct {
 	All     bool      `json:"all"`
 	Devices []string  `json:"devices"`
 	Trial   time.Time `json:"trial,omitzero"` // when the router goes back by itself
+
+	fails int
+	next  time.Time
 }
 
 // RouterVPN is that for the window.
@@ -35,9 +38,9 @@ type RouterVPN struct {
 // The server and the router greet each other every two minutes.
 const vpnAnswers = 3*time.Minute + 30*time.Second
 
-func (s *savedRouter) vpn(l *liveRouter) *RouterVPN {
+func (s *savedRouter) vpn(l *liveRouter, now time.Time) *RouterVPN {
 	x := s.VPN
-	if x == nil {
+	if x == nil || trialOver(x.Trial, now) {
 		return nil
 	}
 	out := &RouterVPN{Name: x.Name, All: x.All, Devices: append([]string{}, x.Devices...), Known: l.vpn != nil}
@@ -154,12 +157,60 @@ func (m *Manager) KeepRouterVPN(ctx context.Context, id string) error {
 			return &config.Error{Code: "rt_too_late"}
 		}
 		if c.KeepVPN(ctx) != nil {
-			return errors.Join(&config.Error{Code: "rt_too_late"}, m.keepVPN(s, nil))
+			// It has gone back, or was restarted, and then the VPN stays.
+			switch now, err := c.VPN(ctx); {
+			case err != nil:
+				return routerError(err)
+			case now == nil:
+				return errors.Join(&config.Error{Code: "rt_too_late"}, m.keepVPN(s, nil))
+			}
 		}
 		y := *x
 		y.Trial = time.Time{}
 		return m.keepVPN(s, &y)
 	})
+}
+
+// tendVPN makes sure that nothing is left of a trial that nobody has kept. A
+// router that was restarted meanwhile does not go back by itself, and there are
+// keys in it.
+func (m *Manager) tendVPN(ctx context.Context, id string) {
+	r := &m.routers
+	r.mu.Lock()
+	s, l, err := r.getLocked(id)
+	idle := err != nil || s.VPN == nil || !trialOver(s.VPN.Trial, r.now()) || r.now().Before(s.VPN.next)
+	r.mu.Unlock()
+	if idle || !l.busy.TryLock() {
+		return
+	}
+	l.busy.Unlock()
+	var x *routerVPN
+	err = m.withTunnel(ctx, id, routerTime, func(ctx context.Context, s *savedRouter, l *liveRouter, c router.Tunnel) error {
+		r.mu.Lock()
+		x = s.VPN
+		done := x == nil || !trialOver(x.Trial, r.now())
+		r.mu.Unlock()
+		if done {
+			return nil
+		}
+		if v, err := c.VPN(ctx); err != nil || v != nil {
+			if err := c.Disconnect(ctx); err != nil {
+				return err
+			}
+		}
+		return m.keepVPN(s, nil)
+	})
+	if err != nil {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if x == nil { // it did not even let us in
+			x = s.VPN
+		}
+		if x != nil {
+			x.fails++
+			x.next = r.now().Add(min(15*time.Second<<min(x.fails-1, 5), 5*time.Minute))
+		}
+	}
 }
 
 // EndRouterVPN takes the VPN out of the router.
@@ -177,7 +228,7 @@ func (m *Manager) LookRouterVPN(ctx context.Context, id string) error {
 	r := &m.routers
 	r.mu.Lock()
 	s, l, err := r.getLocked(id)
-	idle := err != nil || s.VPN == nil || l.vpn != nil && r.now().Sub(l.vpnAt) < 20*time.Second || l.stopped
+	idle := err != nil || s.VPN == nil || trialOver(s.VPN.Trial, r.now()) || l.vpn != nil && r.now().Sub(l.vpnAt) < 20*time.Second || l.stopped
 	r.mu.Unlock()
 	if idle || !l.busy.TryLock() { // the window asks again
 		return err

@@ -96,6 +96,27 @@ func TestSendDevices(t *testing.T) {
 		t.Errorf("%s, %+v", c, l.sending())
 	}
 
+	// The router is restarted and forgets that it was only a trial.
+	must(l.m.SendDevices(ctx, l.id, false, []string{kid}))
+	l.s.trial = false
+	l.now = l.now.Add(trialTime + 10*time.Second)
+	if l.sending() != nil {
+		t.Errorf("%+v", l.sending())
+	}
+	l.r.err = errors.New("no connection")
+	l.tick()
+	if l.m.routers.saved[0].Sending == nil {
+		t.Error("forgotten while the router holds it")
+	}
+	l.r.err = nil
+	l.now = l.now.Add(time.Minute)
+	if l.tick(); l.s.has != nil || l.m.routers.saved[0].Sending != nil {
+		t.Errorf("%+v", l.s.has)
+	}
+	must(l.m.SendDevices(ctx, l.id, false, []string{kid}))
+	l.s.trial = false
+	must(l.m.KeepSending(ctx, l.id)) // the user did answer in time
+
 	must(l.m.SendDevices(ctx, l.id, false, []string{kid, tab}))
 	must(l.m.KeepSending(ctx, l.id))
 	if s := l.sending(); l.s.trial || s.Trial != nil {

@@ -82,6 +82,29 @@ func TestRouterVPN(t *testing.T) {
 		t.Error(c)
 	}
 
+	// The router is restarted and forgets that it was only a trial.
+	set(wgFile, false, kid)
+	v.trial = false
+	l.m.tendVPN(ctx, l.id)
+	if v.has == nil || state() == nil {
+		t.Error("the trial ended too soon")
+	}
+	l.now = l.now.Add(trialTime + 10*time.Second)
+	l.r.err = errors.New("no connection")
+	l.m.tendVPN(ctx, l.id)
+	if l.m.routers.saved[0].VPN == nil || state() != nil {
+		t.Error("forgotten while its keys are in the router")
+	}
+	l.r.err = nil
+	l.m.tendVPN(ctx, l.id) // not again at once
+	if v.has == nil {
+		t.Error("no pause between two tries")
+	}
+	l.now = l.now.Add(time.Minute)
+	if l.m.tendVPN(ctx, l.id); v.has != nil || l.m.routers.saved[0].VPN != nil {
+		t.Errorf("%+v", v.has)
+	}
+
 	set(wgFile, false, kid)
 	if err := l.m.KeepRouterVPN(ctx, l.id); err != nil || state().Trial != nil {
 		t.Errorf("%v, %+v", err, state())

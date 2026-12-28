@@ -647,6 +647,7 @@ func (m *Manager) watchRouters() {
 			go func() {
 				m.tend(m.ctx, id, false, false)
 				m.tendSending(m.ctx, id)
+				m.tendVPN(m.ctx, id)
 			}()
 		}
 		select {
@@ -906,7 +907,7 @@ func (r *routers) states() []RouterState {
 		x := RouterState{ID: s.ID, Name: s.Name, Net: s.Net, Host: s.Login.Host, Kind: s.Login.Kind, User: s.Login.User, Model: s.Model,
 			State: cmp.Or(l.state, "wait"), Err: l.err, Detail: l.detail, Clients: []RouterClient{}, Group: s.Group}
 		x.Traits, _ = router.TraitsOf(s.Login.Kind)
-		x.Sending, x.VPN = s.sending(), s.vpn(l)
+		x.Sending, x.VPN = s.sending(r.now()), s.vpn(l, r.now())
 		x.Group.Days, x.Group.Devices = slices.Clone(s.Group.Days), slices.Clone(s.Group.Devices)
 		_, x.InWindow = s.Group.window(now)
 		if !l.seen.IsZero() {
