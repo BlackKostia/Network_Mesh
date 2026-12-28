@@ -14,7 +14,12 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - run: |
           sudo apt-get update -q
           sudo apt-get install -y -q network-manager wireguard-tools >/dev/null
           sudo bash lab/nm.sh 2>&1
+          go test -c -tags headless -o real.test ./internal/engine
+          sudo NM_REAL_TOGETHER=1 ./real.test -test.run '^TestRealTogether$' -test.v -test.timeout 5m
