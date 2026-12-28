@@ -127,9 +127,14 @@ func TestRealOwnWireGuard(t *testing.T) {
 
 	// Breaking off is something else than being turned off.
 	set(false)
-	if end := vpn.Ended(id); end != vpn.EndUser {
-		t.Errorf("turned off, but Ended says %v", end)
-	}
+	// The service counts as off while it is still stopping, and only a stopped
+	// one says why.
+	eventually(t, "the reason of a connection turned off", func() error {
+		if end := vpn.Ended(id); end != vpn.EndUser {
+			return fmt.Errorf("Ended says %v", end)
+		}
+		return nil
+	})
 	set(true)
 	t.Log(shell("(Get-CimInstance Win32_Service | Where-Object Name -like '*$" + name + "').ProcessId | ForEach-Object { Stop-Process -Id $_ -Force }"))
 	eventually(t, "the end of a killed connection", func() error {
