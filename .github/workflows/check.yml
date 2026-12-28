@@ -51,6 +51,31 @@ jobs:
           GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
           GOOS=windows go test -c -tags headless -o dist/steer.test.exe ./internal/steer
           GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
+      # Released versions, for the tests of updates. They are kept, because every
+      # download counts on GitHub as if a person had taken the program.
+      - uses: actions/cache@v4
+        with:
+          path: old
+          key: old-0.7.3-0.27.0
+      - name: Old versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d old ] || {
+            gh release download v0.7.3 -p '*setup*.exe' -D old
+            gh release download v0.27.0 -p '*setup*.exe' -p '*amd64.deb' -D old
+          }
+          cd old
+          sha256sum --strict -c <<'X'
+          87b19bbdc93dfeae9e505d1d052d3c9624a0060554e7fc1615c34f499fd6488e  network-mesh-setup-0.7.3.exe
+          f5ad4acd0d7f7359c685fc4ac27460ee7be9e262721f2db7cea29d0f9e8db209  network-mesh-setup-0.27.0.exe
+          1d5ecca5c3337d627233043f7a328478576783faba10848f678ddd2993550531  network-mesh_0.27.0_amd64.deb
+          X
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old
+          path: old
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -153,10 +178,13 @@ jobs:
           '@ | Set-Content C:\free.ps1
           Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
           Start-ScheduledTask nm-free
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Install an old version, then update it
         run: |
-          gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
-          Start-Process -Wait (Get-Item old\*.exe) /S
+          Start-Process -Wait (Get-Item old\*-0.7.3.exe) /S
           (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany).DisplayVersion
           Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
           $p = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany
@@ -437,37 +465,39 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           name: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Update from the old name
         run: |
-          gh release download v0.27.0 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
           npm install --no-save --no-audit --no-fund playwright-core
           $key = New-Item -Force 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           $key | Set-ItemProperty -Name network-mesh.exe -Value '--remote-debugging-port=9333'
           Set-NetFirewallProfile -All -Enabled True
-          node packaging/windows/check-update.mjs (Get-Item old\*.exe).FullName (Get-Item network-mesh-setup-*.exe).FullName
+          node packaging/windows/check-update.mjs (Get-Item old\*-0.27.0.exe).FullName (Get-Item network-mesh-setup-*.exe).FullName
 
   update-linux:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v7
         with:
           name: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Update from the old name
         run: |
           export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
           sudo loginctl enable-linger runner
-          gh release download v0.27.0 -R "$GITHUB_REPOSITORY" -p '*amd64.deb' -D old
           sudo apt-get update -q
           sudo apt-get install -yq ./old/*.deb
           network-mesh service install
