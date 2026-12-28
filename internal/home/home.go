@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 )
 
@@ -23,6 +24,10 @@ const (
 	Greedy  = "greedy"  // the VPN closes every other adapter
 )
 
+// Direct in the place of a VPN means that the devices go through this computer
+// and then on without a VPN.
+const Direct = config.HomeDirect
+
 // OpenTime is how long the devices may go without the VPN.
 const OpenTime = time.Hour
 
@@ -34,7 +39,7 @@ var PublicDNS = netip.AddrFrom4([4]byte{9, 9, 9, 9})
 type State struct {
 	Supported bool   `json:"supported"`
 	On        bool   `json:"on"`
-	VPN       string `json:"vpn,omitempty"` // its ID
+	VPN       string `json:"vpn,omitempty"` // its ID, or Direct
 	Status    string `json:"status,omitempty"`
 	Error     string `json:"error,omitempty"`
 	// Open is until when the devices may go without the VPN, in Unix seconds.
@@ -49,6 +54,8 @@ type State struct {
 	// Was is that earlier address.
 	Was     string   `json:"was,omitempty"`
 	Devices []Device `json:"devices"`
+	// Names are the hardware addresses of the devices whose sites are read.
+	Names []string `json:"names,omitempty"`
 }
 
 // Device is one that has used the computer as its gateway in the last minutes.
@@ -155,6 +162,8 @@ func Helper(args []string) error {
 		return install(args[1], "")
 	case len(args) == 3 && args[0] == "set" && args[2] != "":
 		return install(args[1], args[2])
+	case len(args) > 0 && args[0] == "names":
+		return names(args[1:])
 	case len(args) != 1:
 		return errRequest
 	case args[0] == "off":
@@ -165,4 +174,19 @@ func Helper(args []string) error {
 		return open(time.Time{})
 	}
 	return errRequest
+}
+
+// SetNames has the names of the sites read that some devices open, given by
+// their hardware addresses. None ends that. It asks for the administrator's
+// confirmation.
+func SetNames(exe string, macs []string) error {
+	_, err := elevate.Run(exe, append([]string{"helper", "home", "names"}, macs...)...)
+	return err
+}
+
+// Name is a site that a device has opened.
+type Name struct {
+	Time time.Time
+	MAC  string
+	Site string
 }

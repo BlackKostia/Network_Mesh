@@ -55,6 +55,12 @@ type savedRouter struct {
 	Applied map[string]applied `json:"applied"`
 	Sending *sending           `json:"sending,omitempty"`
 	VPN     *routerVPN         `json:"vpn,omitempty"`
+	// Journal is there while the router keeps a journal of sites for this
+	// program, and says how it was before.
+	Journal *string `json:"journal,omitempty"`
+	// JournalOn means that the router has said that it does. Without that, it
+	// may or may not.
+	JournalOn bool `json:"journalOn,omitempty"`
 }
 
 type applied struct {
@@ -96,6 +102,7 @@ type liveRouter struct {
 	asked    time.Time
 	vpn      *router.VPNState // what the router last said at vpnAt
 	vpnAt    time.Time
+	journal  time.Time // when to read the journal again
 }
 
 const (
@@ -433,6 +440,7 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	clear(s.Pauses)
 	left := len(s.Applied)
 	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
+	journal := s.Journal != nil || m.visits.of(id) != nil
 	r.mu.Unlock()
 	if sends || vpn {
 		if sends {
@@ -445,6 +453,13 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 			r.mu.Lock()
 			s.Group.On, s.Pauses = old, pauses
 			r.mu.Unlock()
+			return &config.Error{Code: "rt_left", Detail: err.Error()}
+		}
+	}
+	if journal {
+		m.visits.leave(id)
+		m.familyPage()
+		if err := m.tendJournal(ctx, id, true); err != nil && !force {
 			return &config.Error{Code: "rt_left", Detail: err.Error()}
 		}
 	}
@@ -699,6 +714,7 @@ func (m *Manager) watchRouters() {
 				m.tend(m.ctx, id, false, false)
 				m.tendSending(m.ctx, id)
 				m.tendVPN(m.ctx, id)
+				m.tendJournal(m.ctx, id, false)
 			}()
 		}
 		select {

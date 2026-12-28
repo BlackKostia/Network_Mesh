@@ -101,11 +101,12 @@ function deviceStatus(d) {
 const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
 function devicesPage() {
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
-  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), canShare() && tab("home"), more.length > 0 && h("div", { className: "filters" }, more));
+  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), canShare() && tab("home"), canWatch() && tab("sites"), more.length > 0 && h("div", { className: "filters" }, more));
   if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
     title("devices", t("fl_t"), "files", h("button", { onclick: () => linkFile() }, t("fl_link")), primary(t("fl_choose"), sendFile)), tabs(), filesView());
   if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
   if (deviceView === "home" && canShare()) return h("div", { className: "page", "data-scroll": "sharing" }, title("devices", t("hv_t"), "sharing"), tabs(), sharingView());
+  if (deviceView === "sites" && canWatch()) return h("div", { className: "page", "data-scroll": "sites" }, title("devices", t("sv_t"), "sites"), tabs(), sitesView());
   loadPeers();
   const nets = networks();
   if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
