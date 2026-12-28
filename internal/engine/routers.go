@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"network-mesh/internal/config"
+	"network-mesh/internal/home"
 	"network-mesh/internal/router"
 )
 
@@ -52,6 +53,8 @@ type savedRouter struct {
 	Skips map[string]time.Time `json:"skips"`
 	// Applied is what this program has blocked in the router.
 	Applied map[string]applied `json:"applied"`
+	Sending *sending           `json:"sending,omitempty"`
+	VPN     *routerVPN         `json:"vpn,omitempty"`
 }
 
 type applied struct {
@@ -66,9 +69,12 @@ type routers struct {
 	saved []*savedRouter
 	live  map[string]*liveRouter
 	// These are for tests.
-	macs func() (map[netip.Addr]neighbor, []netip.Addr)
-	now  func() time.Time
-	open func(context.Context, *router.Login) (router.Router, error)
+	macs   func() (map[netip.Addr]neighbor, []netip.Addr)
+	now    func() time.Time
+	open   func(context.Context, *router.Login) (router.Router, error)
+	home   func() home.State
+	ownMAC func(netip.Addr) string
+	asleep bool // or about to be
 }
 
 // liveRouter is what is not saved about a router.
@@ -80,8 +86,10 @@ type liveRouter struct {
 	err     string
 	detail  string
 	fails   int
-	next    time.Time // no try on its own before this
-	stopped bool      // until the user does something, or the router may lock itself
+	next    time.Time        // no try on its own before this
+	vpn     *router.VPNState // what the router last said at vpnAt
+	vpnAt   time.Time
+	stopped bool // until the user does something, or the router may lock itself
 }
 
 const (
@@ -94,6 +102,7 @@ func routersFile(dir string) string { return filepath.Join(dir, "routers.json") 
 func (m *Manager) loadRouters() error {
 	r := &m.routers
 	r.live, r.now, r.open = map[string]*liveRouter{}, time.Now, router.Open
+	r.home, r.ownMAC = m.sharedHome, macWith
 	r.macs = func() (map[netip.Addr]neighbor, []netip.Addr) {
 		list, gates := neighbors()
 		out := map[netip.Addr]neighbor{}
@@ -415,7 +424,22 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	s.Group.On = false
 	clear(s.Pauses)
 	left := len(s.Applied)
+	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
 	r.mu.Unlock()
+	if sends || vpn {
+		if sends {
+			err = m.EndSending(ctx, id)
+		}
+		if vpn {
+			err = errors.Join(err, m.EndRouterVPN(ctx, id))
+		}
+		if err != nil && !force {
+			r.mu.Lock()
+			s.Group.On, s.Pauses = old, pauses
+			r.mu.Unlock()
+			return &config.Error{Code: "rt_left", Detail: err.Error()}
+		}
+	}
 	if left > 0 {
 		if err := m.tend(ctx, id, true, false); err != nil && !force {
 			r.mu.Lock()
@@ -620,7 +644,10 @@ func (m *Manager) watchRouters() {
 		m.routers.mu.Unlock()
 		for _, id := range ids {
 			// One router that does not answer must not hold up the others.
-			go m.tend(m.ctx, id, false, false)
+			go func() {
+				m.tend(m.ctx, id, false, false)
+				m.tendSending(m.ctx, id)
+			}()
 		}
 		select {
 		case <-m.ctx.Done():
@@ -628,6 +655,33 @@ func (m *Manager) watchRouters() {
 		case <-tick.C:
 		}
 	}
+}
+
+// signIn opens a saved router. The caller holds its busy lock.
+func (m *Manager) signIn(ctx context.Context, s *savedRouter) (router.Router, error) {
+	r := &m.routers
+	r.mu.Lock()
+	login, mac := s.Login, s.MAC
+	r.mu.Unlock()
+	if x, ok := r.here(login.Host); !ok || mac == "" || x.hardware() != mac {
+		return nil, &config.Error{Code: "rt_away"}
+	}
+	c, err := r.open(ctx, &login)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s.Login.Host == login.Host && s.Login.Password == login.Password {
+		old := s.Login
+		s.Login.Variant, s.Login.HostKey, s.Login.Base = login.Variant, login.HostKey, login.Base
+		if s.Login != old {
+			if e := m.saveRoutersLocked(); e != nil {
+				log.Printf("router: %v", e)
+			}
+		}
+	}
+	return c, nil
 }
 
 // tend makes the router do what is wanted now. The user asks for it (by), or
@@ -686,7 +740,6 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 		r.mu.Unlock()
 		return nil
 	}
-	login, mac := s.Login, s.MAC
 	r.mu.Unlock()
 
 	defer func() {
@@ -715,26 +768,11 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 
 	ctx, cancel := context.WithTimeout(ctx, routerTime)
 	defer cancel()
-	if x, ok := r.here(login.Host); !ok || mac == "" || x.hardware() != mac {
-		return &config.Error{Code: "rt_away"}
-	}
-	c, err := r.open(ctx, &login)
+	c, err := m.signIn(ctx, s)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-
-	r.mu.Lock()
-	if s.Login.Host == login.Host && s.Login.Password == login.Password {
-		old := s.Login
-		s.Login.Variant, s.Login.HostKey, s.Login.Base = login.Variant, login.HostKey, login.Base
-		if s.Login != old {
-			if e := m.saveRoutersLocked(); e != nil {
-				log.Printf("router: %v", e)
-			}
-		}
-	}
-	r.mu.Unlock()
 	clients, err := c.Clients(ctx)
 	if err != nil {
 		return err
@@ -829,6 +867,8 @@ type RouterState struct {
 	Group    RouterGroup    `json:"group"`
 	Clients  []RouterClient `json:"clients"`
 	InWindow bool           `json:"inWindow"` // the timetable holds now
+	Sending  *Sending       `json:"sending,omitempty"`
+	VPN      *RouterVPN     `json:"vpn,omitempty"`
 }
 
 // RouterClient is a device as the window shows it.
@@ -866,6 +906,7 @@ func (r *routers) states() []RouterState {
 		x := RouterState{ID: s.ID, Name: s.Name, Net: s.Net, Host: s.Login.Host, Kind: s.Login.Kind, User: s.Login.User, Model: s.Model,
 			State: cmp.Or(l.state, "wait"), Err: l.err, Detail: l.detail, Clients: []RouterClient{}, Group: s.Group}
 		x.Traits, _ = router.TraitsOf(s.Login.Kind)
+		x.Sending, x.VPN = s.sending(), s.vpn(l)
 		x.Group.Days, x.Group.Devices = slices.Clone(s.Group.Days), slices.Clone(s.Group.Devices)
 		_, x.InWindow = s.Group.window(now)
 		if !l.seen.IsZero() {
