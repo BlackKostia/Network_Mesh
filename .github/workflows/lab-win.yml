@@ -159,3 +159,4 @@ jobs:
           Get-Content C:\freed.log -ErrorAction SilentlyContinue
           Start-Sleep 100 # the last report
           if ($bad) { exit 1 }
+# again
