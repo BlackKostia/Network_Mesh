@@ -22,7 +22,7 @@ function watchPlaces() {
   if (homeRuns()) {
     const n = host.home.devices.length;
     out.push({ icon: "k_computer", name: t("sv_through"), sub: n ? t("n_devices", n) : "", can: host.home.numbers?.v6 ? "part" : "yes",
-      why: t(host.home.numbers?.v6 ? "sv_through_v6" : "sv_through_t"), label: "sv_on", act: () => watchForm("home") });
+      why: t(host.home.numbers?.v6 ? "sv_through_v6" : "sv_through_t"), label: "sv_on", act: () => sitesForm("home") });
   }
   for (const n of networks()) {
     if (n.state !== "on" && !n.computer) continue;
@@ -30,7 +30,7 @@ function watchPlaces() {
     if (!n.computer) { out.push({ ...row, can: "no", why: t("sv_no_vpn") }); continue; }
     if (v.work.some((id) => isNet(n, id))) { out.push({ ...row, can: "no", why: t("sv_no_work") }); continue; }
     const mine = routersIn(n), r = mine.find((x) => x.traits.sites);
-    if (r) { out.push({ ...row, sub: r.model || r.name, can: "yes", why: t(r.kind === "asus" ? "sv_router_asus" : "sv_router_t") + (RT_TESTED.includes(r.kind) ? "" : " " + t("sv_trial")), label: "sv_on", act: () => watchForm(r.id) }); continue; }
+    if (r) { out.push({ ...row, sub: r.model || r.name, can: "yes", why: t(r.kind === "asus" ? "sv_router_asus" : "sv_router_t") + (RT_TESTED.includes(r.kind) ? "" : " " + t("sv_trial")), label: "sv_on", act: () => sitesForm(r.id) }); continue; }
     // Docker and the like have no router of the user.
     if (!mine.length && !(state.nearby || []).some((d) => d.gateway && isNet(n, d.net)) && !n.internet) continue;
     if (homeRuns()) continue; // the first row is about it
@@ -61,7 +61,7 @@ function watchHead() {
   return [h("div", { className: "sum " + look }, dot(look),
     h("div", { className: "grow" }, h("strong", {}, t("sv_is_on", v.devices.length)),
       h("div", { className: "dim small" }, [r ? t("sv_by_router", r.name) : t("sv_by_computer"), v.days === 1 ? t("sv_gone_1") : t("sv_gone", v.days), t("sv_family")].join(" "))),
-    h("button", { onclick: () => watchForm(v.from) }, t("edit")),
+    h("button", { onclick: () => sitesForm(v.from) }, t("edit")),
     h("button", { className: "danger", onclick: stopWatching }, t("hv_off"))),
   why && h("div", { className: "note " + (v.state === "away" ? "" : "bad") }, t(why), v.state === "permit" && h("div", { className: "row" },
     primary(t("sv_permit_do"), () => tellService(v.devices.map((d) => d.mac)).then(() => refresh(true)).catch((e) => toast(e.message))))),
@@ -117,8 +117,8 @@ function stopWatching() {
   });
 }
 
-// watchForm turns it on, or changes for whom.
-function watchForm(from) {
+// sitesForm turns it on, or changes for whom.
+function sitesForm(from) {
   const v = state.visits, r = (state.routers || []).find((x) => x.id === from), begun = v.from === from;
   const known = new Map((begun ? v.devices : []).map((d) => [d.mac, d.name]));
   const list = (from === "home" ? homeCandidates() : routerCandidates(r)).map((c) => ({ mac: c.mac, ip: c.ip, name: c.name || known.get(c.mac) || c.mac }));
