@@ -220,7 +220,7 @@ undo() {
 cat > $f
 fw4 check >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
 fw4 print 2>/dev/null | grep "include.*$f" >/dev/null || undo "fw4 does not read ruleset-post"
-{ echo "table $table"; echo "delete table $table"; cat $f; echo "$seen"; } | nft -f -
+{ echo "table $table"; echo "delete table $table"; cat $f; echo "$seen"; } | nft -f - 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
 rm -f `+wrtOld+`; fw4 reload
 nft list table $table >/dev/null 2>&1 || undo "no table after fw4 reload"
 rm -f $old`, wrtRules(rules))
