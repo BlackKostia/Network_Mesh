@@ -41,8 +41,9 @@ func (c clash) any() bool { return len(c.addrs) > 0 || c.port }
 
 // clashes compares a connection with the adapters that are there and with the
 // other connections. When the computer starts they all come at once, so who gives
-// way is settled beforehand: one for chosen programs gives way to all others, also
-// to those that are off, and else the later one by name.
+// way is settled beforehand: one for chosen programs always does, also if the other
+// is off now, and else the later one by name. With its real address, one for
+// programs would also draw that network's devices to itself.
 func clashes(name string, c *conf.Config) (out clash) {
 	taken := map[netip.Addr]bool{}
 	for a, adapter := range addressesOfAdapters() {
@@ -69,9 +70,8 @@ func clashes(name string, c *conf.Config) (out clash) {
 		if strings.EqualFold(other, name) {
 			continue
 		}
-		theirs := slices.Contains(only, other)
 		on, _ := state(ownService + other)
-		if mine && !theirs || on && mine == theirs && strings.ToLower(other) < strings.ToLower(name) {
+		if mine || on && !slices.Contains(only, other) && strings.ToLower(other) < strings.ToLower(name) {
 			beside(other)
 		}
 	}
