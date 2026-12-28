@@ -321,6 +321,9 @@ func (m *Manager) hear() {
 	s.visits = &m.visits
 }
 
+// homeListens: they are read here.
+func homeListens() {}
+
 // homeNames: on Windows they come as soon as they are read.
 func homeNames() []home.Name { return nil }
 

@@ -73,6 +73,9 @@ func Question(b []byte) string {
 // maxHello is more than any browser sends before the name.
 const maxHello = 16 << 10
 
+// maxParts is into how many pieces one may be cut.
+const maxParts = 64
+
 // Hello reads the beginning of one connection until it has the name.
 type Hello struct {
 	buf   []byte
@@ -309,7 +312,13 @@ func (h *Hello) frames(b []byte) {
 		if !ok || uint64(len(p)) < n || at+n > maxHello || h.size+int(n) > maxHello {
 			return
 		}
-		h.parts, h.size = append(h.parts, part{at, slices.Clone(p[:n])}), h.size+int(n)
 		b = p[n:]
+		if n == 0 || slices.ContainsFunc(h.parts, func(x part) bool { return x.at <= at && x.at+uint64(len(x.b)) >= at+n }) {
+			continue // empty, or sent again
+		}
+		if len(h.parts) >= maxParts {
+			return
+		}
+		h.parts, h.size = append(h.parts, part{at, slices.Clone(p[:n])}), h.size+int(n)
 	}
 }

@@ -19,7 +19,8 @@ ul { list-style: none; background: var(--panel); border: 1px solid var(--line); 
 <ul>{{range .Devices}}<li>{{.}}</li>{{end}}</ul>
 <p><strong>{{.T.seen}}</strong> {{.T.seen_t}}</p>
 <p><strong>{{.T.unseen}}</strong> {{.T.unseen_t}}</p>
-<p class="dim">{{.Where}} {{.T.since}} <time data-ms="{{.Since}}"></time>.</p>
+{{if .Router}}<p>{{.T.router}}</p>
+{{end}}<p class="dim">{{.Where}} {{.T.since}} <time data-ms="{{.Since}}"></time>.</p>
 <p class="dim">{{.T.ask}}</p>
 <footer class="dim">Netmost</footer>
 </main>

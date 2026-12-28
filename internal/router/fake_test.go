@@ -633,6 +633,7 @@ func newMikroTik() *fakeMikroTik {
 			{".id": "*2", "time": "23:58:30", "message": "netmost: query from 192.168.88.6: #2 roblox.com. AAAA"},
 			{".id": "*3", "time": "23:58:31", "message": "netmost: done query: #2 roblox.com 1.2.3.4"},
 			{".id": "*4", "time": "23:58:32", "message": "user admin logged in"},
+			{".id": "*5", "time": "23:58:33", "message": "login failure for user query from 192.168.88.5: #1 forged.com. A"},
 		},
 		"ipv6/neighbor":            {{".id": "*1", "address": "2001:db8::5", "mac-address": strings.ToUpper(phone)}, {".id": "*2", "address": "2001:db8::55", "mac-address": strings.ToUpper(tablet)}},
 		"ipv6/firewall/connection": {{".id": "*a", "src-address": "2001:db8::5"}, {".id": "*b", "src-address": "[2001:db8::5]:1000"}, {".id": "*c", "src-address": "2001:db8::55"}},

@@ -2,7 +2,6 @@ package home
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -29,6 +28,10 @@ const (
 	namesFile = runDir + "/names"
 	readFile  = "/etc/network-mesh/home-names.json"
 	namesSize = 512 << 10
+	// aliveFile belongs to the user too, whose program touches it for as long as
+	// the names are wanted and people in the network can see that.
+	aliveFile = runDir + "/names-wanted"
+	aliveTime = 20 * time.Second
 )
 
 // watched says whose sites are read.
@@ -51,7 +54,7 @@ func names(macs []string) error {
 	if err := prepare(); err != nil {
 		return err
 	}
-	os.Remove(namesFile) // it may belong to another user
+	defer os.Remove(namesFile) // the service does that too once it has stopped
 	if len(macs) == 0 {
 		if err := os.Remove(readFile); !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -87,8 +90,35 @@ type reader struct {
 	quit, done chan struct{} // nil while it does not run
 }
 
+// alive reports whether the program of the user wants the names now.
+func alive(user int) bool {
+	i, err := os.Lstat(aliveFile)
+	if err != nil {
+		// Old enough to say nothing yet.
+		if f, err := os.OpenFile(aliveFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600); err == nil {
+			f.Close()
+			os.Chtimes(aliveFile, time.Unix(0, 0), time.Unix(0, 0))
+			os.Lchown(aliveFile, user, -1)
+		}
+		return false
+	}
+	if s, ok := i.Sys().(*syscall.Stat_t); ok && int(s.Uid) != user {
+		os.Remove(aliveFile) // of another user from before
+		return false
+	}
+	age := time.Since(i.ModTime())
+	return age < aliveTime && age > -aliveTime
+}
+
+// Listens tells the service that the names are wanted.
+func Listens() { os.Chtimes(aliveFile, time.Time{}, time.Now()) }
+
 // look starts reading, or starts anew when something else is wanted.
 func (r *reader) look(iface string, w watched) {
+	if len(w.Names) == 0 || !alive(w.User) {
+		r.stop()
+		return
+	}
 	if r.done != nil {
 		select {
 		case <-r.done: // the adapter went away
@@ -99,9 +129,6 @@ func (r *reader) look(iface string, w watched) {
 			}
 			r.stop()
 		}
-	}
-	if len(w.Names) == 0 {
-		return
 	}
 	card, err := net.InterfaceByName(iface)
 	if err != nil {
@@ -121,12 +148,14 @@ func (r *reader) look(iface string, w watched) {
 	}()
 }
 
+// stop also deletes what the program has not taken.
 func (r *reader) stop() {
 	if r.done != nil {
 		close(r.quit)
 		<-r.done // the socket wakes up every second
 		r.done = nil
 	}
+	os.Remove(namesFile)
 }
 
 // seen is how much of a packet is copied. Names are at the start.
@@ -229,14 +258,9 @@ func read(fd int, card *net.Interface, w watched, quit chan struct{}) {
 // note adds a line for the program of the user.
 func note(n Name, user int) {
 	if i, err := os.Stat(namesFile); err == nil && i.Size() > namesSize {
-		b, _ := os.ReadFile(namesFile)
-		b = b[len(b)/2:]
-		if i := bytes.IndexByte(b, '\n'); i >= 0 {
-			b = b[i+1:]
-		}
-		if write(namesFile, b, 0o600) == nil {
-			os.Chown(namesFile, user, -1)
-		}
+		// The program has read it long ago. The user can write to it, so root
+		// does not read it.
+		os.Remove(namesFile)
 	}
 	// The folder is root's, so nobody else can have put a link here.
 	f, err := os.OpenFile(namesFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)

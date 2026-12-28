@@ -3,8 +3,10 @@ package sites
 import (
 	"encoding/binary"
 	"net"
+	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -98,5 +100,51 @@ func TestConns(t *testing.T) {
 	p.WriteTo(question(t, "asked.example.", dnsmessage.TypeA, false), to(53))
 	if want := []string{"films.example", "video.example", "asked.example"}; !slices.Equal(got, want) {
 		t.Errorf("%q, not %q", got, want)
+	}
+}
+
+// TestTapMemory has one device begin more connections than it may.
+func TestTapMemory(t *testing.T) {
+	var tap Tap
+	now := time.Now()
+	packet := func(src byte, port int, data []byte) []byte {
+		b := make([]byte, 40, 40+len(data))
+		b[0], b[9], b[32] = 0x45, 6, 5<<4
+		copy(b[12:], []byte{192, 168, 1, src, 1, 1, 1, 1})
+		binary.BigEndian.PutUint16(b[20:], uint16(port))
+		binary.BigEndian.PutUint16(b[22:], 443)
+		b = append(b, data...)
+		binary.BigEndian.PutUint16(b[2:], uint16(len(b)))
+		return b
+	}
+	for port := range 5000 {
+		tap.Packet(packet(5, port, []byte{22, 3, 1, 64, 0}), now)
+	}
+	if len(tap.flows) != maxOpenOf || tap.all != maxOpenOf {
+		t.Errorf("%d flows, %d open", len(tap.flows), tap.all)
+	}
+	tap.Packet(packet(6, 1, []byte{22, 3, 1, 64, 0}), now)
+	if tap.open[netip.MustParseAddr("192.168.1.6")] != 1 {
+		t.Error("another device has no place")
+	}
+	now = now.Add(time.Minute)
+	tap.Packet(packet(5, 1, []byte{22, 3, 1, 64, 0}), now)
+	tap.Packet(packet(5, 6000, []byte{22, 3, 1, 64, 0}), now)
+	if tap.all > maxOpenOf+1 || tap.open[netip.MustParseAddr("192.168.1.5")] < 1 {
+		t.Errorf("%d open", tap.all)
+	}
+
+	var h Hello
+	many := []byte{}
+	for range 1000 {
+		many = append(many, 6, 0, 0) // empty
+	}
+	for i := range 200 {
+		many = append(many, 6, 0x40|byte(i>>8), byte(i), 1, 'x') // sent again below
+	}
+	h.frames(many)
+	h.frames(many)
+	if len(h.parts) > maxParts || h.size > maxParts {
+		t.Errorf("%d parts, %d bytes", len(h.parts), h.size)
 	}
 }

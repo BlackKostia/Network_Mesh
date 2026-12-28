@@ -41,8 +41,11 @@ func TestOpenWrtJournal(t *testing.T) {
 	if _, l := visits(); len(l) > 0 {
 		t.Fatalf("the journal is off, but has %+v", l)
 	}
-	undo, err := r.StartJournal(ctx)
-	if err != nil {
+	undo, on, err := r.JournalState(ctx)
+	if err != nil || on {
+		t.Fatal(on, err)
+	}
+	if err := r.StartJournal(ctx); err != nil {
 		t.Fatal(err)
 	}
 	ip, l := visits()
@@ -53,7 +56,7 @@ func TestOpenWrtJournal(t *testing.T) {
 	if ago := time.Since(l[i].Time); ago < 0 || ago > 10*time.Second {
 		t.Errorf("%v ago", ago)
 	}
-	if again, err := r.StartJournal(ctx); err != nil || again != "1" {
+	if again, on, err := r.JournalState(ctx); err != nil || !on {
 		t.Errorf("%q %v", again, err)
 	}
 	if err := r.EndJournal(ctx, undo); err != nil {

@@ -20,9 +20,10 @@ type Visit struct {
 
 // Journal is a router that keeps the names of the sites that devices open.
 type Journal interface {
-	// StartJournal turns it on. undo is for EndJournal and says how it was
-	// before.
-	StartJournal(ctx context.Context) (undo string, err error)
+	// JournalState says how it is before anything changes. undo is for
+	// EndJournal. If it is on already, StartJournal is not needed.
+	JournalState(ctx context.Context) (undo string, on bool, err error)
+	StartJournal(ctx context.Context) error
 	EndJournal(ctx context.Context, undo string) error
 	// Visits reads what the router still has. macs are the devices that matter.
 	Visits(ctx context.Context, macs []string) ([]Visit, error)
@@ -36,16 +37,15 @@ var ErrHistory = &Error{Code: "rt_history"}
 // which is in memory and drops its oldest lines.
 const wrtJournal = "dhcp.@dnsmasq[0].logqueries"
 
-func (r *openwrt) StartJournal(context.Context) (string, error) {
+func (r *openwrt) JournalState(context.Context) (string, bool, error) {
 	s, err := r.run("uci -q get "+wrtJournal+"; true", "")
-	if err != nil {
-		return "", err
-	}
-	if s = strings.TrimSpace(s); s == "1" {
-		return "1", nil
-	}
-	_, err = r.run("set -e; uci set "+wrtJournal+"=1; uci commit dhcp; /etc/init.d/dnsmasq restart", "")
-	return s, err
+	s = strings.TrimSpace(s)
+	return s, s == "1", err
+}
+
+func (r *openwrt) StartJournal(context.Context) error {
+	_, err := r.run("set -e; uci set "+wrtJournal+"=1; uci commit dhcp; /etc/init.d/dnsmasq restart", "")
+	return err
 }
 
 func (r *openwrt) EndJournal(_ context.Context, undo string) error {
@@ -112,12 +112,16 @@ func (r *mikrotik) logging(ctx context.Context) (ids []string, err error) {
 	return ids, nil
 }
 
-func (r *mikrotik) StartJournal(ctx context.Context) (string, error) {
+func (r *mikrotik) JournalState(ctx context.Context) (string, bool, error) {
 	ids, err := r.logging(ctx)
-	if err != nil || len(ids) > 0 {
-		return "", err
+	return "", len(ids) > 0, err // ours from before, which has to go too
+}
+
+func (r *mikrotik) StartJournal(ctx context.Context) error {
+	if ids, err := r.logging(ctx); err != nil || len(ids) > 0 {
+		return err
 	}
-	return "", r.call(ctx, "PUT", "system/logging", obj{"topics": "dns,!packet", "action": "memory", "prefix": tikJournal}, nil)
+	return r.call(ctx, "PUT", "system/logging", obj{"topics": "dns,!packet", "action": "memory", "prefix": tikJournal}, nil)
 }
 
 func (r *mikrotik) EndJournal(ctx context.Context, _ string) error {
@@ -134,7 +138,7 @@ func (r *mikrotik) EndJournal(ctx context.Context, _ string) error {
 }
 
 // Such as "netmost: query from 192.168.88.10: #62620 www.example.com. A".
-var tikAsked = regexp.MustCompile(`query from ([0-9a-fA-F.:]+?)(?:#\d+)?: #\d+ (\S+) (?:A|AAAA|HTTPS|TYPE65|type65)\b`)
+var tikAsked = regexp.MustCompile(`^netmost: query from ([0-9a-fA-F.:]+?)(?:#\d+)?: #\d+ (\S+) (?:A|AAAA|HTTPS|TYPE65|type65)\b`)
 
 func (r *mikrotik) Visits(ctx context.Context, _ []string) (out []Visit, err error) {
 	var clock struct {
@@ -192,16 +196,15 @@ func tikTime(s string) (time.Time, bool) {
 
 // ASUS has a page of its own for this, "Web History". The requests are those of
 // that page in Asuswrt-Merlin (AdaptiveQoS_WebHistory.asp).
-func (r *asus) StartJournal(ctx context.Context) (string, error) {
+func (r *asus) JournalState(ctx context.Context) (string, bool, error) {
 	nv, err := r.nvram(ctx, "bwdpi_wh_enable", "TM_EULA")
-	if err != nil {
-		return "", err
+	if err == nil && (nv["bwdpi_wh_enable"] != "1" || nv["TM_EULA"] != "1") {
+		err = ErrHistory
 	}
-	if nv["bwdpi_wh_enable"] != "1" || nv["TM_EULA"] != "1" {
-		return "", ErrHistory
-	}
-	return "", nil
+	return "", err == nil, err
 }
+
+func (r *asus) StartJournal(context.Context) error { return nil }
 
 // EndJournal leaves the history as the user has set it.
 func (r *asus) EndJournal(context.Context, string) error { return nil }

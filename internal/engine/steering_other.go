@@ -42,6 +42,10 @@ func (m *Manager) steeredLocked(config.Program, *ProgramState) {}
 
 func (m *Manager) hear() {}
 
+// homeListens is a sign of life for the service, which reads only for a program
+// that is there.
+func homeListens() { home.Listens() }
+
 // homeNames are what the service has read.
 func homeNames() []home.Name { return home.Names() }
 

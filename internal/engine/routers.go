@@ -58,6 +58,9 @@ type savedRouter struct {
 	// Journal is there while the router keeps a journal of sites for this
 	// program, and says how it was before.
 	Journal *string `json:"journal,omitempty"`
+	// JournalOn means that the router has said that it does. Without that, it
+	// may or may not.
+	JournalOn bool `json:"journalOn,omitempty"`
 }
 
 type applied struct {
@@ -456,6 +459,7 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	}
 	if journal {
 		m.visits.leave(id)
+		m.familyPage()
 		if err := m.tendJournal(ctx, id, true); err != nil && !force {
 			return &config.Error{Code: "rt_left", Detail: err.Error()}
 		}

@@ -293,6 +293,12 @@ func rules(n now, dns bool) string {
 		line(`oifname "%s" tcp flags syn tcp option maxseg size set rt mtu`, dev)
 		line(`oifname "%s" accept`, dev)
 	}
+	if n.wifi && n.out.Iface != "" {
+		// These devices are apart from the home network. Only questions for names
+		// go to its router.
+		line(`oifname "%s" ip daddr { %s } ct status dnat meta l4proto { tcp, udp } ct original proto-dst 53 accept`, n.out.Iface, private)
+		line(`oifname "%s" ip daddr { %s } reject with icmp type admin-prohibited`, n.out.Iface, private)
+	}
 	if n.out.Iface != "" {
 		line(`oifname "%s" %s accept`, n.out.Iface, allowed)
 	}
@@ -668,6 +674,7 @@ Restart=always
 RestartSec=2
 RuntimeDirectory=%s
 RuntimeDirectoryPreserve=yes
+MemoryMax=256M
 
 [Install]
 WantedBy=sysinit.target
@@ -816,7 +823,7 @@ func remove() error {
 	if err := os.Remove(unitFile); err == nil {
 		run("systemctl daemon-reload")
 	}
-	for _, f := range []string{bootFile, openFile, stateFile, readyFile, namesFile, readFile, savedFile} {
+	for _, f := range []string{bootFile, openFile, stateFile, readyFile, namesFile, aliveFile, readFile, savedFile} {
 		os.Remove(f)
 	}
 	os.Remove(runDir)

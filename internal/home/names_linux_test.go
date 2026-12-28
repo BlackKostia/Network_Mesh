@@ -138,7 +138,17 @@ ip -n nmd-pc route add default via 192.168.7.1; ip -n nmd-tv route add default v
 	tv := strings.TrimSpace(string(mac))
 	b, _ = json.Marshal(watched{Names: []string{tv}, User: 65534})
 	os.WriteFile(dir+"/etc/home-names.json", b, 0o644)
-	wait("reading", func() bool { return len(state().Names) == 1 })
+	wait("the permission", func() bool { return len(state().Names) == 1 })
+	wanted := dir + "/run/names-wanted"
+	wait("the file for the sign of life", func() bool { _, err := os.Stat(wanted); return err == nil })
+	time.Sleep(2500 * time.Millisecond)
+	open("nmd-tv", "unwanted.example")
+	time.Sleep(300 * time.Millisecond)
+	if lines() != "" {
+		t.Errorf("it reads although no program is there: %q", lines())
+	}
+	os.Chtimes(wanted, time.Time{}, time.Now())
+	time.Sleep(2500 * time.Millisecond) // it looks every two seconds
 	open("nmd-tv", "films.example")
 	open("nmd-pad", "private.example")
 	wait("the names", func() bool { return strings.Count(lines(), "\n") >= 2 })
@@ -155,7 +165,8 @@ ip -n nmd-pc route add default via 192.168.7.1; ip -n nmd-tv route add default v
 		t.Errorf("%v %+v", err, fi)
 	}
 	os.Remove(dir + "/etc/home-names.json")
-	wait("the end of reading", func() bool { return len(state().Names) == 0 })
+	open("nmd-tv", "between.example")
+	wait("the end of reading", func() bool { return len(state().Names) == 0 && lines() == "" })
 	open("nmd-tv", "late.example")
 	time.Sleep(300 * time.Millisecond)
 	if strings.Contains(lines(), "late") {

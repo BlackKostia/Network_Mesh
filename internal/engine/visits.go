@@ -76,6 +76,41 @@ type visits struct {
 type visitsPage struct {
 	at     netip.AddrPort
 	listen *tracked
+	// up is since when it has been there without a break, and beat when that
+	// was last true: a computer that sleeps shows nothing.
+	up, beat time.Time
+	gone     chan struct{}
+}
+
+// pageBreak is how long a page can go without a beat.
+const pageBreak = 20 * time.Second
+
+// watch keeps the beat of a page.
+func (v *visits) watch(p *visitsPage) {
+	tick := time.NewTicker(pageBreak / 4)
+	defer tick.Stop()
+	for {
+		select {
+		case <-p.gone:
+			return
+		case <-tick.C:
+			v.mu.Lock()
+			p.touch(time.Now().Round(0))
+			v.mu.Unlock()
+		}
+	}
+}
+
+func (p *visitsPage) touch(now time.Time) {
+	if !p.seen(now) {
+		p.up = now
+	}
+	p.beat = now
+}
+
+func (p *visitsPage) seen(now time.Time) bool {
+	gap := now.Sub(p.beat)
+	return gap >= -pageBreak && gap <= pageBreak
 }
 
 // VisitsState is what the window shows.
@@ -156,12 +191,13 @@ func (v *visits) of(from string) []string {
 	return macs
 }
 
-// add writes a site down if that is wanted, and the family can see it.
+// add writes a site down if that is wanted, and the family could see that when
+// it was opened.
 func (v *visits) add(mac, site string, at time.Time) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	i := slices.IndexFunc(v.saved.Devices, func(d VisitDevice) bool { return d.MAC == mac })
-	if i < 0 || v.saved.From == "" || v.page == nil || at.Before(v.saved.Devices[i].Since) {
+	if i < 0 || v.saved.From == "" || v.page == nil || !v.page.seen(time.Now().Round(0)) || at.Before(v.page.up) || at.Before(v.saved.Devices[i].Since) {
 		return
 	}
 	if v.saved.Book == nil {
@@ -185,6 +221,16 @@ func (v *visits) listener(ip netip.Addr) func(site string) {
 		return nil
 	}
 	return func(site string) { v.add(mac, site, time.Now()) }
+}
+
+// listens tells the part that reads the names that they are wanted now. Without
+// that it stops by itself.
+func (v *visits) listens() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.page != nil && v.saved.From == VisitsHome {
+		homeListens()
+	}
 }
 
 // leave turns the list off if it comes from a router that is removed.
@@ -279,7 +325,9 @@ func (m *Manager) SetVisits(ctx context.Context, in VisitsInput) error {
 	if err := m.familyPage(); err != nil {
 		return back(err)
 	}
-	if in.From != VisitsHome {
+	if in.From == VisitsHome {
+		v.listens()
+	} else {
 		if err := m.tendJournal(ctx, in.From, true); err != nil {
 			err = back(err)
 			if old.From != in.From { // it may have begun
@@ -433,11 +481,12 @@ func (m *Manager) tendVisits() {
 	v.macs, v.work = macs, work
 	from, devices := v.saved.From, slices.Clone(v.saved.Devices)
 	v.mu.Unlock()
+	m.familyPage()
 	if from == "" {
 		return
 	}
-	m.familyPage()
 	if from == VisitsHome {
+		v.listens()
 		var err error
 		switch {
 		case !st.On || st.Status != home.Works && st.Status != home.Open && st.Status != home.Down && st.Status != "":
@@ -529,12 +578,12 @@ func (m *Manager) readJournal(ctx context.Context, s *savedRouter, macs []string
 		return &config.Error{Code: "visits_router"}
 	}
 	r.mu.Lock()
-	begun := s.Journal
+	begun, on := s.Journal, s.JournalOn
 	r.mu.Unlock()
-	keep := func(undo *string) error {
+	keep := func(undo *string, on bool) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		s.Journal = undo
+		s.Journal, s.JournalOn = undo, on
 		return m.saveRoutersLocked()
 	}
 	if macs == nil {
@@ -544,14 +593,30 @@ func (m *Manager) readJournal(ctx context.Context, s *savedRouter, macs []string
 		if err := j.EndJournal(ctx, *begun); err != nil {
 			return err
 		}
-		return keep(nil)
+		return keep(nil, false)
 	}
 	if begun == nil {
-		undo, err := j.StartJournal(ctx)
+		undo, already, err := j.JournalState(ctx)
 		if err != nil {
 			return err
 		}
-		if err := keep(&undo); err != nil {
+		// Before anything changes, or nobody would know how it was.
+		if err := keep(&undo, already); err != nil {
+			return err
+		}
+		begun, on = &undo, already
+	}
+	if !on {
+		if err := j.StartJournal(ctx); err != nil {
+			// It may have begun although the answer got lost.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), routerTime)
+			defer cancel()
+			if j.EndJournal(ctx, *begun) == nil {
+				keep(nil, false)
+			}
+			return err
+		}
+		if err := keep(begun, true); err != nil {
 			return err
 		}
 	}
@@ -642,6 +707,7 @@ func (v *visits) dropPage() {
 	v.page = nil
 	v.mu.Unlock()
 	if p != nil {
+		close(p.gone)
 		p.listen.Close()
 		p.listen.closeAll()
 	}
@@ -678,11 +744,13 @@ func (m *Manager) familyPage() error {
 		return &config.Error{Code: "visits_page", Detail: err.Error()}
 	}
 	t := &tracked{Listener: ln, open: map[net.Conn]bool{}}
-	srv := &http.Server{Handler: v.family(at.Masked()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
+	srv := &http.Server{Handler: v.family(at.Masked(), netip.AddrPortFrom(at.Addr(), port).String()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 	go srv.Serve(t)
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.page = &visitsPage{netip.AddrPortFrom(at.Addr(), port), t}
+	now := time.Now().Round(0)
+	v.page = &visitsPage{at: netip.AddrPortFrom(at.Addr(), port), listen: t, up: now, beat: now, gone: make(chan struct{})}
+	go v.watch(v.page)
 	if v.saved.Port != port {
 		v.saved.Port, v.dirty = port, true
 	}
@@ -720,23 +788,26 @@ var visitsText = map[string]map[string]string{
 		"seen": "Видно:", "seen_t": "назву сайту, наприклад youtube.com, і час.",
 		"unseen": "Не видно:", "unseen_t": "що саме ви дивилися, шукали чи писали, і паролів.",
 		"where1": "Записи лежать на комп'ютері «%s» і стираються того самого дня.", "where": "Записи лежать на комп'ютері «%s» і стираються через %d днів.",
-		"since": "Увімкнено", "ask": "Якщо маєте питання, зверніться до того, хто керує цим комп'ютером.",
+		"router": "Щоб отримати ці назви, роутер веде власний журнал, і в ньому є сайти всіх пристроїв удома. Програма бере з нього лише пристрої з цього списку.",
+		"since":  "Увімкнено", "ask": "Якщо маєте питання, зверніться до того, хто керує цим комп'ютером.",
 	},
 	"en": {
 		"title": "Site history is on in this home network", "which": "The names of the sites that these devices open are written down:",
 		"seen": "Visible:", "seen_t": "the name of the site, such as youtube.com, and the time.",
 		"unseen": "Not visible:", "unseen_t": "what exactly you watched, searched for or wrote, and passwords.",
 		"where1": "The list is on the computer “%s” and is deleted the same day.", "where": "The list is on the computer “%s” and is deleted after %d days.",
-		"since": "Turned on", "ask": "If you have questions, ask the person who looks after that computer.",
+		"router": "To get these names, the router keeps a journal of its own, which has the sites of all devices at home. The program takes only the devices in this list from it.",
+		"since":  "Turned on", "ask": "If you have questions, ask the person who looks after that computer.",
 	},
 }
 
 // family tells everybody in the home network that sites are written down, but
-// not which ones.
-func (v *visits) family(from netip.Prefix) http.Handler {
+// not which ones. Other sites must not read it through a name of their own that
+// leads here, so host is the only one that it answers to.
+func (v *visits) family(from netip.Prefix, host string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		who, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err != nil || !from.Contains(who.Addr().Unmap()) || r.Method != "GET" && r.Method != "HEAD" {
+		if err != nil || !from.Contains(who.Addr().Unmap()) || r.Host != host || r.Method != "GET" && r.Method != "HEAD" {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -750,6 +821,7 @@ func (v *visits) family(from netip.Prefix) http.Handler {
 			T           map[string]string
 			Devices     []string
 			Since       int64
+			Router      bool
 		}{Lang: language, T: visitsText[language]}
 		v.mu.Lock()
 		for _, x := range v.saved.Devices {
@@ -759,6 +831,7 @@ func (v *visits) family(from netip.Prefix) http.Handler {
 			d.Where = fmt.Sprintf(d.T["where1"], computerName())
 		}
 		d.Since = v.saved.Since.UnixMilli()
+		d.Router = v.saved.From != VisitsHome
 		v.mu.Unlock()
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")

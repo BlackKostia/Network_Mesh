@@ -30,9 +30,12 @@ func TestMikroTikJournal(t *testing.T) {
 	f := newMikroTik()
 	r := openFake(t, "mikrotik", f).(Journal)
 	for range 2 { // the second changes nothing
-		if _, err := r.StartJournal(t.Context()); err != nil {
+		if err := r.StartJournal(t.Context()); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, on, err := r.JournalState(t.Context()); err != nil || !on {
+		t.Error(on, err)
 	}
 	if n := len(f.table["system/logging"]); n != 2 {
 		t.Error(n)
@@ -56,11 +59,11 @@ func TestASUSJournal(t *testing.T) {
 	f := newASUS()
 	f.nv["bwdpi_wh_enable"], f.nv["TM_EULA"] = "0", "1"
 	r := openFake(t, "asus", f).(Journal)
-	if _, err := r.StartJournal(t.Context()); err != ErrHistory {
+	if _, on, err := r.JournalState(t.Context()); on || err != ErrHistory {
 		t.Error(err)
 	}
 	f.nv["bwdpi_wh_enable"] = "1"
-	if _, err := r.StartJournal(t.Context()); err != nil {
+	if _, on, err := r.JournalState(t.Context()); !on || err != nil {
 		t.Error(err)
 	}
 	l, err := r.Visits(t.Context(), []string{phone})

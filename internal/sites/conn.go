@@ -43,10 +43,12 @@ type packetConn struct {
 	found func(site string)
 	mu    sync.Mutex
 	to    map[netip.AddrPort]*Hello // nil once it has been read
+	open  int                       // not read yet
 }
 
-// maxTalks is how many sites one port of a device may open.
-const maxTalks = 64
+// maxTalks is how many sites one port of a device may open, and maxUnread how
+// many of them may be unread.
+const maxTalks, maxUnread = 64, 4
 
 // PacketConn returns c, which reports the sites that are asked for or opened
 // with it.
@@ -71,10 +73,11 @@ func (c *packetConn) read(b []byte, a *net.UDPAddr) string {
 	defer c.mu.Unlock()
 	h, known := c.to[a.AddrPort()]
 	if !known {
-		if len(c.to) >= maxTalks || len(b) == 0 || b[0]&0xc0 != 0xc0 {
+		if len(c.to) >= maxTalks || c.open >= maxUnread || len(b) == 0 || b[0]&0xc0 != 0xc0 {
 			return ""
 		}
 		h = &Hello{}
+		c.open++
 	}
 	if h == nil {
 		return ""
@@ -82,6 +85,7 @@ func (c *packetConn) read(b []byte, a *net.UDPAddr) string {
 	name, done := h.QUIC(b)
 	if done {
 		h = nil
+		c.open--
 	}
 	c.to[a.AddrPort()] = h
 	return name

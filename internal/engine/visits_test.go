@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/netip"
@@ -22,15 +24,20 @@ type journalRouter struct {
 	ended []string
 	list  []router.Visit
 	fail  error
+	// The answer to the start gets lost, and the end fails.
+	lost, stuck error
 }
 
-func (r *journalRouter) StartJournal(context.Context) (string, error) {
-	r.on = r.fail == nil
-	return "before", r.fail
+func (r *journalRouter) JournalState(context.Context) (string, bool, error) {
+	return "before", false, r.fail
+}
+func (r *journalRouter) StartJournal(context.Context) error {
+	r.on = true
+	return r.lost
 }
 func (r *journalRouter) EndJournal(_ context.Context, undo string) error {
-	if r.fail != nil {
-		return r.fail
+	if r.fail != nil || r.stuck != nil {
+		return cmp.Or(r.fail, r.stuck)
 	}
 	r.on, r.ended = false, append(r.ended, undo)
 	return nil
@@ -186,7 +193,7 @@ func TestVisitsRemovedRouter(t *testing.T) {
 	if err := l.m.SetVisits(t.Context(), l.input()); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.m.RemoveRouter(t.Context(), l.id, false); err != nil || l.j.on || l.m.visitsState().From != "" {
+	if err := l.m.RemoveRouter(t.Context(), l.id, false); err != nil || l.j.on || l.m.visitsState().From != "" || l.m.visits.page != nil {
 		t.Error(err, l.j.on)
 	}
 }
@@ -218,4 +225,80 @@ func TestVisitsHome(t *testing.T) {
 	if v.listener(ip) != nil || l.sites(kid) != nil {
 		t.Error("it is still on")
 	}
+}
+
+// TestVisitsUnseen: what is opened while nobody can see the page is not written
+// down later either.
+func TestVisitsUnseen(t *testing.T) {
+	l := newVisitsLab(t)
+	if err := l.m.SetVisits(t.Context(), l.input()); err != nil {
+		t.Fatal(err)
+	}
+	v := &l.m.visits
+	since := time.Now().Add(-time.Hour)
+	v.mu.Lock()
+	v.saved.Since, v.saved.Devices[0].Since = since, since
+	v.mu.Unlock()
+	l.here = false
+	l.m.tendVisits()
+	l.j.list = []router.Visit{{MAC: kid, Site: "hidden.example", Time: time.Now()}}
+	time.Sleep(time.Millisecond)
+	l.here = true
+	l.m.tendVisits()
+	l.m.tendJournal(t.Context(), l.id, true)
+	if got := l.sites(kid); got != nil {
+		t.Errorf("without the page: %q", got)
+	}
+	// The computer was asleep.
+	v.mu.Lock()
+	v.page.up, v.page.beat = since, since
+	v.mu.Unlock()
+	v.add(kid, "asleep.example", time.Now())
+	v.mu.Lock()
+	v.page.touch(time.Now().Round(0))
+	v.mu.Unlock()
+	v.add(kid, "asleep.example", time.Now().Add(-time.Minute))
+	if got := l.sites(kid); got != nil {
+		t.Errorf("asleep: %q", got)
+	}
+	v.add(kid, "seen.example", time.Now())
+	if got := l.sites(kid); len(got) != 1 {
+		t.Errorf("%q", got)
+	}
+	// Another site can't read the page through its own name.
+	r, _ := http.NewRequest("GET", l.m.visitsState().URL, nil)
+	r.Host = "evil.example"
+	if a, err := http.DefaultClient.Do(r); err != nil || a.StatusCode != http.StatusForbidden {
+		t.Error(a, err)
+	}
+}
+
+func TestVisitsLostAnswer(t *testing.T) {
+	l := newVisitsLab(t)
+	saved := func() (*string, bool) {
+		l.m.routers.mu.Lock()
+		defer l.m.routers.mu.Unlock()
+		return l.m.routers.saved[0].Journal, l.m.routers.saved[0].JournalOn
+	}
+	l.j.lost = errors.New("lost")
+	if err := l.m.SetVisits(t.Context(), l.input()); err == nil || l.m.visitsState().From != "" {
+		t.Fatal(err)
+	}
+	if j, _ := saved(); l.j.on || j != nil {
+		t.Error("the router goes on")
+	}
+	// Even the end does not get through: it is remembered.
+	l.j.stuck = errors.New("stuck")
+	l.m.SetVisits(t.Context(), l.input())
+	if j, on := saved(); j == nil || *j != "before" || on {
+		t.Fatal(j, on)
+	}
+	l.j.stuck = nil
+	eventually(t, "the end", func() error {
+		l.m.tendJournal(t.Context(), l.id, true)
+		if j, _ := saved(); j != nil || l.j.on {
+			return errors.New("it goes on")
+		}
+		return nil
+	})
 }

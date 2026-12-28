@@ -128,7 +128,7 @@ function watchForm(from) {
     list.length ? h("div", { className: "who" }, list.map((c) => h("label", {}, h("input", { type: "checkbox", checked: on.has(c.mac), onchange: (e) => { e.target.checked ? on.add(c.mac) : on.delete(c.mac); } }),
       h("span", { className: "cut" }, c.name), h("span", { className: "dim small mono" }, c.ip)))) : h("p", { className: "dim" }, t(from === "home" ? "sv_none_home" : "rt_who_none")),
     field(t("sv_erase"), select("days", String(v.days || 7), [["1", t("sv_1")], ["7", t("sv_7")], ["30", t("sv_30")]])),
-    h("div", { className: "note" }, h("strong", {}, t("sv_before")), h("ul", {}, h("li", {}, t("sv_b_own")), h("li", {}, t("sv_b_tell")), h("li", {}, t("sv_b_law")), h("li", {}, t("sv_b_asis")))),
+    h("div", { className: "note" }, h("strong", {}, t("sv_before")), h("ul", {}, h("li", {}, t("sv_b_own")), h("li", {}, t("sv_b_tell")), h("li", {}, t("sv_b_law")), from !== "home" && h("li", {}, t("sv_router_all")), h("li", {}, t("sv_b_asis")))),
     agree, from === "home" && host.os === "linux" && h("p", { className: "dim small" }, t("sv_password"))], async (d) => {
     const devices = list.filter((c) => on.has(c.mac)).map(({ mac, name }) => ({ mac, name }));
     if (!devices.length) throw new Error(t("e_rt_nobody"));

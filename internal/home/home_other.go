@@ -21,3 +21,6 @@ func names([]string) error { return errUnsupported }
 
 // Names is only for Linux.
 func Names() []Name { return nil }
+
+// Listens is only for Linux.
+func Listens() {}

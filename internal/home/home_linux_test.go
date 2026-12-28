@@ -434,6 +434,7 @@ for n in wg1:98 br-x:97; do d=${n%:*}; a=${n#*:}; ip -n nmw-$d addr add 10.$a.0.
 	state(Open)
 	check("open", "tcp "+site, "direct 192.168.7.10")
 	check("open", "udp "+names, "direct 192.168.7.10")
+	check("open, the home network", "tcp 192.168.7.1:80", "no")
 	state(Down)
 	closed("closed again")
 	sh(vpnUp)
