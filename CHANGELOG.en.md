@@ -1,5 +1,17 @@
 # Changes
 
+## Next version
+
+- "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
+- "Devices": a second router and other devices whose address was typed in by hand are no longer marked "The router does not see it" while they are in the network
+- "Devices": a phone connected through a second router or a Wi-Fi repeater no longer looks like one more TP-Link device. Before a pause the program warns that it may affect everybody connected there
+- The timetable of pauses shows the same names of devices as the page "Devices", and "New" no longer hides the state of the internet
+- The button "Test" next to a device no longer disappears once a router is connected. It is in the "⋯" menu too
+- Before a pause the program says that the TL-WR845N and similar routers may let open connections pass, such as Google search, and how to cut them. If the network has IPv6, which these routers do not block, it warns about that too
+- OpenWrt routers: a pause cuts off what is already open at once, even if acceleration (flow offloading) is on in the router. Before, open sites, videos and games could go on. The same for pauses by timetable
+- MikroTik routers: at the start of a pause the program asks the router to end open IPv6 connections too
+- For brands where we have not checked yet whether a pause cuts off what is open, the program says so and tells what to do
+
 ## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new

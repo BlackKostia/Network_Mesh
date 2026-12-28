@@ -317,3 +317,83 @@ func TestRouterPassword(t *testing.T) {
 		t.Error("signed in to an unknown router:", err)
 	}
 }
+
+// near puts neighbours next to the router: address and hardware address.
+func (l *routerLab) near(more ...neighbor) {
+	old := l.m.routers.macs
+	l.m.routers.macs = func() (map[netip.Addr]neighbor, []netip.Addr) {
+		list, gates := old()
+		for _, x := range more {
+			list[x.ip] = x
+		}
+		return list, gates
+	}
+}
+
+func TestDevicesBehindRepeater(t *testing.T) {
+	l := newRouterLab(t)
+	const tplink = "f4:f2:6d:00:00:24"
+	mac := [6]byte{0xf4, 0xf2, 0x6d, 0, 0, 0x24}
+	at := func(s string) neighbor { return neighbor{"wlan0", netip.MustParseAddr(s), mac} }
+	l.r.clients = []router.Client{{MAC: tplink, IP: "192.168.1.105", Online: true}, {MAC: tab, Blocked: true}}
+	if err := l.m.LookRouter(t.Context(), l.id, false); err != nil {
+		t.Fatal(err)
+	}
+	l.near(at("192.168.1.105"), at("192.168.1.7"), neighbor{"wlan0", netip.MustParseAddr("192.168.1.9"), [6]byte{2, 0xaa, 0xbb, 0xcc, 0xdd, 0xee}})
+	c := l.m.routers.states()[0].Clients
+	if !slices.Equal(c[0].Also, []string{"192.168.1.7"}) || c[0].Near.Through || c[0].Near.Maker != "TP-Link" {
+		t.Errorf("%+v", c[0])
+	}
+	if c[1].IP != "192.168.1.9" || !c[1].Online || !c[1].Blocked || len(c[1].Also) > 0 {
+		t.Errorf("a blocked device with its own address: %+v", c[1])
+	}
+	// Once the second router is known, its hardware address says nothing about
+	// the maker of the device.
+	l.m.nearby.boxes = []box{{"if:wlan0", "192.168.1.7", mac}}
+	if c := l.m.routers.states()[0].Clients[0]; !c.Near.Through || c.Near.Maker != "" {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestRouterInternet(t *testing.T) {
+	l := newRouterLab(t)
+	asked, answer := 0, "yes"
+	l.m.routers.out = func(_ context.Context, iface string) string {
+		if asked++; iface != "wlan0" {
+			t.Errorf("asked through %q", iface)
+		}
+		return answer
+	}
+	look := func(want string, times int) {
+		t.Helper()
+		if err := l.m.LookRouter(t.Context(), l.id, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := l.m.routers.states()[0].Internet; got != want || asked != times {
+			t.Errorf("%q after %d questions, not %q after %d", got, asked, want, times)
+		}
+	}
+	look("yes", 1)
+	answer = "no"
+	look("yes", 1) // not so often
+	l.now = l.now.Add(internetEvery)
+	look("no", 2)
+	answer = "yes"
+	l.now = l.now.Add(outageEvery)
+	look("yes", 3)
+	l.mac = 2 // another router at the same address
+	if got := l.m.routers.states()[0].Internet; got != "" {
+		t.Errorf("%q is about another router", got)
+	}
+}
+
+func TestHasIPv6(t *testing.T) {
+	for addr, want := range map[string]bool{"192.168.1.5/24": false, "fd00::5/64": false, "2001:db8::5/64": true} {
+		if got := hasIPv6([]sysAddr{{"wlan0", netip.MustParsePrefix(addr)}}, "wlan0"); got != want {
+			t.Errorf("%s: %v", addr, got)
+		}
+	}
+	if hasIPv6([]sysAddr{{"wg0", netip.MustParsePrefix("2001:db8::5/64")}}, "wlan0") {
+		t.Error("IPv6 of another network")
+	}
+}

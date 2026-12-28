@@ -69,6 +69,9 @@ type routers struct {
 	macs func() (map[netip.Addr]neighbor, []netip.Addr)
 	now  func() time.Time
 	open func(context.Context, *router.Login) (router.Router, error)
+	out  func(ctx context.Context, iface string) string
+	// behind reports whether a device is behind a second router, see nearby.
+	behind func(net, ip string, mac [6]byte) bool
 }
 
 // liveRouter is what is not saved about a router.
@@ -82,10 +85,15 @@ type liveRouter struct {
 	fails   int
 	next    time.Time // no try on its own before this
 	stopped bool      // until the user does something, or the router may lock itself
+
+	internet string // whether there is any behind the router: yes, no or unknown (empty)
+	asked    time.Time
 }
 
 const (
 	newDevicesEvery = 5 * time.Minute // while the timetable covers new devices
+	internetEvery   = 5 * time.Minute // while the user looks at the devices
+	outageEvery     = 20 * time.Second
 	routerTime      = 50 * time.Second
 )
 
@@ -94,6 +102,7 @@ func routersFile(dir string) string { return filepath.Join(dir, "routers.json") 
 func (m *Manager) loadRouters() error {
 	r := &m.routers
 	r.live, r.now, r.open = map[string]*liveRouter{}, time.Now, router.Open
+	r.out, r.behind = internetBehind, m.nearby.behind
 	r.macs = func() (map[netip.Addr]neighbor, []netip.Addr) {
 		list, gates := neighbors()
 		out := map[netip.Addr]neighbor{}
@@ -435,6 +444,9 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 // LookRouter reads the devices again. With auto, nobody has pressed a button,
 // so it does nothing if they were just read or the last try has failed.
 func (m *Manager) LookRouter(ctx context.Context, id string, auto bool) error {
+	var asking sync.WaitGroup
+	asking.Go(func() { m.routers.lookOut(ctx, id, auto) })
+	defer asking.Wait()
 	if auto {
 		m.routers.mu.Lock()
 		_, l, err := m.routers.getLocked(id)
@@ -445,6 +457,46 @@ func (m *Manager) LookRouter(ctx context.Context, id string, auto bool) error {
 		}
 	}
 	return m.tend(ctx, id, !auto, true)
+}
+
+// lookOut finds out whether a router has internet itself. Only the router that
+// is the computer's way out can be judged.
+func (r *routers) lookOut(ctx context.Context, id string, auto bool) {
+	r.mu.Lock()
+	s, l, err := r.getLocked(id)
+	if err != nil || auto && !l.asked.IsZero() && r.now().Sub(l.asked) < map[bool]time.Duration{true: outageEvery, false: internetEvery}[l.internet == "no"] {
+		r.mu.Unlock()
+		return
+	}
+	l.asked = r.now()
+	ip, _ := hostIP(s.Login.Host)
+	mac := s.MAC
+	r.mu.Unlock()
+	said := ""
+	if list, gates := r.macs(); slices.Contains(gates, ip) && list[ip].hardware() == mac {
+		said = r.out(ctx, list[ip].iface)
+	}
+	if ctx.Err() != nil { // the window was closed, which says nothing about the router
+		return
+	}
+	r.mu.Lock()
+	l.internet = said
+	r.mu.Unlock()
+}
+
+// internetBehind tries to get out through one adapter, past any VPN. A failure
+// counts only if the system itself goes out there: programs such as WireGuard
+// for Windows close every other way.
+func internetBehind(ctx context.Context, iface string) string {
+	if internetBy(ctx, func(ctx context.Context, s string) (net.Conn, error) {
+		return dialThrough(ctx, iface, "tcp", netip.MustParseAddrPort(s))
+	}) {
+		return "yes"
+	}
+	if slices.ContainsFunc(systemNets(), func(n SystemNet) bool { return n.Name == iface && n.Internet }) {
+		return "no"
+	}
+	return ""
 }
 
 // PauseDevices takes the internet from devices until a time, or for good if it
@@ -829,6 +881,10 @@ type RouterState struct {
 	Group    RouterGroup    `json:"group"`
 	Clients  []RouterClient `json:"clients"`
 	InWindow bool           `json:"inWindow"` // the timetable holds now
+	// Internet is whether the router itself has it: yes, no or unknown (empty).
+	Internet string `json:"internet,omitempty"`
+	// IPv6 is set if the network has it and the router's pauses don't cover it.
+	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // RouterClient is a device as the window shows it.
@@ -839,13 +895,36 @@ type RouterClient struct {
 	Given  string `json:"given,omitempty"` // by the user
 	Near   Nearby `json:"near"`            // what follows from the name and the hardware address
 	Online bool   `json:"online"`
-	Self   bool   `json:"self,omitempty"` // this computer or the router
-	New    bool   `json:"new,omitempty"`
-	Group  bool   `json:"group,omitempty"`
+	// Also are other addresses with the same hardware address. The router can't
+	// tell those devices apart, so a pause takes them all.
+	Also  []string `json:"also,omitempty"`
+	Self  bool     `json:"self,omitempty"` // this computer or the router
+	New   bool     `json:"new,omitempty"`
+	Group bool     `json:"group,omitempty"`
 	// Paused is what should be now, and Blocked what the router last said.
 	Paused  bool       `json:"paused,omitempty"`
 	Until   *time.Time `json:"until,omitempty"` // no time: until the user ends it
 	Blocked bool       `json:"blocked,omitempty"`
+}
+
+// hasIPv6 reports whether the computer can use IPv6 on the internet through an
+// adapter, and with it probably every device in that network.
+func hasIPv6(addrs []sysAddr, iface string) bool {
+	return slices.ContainsFunc(addrs, func(a sysAddr) bool {
+		ip := a.prefix.Addr()
+		return a.iface == iface && ip.Is6() && ip.IsGlobalUnicast() && !ip.IsPrivate()
+	})
+}
+
+// addressesOf returns where the neighbours in a network with a hardware address
+// are. There are several if they are behind a repeater that shows its own.
+func addressesOf(near map[netip.Addr]neighbor, in, mac string) (out []string) {
+	for _, ip := range slices.SortedFunc(maps.Keys(near), netip.Addr.Compare) {
+		if x := near[ip]; config.SystemPrefix+x.iface == in && x.ours() && x.hardware() == mac {
+			out = append(out, ip.String())
+		}
+	}
+	return out
 }
 
 func (r *routers) states() []RouterState {
@@ -875,7 +954,8 @@ func (r *routers) states() []RouterState {
 		// The computer can be in the same network by cable or by Wi-Fi.
 		if ip, _ := hostIP(s.Login.Host); s.MAC != "" {
 			if n, ok := near[ip]; ok && n.hardware() == s.MAC {
-				x.Net = config.SystemPrefix + n.iface
+				x.Net, x.Internet = config.SystemPrefix+n.iface, l.internet
+				x.IPv6 = x.Traits.IPv4 && hasIPv6(systemAddrs(), n.iface)
 			}
 		}
 		want := s.want(l.clients, own, now)
@@ -892,13 +972,21 @@ func (r *routers) states() []RouterState {
 		for _, c := range clients {
 			given, seen := s.Known[c.MAC]
 			c.Name = clean(c.Name)
+			also := addressesOf(near, x.Net, c.MAC)
+			if c.IP == "" && len(also) > 0 { // not from the router's own DHCP
+				c.IP, c.Online = also[0], true
+			}
+			also = slices.DeleteFunc(also, func(ip string) bool { return ip == c.IP })
 			like := Nearby{Net: x.Net, IP: c.IP}
 			k := &known{name: c.Name, told: told{title: given}}
 			if hw, err := net.ParseMAC(c.MAC); err == nil {
 				copy(k.mac[:], hw)
 			}
 			describe(&like, k)
-			d := RouterClient{MAC: c.MAC, IP: c.IP, Name: cmp.Or(given, c.Name), Given: given, Online: c.Online, Self: own[c.MAC] || c.MAC == s.MAC,
+			if given == "" && c.Name == "" && c.MAC != s.MAC && r.behind(x.Net, c.IP, k.mac) {
+				like = Nearby{Net: x.Net, IP: c.IP, Through: true}
+			}
+			d := RouterClient{MAC: c.MAC, IP: c.IP, Name: cmp.Or(given, c.Name), Given: given, Online: c.Online, Self: own[c.MAC] || c.MAC == s.MAC, Also: also,
 				New: !seen, Near: like, Group: slices.Contains(s.Group.Devices, c.MAC), Blocked: c.Blocked}
 			if until, ok := want[c.MAC]; ok {
 				d.Paused = true

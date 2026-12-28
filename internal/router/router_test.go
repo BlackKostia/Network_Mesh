@@ -470,6 +470,9 @@ func TestMikroTikRules(t *testing.T) {
 	if len(f) != 3 || f[1]["src-mac-address"] != strings.ToUpper(phone) || f[1]["action"] != "drop" {
 		t.Errorf("not before the rule that accepts: %v", f)
 	}
+	if left := m.table["ipv6/firewall/connection"]; len(left) != 1 || left[0][".id"] != "*c" {
+		t.Fatalf("open IPv6 connections: %v", left)
+	}
 	if len(m.table["ipv6/firewall/filter"]) != 1 {
 		t.Error("nothing for IPv6")
 	}
