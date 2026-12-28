@@ -256,6 +256,10 @@ func (n nm) raise(l lan) error {
 		s["802-11-wireless-security"][name] = x
 	}
 	s["connection"]["autoconnect"] = dbus.MakeVariant(true)
+	for _, part := range []string{"ipv4", "ipv6"} { // old names of address-data and route-data
+		delete(s[part], "addresses")
+		delete(s[part], "routes")
+	}
 	return o.Call(nmName+".Settings.Connection.Update", 0, s).Err
 }
 
