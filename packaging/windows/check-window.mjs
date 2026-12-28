@@ -183,7 +183,7 @@ const win = `Add-Type 'using System; using System.Runtime.InteropServices; publi
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   // Watch clicks and tells every place where the window can be seen in the next two seconds.
   public static string Watch(int x, int y) {
-    IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "Network_Mesh"); string all = "", last = ""; int cloaked; R r;
+    IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "Netmost"); string all = "", last = ""; int cloaked; R r;
     Click(x, y);
     for (var t = System.Diagnostics.Stopwatch.StartNew(); t.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(1)) {
       DwmGetWindowAttribute(h, 14, out cloaked, 4); GetWindowRect(h, out r);
@@ -199,17 +199,17 @@ await sleep(3000);
 const icons = ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'NotifyItemIcon')
   [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'Shell_TrayWnd' } | ForEach-Object { $_.FindAll('Descendants', $c) } | ForEach-Object { $r = $_.Current.BoundingRectangle; "$([int]($r.X + $r.Width / 2)) $([int]($r.Y + $r.Height / 2)) $($_.Current.Name)" }`).split(/\r?\n/);
-const icon = icons.find(i => i.includes("Network_Mesh"))?.split(" ").map(Number);
+const icon = icons.find(i => i.includes("Netmost"))?.split(" ").map(Number);
 check("the icon is by the clock", icon, JSON.stringify(icons));
 // A click right after the window has hidden is the one that took its focus away,
 // so the program ignores it for half a second.
 const tap = () => icon && ps("Start-Sleep -Milliseconds 700; " + win + `[W]::Click(${icon[0]}, ${icon[1]})`);
 const place = () => { // of the program's window: left, top, right, bottom, or nothing if it is hidden
-  const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
+  const out = ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Netmost'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); if ([W]::IsWindowVisible($h)) { \"$($r.L) $($r.T) $($r.Rt) $($r.B)\" }");
   return out && out.split(" ").map(Number);
 };
 const screen = ps("Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; \"$($a.Width) $($a.Height)\"").split(" ").map(Number);
-const style = () => Number(ps(win + "[W]::GetWindowLong([W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'), -16)"));
+const style = () => Number(ps(win + "[W]::GetWindowLong([W]::FindWindowEx(0, 0, [NullString]::Value, 'Netmost'), -16)"));
 const title = () => { const v = style(); console.log("style", (v >>> 0).toString(16)); return (v & 0xC00000) === 0xC00000; };
 const watch = () => ps(win + `[W]::Watch(${icon[0]}, ${icon[1]})`);
 // Between the old place and the new one the window is not seen anywhere else.
@@ -255,7 +255,7 @@ check("and its title bar", title(), JSON.stringify(place()));
 console.log(`::group::usual.jpg\n${ps(shot)}\n::endgroup::`);
 
 // A maximised window stays so, however it is opened again.
-const its = line => ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Network_Mesh'); " + line);
+const its = line => ps(win + "$h = [W]::FindWindowEx(0, 0, [NullString]::Value, 'Netmost'); " + line);
 const big = () => its("[W]::IsWindowVisible($h) -and [W]::IsZoomed($h)") === "True";
 const exe = "Start-Process 'C:\\Program Files\\Network_Mesh\\network-mesh.exe'";
 its("[void][W]::ShowWindow($h, 3)");

@@ -62,5 +62,5 @@ func notice(text string) {
 		return
 	}
 	c.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").Call("org.freedesktop.Notifications.Notify", 0,
-		"Network_Mesh", uint32(0), "network-mesh", "Network_Mesh", text, []string{}, map[string]dbus.Variant{}, int32(-1))
+		"Netmost", uint32(0), "network-mesh", "Netmost", text, []string{}, map[string]dbus.Variant{}, int32(-1))
 }

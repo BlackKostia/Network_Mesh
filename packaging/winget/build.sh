@@ -39,7 +39,7 @@ Publisher: Kostiantyn Nedbailo
 PublisherUrl: https://github.com/BlackKostia
 PublisherSupportUrl: $repo/issues
 Author: Kostiantyn Nedbailo
-PackageName: Network_Mesh
+PackageName: Netmost
 PackageUrl: $repo
 License: GPL-3.0
 LicenseUrl: $repo/blob/main/LICENSE
@@ -59,7 +59,7 @@ EOT
 manifest locale "$id.locale.uk-UA.yaml" <<EOT
 PackageLocale: uk-UA
 Publisher: Недбайло Костянтин Геннадійович
-PackageName: Network_Mesh
+PackageName: Netmost
 License: GPL-3.0
 ShortDescription: Тримає підключеними кілька мереж Tailscale і Headscale, керує WireGuard, OpenVPN, ZeroTier і NetBird та будує мости між ними.
 EOT

@@ -1,4 +1,4 @@
-# Network_Mesh: design and details
+# Netmost: design and details
 
 [Українською](DESIGN.uk.md) · [About the program](README.md)
 
@@ -57,9 +57,9 @@ The page “Apps and sites” decides how the programs of this computer get into
 
 ### No internet without a VPN
 
-A switch for Windows and Linux. You choose through which VPNs (WireGuard or OpenVPN) the computer may reach the internet. Everything else is closed: if the VPN drops or is off, sites do not see your real address. The protection also holds when Network_Mesh is closed or the computer has restarted.
+A switch for Windows and Linux. You choose through which VPNs (WireGuard or OpenVPN) the computer may reach the internet. Everything else is closed: if the VPN drops or is off, sites do not see your real address. The protection also holds when Netmost is closed or the computer has restarted.
 
-The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Network_Mesh, the protection goes with it.
+The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Netmost, the protection goes with it.
 
 ### For all programs
 
@@ -85,10 +85,10 @@ Limits: only IPv4, TCP, UDP and ping. Without systemd-resolved, addresses work b
 
 A program with a rule goes only through the chosen network, and other programs do not notice it. For example, a separate browser for the VPN at work. “Add program” shows the installed programs with their icons and then the networks as cards, each of which says what will go through it. On Windows the rule always holds for the program. On Linux, on a Mac and for browsers, start it with the button “Start”, with the shortcut in the application menu or with the command `network-mesh run "Name" [another command]`.
 
-- **Linux.** The program gets its own network space (user, network and mount namespace) with one adapter, which Network_Mesh holds. No connection can get around the rule, and questions about names go through the chosen network too. It needs no administrator rights. Ubuntu 24.04 and later need the .deb package: it adds an AppArmor profile that permits `userns`.
+- **Linux.** The program gets its own network space (user, network and mount namespace) with one adapter, which Netmost holds. No connection can get around the rule, and questions about names go through the chosen network too. It needs no administrator rights. Ubuntu 24.04 and later need the .deb package: it adds an AppArmor profile that permits `userns`.
 - **A network of the system (OpenVPN, WireGuard, Wi-Fi).** All connections are bound to its adapter. Without the adapter there is no connection.
 - **Tailscale and Headscale.** The addresses of the network go to it, and the rest of the internet goes directly, through an exit node or nowhere, as you choose.
-- **Windows.** The rule holds for any program, however it is opened. While there are such rules, all traffic that leaves the computer passes through the virtual adapter `tsmany1`: Network_Mesh asks Windows whose the connection is and passes it on through the right network, and the rest the usual way. Filters of Windows (WFP) keep a program with a rule from going past this adapter, even when Network_Mesh is closed. There is no new driver, the same Wintun does the work. Each new program has to be permitted once. A service of Windows looks up addresses by names, so your usual provider may see them.
+- **Windows.** The rule holds for any program, however it is opened. While there are such rules, all traffic that leaves the computer passes through the virtual adapter `tsmany1`: Netmost asks Windows whose the connection is and passes it on through the right network, and the rest the usual way. Filters of Windows (WFP) keep a program with a rule from going past this adapter, even when Netmost is closed. There is no new driver, the same Wintun does the work. Each new program has to be permitted once. A service of Windows looks up addresses by names, so your usual provider may see them.
 - **Browsers on Windows** get a separate profile and a proxy, and look up names through the chosen network. Chrome, Edge and Firefox have been checked on real Windows. A shortcut can be added to the Start menu.
 - **Two VPNs for the whole internet on Windows.** The switch “Only for chosen programs” of a WireGuard (`Table = off`) or OpenVPN network takes the rest of the computer off it, so several VPNs work side by side.
 - **macOS.** Browsers get a separate profile and a proxy. Other programs get only the variables `HTTP_PROXY` and `HTTPS_PROXY`. Safari does not obey the rules.

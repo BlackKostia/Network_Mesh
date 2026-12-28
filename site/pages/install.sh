@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Network_Mesh on Linux from its own package repository:
+# Installs Netmost on Linux from its own package repository:
 #   curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh
 # New versions then come together with the other updates of the system.
 # To undo: remove the package network-mesh and the files that this script lists.
@@ -44,7 +44,7 @@ main() {
     say "Adding the repository: $dir/network-mesh.repo"
     cat > "$tmp/repo" <<EOT
 [network-mesh]
-name=Network_Mesh
+name=Netmost
 baseurl=$site/rpm
 enabled=1
 autorefresh=1
@@ -59,7 +59,7 @@ EOT
   else
     fail "This system has none of apt, dnf and zypper. The version without a window runs on any Linux: $releases"
   fi
-  say "Network_Mesh is installed. Open it from the menu of programs or with the command network-mesh."
+  say "Netmost is installed. Open it from the menu of programs or with the command network-mesh."
 }
 
 main

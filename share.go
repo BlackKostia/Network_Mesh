@@ -68,6 +68,6 @@ func share(dir, network string) error {
 	if err := r.call("POST", "computers/code", struct{}{}, &code); err != nil {
 		return err
 	}
-	fmt.Printf("Code: %s %s\nOn the other computer open Network_Mesh > Settings > Several computers and enter it within 10 minutes.\n", code.Code[:4], code.Code[4:])
+	fmt.Printf("Code: %s %s\nOn the other computer open Netmost > Settings > Several computers and enter it within 10 minutes.\n", code.Code[:4], code.Code[4:])
 	return nil
 }

@@ -161,7 +161,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 	nameWindows()
 	roundCorners(size.Dark)
 	err = wails.Run(&options.App{
-		Title:             "Network_Mesh",
+		Title:             "Netmost",
 		Width:             size.Width,
 		Height:            size.Height,
 		MinWidth:          minWidth,
@@ -250,7 +250,7 @@ func (w *window) supervise() {
 			if err := w.connect(time.Since(missing) > 15*time.Second); err != nil {
 				w.mu.Unlock()
 				runtime.MessageDialog(w.ctx, runtime.MessageDialogOptions{
-					Type: runtime.ErrorDialog, Title: "Network_Mesh", Message: err.Error(),
+					Type: runtime.ErrorDialog, Title: "Netmost", Message: err.Error(),
 				})
 				w.quit()
 				return

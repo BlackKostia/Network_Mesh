@@ -6,7 +6,7 @@
   "info": {
     "companyName": "Недбайло Костянтин Геннадійович",
     "copyright": "Недбайло Костянтин Геннадійович, GNU GPL v3",
-    "productName": "Network_Mesh",
+    "productName": "Netmost",
     "productVersion": "0.27.0",
     "comments": "Tailscale, WireGuard, OpenVPN and ZeroTier networks at once, with bridges between them"
   }

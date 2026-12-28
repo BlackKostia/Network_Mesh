@@ -19,7 +19,7 @@ func (m *Manager) Report() string {
 	s := m.State()
 	b := &strings.Builder{}
 	line := func(format string, a ...any) { fmt.Fprintf(b, format+"\n", a...) }
-	line("Network_Mesh %s, %s/%s, %s", Version, runtime.GOOS, runtime.GOARCH, systemName())
+	line("Netmost %s, %s/%s, %s", Version, runtime.GOOS, runtime.GOARCH, systemName())
 	line("%s", time.Now().Format(time.RFC3339))
 	line("")
 	line("Networks")

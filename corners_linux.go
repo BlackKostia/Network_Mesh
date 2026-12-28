@@ -73,7 +73,7 @@ static gboolean cornersAdd(GSignalInvocationHint *hint, guint n, const GValue *a
 	gtk_widget_set_name(w, "network-mesh");
 	GtkWidget *bar = gtk_header_bar_new();
 	gtk_widget_set_name(bar, "network-mesh-title");
-	gtk_header_bar_set_title(GTK_HEADER_BAR(bar), "Network_Mesh");
+	gtk_header_bar_set_title(GTK_HEADER_BAR(bar), "Netmost");
 	gtk_header_bar_set_has_subtitle(GTK_HEADER_BAR(bar), FALSE);
 	gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(bar), TRUE);
 	gtk_widget_show(bar);

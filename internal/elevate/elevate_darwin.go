@@ -16,8 +16,8 @@ const script = `on run argv
 	repeat with a in argv
 		set cmd to cmd & quoted form of a & " "
 	end repeat
-	set msg to "Network_Mesh needs administrator rights for this action."
-	if user locale of (system info) starts with "uk" then set msg to "Для цієї дії Network_Mesh потрібні права адміністратора."
+	set msg to "Netmost needs administrator rights for this action."
+	if user locale of (system info) starts with "uk" then set msg to "Для цієї дії Netmost потрібні права адміністратора."
 	do shell script cmd with prompt msg with administrator privileges without altering line endings
 end run`
 

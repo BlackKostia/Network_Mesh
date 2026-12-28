@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Network_Mesh: all your networks in one window</title>
+<title>Netmost: all your networks in one window</title>
 <meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN, ZeroTier and NetBird, and build bridges between them. Free and open source, for Linux, Windows, macOS and Android.">
-<meta property="og:title" content="Network_Mesh: all your networks in one window">
+<meta property="og:title" content="Netmost: all your networks in one window">
 <meta property="og:description" content="Several Tailscale networks at once, WireGuard, OpenVPN, ZeroTier and NetBird, and bridges between them.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/">
@@ -20,7 +20,7 @@
 <body>
 <div class="top"><div class="wrap">
   <header>
-    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Netmost</a>
     <a href="#install">Install</a>
     <a href="manual/">Manual</a>
     <a href="https://github.com/BlackKostia/Network_Mesh">GitHub</a>
@@ -90,7 +90,7 @@
     <div class="show">
       <div class="side">
         <h2>No internet without a VPN</h2>
-        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when Network_Mesh is closed.</p>
+        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when Netmost is closed.</p>
         <p>The printer and the television at home stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. For Windows and Linux, with WireGuard and OpenVPN.</p>
       </div>
       <img src="img/lock.en.webp" width="2200" height="1380" loading="lazy" alt="The protection is on and the VPN is off: the internet is closed, with buttons to connect the VPN or to open the internet for 10 minutes">
@@ -116,7 +116,7 @@
     <div class="show turned">
       <div class="side">
         <h2>Turn off the children's internet at night</h2>
-        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: Network_Mesh on your computer asks your router to do it.</p>
+        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: Netmost on your computer asks your router to do it.</p>
         <ul>
           <li>One device, or the whole group “Children”.</li>
           <li>“Turn off the internet…” is in the menu of every device at home.</li>
@@ -129,7 +129,7 @@
     <div class="how">
       <h3>How a pause works</h3>
       <ol>
-        <li><svg viewBox="0 0 240 120" role="img" aria-label="Network_Mesh on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="Netmost on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="An arrow from the computer to the router"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>The program tells your router</h4><p>It signs in with the password of the router's settings page.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="The router stops the phone and lets the laptop through"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>The router stops that device</h4><p>The others stay online. When the time is up, the internet comes back.</p></li>
       </ol>
@@ -148,7 +148,7 @@
       <div><h3>Spare ways</h3><p>If a network stops answering, connections to a device go through another one, and later return.</p></div>
       <div><h3>Several computers</h3><p>Manage the networks and bridges of your other computers from the same window, if they allow it.</p></div>
       <div><h3>Statistics</h3><p>Speed and traffic for the last 5 minutes to 30 days. The history stays on your computer.</p></div>
-      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard and OpenVPN there too. If a network needs a program that is missing, Network_Mesh offers to install it.</p></div>
+      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard and OpenVPN there too. If a network needs a program that is missing, Netmost offers to install it.</p></div>
       <div><h3>Updates</h3><p>The program finds new versions and checks that nobody has changed them on the way.</p></div>
     </div>
     <details class="deep">

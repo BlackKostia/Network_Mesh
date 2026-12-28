@@ -99,7 +99,7 @@ func (w *window) programsInfo() *api.Programs {
 	return &api.Programs{Full: programs.Full, Menu: programs.CanShortcut, Shortcuts: programs.Shortcuts()}
 }
 
-// fromMenu starts Network_Mesh itself if the user chose the program before it,
+// fromMenu starts Netmost itself if the user chose the program before it,
 // and shows what went wrong, since the menu has no window for that.
 func fromMenu(dir, id string, o programs.Options, code int, err error) (int, error) {
 	if errors.Is(err, programs.ErrNoEngine) {

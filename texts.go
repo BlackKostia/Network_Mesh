@@ -30,13 +30,13 @@ var menuText = map[string]map[string]string{
 		"snap_program": "«%s» встановлено як snap, а такі програми не можна обмежити однією мережею.",
 		"not_found":    "Правила для цієї програми вже немає. Видаліть ярлик.",
 		"no_program":   "Програму «%s» не знайдено.",
-		"no_namespace": "Система не дозволяє дати програмі власну мережу. Встановіть Network_Mesh із пакета .deb.",
+		"no_namespace": "Система не дозволяє дати програмі власну мережу. Встановіть Netmost із пакета .deb.",
 	},
 	"en": {
 		"program_runs": "“%s” already runs without the rule. Close it and start it again.",
 		"snap_program": "“%s” is a snap, and those cannot be kept to one network.",
 		"not_found":    "The rule for this program is gone. Delete the shortcut.",
 		"no_program":   "The program “%s” was not found.",
-		"no_namespace": "The system does not permit a network of its own for a program. Install Network_Mesh from the .deb package.",
+		"no_namespace": "The system does not permit a network of its own for a program. Install Netmost from the .deb package.",
 	},
 }

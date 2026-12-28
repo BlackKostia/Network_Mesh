@@ -1,4 +1,4 @@
-// Network_Mesh keeps several Tailscale networks connected at once, manages the
+// Netmost keeps several Tailscale networks connected at once, manages the
 // other VPNs of the computer and builds bridges between all of them.
 package main
 
@@ -53,7 +53,7 @@ var changes = map[string]string{"uk": changesUK, "en": changesEN}
 
 var version = "0.27.0"
 
-const usage = `Network_Mesh %s
+const usage = `Netmost %s
 
   network-mesh                      open the window
   network-mesh serve [-port 11080]  run without a window, control from a browser

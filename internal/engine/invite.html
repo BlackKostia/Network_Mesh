@@ -22,7 +22,7 @@ footer { margin-top: 18px; font-size: 13px; color: var(--dim); }
 {{if .Service}}<code>{{.Service}}</code>{{end}}
 {{if .Command}}<code>{{.Command}}</code>{{end}}
 {{if .Ask}}<form method="post"><button>{{.Button}}</button></form>{{end}}
-<footer>{{if .Until}}{{.Until}} <time data-ms="{{.Expires}}"></time>. {{end}}Network_Mesh</footer>
+<footer>{{if .Until}}{{.Until}} <time data-ms="{{.Expires}}"></time>. {{end}}Netmost</footer>
 </main>
 <script>for (const t of document.querySelectorAll("time")) t.textContent = new Date(+t.dataset.ms).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });</script>
 </html>

@@ -115,7 +115,7 @@ jobs:
 
       - name: Publish
         run: |
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Network_Mesh $VERSION" \
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Netmost $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/network-mesh_${VERSION}_amd64.deb" "dist/network-mesh-$VERSION-1.x86_64.rpm" "dist/network-mesh-setup-$VERSION.exe" \
             dist/network-mesh-cli-linux-amd64 dist/network-mesh-cli-linux-arm64 \

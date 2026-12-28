@@ -46,7 +46,7 @@ function byKind(list) {
   return [...out];
 }
 const kindTag = (n) => n.kind && n.kind !== n.name && h("span", { className: "kind" }, n.kind);
-// ofSystem marks a network that Network_Mesh has not set up and only uses.
+// ofSystem marks a network that Netmost has not set up and only uses.
 const ofSystem = (n) => (n.vpn ? n.vpn.system || n.vpn.fixed : !n.p && !n.computer) && h("span", { className: "kind", title: t("nw_of_system_h") }, t("nw_of_system"));
 const showNetwork = (id) => go("networks", () => { selected = netFor(id)?.id || id; });
 
