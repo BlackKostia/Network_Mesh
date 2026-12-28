@@ -10,20 +10,30 @@
       opens: (d, n, k) => `<b>${d}: відкрито.</b> З'єднання йде через мережу «${n}» (${k}), решта мереж працює далі.`,
       closed: (d, n) => `<b>${d}: не відкривається.</b> Мережу «${n}» вимкнено. Увімкніть її перемикачем.`,
       pages: { home: "Огляд", networks: "Мережі", devices: "Пристрої", bridges: "Мости", access: "Програми й сайти", check: "Чому не працює?" }, window: "Програма Netmost з вигаданими мережами",
-      pc: "Ваш комп'ютер", internet: "Інтернет", photo: "Фото", films: "Фільми", docs: "Документи",
-      files: { phone: "Ваш телефон", inNet: "у вашій мережі", guest: "Інша людина", byLink: "за посиланням", toPhone: "На свій телефон", toGuest: "Іншій людині", got: "Фото прийшло",
-        said: ["Кому надіслати фото?", "<b>Фото на вашому телефоні.</b> У хмару його не завантажували.", "<b>Людина відкрила посилання й завантажила фото з вашого комп'ютера.</b> Програму їй встановлювати не треба."] },
-      bridge: { share: "Відкрити друзям:", friend: "Друг", net: "мережа «Друзі»", yes: "відкрито", no: "закрито",
-        said: (l) => l.length ? `<b>Друг відкриває: ${l.join(", ").toLowerCase()}.</b> ${l.length < 3 ? "Решту зупиняє ваш комп'ютер." : "Ви відкрили все, що є на схемі."}` : "<b>Друг не відкриє нічого.</b> Без мосту його запити зупиняються на вашому комп'ютері." },
-      programs: { mail: "Пошта", game: "Гра", web: "Браузер", ways: ["VPN «Робота»", "VPN «Ігри»", "Звичайний інтернет"], short: ["«Робота»", "«Ігри»", "без VPN"],
-        said: (vpn, n) => n > 1 ? `<b>Працюють два VPN одночасно.</b> Кожна програма йде своїм шляхом.` : n ? `<b>Через VPN ідуть: ${vpn.join(", ").toLowerCase()}.</b> Решта програм працює без нього.` : "<b>Усі програми йдуть звичайним інтернетом.</b> Виберіть для якоїсь VPN." },
-      lock: { vpn: "VPN", guard: "Без VPN немає інтернету", cut: "Обірвати VPN", back: "Повернути VPN", works: "працює", broken: "обірвався", open: "є", none: "немає",
-        said: { on: "<b>Усе йде через VPN.</b> Обірвіть його й подивіться, що станеться.", leak: "<b>VPN обірвався, і комп'ютер вийшов в інтернет без нього.</b> Зазвичай ви цього не помітите. Увімкніть захист.", held: "<b>VPN обірвався, інтернет закрито.</b> Без VPN нічого не вийде, доки він не повернеться." } },
-      pause: { phone: "Телефон дитини", console: "Приставка", laptop: "Ваш ноутбук", router: "Роутер", time: "Котра година", yes: "є інтернет", no: "пауза до 07:00",
-        said: ["<b>Інтернет є в усіх.</b> Пауза для групи «Діти» починається о 22:00.", "<b>Група «Діти» без інтернету до 07:00.</b> Ваш ноутбук працює як завжди."] },
-      why: { ask: "Що сталося:", cases: ["Ноутбук вимкнено", "Мережу вимкнено", "Усе гаразд"], net: "Мережа «Дім»", laptop: "Ноутбук",
-        steps: [["Мережа «Дім» підключена.", "Мережу «Дім» вимкнено."], ["Пристрій знайдено.", ""], ["Пристрій відповідає.", "Пристрій вимкнений або не має зв'язку."]],
-        said: ["<b>Причина в ноутбуці.</b> Увімкніть його й перевірте знову.", "<b>Причина в мережі.</b> Програма запропонує її ввімкнути.", "<b>Ноутбук відкривається.</b> Весь шлях працює."] },
+back: "Назад", hold: "Пауза", play: "Грати", again: "Спочатку", next: "Далі",
+      pc: "Ваш комп'ютер", app: "Netmost", internet: "Інтернет", ask: "запит", answer: "відповідь", photo: "Фото", films: "Фільми", docs: "Документи",
+      files: { phone: "Ваш телефон", inNet: "у вашій мережі Tailscale", guest: "Телефон гостя", noApp: "у вашому Wi-Fi", way: "ваша мережа Tailscale", wifi: "ваш Wi-Fi", got: "фото прийшло", link: "QR-код", toPhone: "На свій телефон", toGuest: "Гостю вдома",
+        own: ["Ви вибираєте фото на комп'ютері й телефон, на який його надіслати.", "Netmost надсилає фото вашою мережею Tailscale. Інші його не бачать.", "Фото на телефоні. У хмару його не завантажували."],
+        other: ["Netmost робить QR-код. Гість наводить на нього камеру телефона.", "Телефон гостя просить фото у вашого комп'ютера через ваш Wi-Fi.", "Комп'ютер віддає фото. Встановлювати гостеві нічого не треба."] },
+      bridge: { share: "Ви відкрили друзям:", wants: "Друг просить:", friend: "Комп'ютер друга", only: "лише мережа «Друзі»", friends: "Мережа «Друзі»", home: "Мережа «Дім»", bridge: "міст", yes: "відкрито", no: "закрито", got: "отримав", nothing: "нічого не отримав", stopped: "зупинив",
+        say: (x, open) => [`Друг просить ${x}. Запит іде мережею «Друзі» і приходить на ваш комп'ютер.`, ...open
+          ? ["Ваш комп'ютер є в обох мережах. Netmost бачить, що ви це відкрили, і передає запит у мережу «Дім».", "Відповідь повертається тим самим шляхом. Решти вашого дому друг не бачить."]
+          : ["Netmost бачить, що ви цього не відкривали, і зупиняє запит.", "Друг нічого не отримує. Щоб дозволити, увімкніть перемикач угорі."]] },
+      programs: { mail: "Пошта", game: "Гра", web: "Браузер", ways: ["VPN «Робота»", "VPN «Ігри»", "Без VPN"], direct: "напряму", short: ["VPN «Робота»", "VPN «Ігри»", "без VPN"],
+        say: (x, way) => way < 2 ? `${x} іде в інтернет через VPN «${way ? "Ігри" : "Робота"}».` : `${x} іде в інтернет напряму, без VPN.`,
+        both: "Обидва VPN увімкнено одночасно, і вони не заважають один одному.", one: "Усі програми працюють разом. Змініть шлях будь-якої вгорі." },
+      lock: { web: "Браузер", vpn: "Сервер VPN", direct: "Напряму", without: "без VPN", site: "Сайт", tunnel: "тунель VPN", guard: "Захист «Без VPN немає інтернету»", cut: "Обірвати VPN", back: "Повернути VPN", on: "захист увімкнено", off: "захист вимкнено", works: "працює", broken: "обірвався", closed: "закрито", sees: "бачить адресу VPN", seesYou: "бачить вашу адресу",
+        works3: ["Запит іде тунелем VPN на його сервер.", "Сервер VPN передає запит сайту. Сайт бачить адресу VPN, а не вашу.", "Відповідь повертається тим самим тунелем."],
+        leak: ["VPN обірвався, тунелю більше немає.", "Комп'ютер мовчки йде іншим шляхом, напряму. Сайт бачить вашу справжню адресу.", "Сторінка відкрилася, тож ви нічого не помітили. Увімкніть захист і порівняйте."],
+        held: ["VPN обірвався, тунелю більше немає.", "Комп'ютер пробує піти напряму, але Netmost це зупиняє.", "Інтернету немає, доки VPN не повернеться. Сайт вашої адреси не побачив."] },
+      pause: { ask: "Котра година:", times: ["Вечір, 20:00", "Ніч, 23:00", "Ранок, 08:00"], phone: "Телефон дитини", console: "Приставка", kids: "група «Діти»", router: "Роутер", stop: "пауза", go: "кінець паузи", yes: "є інтернет", no: "без інтернету",
+        say: [["Увечері всі пристрої виходять в інтернет через роутер.", "У Netmost ви задали розклад: група «Діти» без інтернету з 22:00 до 07:00."],
+          ["О 22:00 Netmost із вашого комп'ютера каже роутеру: пауза для групи «Діти».", "Роутер більше не пускає телефон і приставку в інтернет.", "Ваш комп'ютер працює як завжди."],
+          ["О 07:00 Netmost каже роутеру закінчити паузу.", "Телефон і приставка знову виходять в інтернет."]] },
+      why: { ask: "Що сталося:", cases: ["Ноутбук вимкнено", "Мережу вимкнено", "Усе гаразд"], net: "VPN «Дім»", laptop: "Ноутбук удома", check: "перевірка", yes: "працює", no: "вимкнено",
+        say: [["Netmost перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він не відповідає.", "Причину знайдено: ноутбук вимкнений або не має зв'язку. Увімкніть його."],
+          ["Netmost перевіряє VPN «Дім»: його вимкнено.", "Причину знайдено, далі можна не шукати. Програма запропонує ввімкнути VPN."],
+          ["Netmost перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він відповідає.", "Увесь шлях працює, ноутбук відкривається."]] },
     },
   };
   const t = TEXTS[document.documentElement.lang];
@@ -40,7 +50,7 @@
     box.onchange = () => { told.innerHTML = t.nets[nets.filter((n) => $("input", n).checked).length]; };
     for (const b of $$("li button", net)) b.onclick = () => {
       told.innerHTML = (box.checked ? t.opens : t.closed)(b.textContent, name, kind);
-      if (box.checked && !calm.matches) $(".wire i", net).animate([{ left: 0, opacity: 1 }, { left: "calc(100% - 13px)", opacity: 1 }], { duration: 550, easing: "ease-in-out" });
+      if (box.checked && !calm.matches) $(".wire i", net).animate([{ left: 0, opacity: 1 }, { left: "calc(100% - 14px)", opacity: 1, offset: .45 }, { left: "calc(100% - 14px)", opacity: 1, offset: .55 }, { left: 0, opacity: 1 }], { duration: 1600, easing: "ease-in-out" });
     };
   }
   const agent = navigator.userAgent;
@@ -48,149 +58,206 @@
   const NAMES = { linux: "Linux", windows: "Windows", macos: "macOS", android: "Android" };
   if (mine) Object.assign($("#get"), { textContent: t.install(NAMES[mine]), href: "#" + mine });
 
-  // A drawing: columns of things, lines between them and what travels along.
+  /* A drawing: what stands where, the ways between them and what travels along.
+     Everything runs from left to right, on a narrow screen from top to bottom.
+     A thing is [id, icon, name, note, color]; a frame is a computer with things
+     inside. A way is [from, to, color, look, words]: "pipe" is a VPN or another
+     private network, "thin" an ordinary connection, "cut" a broken one, "idle"
+     one that nothing uses now. */
   function scene(root, columns) {
+    const thing = ([id, pic, name, note = "", color = ""]) => `<div class="node ${color}" data-id="${id}">${icon(pic)}<b>${name}</b><small>${note}</small></div>`;
+    const part = (x) => x.items ? `<div class="frame ${x.across ? "across" : ""}"><b>${icon("laptop")}${x.name}</b><div>${x.items.map(thing).join("")}</div></div>` : thing(x);
     root.className = "scene";
-    root.innerHTML = "<svg aria-hidden='true'></svg>" + columns.map((c) => `<div class="col">${c.map(([id, pic, name, note = "", cls = ""]) =>
-      `<div class="node ${cls}" data-id="${id}"><div class="face">${icon(pic)}</div><span>${name}</span><small>${note}</small></div>`).join("")}</div>`).join("");
+    root.innerHTML = "<svg aria-hidden='true'></svg>" + columns.map((c) => `<div class="col">${c.map(part).join("")}</div>`).join("");
     const svg = $("svg", root), node = (id) => $(`[data-id="${id}"]`, root);
-    let lines = [], turn = 0;
-    const at = (id) => { const a = $(".face", node(id)).getBoundingClientRect(), b = root.getBoundingClientRect(); return [a.x - b.x + a.width / 2 - root.clientLeft, a.y - b.y + a.height / 2 - root.clientTop]; };
+    let ways = [], paths = new Map(), turn = 0, tall;
     const draw = () => {
       if (!root.clientWidth) return;
-      svg.innerHTML = lines.map(([a, b, look, color, bend]) => {
-        const [x, y] = at(a), [X, Y] = at(b), mx = (x + X) / 2, my = (y + Y) / 2 + (bend ? root.clientHeight * bend : 0);
-        const d = bend ? `M${x} ${y}Q${mx} ${my} ${X} ${Y}` : `M${x} ${y}C${mx} ${y} ${mx} ${Y} ${X} ${Y}`;
-        const [cx, cy] = [mx, bend ? (y + Y) / 4 + my / 2 : (y + Y) / 2];
-        return `<path class="line ${look}" style="${color ? `--k:${color}` : ""}" d="${d}"/>` + (look === "on" ? `<path class="flow" d="${d}"/>` : "")
-          + (look === "stop" ? `<circle class="crossback" cx="${cx}" cy="${cy}" r="15"/><path class="cross" d="M${cx - 8} ${cy - 8}l16 16M${cx + 8} ${cy - 8}l-16 16"/>` : "");
+      root.classList.toggle("tall", tall = root.clientWidth < 640);
+      const o = root.getBoundingClientRect(), box = (id) => { const r = node(id).getBoundingClientRect(); return { x: r.x - o.x - root.clientLeft, y: r.y - o.y - root.clientTop, w: r.width, h: r.height }; };
+      paths = new Map();
+      svg.innerHTML = ways.map(([a, b, color, look, words]) => {
+        const p = box(a), q = box(b);
+        const [x, y, X, Y] = tall ? [p.x + p.w / 2, p.y + p.h, q.x + q.w / 2, q.y] : [p.x + p.w, p.y + p.h / 2, q.x, q.y + q.h / 2];
+        const mx = (x + X) / 2, my = (y + Y) / 2, d = tall ? `M${x} ${y}C${x} ${my} ${X} ${my} ${X} ${Y}` : `M${x} ${y}C${mx} ${y} ${mx} ${Y} ${X} ${Y}`;
+        return `<g class="way ${color} ${look}" data-way="${a} ${b}">` + (look === "pipe" ? `<path class="wall" d="${d}"/><path class="hole" d="${d}"/>` : `<path class="thin" d="${d}"/>`)
+          + (look === "cut" ? `<circle cx="${mx}" cy="${my}" r="15"/><path class="cross" d="M${mx - 8} ${my - 8}l16 16M${mx + 8} ${my - 8}l-16 16"/>` : "")
+          + (words && !tall ? `<text class="mid" x="${mx}" y="${my - 20 - Math.abs(Y - y) * .55}">${words}</text>` : "") + "</g>";
       }).join("");
+      for (const g of $$("g", svg)) paths.set(g.dataset.way, $("path", g));
     };
     new ResizeObserver(draw).observe(root);
+    const along = (a, b) => {
+      const there = paths.get(a + " " + b), path = there || paths.get(b + " " + a), all = path.getTotalLength();
+      // It stops short of the things, not to cover their names; between things that
+      // stand close it goes above the way.
+      const edge = Math.min(34, all * .3), up = !tall && all < 50 ? 26 : 0;
+      return Array.from({ length: 13 }, (_, i) => { const { x, y } = path.getPointAtLength(edge + (all - 2 * edge) * (there ? i : 12 - i) / 12); return { x, y: y - up }; });
+    };
     return {
-      lines(l) { lines = l; draw(); },
-      mark(id, look, note) { const n = node(id); n.classList.remove("on", "no"); if (look) n.classList.add(look); if (note !== undefined) $("small", n).textContent = note; },
+      show(l, marks) {
+        ways = l; draw();
+        for (const n of $$(".node", root)) { n.classList.remove("yes", "no", "off"); const small = $("small", n); n.dataset.note ??= small.textContent; small.textContent = n.dataset.note; }
+        this.mark(marks);
+      },
+      mark(marks = {}) { for (const [id, [look, note]] of Object.entries(marks)) { const n = node(id); n.classList.remove("yes", "no", "off"); if (look) n.classList.add(look); if (note !== undefined) $("small", n).textContent = note; } },
       clear() { turn++; $$(".packet", root).forEach((p) => p.remove()); },
       // Resolves to false if something else was started meanwhile.
-      async send(pic, way, stopped) {
+      async send(ids, words, stopped) {
         const mine = turn, p = document.createElement("div");
-        p.className = "packet"; p.innerHTML = icon(pic); root.append(p);
-        for (let i = 1; i < way.length; i++) {
-          const spot = ([x, y]) => ({ transform: `translate(${x}px, ${y}px)` });
-          await p.animate([spot(at(way[i - 1])), spot(at(way[i]))], { duration: calm.matches ? 1 : 800, easing: "ease-in-out", fill: "forwards" }).finished.catch(() => {});
+        p.className = "packet"; p.innerHTML = `<span>${words}</span>`;
+        root.append(p);
+        for (let i = 1; i < ids.length; i++) {
+          await p.animate(along(ids[i - 1], ids[i]).map(({ x, y }) => ({ transform: `translate(${x}px, ${y}px)` })), { duration: calm.matches ? 1 : 1300, easing: "ease-in-out", fill: "forwards" }).finished.catch(() => {});
+          if (mine !== turn) return false;
+          if (i < ids.length - 1) await new Promise((r) => setTimeout(r, calm.matches ? 0 : 350));
           if (mine !== turn) return false;
         }
         if (stopped) p.classList.add("stop");
-        await p.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { duration: stopped ? 900 : 400, fill: "forwards" }).finished.catch(() => {});
+        await new Promise((r) => setTimeout(r, stopped ? 1100 : 500));
         p.remove();
         return mine === turn;
       },
     };
   }
-  const parts = (root, controls, after = "") => { root.innerHTML = `<div class="controls">${controls}</div><div></div><p class="say" aria-live="polite"></p>${after}`; return [root.children[1], $(".say", root)]; };
+
+  /* A task: controls, a drawing and its steps in words. plan() gives the steps for
+     what is chosen: { say, ways, marks, go: [ids], word, stop, then: marks after it }. */
+  function task(root, controls, columns, plan) {
+    root.innerHTML = `<div class="controls">${controls}</div><div></div><ol class="steps"></ol><div class="keys"><button type="button">${t.back}</button><button type="button"></button><button type="button">${t.next}</button></div>`;
+    const s = scene(root.children[1], columns), list = $(".steps", root), [back, pause, next] = $(".keys", root).children;
+    let steps = [], at = 0, playing = !calm.matches, timer;
+    const label = () => { pause.textContent = playing ? t.hold : at === steps.length - 1 ? t.again : t.play; back.disabled = at === 0; next.disabled = at === steps.length - 1; };
+    const go = async (n) => {
+      clearTimeout(timer);
+      s.clear();
+      at = n;
+      const x = steps[n];
+      [...list.children].forEach((li, i) => { li.className = i < n ? "done" : i === n ? "now" : ""; if (i === n) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
+      label();
+      s.show(x.ways, x.marks);
+      if (x.go && !await s.send(x.go, x.word, x.stop)) return;
+      s.mark(x.then);
+      if (at !== n) return;
+      if (n === steps.length - 1) { playing = false; label(); return; }
+      if (playing) timer = setTimeout(() => go(n + 1), x.go ? 1700 : 3200);
+    };
+    const start = () => {
+      steps = plan();
+      list.innerHTML = steps.map((x) => `<li><button type="button">${x.say}</button></li>`).join("");
+      $$("button", list).forEach((b, i) => { b.onclick = () => { playing = false; go(i); }; });
+      playing = !calm.matches;
+      go(0);
+    };
+    back.onclick = () => { playing = false; go(at - 1); };
+    next.onclick = () => { playing = false; go(at + 1); };
+    pause.onclick = () => {
+      if (playing) { playing = false; clearTimeout(timer); label(); return; }
+      playing = true;
+      go(at === steps.length - 1 ? 0 : at);
+    };
+    // The first time it waits until somebody can see it.
+    const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { seen.disconnect(); start(); } }, { threshold: .4 });
+    steps = plan(); s.show(steps[0].ways, steps[0].marks);
+    return { start, first: () => { seen.disconnect(); seen.observe(root.children[1]); } };
+  }
   const only = (list, b) => list.forEach((x) => x.setAttribute("aria-pressed", x === b));
+  // Buttons of which one is chosen.
+  const choice = (root, name, then) => { const all = $$(`[data-choice=${name}]`, root); all.forEach((b, i) => { b.onclick = () => { only(all, b); then(i); }; }); };
+  const buttons = (name, words, chosen) => words.map((w, i) => `<button type="button" data-choice="${name}" aria-pressed="${i === chosen}">${w}</button>`).join("");
+  const turned = (id, words, on) => `<label><input class="switch" type="checkbox" role="switch" id="${id}" autocomplete="off"${on ? " checked" : ""}>${words}</label>`;
+  const APP = (note, id = "app") => [id, "net", t.app, note, "green"];
 
   const TASKS = {
     files(root) {
-      const w = t.files, [box, say] = parts(root, `<button type="button" class="main">${icon("phone")}${w.toPhone}</button><button type="button">${icon("person")}${w.toGuest}</button>`);
-      const s = scene(box, [[["pc", "laptop", t.pc, "", "pc"]], [], [["phone", "phone", w.phone, w.inNet], ["guest", "person", w.guest, w.byLink]]]);
-      const run = async (to) => {
-        s.clear();
-        s.mark("phone", "", w.inNet); s.mark("guest", "", w.byLink);
-        s.lines([["pc", "phone", to === "phone" ? "on" : ""], ["pc", "guest", to === "guest" ? "on" : ""]]);
-        if (!to || !await s.send("photo", ["pc", to])) return;
-        s.mark(to, "on", w.got);
-        say.innerHTML = w.said[to === "phone" ? 1 : 2];
-      };
-      say.innerHTML = w.said[0];
-      $$("button", root).forEach((b, i) => { b.onclick = () => run(i ? "guest" : "phone"); });
-      return () => run("");
+      const w = t.files;
+      let guest = 0;
+      const T = task(root, buttons("to", [icon("phone") + w.toPhone, icon("person") + w.toGuest], 0),
+        [[{ name: t.pc, across: true, items: [["photo", "photo", t.photo], APP()] }], [["phone", "phone", w.phone, w.inNet, "blue"], ["guest", "phone", w.guest, w.noApp]]], () => {
+          const ways = [["photo", "app", "green", "thin"], ["app", "phone", "blue", guest ? "idle" : "pipe", guest ? "" : w.way], ["app", "guest", "", guest ? "thin" : "idle", guest ? w.wifi : ""]];
+          const marks = guest ? { phone: ["off"] } : { guest: ["off"] };
+          return guest ? [{ say: w.other[0], ways, marks, go: ["app", "guest"], word: w.link }, { say: w.other[1], ways, marks, go: ["guest", "app", "photo"], word: t.ask }, { say: w.other[2], ways, marks, go: ["photo", "app", "guest"], word: t.photo, then: { guest: ["yes", w.got] } }]
+            : [{ say: w.own[0], ways, marks, go: ["photo", "app"], word: t.photo }, { say: w.own[1], ways, marks, go: ["app", "phone"], word: t.photo, then: { phone: ["yes", w.got] } }, { say: w.own[2], ways, marks: { ...marks, phone: ["yes", w.got] } }];
+        });
+      choice(root, "to", (i) => { guest = i; T.start(); });
+      return T;
     },
     bridge(root) {
-      const w = t.bridge, things = [["films", "film"], ["photo", "photo"], ["docs", "doc"]];
-      const [box, say] = parts(root, `<span>${w.share}</span>` + things.map(([id], i) => `<label><input class="switch" type="checkbox" role="switch" id="share-${id}" autocomplete="off"${i ? "" : " checked"}>${t[id]}</label>`).join(""));
-      const s = scene(box, [[["friend", "person", w.friend, w.net]], [["pc", "laptop", t.pc, "", "pc"]], things.map(([id, pic]) => [id, pic, t[id]])]);
-      const open = (id) => $("#share-" + id).checked;
-      const show = () => {
-        s.lines([["friend", "pc", things.some(([id]) => open(id)) ? "on" : ""], ...things.map(([id]) => ["pc", id, open(id) ? "on" : "stop"])]);
-        for (const [id] of things) s.mark(id, open(id) ? "on" : "", open(id) ? w.yes : w.no);
-        say.innerHTML = w.said(things.filter(([id]) => open(id)).map(([id]) => t[id]));
-      };
-      const ask = (id, pic) => { s.clear(); show(); s.send(pic, open(id) ? ["friend", "pc", id] : ["friend", "pc"], !open(id)); };
-      for (const [id, pic] of things) $("#share-" + id).onchange = () => ask(id, pic);
-      return () => ask("films", "film");
+      const w = t.bridge, things = [["films", "film"], ["photo", "photo"], ["docs", "doc"]], names = things.map(([id]) => t[id]);
+      let wants = 0;
+      const open = (i) => $("#share-" + things[i][0]).checked;
+      const T = task(root, `<div><span>${w.share}</span>${things.map(([id], i) => turned("share-" + id, names[i], !i)).join("")}</div><div><span>${w.wants}</span>${buttons("wants", names, 0)}</div>`,
+        [[["friend", "pc", w.friend, w.only, "lilac"]], [{ name: t.pc, across: true, items: [["f", "globe", w.friends, "", "lilac"], APP(w.bridge), ["h", "globe", w.home, "", "blue"]] }], things.map(([id, pic], i) => [id, pic, names[i], "", "blue"])], () => {
+          const id = things[wants][0], ok = open(wants), say = w.say(names[wants].toLowerCase(), ok);
+          const ways = [["friend", "f", "lilac", "pipe"], ["f", "app", "green", "thin"], ["app", "h", "green", ok ? "thin" : "idle"], ...things.map(([x], i) => ["h", x, "blue", ok && x === id ? "pipe" : "idle"])];
+          const marks = Object.fromEntries(things.map(([x], i) => [x, [open(i) ? "" : "off", open(i) ? w.yes : w.no]]));
+          return [{ say: say[0], ways, marks, go: ["friend", "f"], word: t.ask },
+            ok ? { say: say[1], ways, marks, go: ["f", "app", "h", id], word: t.ask } : { say: say[1], ways, marks, go: ["f", "app"], word: t.ask, stop: true, then: { app: ["no", w.stopped] } },
+            ok ? { say: say[2], ways, marks, go: [id, "h", "app", "f", "friend"], word: names[wants], then: { friend: ["yes", w.got] } } : { say: say[2], ways, marks: { ...marks, app: ["no", w.stopped], friend: ["no", w.nothing] } }];
+        });
+      const asks = $$("[data-choice=wants]", root);
+      choice(root, "wants", (i) => { wants = i; T.start(); });
+      things.forEach(([id], i) => { $("#share-" + id).onchange = () => { wants = i; only(asks, asks[i]); T.start(); }; });
+      return T;
     },
     programs(root) {
-      const w = t.programs, list = [["mail", "mail", 0], ["game", "game", 1], ["web", "globe", 2]], colors = ["var(--blue)", "var(--amber)", "var(--dim)"];
-      const [box, say] = parts(root, list.map(([id, , way]) => `<label>${w[id]}: <select id="way-${id}" autocomplete="off">${w.short.map((n, i) => `<option value="${i}"${i === way ? " selected" : ""}>${n}</option>`).join("")}</select></label>`).join(""));
-      const s = scene(box, [list.map(([id, pic]) => [id, pic, w[id]]), [], w.ways.map((n, i) => ["w" + i, i < 2 ? "shield" : "globe", n])]);
-      const show = () => {
-        const way = list.map(([id]) => +$("#way-" + id).value);
-        s.lines(list.map(([id], i) => [id, "w" + way[i], "on", colors[way[i]]]));
-        say.innerHTML = w.said(list.filter((_, i) => way[i] < 2).map(([id]) => w[id]), new Set(way.filter((x) => x < 2)).size);
-      };
-      for (const [id, pic] of list) $("#way-" + id).onchange = (e) => { s.clear(); show(); s.send(pic, [id, "w" + e.target.value]); };
-      return show;
+      const w = t.programs, list = [["mail", "mail", 0], ["game", "game", 1], ["web", "globe", 2]], colors = ["amber", "blue", ""];
+      const T = task(root, list.map(([id, , way]) => `<label>${w[id]}: <select id="way-${id}" autocomplete="off">${w.short.map((n, i) => `<option value="${i}"${i === way ? " selected" : ""}>${n}</option>`).join("")}</select></label>`).join(""),
+        [[{ name: t.pc, items: list.map(([id, pic]) => [id, pic, w[id]]) }], [["w0", "shield", w.ways[0], "", "amber"], ["w1", "shield", w.ways[1], "", "blue"], ["w2", "arrow", w.ways[2], w.direct]], [["net", "globe", t.internet]]], () => {
+          const way = list.map(([id]) => +$("#way-" + id).value), used = new Set(way);
+          const ways = [...list.map(([id], i) => [id, "w" + way[i], colors[way[i]], way[i] < 2 ? "pipe" : "thin"]), ...[0, 1, 2].map((i) => ["w" + i, "net", colors[i], used.has(i) ? "thin" : "idle"])];
+          const marks = Object.fromEntries([0, 1, 2].filter((i) => !used.has(i)).map((i) => ["w" + i, ["off"]]));
+          return [...list.map(([id], i) => ({ say: w.say(w[id], way[i]), ways, marks, go: [id, "w" + way[i], "net"], word: w[id] })), { say: used.has(0) && used.has(1) ? w.both : w.one, ways, marks }];
+        });
+      for (const [id] of list) $("#way-" + id).onchange = T.start;
+      return T;
     },
     lock(root) {
       const w = t.lock;
-      const [box, say] = parts(root, `<button type="button" class="main"></button><label><input class="switch" type="checkbox" role="switch" id="guard" autocomplete="off">${w.guard}</label>`);
-      const s = scene(box, [[["pc", "laptop", t.pc, "", "pc"]], [["vpn", "shield", w.vpn]], [["net", "globe", t.internet]]]);
-      const button = $("button", root), guard = $("#guard");
       let on = true;
-      const show = () => {
-        const held = !on && guard.checked;
-        button.textContent = on ? w.cut : w.back;
-        s.lines([["pc", "vpn", on ? "on" : "stop"], ["vpn", "net", on ? "on" : ""], ...on ? [] : [["pc", "net", held ? "stop" : "on", held ? "" : "var(--amber)", .72]]]);
-        s.mark("vpn", on ? "on" : "no", on ? w.works : w.broken);
-        s.mark("net", held ? "no" : on ? "on" : "", held ? w.none : w.open);
-        say.innerHTML = w.said[on ? "on" : held ? "held" : "leak"];
-      };
-      button.onclick = () => { on = !on; show(); };
-      guard.onchange = show;
-      return show;
+      const T = task(root, `<button type="button" class="main">${w.cut}</button>${turned("guard", w.guard)}`,
+        [[{ name: t.pc, across: true, items: [["web", "globe", w.web], APP()] }], [["vpn", "shield", w.vpn, "", "blue"], ["direct", "arrow", w.direct, w.without]], [["site", "doc", w.site]]], () => {
+          const held = !on && $("#guard").checked, say = on ? w.works3 : held ? w.held : w.leak, guard = [$("#guard").checked ? "yes" : "", $("#guard").checked ? w.on : w.off];
+          const ways = [["web", "app", "green", "thin"], ["app", "vpn", "blue", on ? "pipe" : "cut", on ? w.tunnel : ""], ["vpn", "site", "blue", on ? "thin" : "idle"], ["app", "direct", "", on ? "idle" : held ? "cut" : "thin"], ["direct", "site", "", on || held ? "idle" : "thin"]];
+          const marks = { app: guard, vpn: on ? ["", w.works] : ["no", w.broken], direct: held ? ["no", w.closed] : on ? ["off"] : [""] };
+          if (on) return [{ say: say[0], ways, marks, go: ["web", "app", "vpn"], word: t.ask }, { say: say[1], ways, marks, go: ["vpn", "site"], word: t.ask, then: { site: ["yes", w.sees] } }, { say: say[2], ways, marks: { ...marks, site: ["yes", w.sees] }, go: ["site", "vpn", "app", "web"], word: t.answer }];
+          return [{ say: say[0], ways: ways.map((x) => x[1] === "direct" || x[0] === "direct" ? [x[0], x[1], "", "idle"] : x), marks: { ...marks, direct: ["off"] } },
+            held ? { say: say[1], ways, marks, go: ["web", "app"], word: t.ask, stop: true } : { say: say[1], ways, marks, go: ["web", "app", "direct", "site"], word: t.ask, then: { site: ["no", w.seesYou] } },
+            held ? { say: say[2], ways, marks: { ...marks, web: ["off"] } } : { say: say[2], ways, marks: { ...marks, site: ["no", w.seesYou] }, go: ["site", "direct", "app", "web"], word: t.answer }];
+        });
+      const button = $("button.main", root);
+      button.onclick = () => { on = !on; button.textContent = on ? w.cut : w.back; T.start(); };
+      $("#guard").onchange = T.start;
+      return T;
     },
     pause(root) {
       const w = t.pause;
-      const [box, say] = parts(root, `<label class="time"><output></output><input type="range" id="hour" min="18" max="33" step="0.25" value="20" autocomplete="off" aria-label="${w.time}"></label>`);
-      const s = scene(box, [[["phone", "phone", w.phone], ["console", "game", w.console], ["laptop", "laptop", w.laptop]], [["router", "router", w.router]], [["net", "globe", t.internet]]]);
-      const range = $("input", root), out = $("output", root);
-      const show = () => {
-        const v = +range.value, time = `${String(Math.floor(v) % 24).padStart(2, "0")}:${String(v % 1 * 60).padStart(2, "0")}`, off = v >= 22 && v < 31;
-        out.textContent = time;
-        range.setAttribute("aria-valuetext", time);
-        s.lines([...["phone", "console", "laptop"].map((id) => [id, "router", off && id !== "laptop" ? "stop" : "on"]), ["router", "net", "on"]]);
-        for (const id of ["phone", "console", "laptop"]) s.mark(id, off && id !== "laptop" ? "no" : "on", off && id !== "laptop" ? w.no : w.yes);
-        const words = w.said[+off];
-        if (say.innerHTML !== words) say.innerHTML = words;
-      };
-      range.oninput = show;
-      return show;
+      let time = 1;
+      const T = task(root, `<span>${w.ask}</span>${buttons("time", w.times, 1)}`,
+        [[["phone", "phone", w.phone, w.kids], ["console", "game", w.console, w.kids], { name: t.pc, items: [APP()] }], [["router", "router", w.router]], [["net", "globe", t.internet]]], () => {
+          const say = w.say[time], yes = ["yes", w.yes], no = ["no", w.no];
+          const ways = (off) => [["phone", "router", "", off ? "cut" : "thin"], ["console", "router", "", off ? "cut" : "thin"], ["app", "router", "green", "thin"], ["router", "net", "", "thin"]];
+          const marks = (x) => ({ phone: x, console: x });
+          if (time === 0) return [{ say: say[0], ways: ways(), marks: marks(yes), go: ["phone", "router", "net"], word: t.ask }, { say: say[1], ways: ways(), marks: marks(yes) }];
+          if (time === 1) return [{ say: say[0], ways: ways(), marks: marks(yes), go: ["app", "router"], word: w.stop }, { say: say[1], ways: ways(true), marks: marks(no), go: ["phone", "router"], word: t.ask, stop: true }, { say: say[2], ways: ways(true), marks: marks(no), go: ["app", "router", "net"], word: t.ask, then: { app: yes } }];
+          return [{ say: say[0], ways: ways(true), marks: marks(no), go: ["app", "router"], word: w.go }, { say: say[1], ways: ways(), marks: marks(yes), go: ["phone", "router", "net"], word: t.ask }];
+        });
+      choice(root, "time", (i) => { time = i; T.start(); });
+      return T;
     },
     why(root) {
-      const w = t.why, [box, say] = parts(root, `<span>${w.ask}</span>` + w.cases.map((c) => `<button type="button">${c}</button>`).join(""), `<ul class="steps"></ul>`);
-      const s = scene(box, [[["pc", "laptop", t.pc, "", "pc"]], [["net", "net", w.net]], [["laptop", "pc", w.laptop]]]);
-      const steps = $(".steps", root), buttons = $$("button", root);
-      const run = async (n) => {
-        const bad = [2, 0, 9][n], add = (i) => steps.insertAdjacentHTML("beforeend", `<li class="${i === bad ? "no" : ""}"><b>${i === bad ? "✗" : "✓"}</b>${w.steps[i][+(i === bad)]}</li>`);
-        only(buttons, buttons[n]);
-        s.clear(); steps.replaceChildren(); say.innerHTML = "";
-        s.mark("net", ""); s.mark("laptop", "");
-        s.lines([["pc", "net", ""], ["net", "laptop", ""]]);
-        if (!await s.send("search", ["pc", "net"], bad === 0)) return;
-        add(0);
-        s.mark("net", bad === 0 ? "no" : "on");
-        s.lines([["pc", "net", bad === 0 ? "stop" : "on"], ["net", "laptop", ""]]);
-        if (bad !== 0) {
-          if (!await s.send("search", ["net", "laptop"], bad === 2)) return;
-          add(1); add(2);
-          s.mark("laptop", bad === 2 ? "no" : "on");
-          s.lines([["pc", "net", "on"], ["net", "laptop", bad === 2 ? "stop" : "on"]]);
-        }
-        say.innerHTML = w.said[n];
-      };
-      buttons.forEach((b, i) => { b.onclick = () => run(i); });
-      return () => run(0);
+      const w = t.why;
+      let what = 0;
+      const T = task(root, `<span>${w.ask}</span>${buttons("what", w.cases, 0)}`,
+        [[{ name: t.pc, items: [APP()] }], [["vpn", "shield", w.net, "", "blue"]], [["laptop", "laptop", w.laptop, "", "blue"]]], () => {
+          const say = w.say[what], yes = ["yes", w.yes], no = ["no", w.no], ok = what === 2;
+          const ways = (n) => [["app", "vpn", "blue", what === 1 ? n ? "cut" : "idle" : "pipe"], ["vpn", "laptop", "blue", what === 1 ? "idle" : what === 0 && n > 1 ? "cut" : "pipe"]];
+          if (what === 1) return [{ say: say[0], ways: ways(0), marks: { laptop: ["off"] }, go: ["app", "vpn"], word: w.check, stop: true, then: { vpn: no } }, { say: say[1], ways: ways(1), marks: { vpn: no, laptop: ["off"] } }];
+          return [{ say: say[0], ways: ways(0), go: ["app", "vpn"], word: w.check, then: { vpn: yes } }, { say: say[1], ways: ways(1), marks: { vpn: yes }, go: ["vpn", "laptop"], word: w.check, stop: !ok, then: { laptop: ok ? yes : no } },
+            { say: say[2], ways: ways(2), marks: { vpn: yes, laptop: ok ? yes : no } }];
+        });
+      choice(root, "what", (i) => { what = i; T.start(); });
+      return T;
     },
   };
 
@@ -219,7 +286,7 @@
   }
   const tasks = $$(".task"), starts = {};
   const taskTabs = tabs(tasks, (p) => icon(p.dataset.icon) + `<span>${p.dataset.short}</span>`, (p, by) => {
-    (starts[p.id] ||= TASKS[p.id]($(".try", p)))();
+    (starts[p.id] ||= TASKS[p.id]($(".try", p))).first();
     if (by) try { history.replaceState(history.state, "", "#" + p.id); } catch { /* only the address stays */ }
   });
   taskTabs.bar.className = "choose";
