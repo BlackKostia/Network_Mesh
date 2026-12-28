@@ -30,6 +30,7 @@
   <ul class="toc">
     <li><a href="#install">Install the program</a></li>
     <li><a href="#start">Connect your first network</a></li>
+    <li><a href="#kinds">Which VPN is for what</a></li>
     <li><a href="#window">What is in the window</a></li>
     <li><a href="#devices">Open your device</a></li>
     <li><a href="#desktop">Work on another computer</a></li>
@@ -77,6 +78,7 @@
       <img src="../img/manual/add.en.webp" width="1240" height="1264" loading="lazy" alt="The window “Add network” with six choices: a Tailscale account, the address of a Headscale server, a ZeroTier network ID, a NetBird account, WireGuard settings, a settings file">
     </div>
     <h3>What to choose</h3>
+    <p>Are these names new to you? <a href="#kinds">Each VPN in short</a> is described below.</p>
     <table class="facts">
       <tr><th>A Tailscale account</th><td>“A Tailscale account”. Give the network a name, save it and press “Sign in with browser”.</td></tr>
       <tr><th>A .conf or .ovpn file</th><td>“A settings file”. The program finds out whether it is WireGuard or OpenVPN, and asks for a user name and password if they are needed. Then turn on the switch next to the network.</td></tr>
@@ -87,6 +89,25 @@
     </table>
     <p>ZeroTier and NetBird also need their own programs on the computer, and OpenVPN on Linux sometimes needs an addition to the system. WireGuard needs nothing more, and neither does OpenVPN on Windows. APP_NAME checks this itself. If something is missing, press “Download and install”, and after that you go on adding the network. On a Mac, the page of that program opens instead, and WireGuard and OpenVPN networks are added in their own apps and only turned on and off here.</p>
     <p>Your home Wi-Fi and the networks that are already set up in the system appear in the list by themselves.</p>
+  </section>
+
+  <section id="kinds">
+    <h2>Which VPN is for what</h2>
+    <p>All of them encrypt the connection, but they do different things. Some connect your devices with each other, others lead to one server: to work, or to the internet through a VPN service. In APP_NAME they work side by side, so you do not have to choose only one.</p>
+    <h3>They connect your devices with each other</h3>
+    <table class="facts">
+      <tr><th><a href="https://tailscale.com/">Tailscale</a></th><td>Joins your computers and phones into a private network, wherever they are. You sign in with an ordinary account, such as Google, and do not have to set up the router. The easiest choice if you start from nothing. Free for personal use.</td></tr>
+      <tr><th><a href="https://www.zerotier.com/">ZeroTier</a></th><td>Also connects your devices, but by the ID of a network: you or a friend create the network on ZeroTier's site, the others type its ID, and the owner approves each of them. Handy for playing games together that look for players only in the local network. A small network for yourself is free.</td></tr>
+      <tr><th><a href="https://netbird.io/">NetBird</a></th><td>Similar to Tailscale: you sign in with the browser, and the devices find each other. All its code is open, so a company can also run it on a server of its own. There is a free plan.</td></tr>
+      <tr><th><a href="https://headscale.net/">Headscale</a></th><td>A free replacement for Tailscale's server that somebody runs: you, a friend or your company. Everything else works as in Tailscale. Take it if you were given the address of such a server, or know how to run your own.</td></tr>
+    </table>
+    <h3>They lead to a server</h3>
+    <table class="facts">
+      <tr><th><a href="https://www.wireguard.com/">WireGuard</a></th><td>A modern and fast VPN. To connect, you need a .conf file or keys from whoever runs the server. Many VPN services and workplaces give them out, and some home routers can make them. There is no account: whoever has the file gets in, so do not send it to anybody.</td></tr>
+      <tr><th><a href="https://openvpn.net/">OpenVPN</a></th><td>One of the oldest and most widespread VPNs, still common at work and in education. You need an .ovpn file, sometimes also a name with a password or a code from your phone. Usually slower than WireGuard. If you were given both files, start with WireGuard.</td></tr>
+    </table>
+    <h3>What cannot be added yet</h3>
+    <p>IKEv2, Cisco AnyConnect (now Cisco Secure Client) and FortiVPN (FortiClient) cannot be added to APP_NAME yet. Use them through their own program or the settings of the system. On Linux and Mac such a VPN appears in the list of networks if it is set up in the system itself. On Windows it is not shown here yet.</p>
   </section>
 
   <section id="window">

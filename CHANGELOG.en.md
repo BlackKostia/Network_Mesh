@@ -1,5 +1,9 @@
 # Changes
 
+## Next version
+
+- Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
+
 ## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new
