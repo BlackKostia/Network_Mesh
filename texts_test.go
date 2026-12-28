@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"network-mesh/internal/lang"
+	"network-mesh/internal/router"
 )
 
 // These tests hold the languages together: what is added in one has to be
@@ -271,6 +272,30 @@ func TestSite(t *testing.T) {
 				if !strings.Contains(text, `<link rel="alternate" hreflang="`+other+`"`) {
 					t.Errorf("%s does not lead to its version in %s", own, other)
 				}
+			}
+		}
+	}
+}
+
+// Every kind of router that the program can control is in the list for people,
+// and is offered in the window that adds one.
+func TestRouterList(t *testing.T) {
+	window := readText(t, "ui/routers.js")
+	for _, kind := range router.Kinds() {
+		if !strings.Contains(window, `["`+kind+`", "`) {
+			t.Errorf("ui/routers.js does not offer %s", kind)
+		}
+		for _, page := range []string{"site/pages/routers/index.html", "site/pages/uk/routers/index.html"} {
+			if !strings.Contains(readText(t, page), `<tr id="`+kind+`">`) {
+				t.Errorf("%s does not name %s", page, kind)
+			}
+		}
+	}
+	for _, l := range lang.All {
+		// These texts are named by the kind, so TestTexts does not see them.
+		for _, name := range []string{"rt_user_fritzbox", "rt_user_unifi", "rt_user_linksys", "rt_need_mikrotik", "rt_need_openwrt", "rt_need_netgear"} {
+			if !strings.Contains(partOf(t, "ui/i18n.js", l), name+`: "`) {
+				t.Errorf("%s has no text %s", l, name)
 			}
 		}
 	}

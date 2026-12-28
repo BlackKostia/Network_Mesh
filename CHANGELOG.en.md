@@ -8,6 +8,8 @@
 - The timetable of pauses shows the same names of devices as the page "Devices", and "New" no longer hides the state of the internet
 - The button "Test" next to a device no longer disappears once a router is connected. It is in the "⋯" menu too
 - Before a pause the program says that the TL-WR845N and similar routers may let open connections pass, such as Google search, and how to cut them. If the network has IPv6, which these routers do not block, it warns about that too
+- The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
+- “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
 
 ## 0.28.0
 

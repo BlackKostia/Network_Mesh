@@ -35,6 +35,13 @@ html { scroll-padding-top: 20px; }
 .manual details > :last-child { margin-bottom: 22px; }
 .manual details p:first-of-type { margin-top: 0; }
 
+.wide { overflow-x: auto; margin-top: 26px; }
+.wide table { min-width: 720px; width: 100%; border-collapse: collapse; }
+.wide :is(th, td) { text-align: left; vertical-align: top; padding: 14px 24px 14px 0; border-top: 1px solid var(--line); }
+.wide th { width: 40%; font-weight: 650; }
+.wide th small { display: block; margin-top: 4px; font-size: 15px; font-weight: 400; color: var(--dim); }
+.wide thead th { width: auto; border-top: 0; }
+
 @media (max-width: 820px) {
   .manual .facts th { width: auto; }
   .toc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -44,6 +51,13 @@ html { scroll-padding-top: 20px; }
   .manual section { padding-top: 52px; }
 }
 @media (max-width: 560px) {
+  .wide table { min-width: 0; }
+  .wide thead { display: none; }
+  .wide :is(table, tbody, tr, th, td) { display: block; width: auto; }
+  .wide tr { border-top: 1px solid var(--line); padding: 14px 0; }
+  .wide :is(th, td) { border: 0; padding: 0; }
+  .wide th { padding-bottom: 8px; }
+  .wide td::before { content: attr(data-is) ": "; color: var(--dim); }
   .toc, .phones { grid-template-columns: minmax(0, 1fr); }
   .phones img { max-width: 300px; }
 }

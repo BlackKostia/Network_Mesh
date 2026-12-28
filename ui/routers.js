@@ -114,6 +114,8 @@ function removeRouter(r, force) {
   $("dialog").querySelector(".primary").classList.add("danger");
 }
 
+const routersThatWork = () => h("button", { type: "button", className: "link", onclick: () => { $("dialog").close(); go("help", () => { helpTopic = "routers"; helpQuery = ""; }); } }, t("rt_list"));
+
 // routerForm adds a router, or changes how to get in. A device that waits for
 // its pause comes next.
 async function routerForm(r, host, waits) {
@@ -139,7 +141,7 @@ async function routerForm(r, host, waits) {
         h("div", { className: "grow" }, h("strong", {}, rtKind(kind)), h("div", { className: "dim small" }, t("rt_found", found.host), " ", h("button", { type: "button", className: "link", onclick: () => { manual = true; draw(); } }, t("rt_other")))),
         !RT_TESTED.includes(kind) && h("span", { className: "pill warn" }, t("rt_trial")),
         h("input", { type: "hidden", name: "host", value: found.host }), h("input", { type: "hidden", name: "kind", value: kind })),
-      !card && !manual && h("p", { className: "note warn" }, t("rt_unknown")),
+      !card && !manual && h("p", { className: "note warn" }, t("rt_unknown"), " ", routersThatWork()),
       !card && h("div", { className: "two" },
         field(t("rt_kind"), select("kind", kind, [...kind ? [] : [["", t("rt_choose")]], ...RT_KINDS], draw)),
         field(t("rt_host"), text("host", old.host ?? found.host, { required: true, className: "mono", placeholder: "192.168.1.1" }))),
@@ -150,6 +152,7 @@ async function routerForm(r, host, waits) {
       ["mikrotik", "asus", "netgear", "linksys"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
       ["tpcgi", "tprpm"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain_old")),
       !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
+      (card || manual) && h("p", { className: "small" }, routersThatWork()),
     ].filter(Boolean));
   };
   if (!found) {
