@@ -129,3 +129,36 @@ func TestOnlyKept(t *testing.T) {
 		t.Error("the keys have changed", err)
 	}
 }
+
+// Encrypted packets of a VPN for programs must not go into the one that has the
+// whole internet.
+func TestMarkWith(t *testing.T) {
+	only := func(mark uint32) profile {
+		p := wgProfile(0, "0.0.0.0/0", "")
+		p.setOnly(true)
+		p.set("wireguard", "fwmark", mark)
+		return p
+	}
+	all := func(mark uint32) profile {
+		p := wgProfile(0, "0.0.0.0/0", "")
+		p.set("wireguard", "fwmark", mark)
+		return p
+	}
+	for name, c := range map[string]struct {
+		p, other    profile
+		want, wants uint32
+		again       bool
+	}{
+		"for programs beside a whole one": {only(ownMark), all(0), ownMark, ownMark, true},
+		"both are marked":                 {only(ownMark), all(ownMark), ownMark, ownMark, false},
+		"the user has marked the other":   {only(ownMark), all(7), 7, 7, false},
+		"a whole one comes later":         {all(0), only(ownMark), ownMark, ownMark, false},
+		"two for programs":                {only(ownMark), only(ownMark), ownMark, ownMark, false},
+		"alone":                           {all(0), wgProfile(0, "10.9.0.0/24", ""), 0, 0, false},
+	} {
+		_, again := c.p.markWith(map[string]profile{"nm:x": c.other})
+		if c.p.mark() != c.want || c.other.mark() != c.wants || (again != "") != c.again {
+			t.Errorf("%s: %x, %x, again %q", name, c.p.mark(), c.other.mark(), again)
+		}
+	}
+}

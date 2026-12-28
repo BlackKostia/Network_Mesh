@@ -39,4 +39,4 @@ jobs:
       - run: ./real.test.exe '-test.run=^TestRealTogether$' '-test.v' '-test.timeout=8m'
       - name: What the services said
         if: always()
-        run: Get-ChildItem 'C:\Program Files\Network_Mesh\WireGuard' -Recurse | Format-Table Name,Length
+        run: Get-ChildItem 'C:\Program Files\Network_Mesh' -Recurse | Format-Table Name,Length

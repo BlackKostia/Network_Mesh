@@ -1,10 +1,13 @@
 package vpn
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/godbus/dbus/v5"
 
 	"network-mesh/internal/config"
 )
@@ -28,9 +31,26 @@ const (
 	wasEnd
 )
 
+// ownMark is on the encrypted packets of these connections and of the one with
+// the whole internet. NetworkManager sends packets with the mark of the latter
+// past it. Without that, a VPN for programs would run inside the other one, and
+// stop with it.
+const ownMark = 0x4e4d
+
 var bothIP = []string{"ipv4", "ipv6"}
 
 func (p profile) isWireGuard() bool { return get[string](p, "connection", "type") == "wireguard" }
+
+func (p profile) mark() uint32 { return get[uint32](p, "wireguard", "fwmark") }
+
+// setMark changes a mark that the user has not chosen.
+func (p profile) setMark(mark uint32) bool {
+	if now := p.mark(); now == mark || now != 0 && now != ownMark {
+		return false
+	}
+	p.set("wireguard", "fwmark", mark)
+	return true
+}
 
 func (p profile) only() bool {
 	n := get[int32](p, "ipv4", "dns-priority")
@@ -66,6 +86,7 @@ func (p profile) setOnly(on bool) bool {
 			p.set("wireguard", "peer-routes", false)
 			p.set("wireguard", "ip4-auto-default-route", int32(0))
 			p.set("wireguard", "ip6-auto-default-route", int32(0))
+			p.setMark(ownMark)
 		}
 		for _, ip := range bothIP {
 			p.set(ip, "never-default", true)
@@ -158,8 +179,26 @@ func (p profile) besidesOthers(running map[string]profile) (freed bool, err erro
 	return false, nil
 }
 
-// makeRoom does what besidesOthers says for a connection that is to be turned on.
-// If NetworkManager does not answer, turning it on will say so.
+// markWith gives p and the running connections the same mark, if it is about one
+// with the whole internet and others for programs. again is the running one that
+// had to change and has to connect anew.
+func (p profile) markWith(running map[string]profile) (changed bool, again string) {
+	for id, o := range running {
+		switch {
+		case p.only() && o.takesAll():
+			if o.setMark(cmp.Or(o.mark(), ownMark)) {
+				again = id
+			}
+			return p.setMark(o.mark()), again
+		case p.takesAll() && o.only():
+			changed = p.setMark(cmp.Or(o.mark(), ownMark)) || changed
+		}
+	}
+	return changed, ""
+}
+
+// makeRoom does what besidesOthers and markWith say for a connection that is to
+// be turned on. If NetworkManager does not answer, turning it on will say so.
 func makeRoom(uuid string) error {
 	editMu.Lock()
 	defer editMu.Unlock()
@@ -171,25 +210,37 @@ func makeRoom(uuid string) error {
 	if err != nil {
 		return nil
 	}
-	running := map[string]profile{}
+	running, objects := map[string]profile{}, map[string]dbus.BusObject{}
 	for line := range strings.Lines(text) {
 		f := fields(strings.TrimRight(line, "\n"))
 		if len(f) != 2 || f[1] != "wireguard" || f[0] == uuid {
 			continue
 		}
-		if _, other, err := load(f[0]); err == nil {
-			running["nm:"+f[0]] = other
+		if object, other, err := load(f[0]); err == nil {
+			running["nm:"+f[0]], objects["nm:"+f[0]] = other, object
 		}
 	}
 	port := p.port()
 	freed, err := p.besidesOthers(running)
-	if err != nil || !freed {
+	if err != nil {
 		return err
+	}
+	marked, again := p.markWith(running)
+	if again != "" {
+		_, uuid := split(again)
+		if err := errors.Join(store(objects[again], running[again]), restart(uuid)); err != nil {
+			return err
+		}
+	}
+	if !freed && !marked {
+		return nil
 	}
 	if err := store(o, p); err != nil {
 		return err
 	}
-	moved.Store("nm:"+uuid, port)
+	if freed {
+		moved.Store("nm:"+uuid, port)
+	}
 	return nil
 }
 

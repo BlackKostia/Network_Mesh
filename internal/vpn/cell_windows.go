@@ -20,6 +20,7 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/windows/conf"
+	"golang.zx2c4.com/wireguard/windows/ringlogger"
 	"golang.zx2c4.com/wireguard/windows/tunnel/firewall"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
@@ -39,39 +40,46 @@ type clash struct {
 func (c clash) any() bool { return len(c.addrs) > 0 || c.port }
 
 // clashes compares a connection with the adapters that are there and with the
-// other connections of this program that are turned on. When the computer starts
-// they all come at once, so of those the first by name has its real address.
+// other connections. When the computer starts they all come at once, so who gives
+// way is settled beforehand: one for chosen programs gives way to all others, also
+// to those that are off, and else the later one by name.
 func clashes(name string, c *conf.Config) (out clash) {
 	taken := map[netip.Addr]bool{}
 	for a, adapter := range addressesOfAdapters() {
 		taken[a] = !strings.EqualFold(adapter, name)
 	}
 	ports := false
-	eachService("", func(s string) error {
-		other, ours := strings.CutPrefix(s, ownService)
-		if !ours {
-			// WireGuard's own program cannot give way.
-			if other, ours = strings.CutPrefix(s, wgService); !ours {
-				return nil
-			}
-		} else if strings.ToLower(other) >= strings.ToLower(name) {
-			return nil
-		}
-		if strings.EqualFold(other, name) {
-			return nil
-		}
+	beside := func(other string) {
 		text, err := readWireGuard(other)
 		if err != nil {
-			return nil
+			return
 		}
 		o, err := conf.FromWgQuick(text, other)
 		if err != nil {
-			return nil
+			return
 		}
 		for _, a := range o.Interface.Addresses {
 			taken[a.Addr()] = true
 		}
 		ports = ports || o.Interface.ListenPort == c.Interface.ListenPort
+	}
+	names, only := owned()
+	mine := slices.Contains(only, name)
+	for _, other := range names {
+		if strings.EqualFold(other, name) {
+			continue
+		}
+		theirs := slices.Contains(only, other)
+		on, _ := state(ownService + other)
+		if mine && !theirs || on && mine == theirs && strings.ToLower(other) < strings.ToLower(name) {
+			beside(other)
+		}
+	}
+	// WireGuard's own program cannot give way.
+	eachService(wgService, func(s string) error {
+		if other := strings.TrimPrefix(s, wgService); !isOwned(other) {
+			beside(other)
+		}
 		return nil
 	})
 	for _, a := range c.Interface.Addresses {
@@ -232,6 +240,10 @@ type cell struct {
 
 func (s *cell) Execute(_ []string, asked <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.StartPending}
+	if file, err := conf.LogFile(true); err == nil { // where WireGuard's own library writes, too
+		ringlogger.InitGlobalLogger(file, "CELL")
+	}
+	log.SetPrefix("[" + s.name + "] ")
 	end, err := s.start()
 	defer func() {
 		st <- svc.Status{State: svc.StopPending}
@@ -427,10 +439,20 @@ func (s *cell) follow(luid winipcfg.LUID, bind wgconn.Bind) (func(), error) {
 		}
 	}
 	var last [2]uint32
+	// The way is not inside another VPN either: with that one, this one would stop.
+	way := func(server netip.Addr) uint32 {
+		avoid := []uint32{row.InterfaceIndex}
+		for _, n := range netsetup.Whole() {
+			if i, err := net.InterfaceByName(n); err == nil {
+				avoid = append(avoid, uint32(i.Index))
+			}
+		}
+		return netsetup.UsualBut(server, avoid...)
+	}
 	look := func() error {
 		if servers[0].IsValid() {
 			// 0 is no way at all: rather nothing than into this adapter.
-			if i := netsetup.UsualBut(servers[0], row.InterfaceIndex); i != last[0] {
+			if i := way(servers[0]); i != last[0] {
 				if err := b.BindSocketToInterface4(i, i == 0); err != nil {
 					return err
 				}
@@ -438,7 +460,7 @@ func (s *cell) follow(luid winipcfg.LUID, bind wgconn.Bind) (func(), error) {
 			}
 		}
 		if servers[1].IsValid() {
-			if i := netsetup.UsualBut(servers[1], row.InterfaceIndex); i != last[1] {
+			if i := way(servers[1]); i != last[1] {
 				if err := b.BindSocketToInterface6(i, i == 0); err != nil {
 					return err
 				}

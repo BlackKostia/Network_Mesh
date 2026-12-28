@@ -519,10 +519,10 @@ func wireguards(bits int) (out []string) {
 
 // Usual returns the index of the adapter that would lead to an address if the
 // one for programs did not exist, or 0.
-func Usual(dst netip.Addr) uint32 { return UsualBut(dst, 0) }
+func Usual(dst netip.Addr) uint32 { return UsualBut(dst) }
 
-// UsualBut does so as if one more adapter did not exist.
-func UsualBut(dst netip.Addr, but uint32) uint32 {
+// UsualBut does so as if some more adapters did not exist.
+func UsualBut(dst netip.Addr, but ...uint32) uint32 {
 	usual.Lock()
 	defer usual.Unlock()
 	if time.Since(usual.at) > time.Second {
@@ -558,7 +558,7 @@ func UsualBut(dst netip.Addr, but uint32) uint32 {
 		})
 	}
 	for _, r := range usual.routes {
-		if r.index != but && r.dst.Contains(dst) {
+		if !slices.Contains(but, r.index) && r.dst.Contains(dst) {
 			return r.index
 		}
 	}

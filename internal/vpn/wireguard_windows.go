@@ -174,6 +174,13 @@ func installWireGuard(name string) error {
 	if err := FetchDriver(exe, 90*time.Second); err != nil {
 		return err
 	}
+	// Two of them may clash. The driver for that comes while there is internet: a
+	// VPN that is on may have none.
+	if names, _ := owned(); len(names) > 1 {
+		if err := netsetup.FetchWintun(exe, 30*time.Second); err != nil {
+			log.Print(err) // if it is needed, the service tries again
+		}
+	}
 	m, err := mgr.Connect()
 	if err != nil {
 		return err

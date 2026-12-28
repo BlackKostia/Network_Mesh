@@ -31,13 +31,16 @@ for i in 1 2; do n=nmsrv$i
   nmcli device set nmlab$i managed no >/dev/null 2>&1 || true
   ip addr add 198.51.10$i.1/24 dev nmlab$i; ip link set nmlab$i up
   ip -n $n link set lo up; ip -n $n addr add 198.51.10$i.2/24 dev eth0; ip -n $n link set eth0 up; ip -n $n route add default via 198.51.10$i.1
+  ip -n $n addr add 203.0.113.$i/32 dev eth0
   ip -n $n link add wg0 type wireguard
   eval "echo \$KEY$i" > key$i
   ip netns exec $n wg set wg0 listen-port 51820 private-key key$i peer "$PEER" allowed-ips 10.8.0.2/32
   ip -n $n addr add 10.8.0.1/24 dev wg0; ip -n $n addr add 192.0.2.9/32 dev wg0; ip -n $n link set wg0 up
+  ip netns exec $n iptables -A INPUT -i eth0 -d 192.0.2.9 -j DROP
   mkdir w$i; echo "server$i" > w$i/index.html
   (cd w$i && exec setsid ip netns exec $n python3 -m http.server 80) >/dev/null 2>&1 &
 done
+ip route show default | grep -q . || ip route add default via 198.51.102.2 metric 5000
 sleep 1`
 
 // TestRealTogether turns on two WireGuard networks that are the same but for
@@ -118,7 +121,7 @@ func TestRealTogether(t *testing.T) {
 		t.Run(strings.ReplaceAll(address, "/", "-"), func(t *testing.T) {
 			a := add("nmsame1", "198.51.101.2", one.Public().Raw32(), address, 51999)
 			defer vpn.Remove(a)
-			b := add("nmsame2", "198.51.102.2", two.Public().Raw32(), address, 51999)
+			b := add("nmsame2", "203.0.113.2", two.Public().Raw32(), address, 51999)
 			defer vpn.Remove(b)
 			must := func(err error) {
 				t.Helper()
@@ -143,6 +146,13 @@ func TestRealTogether(t *testing.T) {
 				}
 			}
 			all("server1")
+			// The way to the second server is not inside the first VPN.
+			shell("sudo ip link set nmlab1 down")
+			expect("a program while the whole VPN is dead", "nmsame2", internet, "server2")
+			if got := ask("", internet); got != "nothing" {
+				t.Errorf("the rest while its VPN is dead: %s", got)
+			}
+			shell("sudo ip link set nmlab1 up")
 			must(vpn.SetOnly("", a, true))
 			for i, dev := range []string{"nmsame1", "nmsame2"} {
 				expect("both for programs: "+dev, dev, internet, fmt.Sprintf("server%d", i+1))

@@ -50,6 +50,7 @@ func TestRealTogether(t *testing.T) {
 	names := []string{"nm-a", "nm-b"}
 	t.Cleanup(func() {
 		if t.Failed() {
+			t.Log(shell(`$b = [IO.File]::Open('C:\\Program Files\\Network_Mesh\\WireGuard\\log.bin','Open','Read','ReadWrite'); $r = New-Object IO.StreamReader $b; ($r.ReadToEnd() -replace '[^\x20-\x7e]+', "` + "`n" + `") -split "` + "`n" + `" | Where-Object { $_.Length -gt 12 } | Select-Object -Last 60`))
 			t.Log(shell("Get-NetIPAddress | Format-Table InterfaceAlias,IPAddress,PrefixLength,AddressState | Out-String -Width 200; route print -4; Get-Service *Mesh* | Format-Table | Out-String; Get-WinEvent -LogName System -MaxEvents 15 | Format-List TimeCreated,ProviderName,Message | Out-String"))
 		}
 		for _, n := range names {
