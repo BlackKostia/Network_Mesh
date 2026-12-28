@@ -226,6 +226,7 @@ func TestRealLock(t *testing.T) {
 	// Without the driver, no WireGuard network could be added later.
 	driver := filepath.Join(filepath.Dir(exe), "wireguard.dll")
 	if onWindows {
+		do("Stop-Service NetworkMeshDriver -ErrorAction SilentlyContinue", "") // it uses the file
 		if err := os.Remove(driver); err != nil && !os.IsNotExist(err) {
 			t.Error(err)
 		}
