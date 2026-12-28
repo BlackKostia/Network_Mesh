@@ -100,7 +100,7 @@ func serveTray(conn *dbus.Conn, dir string) error {
 func trayPicture(dir, look string) (string, []trayPixels, error) {
 	b := pngLook(trayIcon, look, false)
 	pixels, err := trayPixelsOf(b)
-	if err != nil || !strings.Contains(os.Getenv("XDG_CURRENT_DESKTOP"), "Cinnamon") {
+	if err != nil || !onCinnamon() {
 		return "", pixels, err
 	}
 	file := filepath.Join(dir, "tray-"+look+".png")
@@ -112,6 +112,8 @@ func trayPicture(dir, look string) (string, []trayPixels, error) {
 	}
 	return file, pixels, nil
 }
+
+func onCinnamon() bool { return strings.Contains(os.Getenv("XDG_CURRENT_DESKTOP"), "Cinnamon") }
 
 // trayPixelsOf gives the colors as they are, not multiplied by the alpha.
 func trayPixelsOf(b []byte) ([]trayPixels, error) {
@@ -162,7 +164,7 @@ const trayWatcher = "org.kde.StatusNotifierWatcher"
 // only once at the start and when the panel appears, and misses a panel that
 // appears in between, as after logging in.
 func keepTray(dir string) {
-	served := false
+	served, beat := false, 0
 	for wait := time.Second; ; wait = 5 * time.Second {
 		time.Sleep(wait)
 		conn, err := dbus.SessionBus()
@@ -176,6 +178,11 @@ func keepTray(dir string) {
 			continue
 		}
 		if trayListed(items, conn.Names()[0], os.Getpid()) {
+			// If our answer once came too late, Cinnamon stays without the
+			// picture until something changes. This makes it ask again.
+			if beat++; served && beat%6 == 0 && onCinnamon() {
+				conn.Emit(trayPath, trayFace+".NewIcon")
+			}
 			if !served {
 				served = true
 				if err := serveTray(conn, dir); err != nil {
