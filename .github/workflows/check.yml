@@ -320,7 +320,7 @@ jobs:
           if (netsh wfp show filters file=- | Select-String 'Network_Mesh protection') { throw 'filters are left' }
           if (-not (Test-Path 'C:\Program Files\Network_Mesh\WireGuard\nm-last.conf.dpapi')) { throw 'the network is lost' }
           if (ipconfig | Select-String '10.75.0.1') { throw 'the adapter is left' }
-          $left = @(Get-Service TailscaleMany,NetworkMeshNet,NetworkMeshQuiet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshOpenVPN*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
+          $left = @(Get-Service TailscaleMany,NetworkMeshDriver,NetworkMeshNet,NetworkMeshQuiet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshOpenVPN*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)
           $left
           if ($left.Count -or (Test-Path $env:NM_REAL_EXE) -or (Test-Path 'C:\Program Files\Network_Mesh\update')) { exit 1 }
       - name: Nobody had to free the internet

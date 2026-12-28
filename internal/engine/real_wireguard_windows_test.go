@@ -231,6 +231,10 @@ func TestRealOwnWireGuard(t *testing.T) {
 	if v := find(); v.On || v.Auto == "yes" {
 		t.Errorf("off: %+v", v)
 	}
+	driverStays(t, "after the only tunnel was turned off")
+	if n := vpn.Find(nil).VPNs; slices.ContainsFunc(n, func(v vpn.VPN) bool { return strings.Contains(v.Name, "driver") }) {
+		t.Errorf("the driver's adapter is among the networks: %+v", n)
+	}
 	// The address of a tunnel that has just ended may still be there.
 	loopback, err := winipcfg.LUIDFromIndex(1)
 	if err != nil {
@@ -262,6 +266,18 @@ func TestRealOwnWireGuard(t *testing.T) {
 			return errors.New("the adapter is there")
 		}
 		if out := shell("Get-Service 'NetworkMeshWireGuard*' | Format-Table Name,Status; Get-ChildItem '" + dir + "' -Filter 'nm-own*'"); out != "" {
+			return errors.New(out)
+		}
+		return nil
+	})
+}
+
+// driverStays makes sure that Windows has not unloaded the driver, see
+// hold_windows.go.
+func driverStays(t *testing.T, when string) {
+	t.Helper()
+	eventually(t, "the driver "+when, func() error {
+		if out := shell("(Get-Service NetworkMeshDriver).Status; (Get-CimInstance Win32_SystemDriver -Filter \"Name='WireGuard'\").State; (Get-NetAdapter -IncludeHidden 'Network_Mesh driver').Status"); strings.Join(strings.Fields(out), " ") != "Running Running Disconnected" {
 			return errors.New(out)
 		}
 		return nil
@@ -318,6 +334,7 @@ func TestRealWireGuardService(t *testing.T) {
 		if v, there := find(); !there || v.On != on {
 			t.Errorf("turned to %v: %+v %v", on, v, there)
 		}
+		driverStays(t, fmt.Sprintf("of the official program, turned to %v", on))
 	}
 	expect(t, "on again", "wireguard hi", osDial("tcp", "10.67.0.2:80"))
 	refused := func(word string) {
