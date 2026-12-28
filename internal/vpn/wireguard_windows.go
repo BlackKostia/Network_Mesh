@@ -45,6 +45,7 @@ const (
 	noServer = "the name of the server was not found"
 	taken    = "there is a network with this name already"
 
+	fell      = "the other VPN did not turn on again"
 	bothWhole = "another WireGuard network has the whole internet"
 	portTaken = "another program uses the port of this network"
 )
@@ -59,6 +60,10 @@ func coded(err error) error {
 		return &config.Error{Code: "vpn_engine"}
 	case strings.Contains(err.Error(), noServer):
 		return &config.Error{Code: "vpn_no_server"}
+	case strings.Contains(err.Error(), fell):
+		_, name, _ := strings.Cut(err.Error(), fell+": ")
+		name, _, _ = strings.Cut(name, ":")
+		return &config.Error{Code: "vpn_fell", Detail: name}
 	case strings.Contains(err.Error(), bothWhole):
 		_, name, _ := strings.Cut(err.Error(), bothWhole+": ")
 		return &config.Error{Code: "vpn_both", Detail: "wg:" + name}
@@ -392,12 +397,21 @@ func RunTunnel(name string) error {
 	}
 	conf.PresetRootDirectory(ownDir())
 	removeLeftovers(name)
+	opened := slices.Contains(registered(openedValue), name)
 	// If the settings cannot be read, the library says so.
 	if text, err := readWireGuard(name); err == nil {
 		if c, err := conf.FromWgQuick(text, name); err == nil {
 			c.DeduplicateNetworkEntries()
 			if takesAll(c) && otherWhole(name) != "" {
 				return svc.Run(ownService+name, refusal(exitBoth))
+			}
+			if opened {
+				// Rather no VPN than one with a hole that nobody knows of.
+				s, err := newScreen(!hasV6(c), false)
+				if err != nil {
+					return svc.Run(ownService+name, refusal(services.ErrorFirewall))
+				}
+				go s.keep()
 			}
 			if s := clashes(name, c); s.any() {
 				return svc.Run(ownService+name, &cell{name, c, s})
@@ -459,7 +473,7 @@ func resumeTunnels() error {
 }
 
 func clearTunnels() error {
-	return errors.Join(pauseTunnels(), eachService(ownService, deleteService), deleteService(holdService))
+	return errors.Join(pauseTunnels(), closeAll(), eachService(ownService, deleteService), deleteService(holdService))
 }
 
 // The rest needs the system's own account, for which the files are encrypted.

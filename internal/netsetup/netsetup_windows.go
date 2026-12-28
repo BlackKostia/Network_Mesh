@@ -340,7 +340,9 @@ func fetchDriver(path, url, sum, member string, wait time.Duration) error {
 	if b, err = io.ReadAll(f); err != nil {
 		return err
 	}
-	next := path + ".new" // or a power cut could leave half of it for good
+	// Or a power cut could leave half of it for good. Several services may do this
+	// at once, each with a file of its own.
+	next := fmt.Sprintf("%s.new%d", path, os.Getpid())
 	if err := os.WriteFile(next, b, 0o644); err != nil {
 		return err
 	}

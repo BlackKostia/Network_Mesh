@@ -144,6 +144,51 @@ func TestRealTogether(t *testing.T) {
 	way("nm-b")
 	both("b for programs", "nm-a")
 
+	// "No internet without a VPN" knows the one in the cell by its adapter.
+	t.Log(strings.TrimSpace(shell("(Get-NetAdapter -Name nm-*).InterfaceDescription -join ', '")))
+	lock := func(ids ...string) {
+		t.Helper()
+		args := []string{"helper", "lock", "set"}
+		for _, id := range ids {
+			args = append(args, id, "")
+		}
+		if out, err := exec.Command(exe, args...).CombinedOutput(); err != nil {
+			t.Errorf("lock %v: %v %s", ids, err, out)
+		}
+	}
+	lock("wg:nm-a", "wg:nm-b")
+	both("with the lock", "nm-a")
+	shell("Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshWireGuard$nm-b'\" | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }")
+	if got, err := through("nm-b", "1.1.1.1:80")(); err == nil {
+		t.Errorf("the cell is dead: %q", got)
+	}
+	expect("the cell is dead, the other one", "nm-a", osDial("tcp", "1.1.1.1:80"))
+	shell("Start-Service 'NetworkMeshWireGuard$nm-b'")
+	way("nm-b")
+	expect("the cell again", "nm-b", through("nm-b", "1.1.1.1:80"))
+	lock("wg:nm-a")
+	time.Sleep(3 * time.Second)
+	if got, err := through("nm-b", "1.1.1.1:80")(); err == nil {
+		t.Errorf("a VPN that the lock does not know: %q", got)
+	}
+	expect("the one that it knows", "nm-a", osDial("tcp", "1.1.1.1:80"))
+	lock()
+
+	// The one with the whole internet cannot close the other ways itself now.
+	if out := shell("(Get-NetRoute -InterfaceAlias nm-a -AddressFamily IPv4).DestinationPrefix"); !strings.Contains(out, "128.0.0.0/1") {
+		t.Errorf("a is not open: %s", out)
+	}
+	usual := strings.TrimSpace(shell("(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).InterfaceAlias"))
+	past := func(addr string) error {
+		_, err := through(usual, addr)()
+		return err
+	}
+	for _, addr := range []string{"8.8.8.8:53", "[2001:4860:4860::8888]:443"} {
+		if err := past(addr); err == nil || !strings.Contains(err.Error(), "forbidden") && !strings.HasPrefix(addr, "[") {
+			t.Errorf("past the VPN to %s through %q: %v", addr, usual, err)
+		}
+	}
+
 	servers["nm-a"].Down()
 	expect("a is dead", "nm-b", through("nm-b", "1.1.1.1:80"))
 	if got, err := osDial("tcp", "1.1.1.1:80")(); err == nil {

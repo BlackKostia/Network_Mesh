@@ -131,6 +131,12 @@ func SetOnly(_, id string, on bool) error {
 	if !after.setOnly(on) {
 		return nil
 	}
+	if !on && after.isWireGuard() {
+		after.setMark(0)
+		if running, _, err := runningBeside(uuid); err == nil {
+			after.markWith(running) // it changes only this one, since the others are for programs
+		}
+	}
 	if err := store(o, after); err != nil {
 		return err
 	}
@@ -200,18 +206,11 @@ func (p profile) markWith(running map[string]profile) (changed bool, again strin
 	return changed, ""
 }
 
-// makeRoom does what besidesOthers and markWith say for a connection that is to
-// be turned on. If NetworkManager does not answer, turning it on will say so.
-func makeRoom(uuid string) error {
-	editMu.Lock()
-	defer editMu.Unlock()
-	o, p, err := load(uuid)
-	if err != nil || !p.isWireGuard() {
-		return nil
-	}
+// runningBeside reads the WireGuard connections that are on, but not this one.
+func runningBeside(uuid string) (map[string]profile, map[string]dbus.BusObject, error) {
 	text, err := system("nmcli", "-t", "-f", "UUID,TYPE", "connection", "show", "--active")
 	if err != nil {
-		return nil
+		return nil, nil, err
 	}
 	running, objects := map[string]profile{}, map[string]dbus.BusObject{}
 	for line := range strings.Lines(text) {
@@ -223,6 +222,22 @@ func makeRoom(uuid string) error {
 			running["nm:"+f[0]], objects["nm:"+f[0]] = other, object
 		}
 	}
+	return running, objects, nil
+}
+
+// makeRoom does what besidesOthers and markWith say for a connection that is to
+// be turned on. If NetworkManager does not answer, turning it on will say so.
+func makeRoom(uuid string) error {
+	editMu.Lock()
+	defer editMu.Unlock()
+	o, p, err := load(uuid)
+	if err != nil || !p.isWireGuard() {
+		return nil
+	}
+	running, objects, err := runningBeside(uuid)
+	if err != nil {
+		return nil
+	}
 	port := p.port()
 	freed, err := p.besidesOthers(running)
 	if err != nil {
@@ -233,9 +248,16 @@ func makeRoom(uuid string) error {
 	}
 	marked, again := p.markWith(running)
 	if again != "" {
-		_, uuid := split(again)
-		if err := errors.Join(store(objects[again], running[again]), restart(uuid)); err != nil {
+		if err := store(objects[again], running[again]); err != nil {
 			return err
+		}
+		// Without a pause, if NetworkManager can: during one, everything would go
+		// past the VPN.
+		if _, err := system("nmcli", "device", "reapply", get[string](running[again], "connection", "interface-name")); err != nil {
+			_, uuid := split(again)
+			if err := restart(uuid); err != nil {
+				return &config.Error{Code: "vpn_fell", Detail: get[string](running[again], "connection", "id")}
+			}
 		}
 	}
 	if !freed && !marked {

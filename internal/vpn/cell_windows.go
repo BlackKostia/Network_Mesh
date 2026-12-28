@@ -20,6 +20,7 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/windows/conf"
+	"golang.zx2c4.com/wireguard/windows/elevate"
 	"golang.zx2c4.com/wireguard/windows/ringlogger"
 	"golang.zx2c4.com/wireguard/windows/tunnel/firewall"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
@@ -161,6 +162,13 @@ func takesAll(c *conf.Config) bool {
 	return false
 }
 
+// hasV6 reports whether a connection also takes the whole internet of IPv6.
+func hasV6(c *conf.Config) bool {
+	return slices.ContainsFunc(c.Peers, func(p conf.Peer) bool {
+		return slices.ContainsFunc(p.AllowedIPs, func(a netip.Prefix) bool { return a.Addr().Is6() && a.Bits() <= 1 })
+	})
+}
+
 // otherWhole returns a running WireGuard network that has the whole internet.
 func otherWhole(name string) string {
 	for _, n := range netsetup.Whole() {
@@ -175,7 +183,7 @@ func otherWhole(name string) string {
 // that has the whole internet must not close the others' ways then, and may do
 // so again when they are gone.
 func arrange(name string) error {
-	if isOnly(name) {
+	if isOnly(name) || !isOwned(name) {
 		return nil
 	}
 	opened := slices.Contains(registered(openedValue), name)
@@ -215,9 +223,30 @@ func makeWay(name string) (err error) {
 		return nil
 	}
 	for _, other := range netsetup.Greedy() {
-		if !strings.EqualFold(other, name) && nameRE.MatchString(other) && wireguardFile(other) != "" {
-			err = errors.Join(err, restartWireGuard(other))
+		// One of WireGuard's own program could not have a screen, so it stays closed,
+		// and the window says that the programs have no connection.
+		if !strings.EqualFold(other, name) && nameRE.MatchString(other) && isOwned(other) {
+			err = errors.Join(err, again(other))
 		}
+	}
+	return err
+}
+
+// closeAgain gives the networks that arrange has opened their own protection
+// back, once no other needs a way beside them.
+func closeAgain() (err error) {
+	for _, name := range registered(openedValue) {
+		if _, on := state(serviceOf(name)); on && isOwned(name) && !besideOnly(name) {
+			err = errors.Join(err, again(name))
+		}
+	}
+	return err
+}
+
+// closeAll does so for the end of this program.
+func closeAll() (err error) {
+	for _, name := range registered(openedValue) {
+		err = errors.Join(err, asSystem(name, "unshare"), register(openedValue, name, false))
 	}
 	return err
 }
@@ -333,6 +362,10 @@ func (s *cell) start() (func(), error) {
 		return end, err
 	}
 	undo = append(undo, firewall.DisableFirewall)
+	// From here on, packets from outside are read.
+	if err := elevate.DropAllPrivileges(true); err != nil {
+		return end, err
+	}
 	if err := dev.Up(); err != nil {
 		return end, err
 	}
@@ -428,44 +461,47 @@ func (s *cell) follow(luid winipcfg.LUID, bind wgconn.Bind) (func(), error) {
 	if err != nil {
 		return func() {}, err
 	}
-	var servers [2]netip.Addr // for IPv4 and IPv6
+	var servers [2][]netip.Addr // for IPv4 and IPv6
 	for i := range s.conf.Peers {
 		if a, err := netip.ParseAddr(s.conf.Peers[i].Endpoint.Host); err == nil {
-			if a.Is4() && !servers[0].IsValid() {
-				servers[0] = a
-			} else if a.Is6() && !servers[1].IsValid() {
-				servers[1] = a
+			if a.Is4() {
+				servers[0] = append(servers[0], a)
+			} else {
+				servers[1] = append(servers[1], a)
 			}
 		}
 	}
-	var last [2]uint32
+	last := [2]uint32{^uint32(0), ^uint32(0)}
 	// The way is not inside another VPN either: with that one, this one would stop.
-	way := func(server netip.Addr) uint32 {
+	way := func(servers []netip.Addr) (index uint32, closed bool) {
 		avoid := []uint32{row.InterfaceIndex}
 		for _, n := range netsetup.Whole() {
 			if i, err := net.InterfaceByName(n); err == nil {
 				avoid = append(avoid, uint32(i.Index))
 			}
 		}
-		return netsetup.UsualBut(server, avoid...)
+		index = netsetup.UsualBut(servers[0], avoid...)
+		// Servers on different ways: a cell without routes may leave it to Windows,
+		// since nothing leads back into it.
+		if s.conf.Interface.TableOff && slices.ContainsFunc(servers, func(x netip.Addr) bool { return netsetup.UsualBut(x, avoid...) != index }) {
+			return 0, false
+		}
+		return index, index == 0
 	}
 	look := func() error {
-		if servers[0].IsValid() {
-			// 0 is no way at all: rather nothing than into this adapter.
-			if i := way(servers[0]); i != last[0] {
-				if err := b.BindSocketToInterface4(i, i == 0); err != nil {
-					return err
-				}
-				last[0] = i
+		for f, bind := range []func(uint32, bool) error{b.BindSocketToInterface4, b.BindSocketToInterface6} {
+			if len(servers[f]) == 0 {
+				continue
 			}
-		}
-		if servers[1].IsValid() {
-			if i := way(servers[1]); i != last[1] {
-				if err := b.BindSocketToInterface6(i, i == 0); err != nil {
-					return err
-				}
-				last[1] = i
+			// Without any way, rather nothing than into this adapter.
+			i, closed := way(servers[f])
+			if i == last[f] {
+				continue
 			}
+			if err := bind(i, closed); err != nil {
+				return err
+			}
+			last[f] = i
 		}
 		return nil
 	}

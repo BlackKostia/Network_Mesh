@@ -444,7 +444,7 @@ func Helper(args []string, out io.Writer) error {
 		return netbird.Down()
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
-			return stopWireGuard(name)
+			return errors.Join(stopWireGuard(name), closeAgain())
 		}
 		return startWireGuard(name)
 	}
@@ -715,7 +715,7 @@ func removeWireGuard(name, dir string) error {
 			return err
 		}
 	}
-	return nil
+	return closeAgain()
 }
 
 // Import takes a file of WireGuard or OpenVPN.

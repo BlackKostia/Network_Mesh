@@ -65,7 +65,9 @@ async function togetherForm(vpns, next) {
     part(t("tg_programs"), [t("tg_programs_t"), host.os !== "windows" && " " + t("tg_programs_run")], rows),
     whole.length > 0 && part(t("tg_rest"), t("tg_rest_t"), h("div", { className: "netcards", role: "radiogroup", "aria-label": t("tg_rest") },
       card("", t("tg_usual"), t("tg_usual_t")), whole.map((x) => card(x.id, x.name, t("tg_all_t"))))),
-    others.map(({ c, lost, input }) => part(t("tg_same", c.net), t("tg_same_t", claimName(c.a)), input && field(t("tg_other", lost.name), input, t("tg_other_h")))));
+    others.map(({ c, lost, input }) => part(t("tg_same", c.net), t("tg_same_t", claimName(c.a)), input && field(t("tg_other", lost.name), input, t("tg_other_h")))),
+    h("div", { className: "note" }, h("p", { className: "small" }, t("tg_note")), whole.length > 1 && h("p", { className: "small" }, t("tg_note_move")),
+      host.os === "windows" && whole.length > 1 && h("p", { className: "small" }, t("tg_note_win"))));
   // step shows the list of programs instead of the form, and back.
   const step = (choosing) => {
     body.hidden = choosing;
