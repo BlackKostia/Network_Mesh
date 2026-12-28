@@ -38,6 +38,13 @@ if ($mode -eq 'watch') {
 }
 # After a start of Windows.
 if (-not (Test-Path C:\nm\trace.log)) { exit }
+"$([DateTime]::UtcNow.ToString('HH:mm:ss.fff')) Windows has started" | Add-Content C:\nm\watch.log
+# The networks of the test start with Windows and take the whole internet.
+Start-Process 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
+foreach ($i in 1..3) {
+  Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*' -ErrorAction SilentlyContinue | ForEach-Object { sc.exe config $_.Name start= disabled | Out-Null; Stop-Service -Force -NoWait $_.Name }
+  Start-Sleep 5
+}
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 1001, 6008, 1074, 6005, 161 } -MaxEvents 15 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Id, ProviderName, Message -Wrap | Out-String -Width 220
 $dumps = @(Get-Item C:\Windows\Minidump\*.dmp, C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue)
 $text = "started again at $([DateTime]::UtcNow.ToString('HH:mm:ss'))`n--- trace`n$(Tail 90)`n--- watch`n$((Get-Content C:\nm\watch.log -Tail 45) -join "`n")`n--- events`n$ev`n--- dumps`n$($dumps | Format-Table FullName, Length, LastWriteTime | Out-String)`n--- freed`n$(Get-Content C:\freed.log -Raw -ErrorAction SilentlyContinue)`n--- filters of ours`n$((Select-String -Path C:\nm\filters.xml -Pattern 'Network_Mesh|WireGuard' -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.Line.Trim() }) -join "`n")`n--- state while off`n$(Get-Content C:\nm\state1.txt -Raw -ErrorAction SilentlyContinue)"
