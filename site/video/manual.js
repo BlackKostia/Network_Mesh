@@ -18,7 +18,7 @@ const ICONS = {
   telegram: ["#2481a8", "M5 6h14v9h-8l-4 4v-4H5z"],
   tv: ["#3b4a63", "M4 6h16v10H4zM9 20h6"],
 };
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 
 function home({ state, vpns, systemNets, device }) { // runs in the page
   const [mine, other] = state.profiles;
