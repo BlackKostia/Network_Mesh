@@ -233,7 +233,7 @@ const MANUAL = {
         ["Під'єднайте комп'ютер до мережі цього роутера.", "Відкрийте **Пристрої** й натисніть **Додати роутер**. Програма сама спробує впізнати марку. Якщо не впізнає, виберіть її зі списку.", "Введіть пароль, з яким ви відкриваєте сторінку налаштувань роутера. Це не пароль Wi-Fi. Часто він є на наклейці знизу роутера.", "Натисніть **Під'єднати**. Програма прочитає список пристроїв."],
         "**Вимкнути інтернет зараз**",
         ["У **Пристроях** виберіть угорі мережу цього роутера або натисніть **Паузи** біля нього.", "Біля потрібного пристрою натисніть **Пауза…**", "Виберіть 1, 2 чи 3 години, до ранку, свій час або **Поки не ввімкну**, і підтвердьте.", "Щоб повернути інтернет раніше, натисніть **Увімкнути** біля пристрою. Якщо саме діє розклад, інтернет буде до кінця цієї ночі, а завтра розклад спрацює знову."],
-        "Те саме є в меню **⋯** або «Відкрити доступ» біля пристрою: **Вимкнути інтернет…**. Якщо роутер ще не додано, програма спершу запропонує його додати.",
+        "Те саме є в меню **⋯** або «Дії» біля пристрою: **Вимкнути інтернет…**. Якщо роутер ще не додано, програма спершу запропонує його додати.",
         "Щоб надовго заблокувати чужий або зайвий пристрій, виберіть **Поки не ввімкну**. Якщо це хтось чужий у вашій Wi-Fi, ще змініть її пароль на сторінці роутера.",
         "**Вимикати щоночі**",
         ["Біля роутера натисніть **Розклад**.", "Увімкніть **Вимикати інтернет за розкладом** і вкажіть час, наприклад з 22:00 до 07:00.", "Виберіть дні, коли пауза починається. Ніч із п'ятниці на суботу належить до п'ятниці.", "Позначте пристрої дітей. Вони стануть групою «Діти», і паузу можна буде робити для всіх разом."],
@@ -419,7 +419,7 @@ const MANUAL = {
       ["networks", "Додати, змінити або вимкнути мережу", "Одна сторінка для всіх мереж", [
         "Сторінка **Мережі** показує всі мережі разом, згруповані за типом. Користуватися всіма можна однаково.",
         ["Натисніть **Додати** й виберіть, що вам дали: обліковий запис, адресу сервера, код мережі, параметри чи файл.", "Перемикач біля назви вмикає і вимикає мережу.", "Натисніть на мережу. Праворуч буде її стан, адреса, швидкість, пристрої та все, що ходить через неї.", "**Змінити** відкриває параметри, **Журнал** показує, що відбувалося під час підключення."],
-        "Кнопка **Відкрити доступ** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
+        "Кнопка **Дії** біля пристрою чи підмережі відразу створює міст, сайт, порт або запрошення саме для них.",
         { tip: "Після зміни параметрів увімкненого WireGuard чи OpenVPN натисніть **Залишити нові**. Якщо за хвилину цього не зробити, повернуться попередні, тож помилка не відріже вас від мережі." },
         { names: [
           ["Tailscale, встановлений окремо", "Якщо на комп'ютері працює й офіційна програма Tailscale, її мережа теж є у списку разом із пристроями й позначкою **Системна**. Перемикач вмикає й вимикає її для всього комп'ютера, а обліковий запис і налаштування лишаються в програмі Tailscale."],
@@ -772,7 +772,7 @@ const MANUAL = {
         ["Connect the computer to the network of this router.", "Open **Devices** and press **Add a router**. The program tries to recognise the make. If it can't, choose it from the list.", "Enter the password with which you open the settings page of the router. It is not the Wi-Fi password. Often it is on the label under the router.", "Press **Connect**. The program reads the list of devices."],
         "**Turn off the internet now**",
         ["In **Devices**, choose the network of this router at the top, or press **Pauses** next to it.", "Press **Pause…** next to the device.", "Choose 1, 2 or 3 hours, until morning, another time or **Until I enable it**, and confirm.", "To give the internet back earlier, press **Enable** next to the device. If the timetable is in force, the internet stays on for the rest of that night, and the timetable works again the next day."],
-        "The menu **⋯** or “Open access” next to a device has the same: **Turn off the internet…**. If the router has not been added yet, the program offers to add it first.",
+        "The menu **⋯** or “Actions” next to a device has the same: **Turn off the internet…**. If the router has not been added yet, the program offers to add it first.",
         "To block a stranger's or unneeded device for long, choose **Until I enable it**. If it is a stranger in your Wi-Fi, also change its password on the router's page.",
         "**Turn it off every night**",
         ["Press **Timetable** next to the router.", "Turn on **Turn off the internet by a timetable** and enter the time, for example from 22:00 to 07:00.", "Choose the days on which the pause begins. The night from Friday to Saturday belongs to Friday.", "Mark the children's devices. They become the group “Children”, and you can pause them all together."],
@@ -958,7 +958,7 @@ const MANUAL = {
       ["networks", "Add, change or turn off a network", "One page for all networks", [
         "The **Networks** page shows all networks together, grouped by type. You use all of them the same way.",
         ["Press **Add** and choose what you got: an account, a server's address, a network ID, settings or a file.", "The switch next to the name turns a network on and off.", "Click a network. On the right are its state, address, speed, devices and everything that goes through it.", "**Edit** opens the settings, **Log** shows what happened while connecting."],
-        "**Open access** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
+        "**Actions** next to a device or subnet makes a bridge, site, port or invitation for exactly that one.",
         { tip: "After changing a WireGuard or OpenVPN network that is on, press **Keep the new ones**. If you don't within a minute, the old settings return, so a mistake does not cut you off." },
         { names: [
           ["Tailscale installed separately", "If Tailscale's own program runs on this computer too, its network is in the list with its devices. It is marked **System**. The switch turns it on and off for the whole computer, while the account and the settings stay in Tailscale's program."],

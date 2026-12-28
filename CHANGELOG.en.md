@@ -23,6 +23,10 @@
 - Linux Mint: the icon by the clock does not become empty after the size of the panel changes
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
+- “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
+- The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
+- Switches and question marks are easier to hit, and devices that are off are easier to read in the list
+- Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
 
 ## 0.28.0
 

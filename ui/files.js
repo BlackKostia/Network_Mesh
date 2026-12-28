@@ -36,6 +36,13 @@ async function sendTo(d) {
   } catch (e) { toast(e.message); }
 }
 
+// sendFile asks for the device first. Only those that take files are offered.
+function sendFile() {
+  const list = allDevices().filter((d) => direct(d) && d.online).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) return dialog(t("fl_choose"), [h("p", {}, t("fl_nobody")), h("div", { className: "row" }, h("button", { type: "button", onclick: () => linkFile() }, t("fl_link")))], null);
+  menu(t("fl_choose"), t("fl_whom"), list.map((d) => [d.name, d.net.name, () => { $("dialog").close(); sendTo(d); }]));
+}
+
 function linkFile(n) {
   const via = n?.side || state.profiles.find((p) => p.state === "on")?.id || networks().flatMap((x) => x.devs)[0];
   dialog(t("fl_link"), [

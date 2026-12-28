@@ -13,7 +13,7 @@ function mapView() {
   const used = [...new Set(state.bridges.flatMap((b) => [b.from, b.to]).map(place))], all = networks();
   const known = [...used.map((id) => all.find((n) => n.id === id) || { ...sideOf(id), devs: [], computer: id.startsWith("if:") }), ...all.filter((n) => !used.includes(n.id))];
   const ours = known.filter((n) => !n.computer), system = known.filter((n) => n.computer);
-  if (!ours.length) return h("p", { className: "dim" }, t("no_networks"));
+  if (!ours.length) return empty(t("no_networks"), t("no_networks_t"), primary(t("add_network"), addNetwork));
   return h("div", {},
     h("div", { className: "map", id: "map" },
       h("div", { className: "tier" }, ours.map(mapNetwork)),
