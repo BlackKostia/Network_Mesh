@@ -244,6 +244,10 @@ func TestSite(t *testing.T) {
 			}
 			pages[rel] = true
 			links(t, p)
+			// Whoever is thanked in the program is thanked everywhere.
+			if s := readText(t, p); strings.Contains(s, "<footer") && !strings.Contains(s, "Oleksandr Syzko") && !strings.Contains(s, "Сизько Олександр Вікторович") {
+				t.Errorf("%s does not name who helped with the program", p)
+			}
 		}
 		return nil
 	})
