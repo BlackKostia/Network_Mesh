@@ -103,7 +103,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		log.Printf("no log file: %v", err)
 	}
 	size := loadSize(dir)
-	w := &window{care: newCare(), target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
+	w := &window{care: newCare(dir), target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
 	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
 		Quit:    w.quit,
 		Changes: changes,
@@ -113,7 +113,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), Dark: systemDark(), Round: ownCorners(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				Asks: asks(), CanProxy: w.canProxy, Browser: w.browser.Load(),
-				VPN: w.vpnList(), Lock: w.locked.Load(), Watch: w.care.guard.States(), Returns: w.returns(), Home: w.homeState(), Update: w.updateInfo(), Programs: w.programsInfo(),
+				VPN: w.vpnList(), Lock: w.locked.Load(), Watch: w.care.guard.States(), Ahead: w.care.clock.Ahead(time.Now()), Returns: w.returns(), Home: w.homeState(), Update: w.updateInfo(), Programs: w.programsInfo(),
 			}
 		},
 		Mini: func(full bool) {

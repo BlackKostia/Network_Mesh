@@ -12,6 +12,8 @@
 - MikroTik routers: at the start of a pause the program asks the router to end open IPv6 connections too
 - For brands where we have not checked yet whether a pause cuts off what is open, the program says so and tells what to do
 - The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
+- Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
+- If the clock of the computer was ahead and has been put right since, a WireGuard server may not answer for a long time. The program now notices that and says when the link comes back and how to avoid the wait
 
 ## 0.28.0
 

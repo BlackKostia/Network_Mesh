@@ -152,6 +152,7 @@ func Find(known []string) List {
 		out = append(out, v)
 	}
 	out = append(out, others(out, tunnels)...)
+	markQuiet(out)
 	return List{VPNs: sorted(out), Hidden: hidden && known == nil, Needs: needsHere(out)}
 }
 

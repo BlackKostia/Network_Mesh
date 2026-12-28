@@ -8,11 +8,15 @@ async function reconnect(x) {
   if (!vpnError[x.id]) await turnVPN(x, true);
 }
 
+// clockNote tells of a clock that was ahead. WireGuard servers then stay silent
+// until the time that they have seen comes again.
+const clockNote = (x) => x.kind === "WireGuard" && !far && host.ahead && h("p", {}, t("v_clock", when(host.ahead)));
+
 // careNote tells that a VPN is away or silent, and what happens next.
 function careNote(x) {
   const c = careOf(x), busy = vpnBusy.has(x?.id);
   if (!c || busy || x.asks || x.trial) return null;
-  if (c.silent) return h("div", { className: "note warn" }, h("p", {}, t("vb_silent_t", when(c.silent))),
+  if (c.silent) return h("div", { className: "note warn" }, h("p", {}, t("vb_silent_t", when(c.silent))), clockNote(x),
     h("div", { className: "row" }, h("button", { onclick: () => reconnect(x) }, t("vb_again"))));
   const next = c.next && new Date(c.next) - Date.now() > 20000;
   return h("div", { className: "note " + (c.stuck ? "bad" : "warn") },

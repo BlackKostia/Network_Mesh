@@ -60,7 +60,7 @@ function sideOf(id) {
 }
 // shown is the state for the eye. A connected network without a link to its
 // server is not as it should be, although its devices may still answer.
-const shown = (n) => n.state === "on" && (n.p?.offline || careOf(n.vpn)?.silent) ? "offline" : n.state === "off" && careOf(n.vpn)?.lost ? "lost" : n.state;
+const shown = (n) => n.state === "on" && (n.p?.offline || careOf(n.vpn)?.silent || quietLong(n.vpn)) ? "offline" : n.state === "off" && careOf(n.vpn)?.lost ? "lost" : n.state;
 const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
 
 // sideSelect chooses a network. what is "to" for any network or the whole
@@ -227,7 +227,7 @@ function networkDetails(n) {
     x?.wait && !x.asks && note("", t("vq_wait")),
     x?.twin && note("warn", h("p", {}, t("v_twin")), h("div", { className: "row" }, h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnalone", { id: x.id }) }, t("v_twin_b")))),
     careNote(x),
-    on && !x?.twin && !careOf(x)?.silent && quietLong(x) && note("", t("v_quiet")),
+    on && !x?.twin && !careOf(x)?.silent && quietLong(x) && note("warn", h("p", {}, t("v_quiet")), clockNote(x)),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
       h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
