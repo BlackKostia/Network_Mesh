@@ -481,6 +481,7 @@ func (m *Manager) secretsState() Secrets {
 
 // LookForKey tries at once to get the key, after the user has unlocked it.
 func (m *Manager) LookForKey() {
+	m.secrets.vault.Look()
 	m.settleSecrets()
 	m.poke()
 }

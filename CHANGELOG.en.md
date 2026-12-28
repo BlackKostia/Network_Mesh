@@ -2,6 +2,7 @@
 
 ## Next version
 
+- Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain, the password store of Linux, or Android. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
 - "Devices": a second router and other devices whose address was typed in by hand are no longer marked "The router does not see it" while they are in the network
 - "Devices": a phone connected through a second router or a Wi-Fi repeater no longer looks like one more TP-Link device. Before a pause the program warns that it may affect everybody connected there

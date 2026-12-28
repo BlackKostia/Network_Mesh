@@ -83,6 +83,7 @@ type found struct {
 	key    []byte
 	by     string
 	booted bool // the key is also there before anybody signs in
+	used   bool // without a key: something in the directory was sealed with it
 	err    error
 }
 
@@ -210,7 +211,7 @@ func (v *Vault) look(ask bool) found {
 	defer release()
 	m, err := v.readMeta()
 	if err != nil {
-		return found{err: err}
+		return found{err: err, used: true}
 	}
 	if m == nil {
 		return v.create(ask)
@@ -250,7 +251,7 @@ func (v *Vault) load(m *Meta, ask bool) found {
 			}
 		}
 	}
-	return found{err: failed}
+	return found{err: failed, used: v.usedID() != ""}
 }
 
 // spread gives the key to the places that lack it, where that takes no
@@ -398,6 +399,19 @@ func (v *Vault) Refresh() {
 	}
 }
 
+// Look tries again at once, after the user or another process of the program
+// has changed something.
+func (v *Vault) Look() {
+	if len(v.holders) == 0 || v.now().key != nil {
+		return
+	}
+	v.busy.Lock()
+	defer v.busy.Unlock()
+	if v.now().key == nil {
+		v.try(false)
+	}
+}
+
 // Unlock lets the system ask the user.
 func (v *Vault) Unlock() error {
 	v.busy.Lock()
@@ -484,13 +498,15 @@ type State struct {
 	Boot bool   `json:"boot"` // also before anybody signs in
 	// CanBoot says that Protect may work here.
 	CanBoot bool `json:"canBoot"`
+	// Used says that without the key something saved can't be opened.
+	Used    bool `json:"used"`
 	Service bool `json:"service"`
 }
 
 // State tells how things are, without trying again.
 func (v *Vault) State() State {
 	f := v.now()
-	s := State{By: f.by, Boot: f.booted, Service: v.service}
+	s := State{By: f.by, Boot: f.booted, Service: v.service, Used: f.key == nil && f.used}
 	s.CanBoot = !s.Boot && !quietBoot && v.boot() != nil
 	if f.key == nil {
 		switch {

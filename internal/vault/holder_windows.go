@@ -161,12 +161,13 @@ func AllowService(dir, name string) error {
 	if err != nil {
 		return err
 	}
+	owner := true
 	if user.IsWellKnown(windows.WinBuiltinAdministratorsSid) || user.IsWellKnown(windows.WinLocalSystemSid) {
 		t, err := windows.GetCurrentProcessToken().GetTokenUser()
 		if err != nil {
 			return err
 		}
-		user = t.User.Sid
+		user, owner = t.User.Sid, false
 	}
 	service, _, _, err := windows.LookupSID("", name)
 	if err != nil {
@@ -186,6 +187,11 @@ func AllowService(dir, name string) error {
 		if err := ownDir(x.dir, x.rights); err != nil {
 			return err
 		}
+	}
+	// The key comes before the service starts, if this is the user and not
+	// another administrator.
+	if t, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && owner && t.User.Sid.Equals(user) {
+		Open(dir, false)
 	}
 	return nil
 }

@@ -117,7 +117,7 @@ If the program ends the pause, the computer must be on then, or the program does
 
 ## Your data
 
-Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords of routers that you add are there too (`routers.json`), but not in a backup. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
+Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords and keys in it are encrypted, and the system of your computer holds the key, so a copy of the folder does not open elsewhere. For another computer, use the backup in the settings; it has no passwords. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
 Netmost has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 
