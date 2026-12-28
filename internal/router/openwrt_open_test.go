@@ -12,7 +12,8 @@ import (
 
 // TestOpenWrtOpen looks where connections go that a device had open before the
 // way changed. The router of the lab has flow offloading on. OPENWRT_STREAM is
-// a command: "open" opens connections from the device, "ways" prints where
+// a command: "open" opens connections from the device, "quiet" one that is
+// silent until "poke", "ways" prints where
 // their packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN).
 // "six" tries every kind of new packet with IPv6 and prints "out" if one came
 // to the internet, "shut" if not, and "slow" if the device had to wait for the
@@ -62,6 +63,26 @@ func TestOpenWrtOpen(t *testing.T) {
 		t.Helper()
 		if got := do("six"); got != want {
 			t.Errorf("IPv6, %s: %q, want %q", when, got, want)
+		} else {
+			t.Logf("IPv6, %s: %q", when, got)
+		}
+	}
+	// quiet has a connection that both sides leave silent for longer than an
+	// address is known, and then the server sends something: "out" means that the
+	// device answered past the VPN.
+	quiet := func(known, want string, way, back func()) {
+		t.Helper()
+		defer func(was string) { wrtKnown = was }(wrtKnown)
+		wrtKnown = known
+		do("quiet")
+		way()
+		time.Sleep(12 * time.Second)
+		got := do("poke")
+		back()
+		if got != want {
+			t.Errorf("a silent connection, addresses known for %s: %q, want %q", known, got, want)
+		} else {
+			t.Logf("a silent connection, addresses known for %s: %q", known, got)
 		}
 	}
 	const direct, vpn = "wan0:tcp wan0:udp wan0:tcp6", "wg0:tcp wg0:udp"
@@ -147,4 +168,12 @@ func TestOpenWrtOpen(t *testing.T) {
 	do("open")
 	is("at the end", direct)
 	six("at the end", "out")
+	do("close")
+	// The first shows that the test sees a leak.
+	send, connect := func() { th.Except, th.Devices = nil, []string{tv}; must(g.Send(ctx, th, time.Minute)) }, func() { must(v.Connect(ctx, w, Members{tv}, 10*time.Minute)) }
+	for _, x := range [][2]string{{"5s", "out"}, {wrtKnown, "shut"}} {
+		quiet(x[0], x[1], send, func() { must(g.Back(ctx)) })
+		quiet(x[0], x[1], connect, func() { must(v.Disconnect(ctx)) })
+		quiet(x[0], x[1], pause, resume)
+	}
 }

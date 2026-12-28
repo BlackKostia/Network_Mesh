@@ -199,7 +199,7 @@ const MANUAL = {
         "**Чи можна автоматично?** На сторінці **Пристрої** відкрийте меню **⋯** біля пристрою й виберіть **Через цей комп'ютер…**. Програма скаже, чи впорається роутер сам, а якщо ні, то чому і які є інші способи.",
         "**Який роутер що вміє**",
         { names: [
-          ["OpenWrt", "Автоматично, для вибраних пристроїв. Або тримає VPN сам."],
+          ["OpenWrt", "Автоматично, для вибраних пристроїв. Або тримає VPN сам. Перевірено у віртуальному комп'ютері, ще не на самому роутері й не з апаратним прискоренням (Hardware flow offloading): якщо воно ввімкнене, вимкніть його."],
           ["TP-Link TL-WR740N, 840N, 841N, 845N, Archer C20, C50", "Автоматично не можна: шлях в інтернет у них один на весь дім."],
           ["MikroTik", "Система роутера це дозволяє, але програма ще не вміє."],
           ["Решта марок", "Автоматично не можна: надійного способу ми ще не знаємо."],
@@ -768,7 +768,7 @@ const MANUAL = {
         "**Can it be automatic?** On the page **Devices** open the menu **⋯** next to the device and choose **Through this computer…**. The program says whether the router can do it by itself, and if not, why and which other ways there are.",
         "**What each router can do**",
         { names: [
-          ["OpenWrt", "Automatically, for the devices you choose. Or it keeps the VPN itself."],
+          ["OpenWrt", "Automatically, for the devices you choose. Or it keeps the VPN itself. Checked in a virtual computer, not on a router itself yet, and not with Hardware flow offloading: if that is on, turn it off."],
           ["TP-Link TL-WR740N, 840N, 841N, 845N, Archer C20, C50", "Not automatically: they have one way to the internet for the whole home."],
           ["MikroTik", "The system of the router allows it, but the program can't do it yet."],
           ["The other makes", "Not automatically: we do not know a reliable way yet."],
