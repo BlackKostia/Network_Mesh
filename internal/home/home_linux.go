@@ -70,11 +70,15 @@ type now struct {
 	via    string // the other end of dev, if it needs one
 	dns    netip.Addr
 	open   time.Duration
+	direct bool // without a VPN, for as long as the user wants
 	routes bool // the computer passes packets on without us too
 	wifi   bool // lan is a Wi-Fi network of the computer
 	// others are adapters that pass packets on for somebody else.
 	others []string
 }
+
+// free means that the devices may go without a VPN now.
+func (n now) free() bool { return n.direct || n.open > 0 }
 
 // deviceRE is stricter than Linux, because the names become part of rules.
 var deviceRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$`)
@@ -205,6 +209,10 @@ func rules(n now, dns bool) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	home, dev, card := n.lan.Prefix.Masked(), n.dev, n.lan.Iface
+	allowed := "meta l4proto @open"
+	if n.direct {
+		allowed = "meta l4proto { tcp, udp, icmp }"
+	}
 	line("table ip %s", table)
 	line("delete table ip %s", table)
 	line("table ip %s {", table)
@@ -240,6 +248,9 @@ func rules(n now, dns bool) string {
 	line(`iifname "%s" ip saddr %s goto out`, card, home)
 	if dev != "" {
 		line(`iifname "%s" ip daddr %s ct state established,related update @works { ip daddr } accept`, dev, home)
+	}
+	if n.direct && n.out.Iface != "" {
+		line(`iifname "%s" ip saddr != %s ip daddr %s ct state established,related update @works { ip daddr } accept`, n.out.Iface, home, home)
 	}
 	// Ports of containers are not new.
 	line("ct status dnat accept")
@@ -283,7 +294,7 @@ func rules(n now, dns bool) string {
 		line(`oifname "%s" accept`, dev)
 	}
 	if n.out.Iface != "" {
-		line(`oifname "%s" meta l4proto @open accept`, n.out.Iface)
+		line(`oifname "%s" %s accept`, n.out.Iface, allowed)
 	}
 	if n.routes && !n.wifi {
 		// The other networks of the computer stay as they are, but names must
@@ -305,7 +316,7 @@ func rules(n now, dns bool) string {
 	}
 	// Answers have to come back this way too.
 	if n.out.Iface != "" {
-		line(`ip saddr %s ip saddr != %s oifname "%s" ct state new meta l4proto @open masquerade`, home, n.lan.Prefix.Addr(), n.out.Iface)
+		line(`ip saddr %s ip saddr != %s oifname "%s" ct state new %s masquerade`, home, n.lan.Prefix.Addr(), n.out.Iface, allowed)
 	}
 	line("}\n}")
 	return b.String()
@@ -344,7 +355,7 @@ func lead(n now) error {
 			want["1"] = "via " + n.via + " dev " + n.dev + " onlink"
 		}
 	}
-	if n.open > 0 && n.out.Iface != "" {
+	if n.free() && n.out.Iface != "" {
 		want["100"] = fmt.Sprintf("via %s dev %s", n.out.Router, n.out.Iface)
 	}
 	for _, metric := range []string{"1", "100"} {
@@ -442,7 +453,7 @@ func permits(n now) (out []string) {
 	home, card := n.lan.Prefix.Masked(), n.lan.Iface
 	tail := "-m comment --comment " + table + " -j ACCEPT"
 	for _, d := range []string{n.dev, n.out.Iface} {
-		if d == "" || d == n.out.Iface && n.open <= 0 {
+		if d == "" || d == n.out.Iface && !n.free() {
 			continue
 		}
 		out = append(out, fmt.Sprintf("FORWARD -i %s -o %s -s %s %s", card, d, home, tail),
@@ -716,7 +727,7 @@ func install(id, wifi string) error {
 	if fi, err := os.Stat("/run/systemd/system"); err != nil || !fi.IsDir() {
 		return errors.New("systemd is needed for this")
 	}
-	if !slices.ContainsFunc(adapters(id), up) {
+	if id != Direct && !slices.ContainsFunc(adapters(id), up) {
 		return ErrOff
 	}
 	was, had := load()
@@ -805,7 +816,7 @@ func remove() error {
 	if err := os.Remove(unitFile); err == nil {
 		run("systemctl daemon-reload")
 	}
-	for _, f := range []string{bootFile, openFile, stateFile, readyFile, savedFile} {
+	for _, f := range []string{bootFile, openFile, stateFile, readyFile, namesFile, readFile, savedFile} {
 		os.Remove(f)
 	}
 	os.Remove(runDir)
@@ -897,14 +908,14 @@ type keeper struct {
 // round looks once, and returns the state for the window.
 func (k *keeper) round() State {
 	st := State{Supported: true, On: true, VPN: k.s.VPN, Devices: []Device{}}
-	n := now{routes: k.s.routes(), wifi: k.s.WiFi}
+	n := now{routes: k.s.routes(), wifi: k.s.WiFi, direct: k.s.VPN == Direct}
 	until := openUntil()
 	if k.s.WiFi {
 		st.WiFi = true
 		n.others = passing()
 		if n.lan, n.ok = made(k.s.LAN.Iface); !n.ok || n.lan.Prefix != k.s.LAN.Prefix {
 			k.stop()
-			n.lan, n.out = k.s.LAN, k.s.LAN
+			n.lan, n.out, n.direct = k.s.LAN, k.s.LAN, false
 			if text := rules(n, false); text != k.shut && nft(text) == nil {
 				k.shut = text
 			}
@@ -927,7 +938,7 @@ func (k *keeper) round() State {
 		k.s.LAN.MAC = n.lan.MAC
 		store(k.s)
 	}
-	if text := interfaces(); text != k.ifaces || time.Since(k.seenAt) > 15*time.Second {
+	if text := interfaces(); !n.direct && (text != k.ifaces || time.Since(k.seenAt) > 15*time.Second) {
 		k.devs, k.ifaces, k.seenAt = adapters(k.s.VPN), text, time.Now()
 	}
 	if i := slices.IndexFunc(k.devs, up); i >= 0 {
@@ -936,7 +947,7 @@ func (k *keeper) round() State {
 		n.dns = namesOf(n.dev, n.lan.Prefix.Masked())
 	}
 	st.Status = Works
-	if n.dev == "" {
+	if n.dev == "" && !n.direct {
 		if st.Status = Down; !until.IsZero() {
 			st.Status, st.Open, n.open = Open, until.Unix(), time.Until(until)
 		}
@@ -957,7 +968,7 @@ func (k *keeper) round() State {
 	}
 	if err == nil {
 		for _, d := range []string{n.lan.Iface, n.dev, n.out.Iface} {
-			if d != "" && (d != n.out.Iface || d == n.lan.Iface || n.open > 0) {
+			if d != "" && (d != n.out.Iface || d == n.lan.Iface || n.free()) {
 				k.touched[d] = true
 				err = errors.Join(err, sysctl(d, "forwarding", "1"))
 			}
@@ -1034,10 +1045,19 @@ func RunService() error {
 		return err
 	}
 	k := &keeper{s: s, permits: map[string]bool{}, touched: map[string]bool{}}
+	var r reader
+	defer r.stop()
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {
-		b, err := json.Marshal(k.round())
+		st := k.round()
+		if w := reading(); st.Status == Works || st.Status == Open {
+			st.Names = w.Names
+			r.look(k.s.LAN.Iface, w)
+		} else {
+			r.stop()
+		}
+		b, err := json.Marshal(st)
 		if err == nil {
 			err = write(stateFile, b, 0o644)
 		}

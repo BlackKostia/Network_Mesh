@@ -68,6 +68,7 @@ type Traits struct {
 	User  bool `json:"user"`  // signing in needs a user name
 	Send  bool `json:"send"`  // it is a Gateway
 	VPN   bool `json:"vpn"`   // it is a Tunnel
+	Sites bool `json:"sites"` // it is a Journal
 }
 
 type kind struct {
@@ -84,10 +85,10 @@ var kinds = map[string]kind{
 	"unifi":    {Traits{Whole: true, User: true}, "", detectUniFi, openUniFi},
 	"linksys":  {Traits{}, "admin", detectLinksys, openLinksys},
 	"xiaomi":   {Traits{}, "admin", detectXiaomi, openXiaomi},
-	"mikrotik": {Traits{Timer: true, User: true}, "admin", detectMikroTik, openMikroTik},
-	"asus":     {Traits{User: true}, "admin", detectASUS, openASUS},
+	"mikrotik": {Traits{Timer: true, User: true, Sites: true}, "admin", detectMikroTik, openMikroTik},
+	"asus":     {Traits{User: true, Sites: true}, "admin", detectASUS, openASUS},
 	"keenetic": {Traits{User: true}, "admin", detectKeenetic, openKeenetic},
-	"openwrt":  {Traits{Timer: true, User: true, Send: true, VPN: true}, "root", detectOpenWrt, openOpenWrt},
+	"openwrt":  {Traits{Timer: true, User: true, Send: true, VPN: true, Sites: true}, "root", detectOpenWrt, openOpenWrt},
 	"netgear":  {Traits{Whole: true, User: true}, "admin", detectNetgear, openNetgear},
 	"fritzbox": {Traits{User: true}, "", detectFritz, openFritz},
 }

@@ -16,3 +16,8 @@ func Reapply() error            { return nil }
 func install(_, _ string) error { return errUnsupported }
 func remove() error             { return nil }
 func open(time.Time) error      { return errUnsupported }
+
+func names([]string) error { return errUnsupported }
+
+// Names is only for Linux.
+func Names() []Name { return nil }

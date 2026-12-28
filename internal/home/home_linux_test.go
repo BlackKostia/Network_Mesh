@@ -25,7 +25,7 @@ func init() {
 			host, _, _ := net.SplitHostPort(from.String())
 			return []byte(f[1] + " " + host)
 		}
-		for _, port := range []string{"53", "80"} {
+		for _, port := range []string{"53", "80", "443"} {
 			ln, err := net.Listen("tcp", ":"+port)
 			if err != nil {
 				fmt.Println(err)
@@ -68,6 +68,21 @@ func init() {
 			fmt.Println(err)
 			os.Exit(1)
 		}
+	case "open": // a site, as a browser does
+		c, err := net.Dial("udp", "192.168.7.10:53")
+		if err == nil {
+			c.Write(question("ask." + f[1]))
+			c, err = net.DialTimeout("tcp", "203.0.113.1:443", time.Second)
+		}
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		b := opening(f[1])
+		c.Write(b[:200]) // in parts
+		time.Sleep(50 * time.Millisecond)
+		c.Write(b[200:])
+		time.Sleep(50 * time.Millisecond)
 	case "look":
 		tunnel = func(d string) bool { return strings.HasPrefix(d, "tun") }
 		n, err := Look()
@@ -161,6 +176,7 @@ func TestDevices(t *testing.T) {
 			t.Errorf("%s: %s, %s: %q, not %q", when, ns, what, got, want)
 		}
 	}
+	sh("ip netns exec nmh-pc sysctl -qw net.ipv4.ip_forward=0") // it may be on here
 	check("before", "nmh-tv", "tcp "+site, "no")
 	check("before", "nmh-pc", "tcp "+site, "direct 192.168.7.10")
 

@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Routers for the tests. They decode what the real ones would and answer as
@@ -498,6 +499,15 @@ func (f *fakeASUS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/appGet.cgi":
 		out := obj{}
+		if r.URL.Query().Get("hook") == "bwdpi_history()" {
+			list := [][]string{}
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			for i := (page - 1) * 50; i < page*50 && i < 70; i++ {
+				list = append(list, []string{r.URL.Query().Get("client"), strconv.FormatInt(time.Now().Unix()-int64(i)*60, 10), fmt.Sprintf("www.site%d.com", i)})
+			}
+			reply(w, obj{"bwdpi_history": list})
+			return
+		}
 		for _, h := range strings.Split(strings.TrimPrefix(text, "hook="), ";") {
 			if name, ok := strings.CutPrefix(h, "nvram_get("); ok {
 				name = strings.TrimSuffix(name, ")")
@@ -617,7 +627,13 @@ func newMikroTik() *fakeMikroTik {
 		"ip/firewall/connection": {{".id": "*a", "src-address": "192.168.88.5:1000"}, {".id": "*b", "src-address": "192.168.88.55:1000"}},
 		"ip/dhcp-server/lease": {{".id": "*1", "mac-address": strings.ToUpper(phone), "address": "192.168.88.5", "host-name": "Phone", "status": "bound"},
 			{".id": "*2", "mac-address": strings.ToUpper(tablet), "address": "192.168.88.6", "status": "waiting"}},
-		"ipv6/firewall/filter": {}, "system/scheduler": {},
+		"ipv6/firewall/filter": {}, "system/scheduler": {}, "system/logging": {{".id": "*1", "topics": "info", "action": "memory", "prefix": ""}},
+		"log": {
+			{".id": "*1", "time": "2026-12-25 23:59:30", "message": "netmost: query from 192.168.88.5: #1 www.youtube.com. A"},
+			{".id": "*2", "time": "23:58:30", "message": "netmost: query from 192.168.88.6: #2 roblox.com. AAAA"},
+			{".id": "*3", "time": "23:58:31", "message": "netmost: done query: #2 roblox.com 1.2.3.4"},
+			{".id": "*4", "time": "23:58:32", "message": "user admin logged in"},
+		},
 	}}
 }
 
