@@ -2,7 +2,7 @@
 
 > A free, open-source desktop and Android app that keeps several private networks and VPNs on at the same time, in one window: several Tailscale and Headscale accounts, WireGuard, OpenVPN, ZeroTier and NetBird. It lists the devices of all networks, sends one program through one VPN and another through a second, and builds bridges between networks. For Linux, Windows 10 and 11, macOS 13 or later and Android 8 or later. In English and Ukrainian.
 
-APP_NAME is not a VPN service and not a mesh protocol of its own: it connects the networks that a person already has. It has no account and costs nothing. License: GNU GPL v3. Lead developer: Kostiantyn Nedbailo; the code is written with the help of Claude, an AI assistant by Anthropic.
+APP_NAME is not a VPN service and not a mesh protocol of its own: it connects the networks that a person already has. It has no account and costs nothing. License: GNU GPL v3. Lead developer: Kostiantyn Nedbailo; the code is written with the help of Claude, an AI assistant by Anthropic. Additional ideas and help with development: Oleksandr Syzko.
 
 When it fits:
 
