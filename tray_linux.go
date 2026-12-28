@@ -53,9 +53,9 @@ const (
 )
 
 // trayFile describes the icon in place of systray, which spoils the colors of
-// half-transparent pixels, so that the grey icon looked like the sign of a
-// broken picture. Cinnamon gets a file too: it keeps pixels in a temporary one,
-// and shows an empty place once that is gone.
+// half-transparent pixels, so that the grey icon was full of specks. Cinnamon
+// gets a file too: it keeps pixels in a temporary one, and shows an empty place
+// once that is gone.
 var trayFile struct {
 	sync.Mutex
 	dir, look, tip string
