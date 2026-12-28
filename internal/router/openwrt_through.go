@@ -77,15 +77,15 @@ flush table inet %[1]s
 table inet %[1]s {
 	set v4 {
 		type ipv4_addr
-		size 1024
+		size 4096
 		flags dynamic,timeout
-		timeout 10m
+		timeout %[4]s
 	}
 	set v6 {
 		type ipv6_addr
-		size 1024
+		size 4096
 		flags dynamic,timeout
-		timeout 10m
+		timeout %[4]s
 	}
 	chain learn {
 		type filter hook prerouting priority filter - 5; policy accept;
@@ -99,7 +99,7 @@ table inet %[1]s {
 		%[3]soifname != %[2]s counter drop
 	}
 }
-`, table, ways, from)
+`, table, ways, from, wrtKnown)
 	v4, v6 := wrtNear(neigh, lan, is)
 	for _, x := range []struct {
 		set string

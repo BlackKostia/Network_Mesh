@@ -120,7 +120,7 @@
     <h2>A VPN for the television through the router</h2>
     <p>A television, a console or a phone can reach the internet through the computer and its VPN. Whether the router does this by itself depends on its make. Two other ways work with any router.</p>
     <table class="facts">
-      <tr><th>OpenWrt</th><td><b>Automatically, for the devices you choose.</b> The router sends them through the computer. Or the router keeps the VPN itself, and the computer can be off. Checked on the real system OpenWrt from 22.03 to 25.12 in a virtual computer, but not on a router itself yet.</td></tr>
+      <tr><th>OpenWrt</th><td><b>Automatically, for the devices you choose.</b> The router sends them through the computer. Or the router keeps the VPN itself, and the computer can be off. Checked on the real system OpenWrt from 22.03 to 25.12 in a virtual computer, but not on a router itself yet, and not with “Hardware flow offloading”. If that is on, turn it off in the firewall settings of the router.</td></tr>
       <tr><th>Older and oldest TP-Link</th><td><b>Not automatically.</b> They have one way to the internet for the whole home, which can't be changed for a single device. This was read in the software of TL-WR845N and TL-WR740N; similar models are probably the same.</td></tr>
       <tr><th>MikroTik</th><td><b>The program can't do it yet.</b> The system RouterOS itself can give a single device <a href="https://manual.mikrotik.com/docs/network-management/dhcp/server">network settings of its own</a>.</td></tr>
       <tr><th>The other makes</th><td><b>The program can't do it.</b> We do not know a reliable way to change the way of one device yet.</td></tr>

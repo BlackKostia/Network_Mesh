@@ -163,6 +163,11 @@ func wrtNear(neigh, dev string, is func(mac string) bool) (v4, v6 []string) {
 	return v4, v6
 }
 
+// wrtKnown is how long an address counts as one of a device after its last
+// packet. The router remembers a silent connection for some two hours, and an
+// answer that comes in that time must still be known.
+var wrtKnown = "3h"
+
 // wrtRules is the text of the rules, in a table of our own that comes before
 // the firewall. So a packet of a paused device never reaches the rule that
 // hands its connection to the fast path, and nor does an answer to it: answers
@@ -181,7 +186,7 @@ func wrtRules(rules []wrtRule) string {
 		}
 		for _, k := range [][3]string{{"v4_", "ipv4_addr", "ip"}, {"v6_", "ipv6_addr", "ip6"}} {
 			set, ip := k[0]+strings.ReplaceAll(x.mac, ":", ""), k[2]
-			fmt.Fprintf(&sets, "\tset %s {\n\t\ttype %s\n\t\tsize 1024\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}\n", set, k[1])
+			fmt.Fprintf(&sets, "\tset %s {\n\t\ttype %s\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout %s\n\t}\n", set, k[1], wrtKnown)
 			fmt.Fprintf(&learn, "\t\tether saddr %s %sfib saddr . iif oif exists update @%s { %s saddr }\n", x.mac, when, set, ip)
 			fmt.Fprintf(&chain, "\t\t%s%s daddr @%s drop\n", when, ip, set)
 		}
