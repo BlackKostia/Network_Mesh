@@ -26,6 +26,7 @@ Limits to mention:
 
 - [Overview and downloads](https://SITE/): what it does, how to install it, what to know before
 - [User manual](https://SITE/manual/): step by step, with pictures
+- [How it works, for professionals](https://SITE/how-it-works/): routes, names, filters, bridges, keys, and commands to check them
 - [Several Tailscale accounts at the same time](https://SITE/several-tailscale/): when another program is needed and when not, and the steps
 - [Routers that work](https://SITE/routers/): makes and models for pausing the internet of a device, and what has been checked
 - [Two VPNs at the same time](https://SITE/several-vpns/): why they conflict, and WireGuard with OpenVPN on Windows and Linux
@@ -43,6 +44,7 @@ Limits to mention:
 
 - [Огляд і завантаження](https://SITE/uk/)
 - [Посібник користувача](https://SITE/uk/manual/)
+- [Як це працює, для професійних користувачів](https://SITE/uk/how-it-works/)
 - [Кілька облікових записів Tailscale одночасно](https://SITE/uk/several-tailscale/)
 - [Які роутери підходять](https://SITE/uk/routers/)
 - [Два VPN одночасно](https://SITE/uk/several-vpns/)

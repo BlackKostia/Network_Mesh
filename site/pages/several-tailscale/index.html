@@ -58,7 +58,7 @@
           <li>Open the page <b>“Networks”</b>, press <b>“Add”</b> and choose <b>“A Tailscale account”</b>.</li>
           <li>Give the network a name, for example “Home”. Save it and press <b>“Sign in with browser”</b>.</li>
           <li>Do the same for the next account. The first one stays on.</li>
-          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“For all programs”</b>. Now the devices of all these networks open in any program.</li>
+          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“Open devices by name”</b>. Now the devices of all these networks open in any program.</li>
         </ol>
         <p class="result"><b>What you should see.</b> A green dot next to each network, and the devices of all of them on the page “Devices”.</p>
         <p>If the browser is already signed in to another account, it may offer that one. Choose the right account there.</p>
@@ -87,7 +87,7 @@
     <details><summary>Does it work with Headscale?</summary><p>Yes. Choose “The address of a Headscale server” when you add the network. Tailscale and Headscale networks can be on together.</p></details>
     <details><summary>Can I keep Tailscale's own app?</summary><p>Yes. Its network appears in the same list, marked “System”, and its settings stay in its own app.</p></details>
     <details><summary>Does all my internet go through these networks?</summary><p>No, only what is meant for their devices. Sites open as before.</p></details>
-    <details><summary>What does not work?</summary><p>“For all programs” carries TCP, UDP and ping, which is what usual programs need. On the few Linux systems without systemd, devices open by address but not by name. The version for macOS is new and has been tested mostly by scripts.</p></details>
+    <details><summary>What does not work?</summary><p>“Open devices by name” carries TCP, UDP and ping, which is what usual programs need. On the few Linux systems without systemd, devices open by address but not by name. The version for macOS is new and has been tested mostly by scripts.</p></details>
     <p>Do you also have WireGuard or OpenVPN? See <a href="../several-vpns/">two VPNs at the same time</a>.</p>
   </section>
 </main>

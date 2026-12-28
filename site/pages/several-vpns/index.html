@@ -67,22 +67,17 @@
     <p>Choose this if both VPNs lead to the internet. For example, a browser for work goes through the first, a game through the second, and everything else directly.</p>
     <div class="part">
       <div>
-        <h3>1. Take the rest of the computer off the VPN</h3>
-        <ul>
-          <li><b>Windows.</b> Open each of the two networks on the page “Networks” and turn on <b>“Only for chosen programs”</b>.</li>
-          <li><b>Linux, OpenVPN.</b> Press “Edit” and turn off <b>“All internet traffic through the VPN”</b>.</li>
-          <li><b>Linux, WireGuard.</b> Press “Edit” and leave <b>“Send all internet traffic through it”</b> on. In “More options”, turn off <b>“Create routes to the servers' networks”</b>.</li>
-        </ul>
-        <h3>2. Choose the programs</h3>
+        <p>On Windows and Linux one window arranges everything.</p>
         <ol>
-          <li>On the page <b>“Apps and sites”</b>, press <b>“Add program”</b> and choose the program.</li>
-          <li>Choose the VPN for it, then press <b>“Save and start”</b>.</li>
-          <li>Do the same for the second program and the second VPN.</li>
+          <li>Turn on the first VPN on the page <b>“Networks”</b>, then the second. If both want the whole internet, the window <b>“What goes through which VPN”</b> opens by itself. At any other time, open it with the button on the page <b>“Apps and sites”</b>.</li>
+          <li>Under “Programs”, press <b>“Add program”</b>, choose a program and the VPN for it.</li>
+          <li>Under “The rest of the internet”, choose where everything else goes: “As always” or through one of the VPNs.</li>
+          <li>Press <b>“Save”</b>. On Linux, start these programs from APP_NAME, or they go the usual way.</li>
         </ol>
         <p class="result"><b>What you should see.</b> Open a site that shows your address in both programs. The addresses differ.</p>
         <p>If a VPN drops, its program stays without a connection and does not go directly.</p>
       </div>
-      <img src="../img/manual/program.en.webp" width="1240" height="1428" loading="lazy" alt="The window “Add program”: Firefox is chosen, and below it the network “Office” with the words “All traffic of the program”">
+      <img src="../img/manual/together.en.webp" width="1240" height="1176" loading="lazy" alt="The window “What goes through which VPN”: the programs with a VPN for each, and below it where the rest of the internet goes">
     </div>
     <p class="care">Programs from Microsoft Store and most snaps on Linux are not supported. A browser opens in a separate profile, without your bookmarks and passwords. On Windows, the system itself looks up the addresses of sites for other programs, so your usual provider may see the names of those sites.</p>
   </section>

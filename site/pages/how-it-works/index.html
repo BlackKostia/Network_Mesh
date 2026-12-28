@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How APP_NAME works: a guide for professionals</title>
+<meta name="description" content="How APP_NAME keeps several VPNs on at once: addresses and names, a VPN for one program, the kill switch, bridges, routers and keys, with commands to check it all.">
+<meta property="og:title" content="How APP_NAME works: a guide for professionals">
+<meta property="og:description" content="How APP_NAME keeps several VPNs on at once: addresses and names, a VPN for one program, the kill switch, bridges, routers and keys, with commands to check it all.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://SITE/how-it-works/">
+<meta property="og:image" content="https://SITE/img/poster.en.jpg">
+<link rel="canonical" href="https://SITE/how-it-works/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/how-it-works/">
+<link rel="alternate" hreflang="en" href="https://SITE/how-it-works/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32"><img src="../name.svg" alt="APP_NAME" width="126" height="23"></a>
+    <a href="../#install">Install</a>
+    <a href="../manual/">Manual</a>
+    <a href="../try/?lang=en">Try it in your browser</a>
+    <a href="../uk/how-it-works/" lang="uk" hreflang="uk">Українською</a>
+  </header>
+  <h1>How it works</h1>
+  <p class="lead">A guide for professional users: what the program changes in the system, which way the packets go, what protects what, and how to check it. To learn how to use the program, read the <a href="../manual/">manual</a>.</p>
+  <ul class="toc">
+    <li><a href="#whole">The whole picture</a></li>
+    <li><a href="#networks">Several networks side by side</a></li>
+    <li><a href="#names">Addresses and names</a></li>
+    <li><a href="#programs">A program through its own VPN</a></li>
+    <li><a href="#two-vpns">Two VPNs that want the same thing</a></li>
+    <li><a href="#lock">No internet without a VPN</a></li>
+    <li><a href="#bridges">Bridges</a></li>
+    <li><a href="#home">The internet of the devices at home</a></li>
+    <li><a href="#access">Guests and other computers</a></li>
+    <li><a href="#data">Keys, updates and what leaves the computer</a></li>
+    <li><a href="#check">Check it yourself</a></li>
+    <li><a href="#limits">Limits</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+  <section id="whole">
+    <h2>The whole picture</h2>
+    <p>One process, the engine, holds the Tailscale nodes, passes on bridges and answers for names. The window is a page that talks to it. Everything that needs administrator rights is done by small separate parts, each with one task.</p>
+    <table class="facts">
+      <tr><th>Engine</th><td>Runs as your user. Holds nodes, bridges, the proxy, checks and statistics. Works in the window, as a background service, or as <code>network-mesh serve</code>.</td></tr>
+      <tr><th>Adapter <code>tsmany0</code></th><td>A virtual adapter for names, whole devices and subnets. On a Mac it is <code>utun7213</code>. A network stack in the engine (gVisor) ends the connections that arrive on it, and the engine opens new ones in the right network.</td></tr>
+      <tr><th>Adapter <code>tsmany1</code></th><td>Windows only. All traffic goes through it while a program has a rule, or while the computer shares its internet at home.</td></tr>
+      <tr><th>System services</th><td>Linux: <code>tailscale-many-net</code>, <code>network-mesh-names</code>, <code>network-mesh-lock</code>, <code>network-mesh-home</code>. Windows: <code>NetworkMeshNet</code>, <code>NetworkMeshLock</code>, <code>NetworkMeshQuiet</code>, <code>NetworkMeshDriver</code> (keeps the WireGuard driver loaded) and one service for each WireGuard network. Each exists only if its feature is used, except <code>NetworkMeshQuiet</code>, which the installer adds.</td></tr>
+    </table>
+    <p>The interface listens only on the computer itself. Every request needs a random token and a local host name, which stops web pages and DNS rebinding.</p>
+  </section>
+
+  <section id="networks">
+    <h2>Several networks side by side</h2>
+    <p><b>Tailscale and Headscale.</b> For each network the engine runs a node of its own with the library <code>tsnet</code>. It has its own keys and its own address, and in the admin console it is a separate device called <code>network-mesh</code>. The nodes work in user space, so they change no routes and do not touch the official client.</p>
+    <p><b>WireGuard, OpenVPN, ZeroTier and NetBird</b> stay connections of the system. Linux: NetworkManager or <code>wg-quick</code>. Windows: WireGuard and OpenVPN are built in, ZeroTier and NetBird use their own services. To lead a connection into such a network, the engine binds the socket to its adapter (<code>SO_BINDTODEVICE</code> on Linux, the index of the adapter on Windows). If the adapter is gone, the connection fails. It does not fall back to the default route.</p>
+    <p class="care">An address that does not belong to the chosen network is never opened there. For example, the engine refuses <code>10.0.0.5</code> in a tailnet that has no route to it.</p>
+  </section>
+
+  <section id="names">
+    <h2>Addresses and names</h2>
+    <p>All Tailscale networks take addresses from <code>100.64.0.0/10</code>, so two devices can have the same one. With “Open devices by name” on, each device gets a second, lasting address from <code>198.18.0.0/16</code>, which is reserved for tests and does not occur on the internet. Only this range goes to <code>tsmany0</code>, not the default route.</p>
+    <ol class="path"><li>Your program</li><li><code>nas.home.tsm</code></li><li><code>198.18.0.12</code></li><li><code>tsmany0</code></li><li>Engine</li><li><code>100.64.1.10</code></li></ol>
+    <table class="facts">
+      <tr><th>Linux</th><td>systemd-resolved sends the engine only questions about the domains of your networks. Without it, a small service keeps the known names in a marked part of <code>/etc/hosts</code>.</td></tr>
+      <tr><th>Windows</th><td>Rules of the NRPT for the same domains.</td></tr>
+      <tr><th>macOS</th><td>Files in <code>/etc/resolver</code>.</td></tr>
+    </table>
+    <p><code>name.network.tsm</code> always means exactly one network. A short name leads to the first network in the list that has it. An <code>ip rule</code> with priority 5200 goes before the rules of other VPNs, but it holds only for these addresses.</p>
+  </section>
+
+  <section id="programs">
+    <h2>A program through its own VPN</h2>
+    <h3>Linux: a network namespace</h3>
+    <p>The program starts in its own user, network and mount namespace. The only way out is an adapter that the engine holds, and the name server there is the engine as well. The rights inside the namespace are dropped before the program starts. This needs no root, but Ubuntu 24.04 and later have to permit <code>userns</code>, which the AppArmor profile in the .deb package does.</p>
+    <h3>Windows: one adapter and filters</h3>
+    <ol class="path"><li>Any program</li><li><code>tsmany1</code></li><li>Whose connection is it?</li><li>With a rule: the chosen network</li></ol>
+    <p>Windows has one routing table for all programs. So all traffic goes to <code>tsmany1</code>, the engine asks Windows for the owner of each connection, and carries it on. Connections without a rule go on the usual way. Persistent filters of the Windows Filtering Platform allow a program with a rule only this adapter, also when the engine is not running.</p>
+    <p class="care">Names on Windows are looked up by a service of the system, not by the program. So your usual provider may see which names a program with a rule asks for. Browsers are an exception: they get a profile and a proxy of their own, and look names up through the chosen network.</p>
+    <p><b>macOS.</b> Programs only get a proxy: browsers in a profile of their own, others through <code>HTTP_PROXY</code> and <code>HTTPS_PROXY</code>. A program that ignores the proxy goes past the rule.</p>
+  </section>
+
+  <section id="two-vpns">
+    <h2>Two VPNs that want the same thing</h2>
+    <p>Two connections with <code>AllowedIPs = 0.0.0.0/0</code> send their packets into each other. The window “What goes through which VPN” leaves the whole internet to one of them at most, and the others to chosen programs.</p>
+    <table class="facts">
+      <tr><th>Linux</th><td>The connection in NetworkManager gets <code>never-default</code> and no routes to peers. Programs reach it by the name of the adapter. The WireGuard connections share the mark <code>0x4e4d</code>, so that encrypted packets of one do not go into the other.</td></tr>
+      <tr><th>Windows</th><td>WireGuard gets <code>Table = off</code>. The one with the rest of the internet is written as <code>0.0.0.0/1</code> and <code>128.0.0.0/1</code>, because with <code>/0</code> it closes all other adapters. Filters then keep names and IPv6 from going past it.</td></tr>
+      <tr><th>The same own address</th><td>On Linux it does no harm between connections of NetworkManager. On Windows only one adapter can have an address, so the second connection runs with wireguard-go, its adapter has a stand-in address, and every packet is rewritten.</td></tr>
+      <tr><th>The same port</th><td>One connection gets another <code>ListenPort</code>, if this computer calls its peers and not the other way round.</td></tr>
+    </table>
+    <p>Both VPNs reach their servers directly, so this is not a chain. A <code>wg-quick</code> file, or a network of the official WireGuard program on Windows, can't be left to programs like this.</p>
+  </section>
+
+  <section id="lock">
+    <h2>No internet without a VPN</h2>
+    <p>The rules belong to the system, so they hold without the program and after a restart. Linux: the nftables table <code>inet network_mesh_lock</code> with the policy “drop” for outgoing and forwarded packets, loaded before the network starts. Windows: filters of the Windows Filtering Platform, with a set of their own for the start of the system. The order is:</p>
+    <ul>
+      <li>Allowed: the computer itself and the adapters of the chosen VPNs.</li>
+      <li>Allowed: the servers of these VPNs, only by their address, protocol and port, and the DNS questions about their names.</li>
+      <li>Closed: all other DNS (ports 53 and 853), also to the router.</li>
+      <li>Allowed: private addresses, so the printer and the television stay within reach.</li>
+      <li>Closed: everything else, IPv6 included.</li>
+    </ul>
+    <p>Traffic of Tailscale and other networks outside the VPN is closed too. If the server of a VPN has changed, the new one stays closed until an administrator agrees. “Open the internet for 10 minutes” is timed by the part in the system, so it ends even if the program crashes.</p>
+  </section>
+
+  <section id="bridges">
+    <h2>Bridges</h2>
+    <p>A bridge does not join two networks at the level of packets. The engine accepts a connection in the first network and opens a new one in the second.</p>
+    <ol class="path"><li>Device in A</li><li><code>network-mesh:9100</code></li><li>Who may use it, until when</li><li>New connection in B</li><li><code>192.168.1.41:9100</code></li></ol>
+    <ul>
+      <li>Network B sees the address of this computer, not of the guest. Its access rules can't tell guests apart, so limit access in the bridge or in the ACL of network A.</li>
+      <li>One port: TCP or UDP. More ports, up to 100 in all, keep the same number on both sides.</li>
+      <li>Whole device and subnet: TCP from a Tailscale or Headscale network; TCP and UDP from a network of the computer, which needs <code>tsmany0</code> and the administrator once.</li>
+      <li>The route of a subnet has to be approved in the console of network A. Linux clients need <code>--accept-routes</code>.</li>
+      <li>The log of a bridge has the last 200 connections, refused ones too. It is only in memory.</li>
+    </ul>
+    <p><b>Spare ways.</b> If a device can be reached through several networks, a new connection tries the first way and, after 2.5 seconds of silence, the next one at the same time. The first to answer wins. Open connections do not move.</p>
+  </section>
+
+  <section id="home">
+    <h2>The internet of the devices at home</h2>
+    <h3>A VPN for the television</h3>
+    <table class="facts">
+      <tr><th>Numbers in the device</th><td>The computer is the gateway and the DNS server. Linux: the nftables table <code>ip network_mesh_home</code> and the routing table 5205, which ends in <code>unreachable</code>. Windows: the packets go through <code>tsmany1</code> and the engine.</td></tr>
+      <tr><th>Through a router with OpenWrt</th><td>dnsmasq gives the chosen devices the computer as gateway and DNS. A table before the firewall drops what they send past it, also when flow offloading is on.</td></tr>
+      <tr><th>VPN in a router with OpenWrt</th><td>The interface <code>nmvpn</code>, a mark on the packets of the chosen devices, and the routing table 5206 with <code>unreachable</code> at the end.</td></tr>
+      <tr><th>Wi-Fi from the computer (Linux)</th><td>NetworkManager makes the network with the method “shared”; the same table leads its devices to the VPN.</td></tr>
+    </table>
+    <p>Changes in the router start on trial. A timer in the router itself undoes them after three minutes unless you press “Keep”. Only IPv4 is shared; with typed numbers, the router can still give the device IPv6 past the VPN.</p>
+    <h3>Pauses and rules</h3>
+    <p>The program signs in to the router and uses its own block list. The router blocks by MAC. OpenWrt and MikroTik end a pause themselves; with the others the program has to be running. A rule by IP follows the address: the program looks which device has it, every five minutes in the first hour after a change or a start, then once an hour. A rule stays in the router when the computer is off. What each make does with connections that are already open is in the <a href="../routers/#open">list of routers</a>.</p>
+    <h3>Site history</h3>
+    <p>Nothing is decrypted. The names come from three open places: DNS questions, the server name (SNI) at the beginning of TLS, and the same name in the first packets of QUIC. On Linux the service reads copies of packets, on Windows the engine sees the connections that it carries on. Or the journal of the router gives the names. Encrypted DNS, ECH or a VPN on the device hides them. The list is written only while the page for the family is up.</p>
+  </section>
+
+  <section id="access">
+    <h2>Guests and other computers</h2>
+    <ul>
+      <li><b>Invitation to a site.</b> A reverse proxy. The link has a random key, which the browser exchanges for a cookie at once. When the time is up, all connections are closed. From Wi-Fi this is plain HTTP; in Tailscale networks WireGuard encrypts the way.</li>
+      <li><b>Invitation to another service.</b> A port of its own, open only to the address of the guest who pressed “Open”.</li>
+      <li><b>Managing another computer.</b> Port 41230, only inside the chosen Tailscale or Headscale network. A code of eight digits holds for 10 minutes and five tries. After that, a random key and the lasting ID of the node are needed together.</li>
+    </ul>
+  </section>
+
+  <section id="data">
+    <h2>Keys, updates and what leaves the computer</h2>
+    <ul>
+      <li><b>Saved passwords and keys</b> are encrypted with XChaCha20-Poly1305. The key is held by DPAPI, the Keychain, the Secret Service or the Keystore. This protects copies of the files. It does not protect from a program that runs in your own name.</li>
+      <li><b>Not encrypted by the program:</b> what WireGuard, OpenVPN, ZeroTier, NetBird and NetworkManager keep themselves.</li>
+      <li><b>Updates</b> are installed only if the signature of the release fits the key that is built into the program.</li>
+      <li><b>Outside connections:</b> your networks, GitHub for new versions, and the logs that the Tailscale library sends to Tailscale. <code>TS_NO_LOGS_NO_SUPPORT=true</code> turns those logs off. The full list is in the <a href="https://REPO/blob/main/CODE_SIGNING.md#privacy">privacy policy</a>.</li>
+    </ul>
+  </section>
+
+  <section id="check">
+    <h2>Check it yourself</h2>
+    <p>These commands only read. A part that is not in use does not show up.</p>
+    <h3>Linux</h3>
+    <table class="facts">
+      <tr><th>Rules and routes of the names</th><td><code>ip rule; ip addr show tsmany0; resolvectl status tsmany0</code></td></tr>
+      <tr><th>No internet without a VPN</th><td><code>sudo nft list table inet network_mesh_lock</code></td></tr>
+      <tr><th>VPN for devices at home</th><td><code>sudo nft list table ip network_mesh_home; ip route show table 5205</code></td></tr>
+      <tr><th>Services</th><td><code>systemctl list-units 'network-mesh-*' 'tailscale-many-*'</code></td></tr>
+    </table>
+    <h3>Windows (PowerShell)</h3>
+    <table class="facts">
+      <tr><th>Adapters and routes</th><td><code>Get-NetRoute -InterfaceAlias tsmany*</code></td></tr>
+      <tr><th>Rules for names</th><td><code>Get-DnsClientNrptRule</code></td></tr>
+      <tr><th>Services</th><td><code>Get-Service NetworkMesh*</code></td></tr>
+      <tr><th>Filters, as administrator, into filters.xml</th><td><code>netsh wfp show filters</code></td></tr>
+    </table>
+    <h3>Without the window</h3>
+    <table class="facts">
+      <tr><th>The interface in a browser</th><td><code>network-mesh serve</code></td></tr>
+      <tr><th>A program by its rule</th><td><code>network-mesh run "Firefox"</code></td></tr>
+      <tr><th>SSH through the right network</th><td><code>ssh -o ProxyCommand="network-mesh nc %h %p" user@nas</code></td></tr>
+    </table>
+  </section>
+
+  <section id="limits">
+    <h2>Limits</h2>
+    <ul>
+      <li>Names, rules for programs and bridges with an adapter carry TCP, UDP and ping. Programs on Linux with a rule have only IPv4.</li>
+      <li>A bridge ends connections in the engine, so it needs this computer to be on, and speed depends on its processor.</li>
+      <li>macOS: no “No internet without a VPN”, no VPN for home, and bridges with an adapter work only for the Mac itself.</li>
+      <li>The support of many routers has been checked only on imitations. The <a href="../routers/">list</a> says which.</li>
+      <li>There has been no independent security audit. Report a weakness <a href="https://REPO/issues">on GitHub</a>, or to <a href="mailto:ChessPlayerSedoy@gmail.com">ChessPlayerSedoy@gmail.com</a> if it should not be public.</li>
+    </ul>
+    <p>More details, with the names of files in the code: <a href="https://REPO/blob/main/DESIGN.md">DESIGN.md</a>. Android: <a href="https://REPO/blob/main/android/README.md">its own description</a>.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>APP_NAME is free, and its code is open under the GNU GPL v3. There has been no independent security audit yet.</p>
+  <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a><br>Additional ideas and help with development: Oleksandr Syzko</p>
+  <p>An independent project, not affiliated with the makers of the routers. The names of makes and models belong to their owners.</p>
+  <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
+</div></footer>
+</body>
+</html>

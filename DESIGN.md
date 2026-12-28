@@ -2,7 +2,9 @@
 
 [Українською](DESIGN.uk.md) · [About the program](README.md)
 
-This tells how the program is built and what experienced users should know. The [manual](https://netmost.github.io/manual/) tells how to use it.
+This tells how the program is built and what experienced users should know. The [manual](https://netmost.github.io/manual/) tells how to use it, and [How it works](https://netmost.github.io/how-it-works/) explains the mechanisms with commands to check them.
+
+“Advanced mode” (“Settings”, “For experienced users”) opens everything that the pages fold under “For experienced users”, shows the form of a bridge with all fields and MAC addresses in lists. It adds no function and takes none away.
 
 ## Installation: details
 
@@ -15,7 +17,7 @@ On Windows, the installer adds shortcuts, installs WebView2 if it is missing, an
 Particular to macOS:
 
 - The red button of the window hides the program. “Quit” in the menu of the icon at the top, or Cmd+Q, ends it.
-- “For all programs” and bridges with an adapter are kept by a small service, `com.blackkostia.networkmesh.net`. It opens the adapter `utun7213` while the program runs, and removes it with its routes and names when the program is closed. Names go through `/etc/resolver`.
+- “Open devices by name” and bridges with an adapter are kept by a small service, `com.blackkostia.networkmesh.net`. It opens the adapter `utun7213` while the program runs, and removes it with its routes and names when the program is closed. Names go through `/etc/resolver`.
 - A bridge with an adapter (“whole device”, “subnet”) works only for “This computer”. Other devices of the network can get one port. The reason: macOS can forward packets only between all of its networks at once.
 - Ports below 1024 need no password.
 - Other VPNs: connections from System Settings (also those of the WireGuard app), `wg-quick` and ZeroTier can be turned on and off. ZeroTier networks can be added here, while WireGuard and OpenVPN are added and changed in their own apps.
@@ -40,7 +42,7 @@ On a server without a window: `network-mesh-cli-linux-amd64 service install`, th
 
 The program runs a separate Tailscale node for each network inside its own process (the library `tsnet`). So the networks do not disturb each other or the official Tailscale client. Each network sees this computer as a separate device called `network-mesh`.
 
-Connecting itself needs no administrator rights. The easiest way to the devices is the mode “For all programs” (see below). Ways without administrator rights:
+Connecting itself needs no administrator rights. The easiest way to the devices is the mode “Open devices by name” (see below). Ways without administrator rights:
 
 | Way | What for |
 |---|---|
@@ -49,7 +51,7 @@ Connecting itself needs no administrator rights. The easiest way to the devices 
 | A local port, for example `127.0.0.1:3390 → pc:3389` | Remote desktop, databases, anything else over TCP or UDP |
 | `ssh -o ProxyCommand="network-mesh nc %h %p" user@nas` | SSH |
 
-The names are the same for all of them, see the list in “For all programs”.
+The names are the same for all of them, see the list in “Open devices by name”.
 
 ## Apps and sites
 
@@ -61,7 +63,7 @@ A switch for Windows and Linux. You choose through which VPNs (WireGuard or Open
 
 The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Netmost, the protection goes with it.
 
-### For all programs
+### Open devices by name
 
 The devices of all networks open by their names in any program: SSH, RDP, databases, file managers, browsers. Linux asks for the administrator's password once; after that the mode is turned on and off without it.
 
@@ -82,7 +84,7 @@ How it is done:
 
 Limits: TCP, UDP and ping. Programs use IPv4 up to the adapter, and the program goes on over IPv6 if a device has nothing else. Without systemd-resolved, names without a dot (`nas`) and names of addresses behind a router do not work, and a new device gets its name within seconds. Without systemd, in a copy that is not installed, or if `/etc/hosts` is a link (NixOS), only addresses work, and the window says so. If the official Tailscale is connected to the same network, it opens the full names of its devices.
 
-### Single programs
+### Programs through their own VPN
 
 A program with a rule goes only through the chosen network, and other programs do not notice it. For example, a separate browser for the VPN at work. “Add program” shows the installed programs with their icons and then the networks as cards, each of which says what will go through it. On Windows the rule always holds for the program. On Linux, on a Mac and for browsers, start it with the button “Start”, with the shortcut in the application menu or with the command `network-mesh run "Name" [another command]`.
 
@@ -91,7 +93,7 @@ A program with a rule goes only through the chosen network, and other programs d
 - **Tailscale and Headscale.** The addresses of the network go to it, and the rest of the internet goes directly, through an exit node or nowhere, as you choose.
 - **Windows.** The rule holds for any program, however it is opened. While there are such rules, all traffic that leaves the computer passes through the virtual adapter `tsmany1`: Netmost asks Windows whose the connection is and passes it on through the right network, and the rest the usual way. Filters of Windows (WFP) keep a program with a rule from going past this adapter, even when Netmost is closed. There is no new driver, the same Wintun does the work. Each new program has to be permitted once. A service of Windows looks up addresses by names, so your usual provider may see them.
 - **Browsers on Windows** get a separate profile and a proxy, and look up names through the chosen network. Chrome, Edge and Firefox have been checked on real Windows. A shortcut can be added to the Start menu.
-- **Two VPNs for the whole internet on Windows.** The switch “Only for chosen programs” of a WireGuard (`Table = off`) or OpenVPN network takes the rest of the computer off it, so several VPNs work side by side.
+- **Two VPNs that want the same thing** (Linux and Windows). The window “What goes through which VPN” leaves all but one of them to chosen programs. On Linux, a connection of NetworkManager gets `never-default` and no peer routes, and the programs reach its adapter by its name (`internal/vpn/only_linux.go`). All these WireGuard connections share the mark `0x4e4d`, so that none runs inside another. On Windows, WireGuard gets `Table = off`. If two connections have the same own address or port, the second runs in a service with wireguard-go and Wintun: its adapter has a stand-in address, and every packet is rewritten (`cell.go`). The VPN with the rest of the internet is then written as two halves, and filters of ours keep names of sites and IPv6 from going past it (`screen_windows.go`). A file of `wg-quick` and the networks of the official WireGuard program cannot be left to programs like this.
 - **macOS.** Browsers get a separate profile and a proxy. Other programs get only the variables `HTTP_PROXY` and `HTTPS_PROXY`. Safari does not obey the rules.
 
 Limits: on Linux only IPv4, TCP, UDP and ping. On Windows, programs from Microsoft Store are not supported. Snaps are not supported, except browsers (through the proxy). `sudo` does not work inside.
@@ -108,7 +110,7 @@ Before you remove the program on Linux, turn this switch off.
 
 ### Local ports
 
-A port of a device becomes available as `127.0.0.1:port`. This is for programs that take only such an address, or when “For all programs” is off.
+A port of a device becomes available as `127.0.0.1:port`. This is for programs that take only such an address, or when “Open devices by name” is off. The page has it under “For experienced users”, together with sites through a chosen network.
 
 ### A VPN for devices at home
 
@@ -119,6 +121,7 @@ A television or a console gets this computer as its gateway and DNS, and its con
 - **Through the router (OpenWrt).** The router hands out the computer as gateway and DNS to the chosen devices (`/etc/dnsmasq.conf`, short leases) and drops what they send past it, IPv6 included. These rules are in a table of their own before the firewall, because the firewall hands open connections to its fast path (flow offloading), which goes past all rules. Answers to such devices are dropped too. The first time it does so on trial: a timer in the router itself undoes it after three minutes unless the user presses “Keep”. The program takes everything back before the computer is shut down or sleeps, and sets it again afterwards. After a crash or a power cut the devices wait for the computer without internet. A device whose internet is paused keeps to the router, because only there the pause works.
 - **In the router (OpenWrt).** The router gets a WireGuard interface `nmvpn` from the user's file. The packets of the chosen devices get a mark, and a rule sends these into the routing table 5206, which has the VPN and otherwise “unreachable”. Their DNS queries go to the server of the VPN, and the firewall drops everything of theirs that would leave another way, IPv6 included. WireGuard is installed from the packages of OpenWrt if it is missing. The keys are only in the router, and the trial works as above.
 - **Own Wi-Fi (Linux).** NetworkManager holds the network (WPA2, 2.4 GHz, method “shared”, no IPv6) and its password, and gives out the addresses. The same service leads its devices to the VPN and catches their DNS queries. When sharing ends, the network goes first, so that nobody in it goes without the VPN.
+- **Without a VPN.** The devices can also go through the computer without a VPN, for example for the site history.
 - Only IPv4 is shared. In another network, or with another router, sharing waits.
 - Not measured yet: whether Windows tells a device about the shorter way through the router (ICMP redirect) while Netmost does not run.
 
@@ -126,7 +129,7 @@ A television or a console gets this computer as its gateway and DNS, and its con
 
 A bridge lets the devices of network A reach something in network B through this computer while the program runs. A and B can be any networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, Wi-Fi, Ethernet, Docker, virtual machines. “This computer” means all of its networks together with the programs on it.
 
-- **One port** (TCP or UDP): `network-mesh:8000` in A leads to `nas:80` in B.
+- **One port** (TCP or UDP): `network-mesh:8000` in A leads to `nas:80` in B. More ports, such as `5000-5010, 27015`, can be added, up to 100 in one bridge. Each of these has the same number on both sides.
 - **Whole device** (TCP): any port of `network-mesh` in A leads to the same port of a device in B.
 - **Subnet** (TCP): A gets a route, for example to `192.168.1.0/24` behind B. The route has to be approved in the admin console of network A, and Linux clients need `--accept-routes`.
 
@@ -138,21 +141,23 @@ If A is a network of the computer:
 | Whole device | The device gets an address of its own, for example `10.213.77.2`, with all TCP and UDP ports | Yes |
 | Subnet | The addresses of the subnet open directly, TCP and UDP | Yes |
 
-The system asks for the password once, when a bridge appears that needs something new. The rights do not go to the program but to a short helper run: it makes the adapter `tsmany0`, routes and iptables rules. The unit `tailscale-many-net.service` restores them after a restart. Without a window, `network-mesh permit` does the same. When bridges have been deleted, the page “Bridges” offers to remove what is left over.
+The system asks for the password once, when a bridge appears that needs something new. The rights do not go to the program but to a short helper run: it makes the adapter `tsmany0`, routes and iptables rules. The unit `tailscale-many-net.service` restores them after a restart. Without a window, `network-mesh permit` does the same. When bridges have been deleted, the page “Access for others” offers to remove what is left over.
 
 For other devices of network A (not only this computer) to get to the address of the bridge, they need a route through this computer. Docker and virtual machines usually have one already.
 
 On Windows this needs the installed program (not the single file). The adapter is kept by a small service, `NetworkMeshNet`; the driver [Wintun](https://www.wintun.net/) is downloaded once from its maker's site and compared with a checksum.
 
+A new bridge asks three questions: which device, what on it, and for whom. “Open the form with all fields” leads to the rest, and in the advanced mode that form opens at once. “Make a copy” starts a bridge from another one.
+
 A bridge works in one direction; for the way back, create a second one.
 
 **Security.** Everybody whom the access rules (ACL) of network A let connect to the device `network-mesh` can use the bridge. In network B such connections look like connections of this computer, so the rules of B cannot tell who is behind them. Limit access in the ACL of network A, and make sure that the owners of both networks agree.
 
-Access to a bridge can be limited to chosen devices and addresses, or in time (1–24 hours). “Log” next to a bridge shows the last 200 connections, refused ones too; it is kept only in memory.
+Access to a bridge can be limited to chosen devices and addresses, or in time (1–24 hours, or until a chosen date and time). “Log” next to a bridge shows the last 200 connections, refused ones too; it is kept only in memory.
 
 ### Invitations
 
-A link or a QR code opens one service to a guest for a time from an hour to a month (“Bridges” → “Invitations”). The guest installs nothing.
+A link or a QR code opens one service to a guest for a time from an hour to a month (“Access for others” → “Invitations”). The guest installs nothing.
 
 - **A site** is passed through the program (a reverse proxy). The link holds a random key; after that a cookie recognises the guest, so the key does not stay in the addresses of pages.
 - **Another service** (SSH, RDP, a database) gets a port of its own, open only to the address of the guest who pressed “Open”.
@@ -170,10 +175,10 @@ From one window you can manage the networks and bridges on your other computers 
 ## Other features
 
 - **Overview**: what works, what needs attention, and the main switches.
-- **Map** on the page “Bridges”: networks, devices and bridges in one picture.
+- **Map** on the page “Access for others”: networks, devices and bridges in one picture.
 - **Statistics**: speed and amount for 5 minutes, an hour, a day and 30 days. For Tailscale networks the node itself counts, separately for each device, including the service packets of WireGuard. The program counts bridges and ports, and WireGuard, OpenVPN, ZeroTier and Wi-Fi are counted by the network adapter (`/sys/class/net`, on Windows `GetIfTable2Ex`). The history is in `stats.json` in the data folder and holds only amounts. Contents and addresses are not recorded. Delay and path are known only for Tailscale devices.
 - **When a VPN breaks off**: `internal/watch` decides, the window acts. Why a VPN is off comes from NetworkManager's signals or from the exit code of a Windows service, so that one that somebody has turned off stays off. It is turned on again after 2, 5, 15, 30, 60 and 120 seconds and then every 5 minutes, only where no password or permission is asked. On Windows, turning WireGuard off removes its service, but so does a start that fails. So once the program has tried to turn a lost network on, it goes on trying even if another program removes that service. **Leave it off** on the page of the network ends it. WireGuard counts as silent if it has sent but received nothing for a minute, OpenVPN if its server no longer answers pings that it answered before. A silent VPN is never restarted by itself, because the internet would go directly meanwhile. `internal/engine/watches.go` checks what has to open.
-- **Diagnostics**: “Why doesn't it work?” goes the way to a site, a device or an address, names the cause and offers a fix. “Check everything” does the same for all that is on.
+- **“Why doesn't it work?”** goes the way to a site, a device or an address, names the cause and offers a fix. “Check everything” does the same for all that is on.
 - **Files**: in Tailscale and Headscale networks a file goes straight to your device, also to a phone with the official app (Taildrop). For other networks the program makes a link or a QR code and hands out the file itself while it runs.
 - **The network of the official Tailscale program** is in the list, marked “System”. It can be turned on and off, and all other settings stay in Tailscale's own program.
 - **Modes**: with one click they turn on the chosen networks, bridges, sites and ports, and turn off the others. They are also in the tray menu.
@@ -186,7 +191,9 @@ From one window you can manage the networks and bridges on your other computers 
 - **NetBird** (`internal/netbird`) is controlled with its own command `netbird`: `netbird status --json` gives its state and devices, and the switch runs `up` and `down`. The key is passed in an environment variable, so that other users do not see it. The administrator's password is needed only to turn off the connection of another user. `TestRealNetBird` checks this with the real NetBird service and a server of its own
 - **Programs for networks** (`internal/vpn/need*.go`): `Find` tells which program is missing (`needs`), and `Provide` installs it. On Windows, WinGet does that as the user; on Linux, the administrator's part `helper vpn install` takes only the name of a kind of network. For Debian, Ubuntu and Mint, the repositories of ZeroTier and NetBird are added with the keys from `internal/vpn/keys`, and removed again after a failure. A file in `/etc/apt/preferences.d` allows them only their own packages. On a Mac, the page of the program opens. `TestRealProvide` checks this on real systems
 - **“Find nearby”** (`internal/engine/nearby.go`, `ask.go`, `clues.go`) works only on demand: an empty packet to each address of a small network of your own, then questions over mDNS, UPnP, WS-Discovery and NetBIOS, and an attempt to connect to a few ports. Devices that keep silent, such as phones with a dark screen, are asked again, and the router is asked for names too. “Find out why” explains why a certain phone is not visible. The type is decided by the weight of the signs; without a direct answer of the device it stays a guess. The maker comes from the table of IEEE (`internal/maker`, built from Wireshark, GPL-2.0-or-later).
-- **Pauses of the internet** (`internal/router`, `internal/engine/routers.go`): the program signs in to the user's router and puts the device on the router's own block list. TP-Link and Mercusys, Xiaomi, ASUS, Keenetic, Netgear, FRITZ!Box, Linksys and UniFi are controlled as their settings page does it, MikroTik through REST, OpenWrt through SSH and fw4 rules. MikroTik and OpenWrt end a pause themselves, the program ends the others. `Traits` in `router.go` says for each kind whether open connections outlive the start of a pause (`Holds`), whether IPv6 gets past it (`IPv4`) and where nobody has checked (`Unproven`); [the list of routers](https://netmost.github.io/routers/) says the same for people. The password is sent only to a router with the same hardware address that it had when it was added. If the router answered over HTTPS or SSH, the program remembers its key and no longer sends the password unencrypted or to another key. MikroTik, ASUS, Netgear, Linksys and older TP-Link models without HTTPS get the password in clear text (or as plain MD5) inside the home network. While the page “Devices” is open, the program checks the internet of the router itself: a TCP connection to 1.1.1.1, 8.8.8.8 or 9.9.9.9, port 443, at most every 5 minutes (more often during an outage). It goes past any VPN on purpose, so these servers see the user's own address. OpenWrt 22.03 and 24.10 have been checked on the real system (`TestOpenWrt`), older TP-Link models on their real firmware in QEMU (`TestRealTPCGI`, `TestRealTPRpm`), and the others on imitations that were compared with open libraries where there are any.
+- **Pauses of the internet** (`internal/router`, `internal/engine/routers.go`): the program signs in to the user's router and puts the device on the router's own block list. TP-Link and Mercusys, Xiaomi, ASUS, Keenetic, Netgear, FRITZ!Box, Linksys and UniFi are controlled as their settings page does it, MikroTik through REST, OpenWrt through SSH and fw4 rules. MikroTik and OpenWrt end a pause themselves, the program ends the others. `Traits` in `router.go` says for each kind whether open connections outlive the start of a pause (`Holds`), whether IPv6 gets past it (`IPv4`) and where nobody has checked (`Unproven`); [the list of routers](https://netmost.github.io/routers/) says the same for people. The password is sent only to a router with the same hardware address that it had when it was added. If the router answered over HTTPS or SSH, the program remembers its key and no longer sends the password unencrypted or to another key. MikroTik, ASUS, Netgear, Linksys and older TP-Link models without HTTPS get the password in clear text (or as plain MD5) inside the home network. While the page “At home” or “Devices” is open, the program checks the internet of the router itself: a TCP connection to 1.1.1.1, 8.8.8.8 or 9.9.9.9, port 443, at most every 5 minutes (more often during an outage). It goes past any VPN on purpose, so these servers see the user's own address. OpenWrt 22.03 and 24.10 have been checked on the real system (`TestOpenWrt`), older TP-Link models on their real firmware in QEMU (`TestRealTPCGI`, `TestRealTPRpm`), and the others on imitations that were compared with open libraries where there are any.
+- **Rules by MAC or IP** (`internal/engine/routerrules.go`): the program puts a device on the same block list of the router and leaves it there until the rule is turned off. The router blocks by the MAC. For a rule with an IP address the program looks which device has it: every five minutes in the first hour after a change of the rules or a start, then once an hour, since many routers sign their owner out each time. A device that the router has not seen yet waits for that moment.
+- **Site history** (`internal/sites`, `internal/engine/visits.go`): the names come from DNS questions and from the beginning of TLS and QUIC connections of devices that go through this computer, or from the journal of the router (dnsmasq on OpenWrt, the DNS log of MikroTik, the web history of ASUS). They are written into `visits.json`, which is in no backup, and only while a page in the home network says so.
 - **Updates**: a few times a day the program looks at the latest release on GitHub, shows the button “Install”, checks the digital signature of the release and starts the usual installation. Linux and the Mac need the administrator's password. It can be turned off in the settings. It works for the installed program.
 - **Help** in every language of the program, inside it.
 

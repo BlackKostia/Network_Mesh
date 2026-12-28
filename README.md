@@ -20,9 +20,10 @@ The networks in the picture are invented.
 - **A VPN for the television and console.** Devices at home that have no VPN app use the VPN of your computer: you type four numbers into them once. If the VPN drops, they stay without internet instead of going directly. With a router that runs OpenWrt there is nothing to type, and a Linux computer can make a Wi-Fi network of its own for them. For Windows and Linux. [How to do it](https://netmost.github.io/manual/#home-vpn).
 - **VPNs that come back.** If a VPN breaks off, the program tells you and, on Windows and Linux, turns it on again. It can also watch whether a site or device that matters to you still opens.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
+- **Site history.** See the names of the sites that a child's phone opens at home. It is off until you turn it on, and a page in the home network tells the family that it is on. Pages, messages and passwords are not visible. [How it works](https://netmost.github.io/manual/#sites).
 - **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
 
-There are also a quick window near the clock, modes that switch several networks and bridges with one click, spare ways when a network stops answering, remote desktop and SSH from the list of devices, management of your other computers, statistics for up to 30 days, a map, backup of settings, and help for every kind of network.
+There are also a quick window near the clock, modes that switch several networks and bridges with one click, spare ways when a network stops answering, remote desktop and SSH from the list of devices, management of your other computers, statistics for up to 30 days, a map, backup of settings, and help for every kind of network. “Advanced mode” in the settings opens all the more difficult settings at once.
 
 ## Install
 
@@ -46,7 +47,7 @@ There are also a quick window near the clock, modes that switch several networks
 |---|---|
 | Linux | Tested on real networks. This is the main platform. |
 | Windows | Complete. Every change is [tested](.github/workflows/check.yml) on real Windows Server 2022 and 2025 with real WireGuard and ZeroTier, but few people have used it at home so far. |
-| macOS | New. The installer, the window, “For all programs”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. |
+| macOS | New. The installer, the window, “Open devices by name”, bridges, WireGuard (`wg-quick`) and ZeroTier are tested on real Macs by scripts, but nobody has used it daily yet. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. |
 | Android | New. Every change is [tested](.github/workflows/android.yml) on emulated Android 11, 14, 15 and 16 against real servers of every kind, but few people have used it on their phones so far. Each app can go through a network of its own. There is no NetBird yet. How it works: [android](android). |
 | Security | No independent audit yet. |
 
@@ -62,17 +63,17 @@ There are three ways for programs to reach the devices:
 
 | Way | How | Administrator |
 |---|---|---|
-| For all programs | A virtual adapter gives each device its own lasting address from `198.18.0.0/16`, and the system asks Netmost only about names in your networks. The default route and the routes of other VPNs do not change. | Once |
+| Open devices by name | A virtual adapter gives each device its own lasting address from `198.18.0.0/16`, and the system asks Netmost only about names in your networks. The default route and the routes of other VPNs do not change. | Once |
 | In browsers | The system's proxy settings point to a PAC file that covers only your networks and the sites you choose | No |
-| Local ports | `127.0.0.1:3390` leads to `pc:3389` | No |
+| Local ports, under “For experienced users” | `127.0.0.1:3390` leads to `pc:3389` | No |
 
 There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCommand="network-mesh nc %h %p" user@nas`.
 
-“For all programs” works over IPv4: TCP, UDP and ping. Devices that have only IPv6 in their own network open the same way. On Linux without systemd-resolved, such as Debian, the names of known devices are kept in `/etc/hosts` while the program runs, and the computer's DNS does not change. Without systemd only the addresses work.
+“Open devices by name” works over IPv4: TCP, UDP and ping. Devices that have only IPv6 in their own network open the same way. On Linux without systemd-resolved, such as Debian, the names of known devices are kept in `/etc/hosts` while the program runs, and the computer's DNS does not change. Without systemd only the addresses work.
 
 A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 
-All the details: [DESIGN.md](DESIGN.md).
+The mechanisms, with commands to check them: [How it works](https://netmost.github.io/how-it-works/). All the details: [DESIGN.md](DESIGN.md).
 
 ### Settings of other VPNs
 
@@ -90,7 +91,7 @@ On Windows, WireGuard and OpenVPN are built in: nothing else has to be installed
 
 ### Pauses of the internet
 
-1. **Devices** → **Add a router**. The program tries to recognise the make; you need the password of the router's settings page, not of the Wi-Fi.
+1. **At home** → **Add a router**. The program tries to recognise the make; you need the password of the router's settings page, not of the Wi-Fi.
 2. Press **Pause…** next to a device: 1, 2 or 3 hours, until morning, another time, or until you enable it.
 3. **Timetable** next to the router turns off the internet of the group “Children” on the days and hours you choose.
 

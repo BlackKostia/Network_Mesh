@@ -46,12 +46,12 @@ const scenes = {
     await s.wait(1);
     await s.click(".head button.primary");
     await s.wait(.3);
+    await s.choose("[name=thing]", await s.option("[name=thing]", "films"));
+    await s.wait(.5);
+    await s.click("#dialog .choices button:nth-child(5)");
+    await s.type("[name=ports]", "8096");
     await s.choose("[name=from]", "lab");
-    await s.choose("[name=to]", "home");
-    await s.type("[name=listenPort]", "8096");
-    await s.type("[name=targetHost]", "films");
-    await s.type("[name=targetPort]", "8096");
-    await s.type("[name=name]", T("Films for friends", "Фільми для друзів"));
+    await s.wait(1.2);
     await s.click("#dialog .actions .primary");
     await s.caption(T("Friends can open the films at your home, and nothing else", "Друзі відкриють фільми у вас удома, і більше нічого"));
     await s.wait(2.6);
@@ -62,7 +62,7 @@ const scenes = {
     await s.wait(2);
   },
   async pause(s) {
-    await s.page("devices");
+    await s.page("house");
     await s.caption(T("Turn off the children's internet at night, through your router", "Вимкніть дітям інтернет на ніч через свій роутер"));
     await s.wait(.6);
     await s.click(".router button:not(.quiet)");
@@ -191,6 +191,7 @@ async function film(browser, port, name) {
       await s.move(sel);
       await s.press(() => ui.locator(sel).first().evaluate((e, value) => { e.focus(); e.value = value; e.dispatchEvent(new Event("change", { bubbles: true })); }, value));
     },
+    option: (sel, text) => ui.locator(`${sel} option`, { hasText: text }).first().getAttribute("value"),
     async type(sel, text) {
       await s.move(sel);
       await s.press(() => ui.locator(sel).first().evaluate((e) => e.focus()));

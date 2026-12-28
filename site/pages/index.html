@@ -145,7 +145,7 @@
         <div class="text">
           <p>A television or console without a VPN app can use the VPN of your Windows or Linux computer. Nothing is installed on the television, and the computer has to be on.</p>
           <p>This is new: it was checked with other computers in the place of a television, but not on a real television yet. <a href="vpn-for-tv/">How to do it, step by step</a>.</p>
-          <button class="goto" type="button" data-page="devices">Open this in the program</button>
+          <button class="goto" type="button" data-page="house">Open this in the program</button>
         </div>
         <img class="shot" src="img/manual/home.en.webp" width="2200" height="1280" loading="lazy" alt="The tab “VPN for home”: a device reaches the internet through the VPN of the computer">
       </article>
@@ -170,13 +170,13 @@
           <li>The list shows who has internet and who has not.</li>
           <li>The router's password is kept only on your computer, encrypted.</li>
           </ul>
-          <button class="goto" type="button" data-page="devices">Open this in the program</button>
+          <button class="goto" type="button" data-page="house">Open this in the program</button>
         </div>
         <img class="shot" src="img/pause.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices in the home Wi-Fi: two of them have no internet, one until 07:00">
         <details><summary>How a pause works, and which routers fit</summary>
     <div class="how">
       <ol>
-        <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>On the page “At home”, press “Pause…” next to it, or set a timetable for the group.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="An arrow from the computer to the router"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>The program tells your router</h4><p>It signs in with the password of the router's settings page.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="The router stops the phone and lets the laptop through"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>The router stops that device</h4><p>The others stay online. When the time is up, the internet comes back.</p></li>
       </ol>
@@ -224,17 +224,18 @@
       <div><h3>Statistics</h3><p>Speed and traffic for the last 5 minutes to 30 days. The history stays on your computer.</p></div>
       <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard and OpenVPN there too. If a network needs a program that is missing, APP_NAME offers to install it.</p></div>
       <div><h3>Updates</h3><p>The program finds new versions and checks that nobody has changed them on the way.</p></div>
+      <div><h3>Advanced mode</h3><p>It opens all the more difficult settings at once: “Settings”, “For experienced users”. <a href="manual/#advanced">What it changes</a>.</p></div>
     </div>
     <details class="deep">
       <summary>For the experienced</summary>
       <ul>
         <li>A bridge opens one port, a whole device or a subnet, between any kinds of networks, including Wi-Fi, Ethernet and Docker.</li>
-        <li>“For all programs” gives each Tailscale or Headscale device its own lasting address on this computer. Two networks may have a device with the same name or address, and both stay reachable in SSH, remote desktop, databases and browsers.</li>
+        <li>“Open devices by name” gives each Tailscale or Headscale device its own lasting address on this computer. Two networks may have a device with the same name or address, and both stay reachable in SSH, remote desktop, databases and browsers.</li>
         <li>There are also local ports, a SOCKS5 and HTTP proxy, and rules for single sites.</li>
         <li>On Linux, a program with its own network lives in a separate network namespace, so nothing of it gets past the rule. On Windows, a virtual adapter and the system's own filters do that. Windows itself looks up the addresses of sites, so your usual provider may see their names.</li>
         <li>“No internet without a VPN” is kept by the system's own firewall: nftables on Linux, the Windows Filtering Platform on Windows. If the server of a VPN changes, you have to allow the new one.</li>
         <li>A command-line version runs on servers and shows the same interface in a browser.</li>
-        <li><a href="https://REPO#how-it-works">How it works</a></li>
+        <li><a href="how-it-works/">How it works, for professionals</a></li>
       </ul>
     </details>
   </section>
@@ -280,7 +281,7 @@
       <tr><th>Price</th><td>Free. The code is open under the GNU GPL v3.</td></tr>
       <tr><th>Accounts</th><td>None of its own. You sign in to each network as usual, and the keys stay on your computer.</td></tr>
       <tr><th>What it sends</th><td>It asks GitHub for new versions, which you can turn off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the README says how to stop that.</td></tr>
-      <tr><th>Administrator rights</th><td>Not needed to connect networks. “For all programs” and some bridges ask for your password once. The system also asks when you change its VPNs, give a program its own network or turn on “No internet without a VPN”. Windows asks only once, during the installation.</td></tr>
+      <tr><th>Administrator rights</th><td>Not needed to connect networks. “Open devices by name” and some bridges ask for your password once. The system also asks when you change its VPNs, give a program its own network or turn on “No internet without a VPN”. Windows asks only once, during the installation.</td></tr>
       <tr><th>Security</th><td>There has been no independent audit yet. A bridge opens a way into a network, so make sure that its owner agrees.</td></tr>
       <tr><th>macOS</th><td>New. Bridges to a whole device or a subnet work only for this computer, and WireGuard and OpenVPN are added and changed in their own apps. There is no protection “No internet without a VPN”.</td></tr>
       <tr><th>Android</th><td>New. It keeps all these networks on at the same time, except NetBird. Each app on the phone can go through a network of its own, for example Telegram through one VPN and the browser through another. Bridges and pauses of the internet need a computer.</td></tr>

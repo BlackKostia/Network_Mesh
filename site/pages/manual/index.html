@@ -33,6 +33,7 @@
     <li><a href="#start">Connect your first network</a></li>
     <li><a href="#kinds">Which VPN is for what</a></li>
     <li><a href="#window">What is in the window</a></li>
+    <li><a href="#advanced">Advanced mode</a></li>
     <li><a href="#devices">Open your device</a></li>
     <li><a href="#desktop">Work on another computer</a></li>
     <li><a href="#programs">A program through its own VPN</a></li>
@@ -72,7 +73,7 @@
         <ol>
           <li>Open the page <b>“Networks”</b> and press <b>“Add”</b>.</li>
           <li>Choose what you got for connecting, and follow the window. The table below helps you choose.</li>
-          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“For all programs”</b>. Linux asks for the administrator's password once. Tailscale and Headscale need this, the other networks work at once.</li>
+          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“Open devices by name”</b>. Linux asks for the administrator's password once. Tailscale and Headscale need this, the other networks work at once.</li>
         </ol>
         <p class="result"><b>What you should see.</b> A green dot next to the name of the network, and “Everything works” on the page “Overview”.</p>
         <p>Add further networks in the same way. You do not have to turn off the one before.</p>
@@ -115,17 +116,18 @@
   <section id="window">
     <h2>What is in the window</h2>
     <p>The page “Overview” shows whether all is well. You can turn networks on and off here, and if something needs your attention, an explanation with a button appears at the top.</p>
-    <a class="large" href="../img/manual/overview.en.webp"><img class="whole" src="../img/manual/overview.en.webp" width="2000" height="1120" loading="lazy" alt="The page “Overview”: four networks that are on, access for programs, a bridge and two modes"></a>
+    <a class="large" href="../img/manual/overview.en.webp"><img class="whole" src="../img/manual/overview.en.webp" width="2000" height="1520" loading="lazy" alt="The page “Overview”: four networks that are on, access for programs, a bridge and two modes"></a>
     <div class="part">
       <div>
         <h3>The pages on the left</h3>
         <table class="facts">
           <tr><th>Networks</th><td>Add, turn on or change a network</td></tr>
           <tr><th>Devices</th><td>Everything you can reach, and your files</td></tr>
+          <tr><th>At home</th><td>The internet of the television, console and children's phones: pauses, a VPN, site history</td></tr>
           <tr><th>Apps and sites</th><td>How the programs of this computer get into the networks</td></tr>
-          <tr><th>Bridges</th><td>Access for other people</td></tr>
+          <tr><th>Access for others</th><td>Bridges and invitations</td></tr>
           <tr><th>Statistics</th><td>Speed and amount of data</td></tr>
-          <tr><th>Diagnostics</th><td>Why something does not open</td></tr>
+          <tr><th>Why doesn't it work?</th><td>The cause when something does not open</td></tr>
         </table>
         <h3>The colours of the dots</h3>
         <p>Green: it works. Yellow: it waits for something. Red: an error. An empty ring: it is off. A round arrow next to the name means that the network comes up by itself after a restart.</p>
@@ -135,6 +137,33 @@
       </div>
       <img src="../img/manual/quick.en.webp" width="760" height="1120" loading="lazy" alt="The quick window: networks with switches, the modes “Work” and “Home”, pinned devices">
     </div>
+  </section>
+
+  <section id="advanced">
+    <h2>Advanced mode</h2>
+    <p>The program shows first what most people need. The more difficult settings are on the same pages, folded under <b>“For experienced users”</b>. No function has been removed.</p>
+    <div class="part">
+      <div>
+        <h3>Open everything at once</h3>
+        <ol>
+          <li>Open <b>“Settings”</b> and go down to <b>“For experienced users”</b>.</li>
+          <li>Turn on <b>“Advanced mode”</b>.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> All parts “For experienced users” are open, a new bridge has the form with all fields, and lists show MAC addresses. The pages stay in their places.</p>
+        <p>After the update to the new arrangement, the program shows this switch once by itself. You can turn the mode on and off at any time, your settings do not change.</p>
+      </div>
+      <img src="../img/manual/advanced.en.webp" width="640" height="562" loading="lazy" alt="“Settings”, the part “For experienced users”: the switch “Advanced mode” is on">
+    </div>
+    <h3>If you used an earlier version: what is where now</h3>
+    <table class="facts">
+      <tr><th>Pauses of the internet, timetable, “VPN for home”</th><td>“At home”</td></tr>
+      <tr><th>“Bridges”: bridges, invitations, map</th><td>“Access for others”</td></tr>
+      <tr><th>“Diagnostics”</th><td>“Why doesn't it work?”</td></tr>
+      <tr><th>“For all programs”</th><td>“Open devices by name”, on the page “Apps and sites”</td></tr>
+      <tr><th>“Single programs”</th><td>“Programs through their own VPN”, at the top of the page “Apps and sites”</td></tr>
+      <tr><th>Sites through a chosen network, local ports</th><td>“Apps and sites”, “For experienced users”</td></tr>
+      <tr><th>Proxy for single programs</th><td>“Settings”, “For experienced users”</td></tr>
+    </table>
   </section>
 
   <section id="devices">
@@ -191,8 +220,8 @@
           <li><b>Mac.</b> It is reliable only for browsers, but not for Safari.</li>
           <li><b>Browsers</b> have to be started from here on every system. They open separately, without your bookmarks and passwords.</li>
         </ul>
-        <h3>Two VPNs at once on Windows</h3>
-        <p>An ordinary VPN takes all the internet of the computer, so two of them get in each other's way. Open a WireGuard or OpenVPN network on the page “Networks” and turn on <b>“Only for chosen programs”</b>. Then one program goes through the first VPN, another through the second, and the rest directly.</p>
+        <h3>Several VPNs at once</h3>
+        <p>An ordinary VPN takes all the internet of the computer, so two of them get in each other's way. On Windows and Linux, press <b>“What goes through which VPN…”</b> on the same page. There you choose which programs use each VPN and where the rest of the internet goes. If a second VPN wants the whole internet too, this window opens by itself. <a href="../several-vpns/">Two VPNs step by step</a>.</p>
       </div>
       <img src="../img/manual/program.en.webp" width="1240" height="1428" loading="lazy" alt="The window “Add program”: Firefox is chosen, below it are cards of the networks that say what will go through them">
     </div>
@@ -219,7 +248,7 @@
       <div>
         <ol>
           <li>Turn on the VPN on the page <b>“Networks”</b> and check that websites open.</li>
-          <li>Open <b>“Devices”</b>, the tab <b>“VPN for home”</b>, and press <b>“Share a VPN”</b>.</li>
+          <li>Open <b>“At home”</b>, the tab <b>“VPN for home”</b>, and press <b>“Share a VPN”</b>.</li>
           <li>Choose the VPN, then <b>“Type it into the device”</b>. The system may ask for the administrator's confirmation.</li>
           <li>Open the network settings on the television or console. Below is where to find them.</li>
           <li>Type in the four numbers from the window of the program: IP address, subnet mask, gateway and DNS. Take your own, not those in the picture.</li>
@@ -319,7 +348,7 @@
     <div class="part">
       <div>
         <ol>
-          <li>Open <b>“Devices”</b>, the tab <b>“Site history”</b>. The program shows in which networks this is possible.</li>
+          <li>Open <b>“At home”</b>, the tab <b>“Site history”</b>. The program shows in which networks this is possible.</li>
           <li>If it says “In part”, press <b>“How to do it”</b> and let the device go through this computer: with a VPN or <b>“Without the VPN”</b>. Or add a router with OpenWrt, ASUS or MikroTik.</li>
           <li>Press <b>“Turn on…”</b>, tick the devices and choose when to delete the list.</li>
           <li>Read the notice, confirm it and press <b>“Turn on”</b>.</li>
@@ -381,7 +410,7 @@
         <p class="result"><b>What you should see.</b> The file appears in the downloads folder of the device. The page “Devices”, tab “Files”, shows how it is going.</p>
         <p>The button <b>“Send to a device”</b> on the tab “Files” does the same. This works between your devices in Tailscale or Headscale. On the phone, the usual Tailscale app is enough.</p>
       </div>
-      <img src="../img/manual/menu.en.webp" width="1000" height="1032" loading="lazy" alt="The menu of the device my-phone, the third item is “Send a file”">
+      <img src="../img/manual/menu.en.webp" width="1240" height="1032" loading="lazy" alt="The menu of the device my-phone, under “Use it” is “Send a file”">
     </div>
     <div class="part">
       <div>
@@ -409,7 +438,7 @@
       <div>
         <h3>Invitation: a link for a certain time</h3>
         <ol>
-          <li>On the page <b>“Bridges”</b>, open the tab <b>“Invitations”</b> and press <b>“Invite”</b>.</li>
+          <li>On the page <b>“Access for others”</b>, open the tab <b>“Invitations”</b> and press <b>“Invite”</b>.</li>
           <li>Paste the address as you open it in your own browser.</li>
           <li>Choose which network the guest comes from and how long the access works.</li>
           <li>Press <b>“Create link”</b> and send it.</li>
@@ -426,16 +455,17 @@
         <p>An example: Olha is connected to your network “Home” from another city and wants to print on your printer. The printer is only in your Wi-Fi. Your computer will take the documents and pass them to the printer.</p>
         <ol>
           <li>Find the address of the printer: the page “Devices”, the button “Find nearby”.</li>
-          <li>On the page <b>“Bridges”</b>, press <b>“Create bridge”</b>.</li>
-          <li>“Network that gets access”: the one that Olha is connected to. “Network being opened”: your Wi-Fi.</li>
-          <li>Enter the address of the printer. Both ports are 9100, most network printers work this way.</li>
-          <li>In “Who may use it”, choose “Only chosen ones” and mark Olha's computer.</li>
-          <li>Save, copy the address below the bridge and send it to Olha, who adds a network printer with this address.</li>
+          <li>On the page <b>“Access for others”</b>, press <b>“Create bridge”</b>.</li>
+          <li>“Which device do you want to open?”: choose the printer. If it is not in the list, choose “A device that is not in the list”, type its address and choose your Wi-Fi.</li>
+          <li>“What on it is needed?”: <b>“Printing”</b>.</li>
+          <li>“For whom?”: the network that Olha is connected to.</li>
+          <li>Open “More”. In “Who may use it”, choose “Only chosen ones” and mark Olha's computer.</li>
+          <li>Press <b>“Create bridge”</b>, copy the address below the bridge and send it to Olha, who adds a network printer with this address.</li>
         </ol>
         <p>The bridge works while your computer is on and the program is not closed.</p>
         <p class="care">If the network belongs to your work or to somebody else, ask its owner first.</p>
       </div>
-      <img src="../img/manual/bridge-form.en.webp" width="1000" height="1992" loading="lazy" alt="The window “New bridge”: “Home” gets access, the Wi-Fi is opened, the address is 192.168.1.41, both ports are 9100, only olha-pc is allowed">
+      <img src="../img/manual/bridge-form.en.webp" width="1000" height="2476" loading="lazy" alt="The window “New bridge” with three questions: a device with the address 192.168.1.41 in the Wi-Fi, printing, for the network “Home”, and only olha-pc is allowed">
     </div>
     <a class="large" href="../img/manual/bridge.en.webp"><img class="whole" src="../img/manual/bridge.en.webp" width="1480" height="190" loading="lazy" alt="The finished bridge in the list: its state is “Working”, below are the address and the button “Copy”"></a>
     <h3 id="two-vpns">A bridge between two VPNs</h3>
@@ -450,7 +480,7 @@
       <div>
         <h3>Connect the router, once</h3>
         <ol>
-          <li>On the page “Devices”, press <b>“Add a router”</b>.</li>
+          <li>On the page <b>“At home”</b>, press <b>“Add a router”</b>.</li>
           <li>Enter the password of the router's settings page. It is not the password of the Wi-Fi, and it is often on a sticker on the bottom.</li>
           <li>Press <b>“Connect”</b>.</li>
         </ol>
@@ -467,7 +497,7 @@
         </ol>
         <p>To bring the internet back earlier, press <b>“Enable”</b> next to the device.</p>
       </div>
-      <img src="../img/manual/pause.en.webp" width="1000" height="868" loading="lazy" alt="The window “Pause the internet” for Emma's phone, “Until morning, 07:00” is chosen">
+      <img src="../img/manual/pause.en.webp" width="1000" height="800" loading="lazy" alt="The window “Pause the internet” for Emma's phone, “Until morning, 07:00” is chosen">
     </div>
     <div class="part">
       <div>
@@ -496,7 +526,7 @@
     <h3>Modes</h3>
     <p>With one click, a mode turns on the networks and bridges that you need, and turns off the others. Turn on everything that you want, for example at work. On the page “Overview”, in “Modes”, press <b>“Add”</b>, give it a name and save. Your modes are in the quick window too.</p>
     <h3>So that everything works by itself</h3>
-    <p>There are four switches on the page “Settings”:</p>
+    <p>These switches are on the page “Settings”, under “Start and notifications”:</p>
     <table class="facts">
       <tr><th>Hide in the tray when the window closes</th><td>You can close the window, and the networks go on working.</td></tr>
       <tr><th>Ask before quitting</th><td>When you press “Quit”, the program shows what will stop and what will go on working.</td></tr>
@@ -536,16 +566,16 @@
   <section id="trouble">
     <h2>If something does not work</h2>
     <ol>
-      <li>Open <b>“Diagnostics”</b>.</li>
+      <li>Open <b>“Why doesn't it work?”</b>.</li>
       <li>Enter what does not open: the name of a device or an address.</li>
       <li>Press <b>“Find out”</b>. The program checks the whole way, names the cause and, if it can help, offers a button.</li>
     </ol>
-    <a class="large" href="../img/manual/why.en.webp"><img class="whole" src="../img/manual/why.en.webp" width="1480" height="650" loading="lazy" alt="Diagnostics for the device tv: the network is connected, the device was found, but it is off or has no connection"></a>
+    <a class="large" href="../img/manual/why.en.webp"><img class="whole" src="../img/manual/why.en.webp" width="1480" height="650" loading="lazy" alt="The answer for the device tv: the network is connected, the device was found, but it is off or has no connection"></a>
     <h3>Frequent cases</h3>
     <table class="facts">
       <tr><th>The network asks you to sign in</th><td>A sign-in to Tailscale lasts for a limited time, usually 180 days. Open the network and sign in again.</td></tr>
       <tr><th>“No connection”</th><td>Check whether ordinary sites open. If they do, wait: the network comes back by itself.</td></tr>
-      <tr><th>It opens by its address but not by its name</th><td>Check that “For all programs” is on, on the page “Apps and sites”. If that does not help, the cause may be an antivirus: add APP_NAME to its list of trusted programs.</td></tr>
+      <tr><th>It opens by its address but not by its name</th><td>Check that “Open devices by name” is on, on the page “Apps and sites”. If that does not help, the cause may be an antivirus: add APP_NAME to its list of trusted programs.</td></tr>
       <tr><th>Sites do not open after a VPN is turned on</th><td>This VPN has taken all the internet. Press “Edit” next to it and turn off “All internet traffic through the VPN” or “Send all internet traffic through it”.</td></tr>
       <tr><th>No site opens without a VPN</th><td>The protection “No internet without a VPN” may be on. Open “Apps and sites”: you see there whether the internet is closed, and there is the button “Connect the VPN”.</td></tr>
       <tr><th>Two networks get in each other's way</th><td>A message with the button “Solve” appears on the page “Overview”.</td></tr>
@@ -575,12 +605,15 @@
   <section id="more">
     <h2>For the experienced</h2>
     <p>The page “Help” in the program says more about each of these.</p>
-    <details><summary>A site through a chosen network</summary><p>On the page “Apps and sites”, press “Add site”, paste the address and choose a network. From then on, this site always opens through it in the browser.</p></details>
+    <details><summary>A site through a chosen network</summary><p>On the page “Apps and sites”, open “For experienced users”, press “Add site”, paste the address and choose a network. From then on, this site always opens through it in the browser.</p></details>
     <details><summary>Spare ways</summary><p>If a device can be reached through several networks, put them together: “Devices”, “Spare ways”. When one network is silent, new connections go through another. A connection that is already open has to be started again.</p></details>
     <details><summary>Several computers in one window</summary><p>On the computer that you want to manage, turn on “Let others manage this computer” in “Settings” and press “Show code”. On your own, press “Add computer” and enter the code. Both have to be in the same Tailscale or Headscale network.</p></details>
-    <details><summary>A bridge to a whole device or a subnet</summary><p>In “What to connect”, choose “Whole device” or “Subnet”. For a subnet, at least one of the two networks has to be Tailscale or Headscale. It may need the administrator's password, and the route of a subnet has to be approved in the admin console of the network.</p></details>
+    <details><summary>A bridge to a whole device or a subnet</summary><p>In the window “New bridge”, choose “Everything on it” for a whole device, or a subnet in the list of devices. The same is in the form with all fields, under “What to connect”. For a subnet, at least one of the two networks has to be Tailscale or Headscale. It may need the administrator's password, and the route of a subnet has to be approved in the admin console of the network.</p></details>
+    <details><summary>Several ports, an end date, a copy of a bridge</summary><p>In a new bridge choose “Other” and type the ports, such as <code>5000-5010, 27015</code>, up to 100 in one bridge. Under “More”, set “Until a chosen time”. For a similar bridge, open a finished one with “Edit” and press “Make a copy”.</p></details>
+    <details><summary>No internet by MAC or IP</summary><p>At the bottom of the page “At home”, open “For experienced users: rules by MAC or IP” and press “Add a rule”. The device need not be in the network now. The rule holds until you turn it off, and the router itself blocks the device. A MAC is more certain than an IP address, which another device may get.</p></details>
     <details><summary>Names of devices</summary><p>If two networks have the same name, add the short name of the network: <code>photos.home.tsm</code>. The short name is in the settings of the network.</p></details>
     <details><summary>A server without a screen</summary><p>The command-line version starts with <code>network-mesh-cli-linux-amd64 serve</code> and prints an address that opens the same interface in a browser. There is more in the <a href="https://REPO/blob/main/README.md">description on GitHub</a>.</p></details>
+    <p>What happens inside, with commands to check it: <a href="../how-it-works/">How it works, for professionals</a>.</p>
   </section>
 </main>
 

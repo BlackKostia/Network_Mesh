@@ -94,7 +94,7 @@ function phone() { // runs in the page
   };
 
   await (async () => {
-    const page = await open(`/try/?lang=${lang}`, { viewport: { width: 1000, height: 560 } }, `window.demoStart = ${home}`);
+    const page = await open(`/try/?lang=${lang}`, { viewport: { width: 1000, height: 760 } }, `window.demoStart = ${home}`);
     const wait = (ms) => page.clock.runFor(ms);
     const says = (key) => page.evaluate((k) => t(k), key), exactly = async (key) => new RegExp(`^${await says(key)}$`);
     const dialog = async (name) => { await page.evaluate(() => document.activeElement?.blur()); await wait(300); await picture(page.locator("#dialog"), name); };
@@ -130,15 +130,20 @@ function phone() { // runs in the page
 
     await page.click("#nav-bridges");
     await page.locator("button", { hasText: await says("add_bridge") }).first().click();
-    await page.selectOption("[name=from]", "home");
-    await page.selectOption("[name=to]", "if:wlan0");
-    await page.fill("[name=listenPort]", "9100");
+    await page.selectOption("[name=thing]", { label: await says("nb_typed") });
     await page.fill("[name=targetHost]", "192.168.1.41");
-    await page.fill("[name=targetPort]", "9100");
-    await page.fill("[name=name]", N("Printer for Olha", "Принтер для Ольги"));
+    await page.selectOption("[name=where]", "if:wlan0");
+    await page.locator("#dialog .choices button", { hasText: await exactly("nb_printer") }).click();
+    await page.selectOption("[name=from]", "home");
+    await page.locator("#dialog summary").click();
+    await wait(300);
     await page.selectOption("[name=who]", "some");
-    await page.locator("#dialog label", { hasText: "olha-pc" }).click();
-    await page.setViewportSize({ width: 1000, height: 1100 });
+    await wait(300);
+    await page.locator("#dialog .picks label", { hasText: "olha-pc" }).click();
+    await page.fill("[name=name]", N("Printer for Olha", "Принтер для Ольги"));
+    await page.fill("[name=listenPort]", "9100"); // the finished one has it already
+    await page.setViewportSize({ width: 1000, height: 1500 });
+    await page.evaluate(() => { $("dialog").scrollTop = 0; });
     await dialog("bridge-form");
     await page.setViewportSize({ width: 1000, height: 640 });
     await close();
@@ -154,8 +159,7 @@ function phone() { // runs in the page
     await close();
 
     // The internet of the children's devices.
-    await page.click("#nav-devices");
-    await page.locator("main select").first().selectOption({ label: await says("dv_all") });
+    await page.click("#nav-house");
     await page.locator("button", { hasText: await says("rt_add") }).first().click();
     await wait(1200);
     await page.fill("[name=password]", "example");
@@ -192,7 +196,7 @@ function phone() { // runs in the page
     await page.evaluate(() => api("host/vpn", { id: "nm:trip", enabled: true }));
     await wait(4000);
     await page.evaluate(() => refresh(true));
-    await page.locator("main .choices button", { hasText: await says("dt_home") }).click();
+    await page.locator("main .choices button", { hasText: await says("ho_vpn") }).click();
     await page.locator("button", { hasText: await says("hv_start") }).click();
     await page.locator("#dialog label", { hasText: N("VPN for trips", "VPN для подорожей") }).click();
     await page.click("#dialog .actions .primary");
@@ -209,6 +213,21 @@ function phone() { // runs in the page
     await wait(1700);
     await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
     await page.screenshot(file("home"));
+    // The sites that this device opens.
+    await page.locator("main .choices button", { hasText: await says("ho_sites") }).click();
+    await page.evaluate((name) => { const was = shareDevice; shareDevice = (d) => ({ ...was(d), name }); sitesForm("home"); }, N("Sophie's tablet", "Планшет Марійки"));
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await page.locator("#dialog .who label").first().click();
+    await dialog("sites-on");
+    await page.locator("#dialog [name=agreed]").check();
+    await page.click("#dialog .actions .primary");
+    await page.locator("#dialog .wifi").waitFor(); // the page for the family
+    await close();
+    await page.setViewportSize({ width: 1100, height: 640 });
+    await wait(6000);
+    await page.screenshot(file("sites"));
+    await page.evaluate(async () => { await api("visits/off", {}); await refresh(true); openHouse("vpn"); });
+    await wait(1700);
     await page.evaluate(() => setSharing(""));
     await wait(2000);
     await page.locator("button", { hasText: await says("hv_start") }).click();
@@ -257,6 +276,15 @@ function phone() { // runs in the page
     await dialog("program");
     await close();
 
+    // Two VPNs side by side: what goes through which.
+    await page.evaluate(() => togetherForm(host.vpn.vpns.filter((x) => ["nm:office", "nm:trip"].includes(x.id))));
+    await wait(1000);
+    await page.locator("#dialog button", { hasText: await says("g_add") }).click();
+    await page.locator("#dialog .apptiles button", { hasText: "Firefox" }).first().click();
+    await wait(300);
+    await dialog("together");
+    await close();
+
     // No internet without a VPN: first the choice, then how it looks while the VPN is off.
     await page.locator("#lock").click();
     await dialog("lock-choose");
@@ -272,6 +300,14 @@ function phone() { // runs in the page
     await wait(1500);
     await page.addStyleTag({ content: ".why { padding: 20px !important; }" });
     await picture(page.locator(".why"), "why");
+
+    await page.click("#nav-settings");
+    await page.locator("#set-expert").click();
+    await wait(8000); // the message goes away
+    await page.addStyleTag({ content: "section:has(#set-expert) { padding: 20px !important; }" });
+    await picture(page.locator("section, .card, .box", { has: page.locator("#set-expert") }).last(), "advanced");
+    await page.evaluate(() => setExpert(false));
+    await wait(1700);
 
     await page.setViewportSize({ width: 380, height: 560 });
     await page.evaluate(() => { document.body.classList.remove("phone"); $("tabs").remove(); setMini(true); });
