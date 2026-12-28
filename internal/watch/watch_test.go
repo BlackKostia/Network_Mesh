@@ -287,3 +287,38 @@ func TestServiceIsGone(t *testing.T) {
 	d.run(100)
 	d.want("27 back")
 }
+
+// A start that fails: for a while the system calls the VPN on.
+func TestFailedStart(t *testing.T) {
+	d := newDesk(t)
+	d.v.Whole = true
+	d.run(1)
+	d.v.On = false
+	d.run(3)
+	d.want("4 up")
+	d.v.On, d.v.Starting, d.v.Whole, d.end = true, true, false, vpn.EndUnknown
+	d.run(3)
+	if s := d.States()["x:1"]; s.Lost == nil || s.Stuck {
+		t.Errorf("%+v", s)
+	}
+	d.v.On, d.v.Starting, d.end = false, false, vpn.EndGone
+	d.run(30)
+	d.want("9 up", "17 lost whole", "24 up")
+	d.v.On, d.v.Starting = true, true
+	d.run(60)
+	d.want()
+	d.v.Starting = false
+	d.run(20)
+	d.want("98 back")
+	d.v.On = false // now it is the user
+	d.run(200)
+	d.want()
+
+	// A start that takes long is no reason to keep silent.
+	d = newDesk(t)
+	d.v.On = false
+	d.run(3)
+	d.v.On, d.v.Starting = true, true
+	d.run(30)
+	d.want("3 up", "16 lost")
+}

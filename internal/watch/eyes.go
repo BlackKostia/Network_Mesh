@@ -102,7 +102,7 @@ func (e *Eyes) settled(online, vpns bool, now time.Time) bool {
 func (e *Eyes) mute(s Seen, now time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if s.Kind != "OpenVPN" || !s.On || s.In < 0 || e.Ping == nil {
+	if s.Kind != "OpenVPN" || !s.On || s.Starting || s.In < 0 || e.Ping == nil {
 		delete(e.echoes, s.ID)
 		return false
 	}

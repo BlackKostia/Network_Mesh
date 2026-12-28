@@ -184,6 +184,10 @@ func (g *Guard) Look(now time.Time, list []Seen, online bool) (news []News, agai
 			continue
 		}
 		say := func(kind string) { news = append(news, News{v.ID, v.Name, kind, kind != "silent" && o.whole}) }
+		if v.On && v.Starting {
+			o.starting(now, online, say)
+			continue
+		}
 		if v.On {
 			o.whole = v.Whole
 			o.on(v, now, online, woke, say)
@@ -207,6 +211,19 @@ func (g *Guard) Look(now time.Time, list []Seen, online bool) (news []News, agai
 func (o *one) rest(v Seen) {
 	o.in, o.out, o.asked, o.silent = v.In, v.Out, time.Time{}, false
 	o.lost, o.owed, o.told, o.refused, o.stuck, o.tried = time.Time{}, false, false, false, false, false
+}
+
+// starting is neither on nor off. What is known about a lost VPN stays, because
+// it may fail again.
+func (o *one) starting(now time.Time, online bool, say func(string)) {
+	switch {
+	case !o.wanted || o.lost.IsZero() || o.told:
+	case !online:
+		o.counted = now
+	case now.Sub(o.counted) >= grace:
+		o.told = true
+		say("lost")
+	}
 }
 
 func (o *one) on(v Seen, now time.Time, online, woke bool, say func(string)) {

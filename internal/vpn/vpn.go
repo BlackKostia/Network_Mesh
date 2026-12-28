@@ -17,6 +17,9 @@ type VPN struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	On   bool   `json:"on"`
+	// Starting means that it is on only as far as the system is concerned, and
+	// may still fail.
+	Starting bool `json:"starting,omitempty"`
 	// Fixed means that another program holds the connection, so that it can only
 	// be shown.
 	Fixed bool `json:"fixed,omitempty"`
