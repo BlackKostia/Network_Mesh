@@ -26,7 +26,9 @@ def one(apk, r):
             if t and t not in said:
                 said.append(t); n = f'out/{name}-{r}-{len(said)}'
                 open(n + '.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout); open(n + '.xml', 'w').write(x)
-                if len(said) >= 2 or time.time() - start > 40: sh('input keyevent 4')
+                m = re.search(r'text="More details"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+                if m and len(said) == 1: a, b, c, d = map(int, m.groups()); sh(f'input tap {(a+c)//2} {(b+d)//2}'); time.sleep(2); continue
+                if len(said) >= 3 or time.time() - start > 40: sh('input keyevent 4')
         time.sleep(1.5)
     if p.poll() is None: sh('input keyevent 4'); time.sleep(3); p.kill()
     log = adb('logcat', '-d'); open(f'out/{name}-{r}.log', 'w').write(log)
