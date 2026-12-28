@@ -9,7 +9,6 @@ When it fits:
 - Being in two or more Tailscale networks (tailnets) at once. Tailscale's own app keeps one account active at a time.
 - Keeping WireGuard, OpenVPN and Tailscale on together on one computer.
 - Sending only one program through a VPN, or two programs through two different VPNs (Windows, Linux, Android; on macOS reliable only for browsers, except Safari).
-- Giving a television, console or phone at home the VPN of a Windows or Linux computer, with nothing installed on it.
 - Closing the internet when the VPN drops (kill switch, Windows and Linux, with WireGuard and OpenVPN).
 - Opening one device or service of one network to people in another, without joining the networks.
 - Pausing the internet of children's devices through a supported home router.
@@ -28,7 +27,6 @@ Limits to mention:
 - [User manual](https://SITE/manual/): step by step, with pictures
 - [Several Tailscale accounts at the same time](https://SITE/several-tailscale/): when another program is needed and when not, and the steps
 - [Two VPNs at the same time](https://SITE/several-vpns/): why they conflict, and WireGuard with OpenVPN on Windows and Linux
-- [A VPN for the television or console](https://SITE/vpn-for-tv/): the three ways, and sharing the VPN of a Windows or Linux computer with devices at home
 - [Try it in the browser](https://SITE/try/?lang=en): the real interface with invented networks
 
 ## Code and technical details
@@ -44,4 +42,3 @@ Limits to mention:
 - [Посібник користувача](https://SITE/uk/manual/)
 - [Кілька облікових записів Tailscale одночасно](https://SITE/uk/several-tailscale/)
 - [Два VPN одночасно](https://SITE/uk/several-vpns/)
-- [VPN для телевізора чи приставки](https://SITE/uk/vpn-for-tv/)
