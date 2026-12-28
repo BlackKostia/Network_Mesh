@@ -73,11 +73,12 @@
     <p>Sometimes new sites no longer open, but a video or Google search still works. Or the device goes online over IPv6, a second kind of address that the router does not block.</p>
     <table class="facts">
       <tr><th>OpenWrt</th><td>Cuts everything off at once, over IPv6 too. Checked on the real system. Hardware acceleration (hardware offloading) has not been checked yet.</td></tr>
-      <tr><th>Older TP-Link</th><td>The TL-WR845N lets through what is already open while it is in use, and does not block IPv6. Similar models probably do the same.</td></tr>
+      <tr><th>Older TP-Link</th><td>The TL-WR845N lets through what is already open while it is in use, and does not block IPv6. Similar models probably do the same. The router can't cut the connections of one device only: it would restart the Wi-Fi for everybody at home. So turn Wi-Fi off and on again on the device itself when the pause begins.</td></tr>
       <tr><th>The oldest TP-Link</th><td>Cuts off what is open, but does not block IPv6. This was read in the software of TL-WR740N and not checked on a router itself.</td></tr>
-      <tr><th>The other makes</th><td>Not checked yet.</td></tr>
+      <tr><th>MikroTik</th><td>The program asks the router to cut off what is open, over IPv6 too. Not checked on a real router yet.</td></tr>
+      <tr><th>The other makes</th><td>TP-Link Archer, Mercusys, ASUS, Xiaomi, Keenetic, Netgear, FRITZ!Box, Linksys, UniFi: not checked yet.</td></tr>
     </table>
-    <p>If something keeps working, turn Wi-Fi off and on again on that device, or restart it. It did not help? Turn IPv6 off on the router's page.</p>
+    <p>Pauses by a timetable behave the same way. If something keeps working, turn Wi-Fi off and on again on that device, or restart it. It did not help? Turn IPv6 off on the router's page.</p>
   </section>
 
   <section id="models">
