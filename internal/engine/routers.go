@@ -73,6 +73,7 @@ type routers struct {
 	open   func(context.Context, *router.Login) (router.Router, error)
 	home   func() home.State
 	ownMAC func(netip.Addr) string
+	asleep bool // or about to be
 }
 
 // liveRouter is what is not saved about a router.

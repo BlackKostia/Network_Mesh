@@ -125,6 +125,7 @@ func New(dir string) (*Manager, error) {
 	go m.servePrograms()
 	go m.watchVPNs()
 	go m.watchRouters()
+	go m.watchSleep()
 	return m, nil
 }
 

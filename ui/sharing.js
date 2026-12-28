@@ -15,7 +15,20 @@ async function setSharing(id) {
   render();
   try { await api("host/home", { id }); } finally { sharingBusy = false; await refresh(true); }
 }
-const stopSharing = () => confirmBox(t("hv_off_t"), t("hv_off"), () => setSharing(""));
+const stopSharing = () => {
+  const r = sendingRouter();
+  confirmBox(t(r ? "hv_off_r" : "hv_off_t", r?.name), t("hv_off"), async () => {
+    if (r) await api("router/back", { id: r.id }); // before the devices lose the computer
+    await setSharing("");
+  });
+};
+// The router that sends devices through this computer, and the one that could.
+const sendingRouter = () => (state.routers || []).find((r) => r.sending);
+function homeRouter() {
+  const gate = (state.nearby || []).find((d) => d.gateway && !netFor(d.net)?.vpn)?.ip;
+  return sendingRouter() || (state.routers || []).find((r) => r.host.split(":")[0] === gate) || (state.routers || []).find((r) => r.traits.send && r.state !== "away");
+}
+const sentNames = (r) => r.sending.all ? t("hv_all_home") : r.sending.devices.map((mac) => { const c = r.clients.find((x) => x.mac === mac); return c?.name || c?.ip || mac; }).join(", ");
 async function freeDevices(on) {
   sharingBusy = true;
   render();
@@ -25,12 +38,13 @@ async function freeDevices(on) {
 }
 
 // chain draws the way from a device to the internet.
-const shareChain = (cut) => h("div", { className: "toweb" + (cut ? " cut" : ""), role: "img", "aria-label": t(cut ? "hv_chain_cut" : "hv_chain") },
-  h("span", {}, icon("k_tv"), t("hv_device")), h("i"), h("span", {}, icon("k_computer"), t("hv_computer")), h("i", { className: "vpn" }), h("span", {}, icon("globe"), t("hv_internet")));
+const shareChain = (cut, router) => h("div", { className: "toweb" + (cut ? " cut" : ""), role: "img", "aria-label": t(cut ? "hv_chain_cut" : router ? "hv_chain_r" : "hv_chain") },
+  h("span", {}, icon("k_tv"), t("hv_device")), h("i"), router && [h("span", {}, icon("k_router"), t("hv_router")), h("i")], h("span", {}, icon("k_computer"), t("hv_computer")), h("i", { className: "vpn" }), h("span", {}, icon("globe"), t("hv_internet")));
 
 function shareDevice(d) {
-  const near = (state.nearby || []).find((x) => x.ip === d.ip);
-  return { ...d, name: near && (near.name || near.model || nearName(near)) || t("hv_unnamed"), kind: near?.kind || "device" };
+  const known = (state.routers || []).flatMap((r) => r.clients).find((c) => c.ip === d.ip && c.name);
+  const near = (state.nearby || []).find((x) => x.ip === d.ip) || known?.near;
+  return { ...d, name: known?.name || near && (near.name || near.model || nearName(near)) || t("hv_unnamed"), kind: near?.kind || "device" };
 }
 
 const sharePill = (d, s) => s === "works" || s === "moved" ? d.works ? h("span", { className: "pill ok" }, t("hv_through")) : h("span", { className: "pill warn" }, t("hv_trying"))
@@ -40,25 +54,29 @@ function sharingView() {
   const x = host.home, s = sharingState(), name = x.on && sharedVPN();
   if (s === "off") return h("div", { className: "hero" }, h("h2", {}, t("hv_hero")), h("p", { className: "dim" }, t("hv_hero_t")), shareChain(),
     h("div", { className: "row" }, primary(t("hv_start"), () => shareVPNForm(), sharingBusy)));
-  const devices = x.devices.map(shareDevice), look = { works: "on", moved: "wait", open: "wait", away: "off" }[s] || "error";
+  const r = sendingRouter(), devices = x.devices.map(shareDevice), look = { works: "on", moved: "wait", open: "wait", away: "off" }[s] || "error";
   const again = (label) => h("button", { disabled: sharingBusy, onclick: () => setSharing(x.vpn).catch((e) => toast(e.message)) }, t(label));
   return [
     h("div", { className: "sum " + look }, dot(look),
       h("div", { className: "grow" }, h("strong", {}, t({ works: "hv_works", moved: "hv_works", down: "hv_down", open: "hv_open", away: "hv_away" }[s] || "hv_failed", name)),
-        h("div", { className: "dim small" }, t("hv_way"))),
+        h("div", { className: "dim small" }, r ? [t("hv_way_r", r.name), " ", t("hv_way_r_t")] : t("hv_way"))),
       h("button", { disabled: sharingBusy, onclick: () => shareVPNForm() }, t("edit")),
       h("button", { className: "danger", disabled: sharingBusy, onclick: stopSharing }, t("hv_off"))),
+    r?.sending.trial && h("div", { className: "note warn" }, t("hv_trial_n", rtTime(r.sending.trial)), h("div", { className: "row" },
+      primary(t("hv_keep"), () => keepSending(r)), h("button", { onclick: () => undoSending(r) }, t("hv_undo")))),
+    r && !r.sending.set && h("div", { className: "note warn" }, t("hv_not_sent", r.name)),
     s === "down" && h("div", { className: "note bad" }, t("hv_down_t"), h("div", { className: "row" },
       vpnOf(x.vpn) && primary(t("k_connect"), () => vpnAct(x.vpn, "host/vpn", { id: x.vpn, enabled: true }), vpnBusy.has(x.vpn)),
       h("button", { disabled: sharingBusy, onclick: () => freeDevices(true) }, t("hv_free")))),
     s === "open" && h("div", { className: "note warn" }, t("hv_open_t", new Date(x.open * 1000).toLocaleTimeString(state.settings.language, { hour: "2-digit", minute: "2-digit" })),
       h("div", { className: "row" }, h("button", { disabled: sharingBusy, onclick: () => freeDevices(false) }, t("k_close")))),
     s === "away" && h("div", { className: "note" }, t("hv_away_t"), h("div", { className: "row" }, again("hv_here"))),
-    s === "moved" && h("div", { className: "note warn" }, t("hv_moved", x.was, x.numbers.gateway), h("div", { className: "row" }, again("hv_moved_ok"))),
+    s === "moved" && !r && h("div", { className: "note warn" }, t("hv_moved", x.was, x.numbers.gateway), h("div", { className: "row" }, again("hv_moved_ok"))),
     s === "greedy" && h("div", { className: "note bad" }, t("hv_greedy", name), h("div", { className: "row" }, again("hv_fix"))),
     (s === "stopped" || s === "failed") && h("div", { className: "note bad" }, t(s === "stopped" ? "hv_stopped" : "hv_failed_t", x.error), h("div", { className: "row" }, again("k_again"))),
     host.lock?.on && !host.lock.vpns.includes(x.vpn) && h("div", { className: "note bad" }, t("hv_locked", name), h("div", { className: "row" }, h("button", { onclick: () => go("access") }, t("t_show")))),
-    shareChain(["down", "greedy", "stopped", "failed"].includes(s)),
+    shareChain(["down", "greedy", "stopped", "failed"].includes(s), !!r),
+    r && h("p", {}, t("hv_sends", sentNames(r)), " ", h("button", { className: "link", onclick: () => sendForm(r) }, t("hv_choose"))),
     x.numbers?.v6 && h("div", { className: "note warn" }, t("hv_v6")),
     h("h2", {}, t("hv_who")),
     devices.length ? h("table", { className: "devices shared" },
@@ -89,10 +107,95 @@ function shareVPNForm() {
   }
   const f = dialog(t("hv_which"), [list, h("p", { className: "dim small" }, t("hv_password")),
     host.os === "windows" && l.some((x) => x.kind === "WireGuard") && h("p", { className: "dim small" }, t("hv_wg"))], async () => {
-    if (!host.home.on || host.home.vpn !== chosen || host.home.status !== "works") await setSharing(chosen);
-    if (host.home.on) await numbersForm();
+    if (!sendingRouter()) return wayForm(chosen);
+    await shareIt(chosen);
   });
   f.querySelector(".actions .primary").textContent = t("hv_next");
+}
+
+async function shareIt(id) {
+  if (!host.home.on || host.home.vpn !== id || host.home.status !== "works") await setSharing(id);
+}
+
+// wayForm is the second step: how the devices get to this computer.
+function wayForm(id) {
+  const r = homeRouter(), can = r?.traits.send;
+  let way = "type";
+  const card = (value, name, text, more, chain, no) => h("label", { className: "vpnpick way" + (no ? " no" : "") },
+    h("input", { type: "radio", name: "way", value, checked: value === way, disabled: !!no, onchange: () => { way = value; } }),
+    h("span", {}, h("strong", {}, name, " ", value === "type" && h("span", { className: "pill ok" }, t("hv_advised"))), chain, h("span", {}, no || text), !no && h("span", { className: "dim small" }, more)));
+  const f = dialog(t("hv_how", vpnOf(id)?.name), [h("div", { className: "vpnlist", role: "radiogroup", "aria-label": t("hv_how", vpnOf(id)?.name) },
+    card("type", t("hv_w_type"), t("hv_w_type_t"), t("hv_way"), shareChain()),
+    card("router", t("hv_w_router"), t("hv_w_router_t"), t("hv_w_router_pc"), shareChain(false, true), r && !can && t("hv_w_router_no", r.model || r.name)))], async () => {
+    if (way === "router") {
+      if (r) return sendForm(r, id);
+      toast(t("hv_add_router"));
+      return routerForm(null, "", null, (x) => x.traits.send ? sendForm(x, id) : toast(t("hv_w_router_no", x.model || x.name)));
+    }
+    await shareIt(id);
+    if (host.home.on) await numbersForm();
+  });
+  $("dialog").classList.add("medium");
+  f.querySelector(".actions .primary").textContent = t("hv_next");
+}
+
+// sendForm is the third step for the way through the router: which devices.
+function sendForm(r, id) {
+  const now = r.sending;
+  let all = !!now?.all;
+  const list = r.clients.filter((c) => !c.self).sort((a, b) => b.online - a.online || (a.name || "я").localeCompare(b.name || "я"));
+  const on = new Set(now?.devices || []), who = h("div", {}), seg = h("div", { className: "choices", role: "group", "aria-label": t("hv_whom") });
+  const draw = () => {
+    seg.replaceChildren(...[false, true].map((v) => h("button", { type: "button", className: "choice", "aria-pressed": String(v === all), onclick: () => { all = v; draw(); } }, t(v ? "hv_all" : "hv_some"))));
+    who.replaceChildren(all ? h("div", { className: "note" }, t("hv_all_t")) : list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
+      h("input", { type: "checkbox", checked: on.has(c.mac), onchange: (e) => { e.target.checked ? on.add(c.mac) : on.delete(c.mac); } }), h("span", { className: "cut" }, c.name || c.mac), h("span", { className: "dim small mono" }, c.ip))))
+      : h("p", { className: "dim" }, t("rt_who_none")));
+  };
+  draw();
+  const f = dialog(t("hv_whom"), [seg, who, h("p", { className: "dim small" }, t("hv_off_pc")), h("p", { className: "dim small" }, t("hv_again"))], async () => {
+    if (!all && !on.size) throw new Error(t("e_rt_nobody"));
+    toast(t("rt_working"));
+    if (id) await shareIt(id);
+    await api("router/send", { id: r.id, all, devices: all ? [] : [...on] });
+    await refresh(true);
+    const x = sendingRouter();
+    if (x?.sending.trial) trialForm(x); else toast(t("rt_saved"));
+  });
+  f.querySelector(".actions .primary").textContent = t(now ? "save" : "hv_on");
+}
+
+async function keepSending(r) {
+  if ($("dialog").open) $("dialog").close();
+  await act("router/keep", { id: r.id }, t("hv_kept"));
+}
+async function undoSending(r) {
+  if ($("dialog").open) $("dialog").close();
+  toast(t("rt_working"));
+  await act("router/back", { id: r.id }, t("hv_undone"));
+}
+
+// trialForm is the last step. Without an answer the router goes back.
+function trialForm(r) {
+  const left = h("strong", { className: "mono" }), live = h("div", { role: "status" });
+  const f = dialog(t("hv_trial"), [h("p", {}, t("hv_trial_t")), h("p", {}, t("hv_trial_left"), " ", left), live], async () => keepSending(r),
+    h("button", { type: "button", onclick: () => undoSending(r) }, t("hv_undo")));
+  f.querySelector(".actions .primary").textContent = t("hv_keep");
+  [...f.querySelectorAll(".actions button")].find((b) => b.textContent === t("cancel"))?.remove();
+  const until = new Date(r.sending.trial);
+  const tick = () => {
+    if (!f.isConnected || !$("dialog").open) return clearInterval(timer);
+    const s = Math.max(0, Math.round((until - Date.now()) / 1000));
+    left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (!s) { clearInterval(timer); $("dialog").close(); toast(t("hv_undone")); }
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+  shareLive = () => {
+    if (!f.isConnected || !$("dialog").open) { shareLive = null; return; }
+    const good = (host.home?.devices || []).map(shareDevice).filter((d) => d.works);
+    live.replaceChildren(good.length ? h("div", { className: "note good" }, h("strong", {}, t("hv_joined", good.map((d) => `${d.name} (${d.ip})`).join(", "))), " ", t("hv_joined_t", sharedVPN())) : h("div", { className: "note" }, status("wait", t("hv_waiting"))));
+  };
+  shareLive();
 }
 
 const SHARE_KINDS = ["tv", "ps", "xbox", "phone", "other"];

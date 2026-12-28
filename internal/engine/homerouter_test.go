@@ -149,6 +149,18 @@ func TestSendDevices(t *testing.T) {
 		t.Error("not sent again after the start")
 	}
 
+	// The computer sleeps for a while.
+	l.m.fallAsleep(time.Second)
+	l.tick()
+	if l.s.has != nil || l.sending() == nil {
+		t.Errorf("asleep: %+v, %+v", l.s.has, l.sending())
+	}
+	l.m.wakeUp()
+	l.tick()
+	if l.s.has == nil {
+		t.Error("not sent again after the sleep")
+	}
+
 	// A router in another network gets nothing.
 	l.state.Numbers = &home.Numbers{Mask: "255.255.255.0", Gateway: "192.168.8.20", DNS: "9.9.9.9"}
 	l.tick()

@@ -267,7 +267,7 @@ func (m *Manager) tendSending(ctx context.Context, id string) {
 	r := &m.routers
 	r.mu.Lock()
 	s, l, err := r.getLocked(id)
-	if err != nil || s.Sending == nil || r.now().Before(s.Sending.next) {
+	if err != nil || s.Sending == nil || r.asleep || r.now().Before(s.Sending.next) {
 		r.mu.Unlock()
 		return
 	}
@@ -287,6 +287,12 @@ func (m *Manager) tendSending(ctx context.Context, id string) {
 		return
 	}
 	defer l.busy.Unlock()
+	r.mu.Lock()
+	asleep := r.asleep
+	r.mu.Unlock()
+	if asleep {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, routerTime)
 	defer cancel()
 	c, err := m.gateway(ctx, s)
@@ -324,6 +330,31 @@ func (m *Manager) sendsDevices() bool {
 	m.routers.mu.Lock()
 	defer m.routers.mu.Unlock()
 	return slices.ContainsFunc(m.routers.saved, func(s *savedRouter) bool { return s.Sending != nil && s.Sending.Last != nil })
+}
+
+// fallAsleep gives the devices back before the computer sleeps, and wakeUp
+// lets tendSending take them again.
+func (m *Manager) fallAsleep(within time.Duration) {
+	m.setAsleep(true)
+	if m.sendsDevices() {
+		ctx, cancel := context.WithTimeout(m.ctx, within)
+		defer cancel()
+		m.releaseDevices(ctx)
+	}
+}
+
+func (m *Manager) wakeUp() { m.setAsleep(false) }
+
+func (m *Manager) setAsleep(on bool) {
+	r := &m.routers
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asleep = on
+	for _, s := range r.saved {
+		if s.Sending != nil {
+			s.Sending.next = time.Time{}
+		}
+	}
 }
 
 // releaseDevices gives the devices back to the routers before nobody here can

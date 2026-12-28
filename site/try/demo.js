@@ -107,7 +107,7 @@
   // The router, which the visitor can add with any password.
   const homeRouter = {
     id: "rt1", name: L("Home router", "Домашній роутер"), net: "if:wlan0", host: "192.168.1.1", kind: "tplink", user: "admin", model: "Archer AX53",
-    traits: { timer: false, whole: true, user: false }, state: "on", seen: inDays(0), inWindow: false,
+    traits: { timer: false, whole: true, user: false, send: false }, state: "on", seen: inDays(0), inWindow: false,
     group: { on: true, from: "22:00", to: "07:00", days: [0, 1, 2, 3, 4], devices: [], new: false },
     clients: [["phone", 41, L("Emma's phone", "Телефон Марійки"), 1], ["tablet", 42, L("Emma's tablet", "Планшет Марійки"), 1], ["console", 50, "PlayStation", 1], ["phone", 20, L("My phone", "Мій телефон")], ["tv", 34, L("Living room TV", "Телевізор у вітальні")], ["", 77, "", 0, 1]]
       .map(([kind, ip, name, group, isNew]) => ({ mac: "02:00:5e:00:53:" + ip, ip: "192.168.1." + ip, name, given: name, near: { ip: "192.168.1." + ip, kind, by: "name", hidden: !kind }, online: true, group: !!group, new: !!isNew })),
@@ -137,7 +137,7 @@
     lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
     home: { supported: true, on: false, devices: [] },
   };
-  window.demoStart?.({ state, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
+  window.demoStart?.({ state, vpns, systemNets, device, homeRouter }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
     "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
       wireguard: { interface: "wg0", addresses: ["10.20.0.2/24"], peerRoutes: true,
@@ -287,7 +287,7 @@
       ];
       state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
     },
-    "router/find": async () => { await later(900); return { host: homeRouter.host, kind: "tplink", traits: homeRouter.traits }; },
+    "router/find": async () => { await later(900); return { host: homeRouter.host, kind: homeRouter.kind, traits: homeRouter.traits }; },
     "router/save": async (r) => { await later(700); homeRouter.name = r.name; kids(homeRouter); state.routers = [homeRouter]; return { id: homeRouter.id }; },
     "router/remove": () => { state.routers = []; },
     "router/look": async () => { await later(400); },
@@ -295,6 +295,14 @@
     "router/resume": async ({ macs }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: false, blocked: false, until: undefined }); },
     "router/group": ({ group }) => { homeRouter.group = group; for (const c of homeRouter.clients) c.group = group.devices.includes(c.mac); },
     "router/device": ({ mac, name, group }) => { Object.assign(homeRouter.clients.find((c) => c.mac === mac), { name, given: name, group, new: false }); kids(homeRouter); },
+    "router/send": async ({ all, devices }) => {
+      await later(700);
+      homeRouter.sending = { all, devices, set: true, ...homeRouter.sending && !homeRouter.sending.trial ? {} : { trial: new Date(now() + 18e4).toISOString() } };
+      const ips = homeRouter.clients.filter((c) => c.ip && !c.self && (all || devices.includes(c.mac))).map((c) => c.ip);
+      setTimeout(() => { if (host.home.on) host.home.devices = ips.map((ip) => ({ ip, works: true })); }, 5000);
+    },
+    "router/keep": async () => { await later(400); delete homeRouter.sending?.trial; },
+    "router/back": async () => { await later(400); delete homeRouter.sending; if (host.home) host.home.devices = []; },
     "program/save": (p) => ({ id: save(state.programs, { running: 0, ...p }) }),
     "program/remove": ({ id }) => { state.programs = state.programs.filter((p) => p.id !== id); },
     "host/program": async ({ id }) => { await later(500); find(state.programs, id).running = 1; },
@@ -313,7 +321,7 @@
     "host/home": async ({ id }) => {
       await later(700);
       host.home = { supported: true, on: !!id, vpn: id, status: "works", numbers: { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20" }, devices: [] };
-      if (id) setTimeout(() => { if (host.home.on) host.home.devices = [{ ip: "192.168.1.230", works: true }]; }, 6000);
+      if (id) setTimeout(() => { if (host.home.on && !homeRouter.sending) host.home.devices = [{ ip: "192.168.1.230", works: true }]; }, 6000);
     },
     "host/homefree": async ({ enabled }) => { await later(300); Object.assign(host.home, enabled ? { status: "open", open: Math.floor(Date.now() / 1000) + 3600 } : { status: "down", open: 0 }); },
     "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
