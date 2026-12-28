@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: lab-nm
+  group: lab-nm-box
   cancel-in-progress: true
 jobs:
   linux:
