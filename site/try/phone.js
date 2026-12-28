@@ -65,4 +65,9 @@
   fit();
   new MutationObserver(() => { draw(); if (!history.state) remember(); }).observe(main, { childList: true });
   draw();
+
+  // The home page of the site shows this window and names the page to open.
+  const show = (p) => { if ($("nav-" + p)) go(p); };
+  addEventListener("message", (e) => { if (e.source === parent) show(e.data?.page); });
+  const first = new URLSearchParams(location.search).get("page"), wait = first && setInterval(() => { if ($("nav-home")) { clearInterval(wait); show(first); } }, 50);
 })();
