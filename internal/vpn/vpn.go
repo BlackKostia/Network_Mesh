@@ -41,6 +41,9 @@ type VPN struct {
 	// that it is. See SetOnly.
 	CanOnly bool `json:"canOnly,omitempty"`
 	Only    bool `json:"only,omitempty"`
+	// Moved is the port that another connection already had, so that this one
+	// got another instead.
+	Moved uint32 `json:"moved,omitempty"`
 	// Auto is "yes" if the connection comes up by itself after a restart of the
 	// computer, "no" if somebody has to turn it on, and empty if that is not known.
 	Auto string `json:"auto,omitempty"`

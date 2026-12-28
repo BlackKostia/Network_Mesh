@@ -1,0 +1,20 @@
+# Experiment only, will be removed: two VPNs with the same settings.
+name: Lab NetworkManager
+on:
+  push:
+    branches: [claude/project-thread-huj13r]
+permissions:
+  contents: read
+concurrency:
+  group: lab-nm
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q network-manager wireguard-tools >/dev/null
+          sudo bash lab/nm.sh 2>&1
