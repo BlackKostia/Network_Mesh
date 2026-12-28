@@ -3,6 +3,7 @@ package vpn
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -66,6 +67,35 @@ func (p profile) peerRoutes() bool {
 	return routes || !ok
 }
 
+// tunnel is the name of the adapter that an OpenVPN connection asks for, if any.
+func (p profile) tunnel() string {
+	if dev := get[map[string]string](p, "vpn", "data")["dev"]; dev != "tun" && dev != "tap" {
+		return dev
+	}
+	return ""
+}
+
+// nameTunnel gives an OpenVPN connection an adapter with a name of its own.
+// NetworkManager does not tell which adapter is whose, and two servers may give
+// the same address. The lock knows OpenVPN by the beginning of the name.
+func (p profile) nameTunnel() {
+	data := get[map[string]string](p, "vpn", "data")
+	if !strings.HasSuffix(get[string](p, "vpn", "service-type"), ".openvpn") || p.tunnel() != "" {
+		return
+	}
+	kind := "tun"
+	if data["dev"] == "tap" || data["dev-type"] == "tap" || data["tap-dev"] == "yes" {
+		kind = "tap"
+	}
+	data = maps.Clone(data)
+	if data == nil {
+		data = map[string]string{}
+	}
+	id, _, _ := strings.Cut(get[string](p, "connection", "uuid"), "-")
+	data["dev"] = kind + "-0" + id
+	p.set("vpn", "data", data)
+}
+
 // setOnly changes the settings, and reports whether anything had to change.
 func (p profile) setOnly(on bool) bool {
 	if p.only() == on {
@@ -90,6 +120,8 @@ func (p profile) setOnly(on bool) bool {
 			p.set("wireguard", "ip4-auto-default-route", int32(0))
 			p.set("wireguard", "ip6-auto-default-route", int32(0))
 			p.setMark(ownMark)
+		} else {
+			p.nameTunnel()
 		}
 		for _, ip := range bothIP {
 			p.set(ip, "never-default", true)

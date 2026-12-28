@@ -110,11 +110,15 @@ func TestRealTogether(t *testing.T) {
 			return ask(dialThrough(ctx, name, "tcp", netip.MustParseAddrPort(addr)))
 		}
 	}
+	began := time.Now()
 	expect := func(what, who string, f func() (string, error)) {
 		t.Helper()
+		if time.Since(began) > 6*time.Minute {
+			t.Fatal("too much has failed, and the machine has to get its internet back: ", what)
+		}
 		var got string
 		var err error
-		for range 8 {
+		for range 5 {
 			if got, err = f(); err == nil && strings.HasPrefix(got, who+" sees 10.8.0.2") {
 				t.Logf("%s: %s", what, got)
 				return
@@ -157,6 +161,7 @@ func TestRealTogether(t *testing.T) {
 			t.Errorf("lock %v: %v %s", ids, err, out)
 		}
 	}
+	t.Cleanup(func() { lock() })
 	lock("wg:nm-a", "wg:nm-b")
 	both("with the lock", "nm-a")
 	shell("Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshWireGuard$nm-b'\" | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }")
