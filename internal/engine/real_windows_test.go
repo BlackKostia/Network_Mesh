@@ -291,6 +291,9 @@ func TestRealOpenVPN(t *testing.T) {
 	if out, err := exec.Command(exe, "helper", "vpn", "remove", "ovpn:nm-all").CombinedOutput(); err == nil || !fileExists(all) {
 		t.Errorf("removed as if it were ours: %s", out)
 	}
+	old := vpn.Program // it would start this test instead of the program
+	defer func() { vpn.Program = old }()
+	vpn.Program = func() (string, error) { return exe, nil }
 	if err := vpn.Remove("ovpn:nm-all"); err != nil || fileExists(all) {
 		t.Errorf("it stays: %v", err)
 	}
