@@ -29,7 +29,7 @@ clear() {
 }
 back() {
 	clear; uci commit network; uci commit firewall
-	rm -f $n*$x ` + wrtVPNTrial + `
+	rm -f $n*$x ` + wrtVPNTrial + `; rmdir $n* 2>/dev/null
 	/etc/init.d/network reload; fw4 -q reload
 }
 `
@@ -38,9 +38,13 @@ back() {
 // starts anew, which takes a few seconds.
 const wrtProto = `has() { ubus call network get_proto_handlers | grep -q '"wireguard"'; }
 if ! has; then
-	if [ ! -f /lib/netifd/proto/wireguard.sh ]; then
-		if command -v apk >/dev/null; then apk add --update-cache wireguard-tools; else opkg update && opkg install wireguard-tools; fi >/tmp/network-mesh.err 2>&1
-	fi
+	# The name server of the router may just have started again. opkg reports an
+	# error if one of its many lists does not come, so only the result counts.
+	for i in 1 2 3; do
+		[ ! -f /lib/netifd/proto/wireguard.sh ] || break
+		[ $i = 1 ] || sleep 4
+		if command -v apk >/dev/null; then apk add --update-cache wireguard-tools; else opkg update; opkg install wireguard-tools; fi >/tmp/network-mesh.err 2>&1
+	done
 	[ -f /lib/netifd/proto/wireguard.sh ] || { tail -n3 /tmp/network-mesh.err >&2; exit 1; }
 	setsid /etc/init.d/network restart >/dev/null 2>&1 </dev/null &
 	for i in $(seq 20); do sleep 1; ! has || break; done
