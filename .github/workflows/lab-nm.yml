@@ -34,4 +34,4 @@ jobs:
         run: |
           sudo ip netns pids nmbox | xargs -r sudo kill -9 || true
           sudo ip netns del nmbox || true
-          sudo NM_REAL_OPENVPN=1 bash lab/box.sh ./ovpn.test -test.run '^TestRealOpenVPNTogether$' -test.v -test.timeout 5m
+          sudo NM_REAL_OPENVPN=1 BOX_NET=1 LAB_IP=198.51.100.5 bash lab/box.sh ./ovpn.test -test.run '^TestRealOpenVPNTogether$' -test.v -test.timeout 5m
