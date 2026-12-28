@@ -233,3 +233,6 @@ func Guards() (out []string) {
 	}
 	return out
 }
+
+// NamesService is only for Linux.
+func NamesService(bool) error { return errors.New("not used on this system") }
