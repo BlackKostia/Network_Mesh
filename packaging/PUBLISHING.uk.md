@@ -6,7 +6,7 @@
 
 1. **Ключ для підпису.** Запустіть `packaging/repo/new-key.sh` на власному комп'ютері та виконайте те, що він напише: ключ іде в секрет `SIGNING_KEY` цього репозиторію, а копія в надійне місце.
 2. **GitHub Pages.** [Settings → Pages](https://github.com/BlackKostia/Network_Mesh/settings/pages), «Source»: **GitHub Actions**.
-3. **Сайт.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → «Run workflow». За хвилину він буде на https://blackkostia.github.io/Network_Mesh/
+3. **Сайт.** [Actions → Site](https://github.com/BlackKostia/Network_Mesh/actions/workflows/site.yml) → «Run workflow». За хвилину сховища пакетів будуть на https://blackkostia.github.io/Network_Mesh/. Самі сторінки живуть на https://netmost.github.io/: їх публікує [окремий Site](https://github.com/netmost/netmost.github.io/actions/workflows/site.yml) протягом години після випуску або одразу, якщо натиснути «Run workflow».
 
 4. **Оновлення.** Сценарій Release підписує кожну версію тим самим `SIGNING_KEY`. Його відкрита частина стоїть у `trusted` у файлі `internal/update/sign.go`, і встановлені програми приймають лише те, що ним підписано. `go run ./packaging/sign/release public network-mesh.asc` перетворює відкритий ключ репозиторіїв на такий рядок. Програма для Android підписується ним само. Тому секрет не можна замінити іншим ключем: встановлені програми відмовляться від наступної версії, а випуск зупиниться ще до того.
 

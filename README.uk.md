@@ -2,7 +2,7 @@
 
 **Усі ваші мережі в одному вікні.** Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier і NetBird поруч: кілька одночасно, з одним списком пристроїв і простим способом надсилати файли й ділитися лише тим, чим захочете. Для Linux, Windows, macOS й Android, українською та англійською.
 
-[English](README.md) · [Сайт](https://blackkostia.github.io/Network_Mesh/uk/) · [Посібник](https://blackkostia.github.io/Network_Mesh/uk/manual/) · [Спробувати в браузері](https://blackkostia.github.io/Network_Mesh/try/?lang=uk) · [Відео (80 с)](site/pages/img/demo.uk.mp4)
+[English](README.md) · [Сайт](https://netmost.github.io/uk/) · [Посібник](https://netmost.github.io/uk/manual/) · [Спробувати в браузері](https://netmost.github.io/try/?lang=uk) · [Відео (80 с)](site/pages/img/demo.uk.mp4)
 
 ![Карта мостів між мережами різних видів і Docker](site/pages/img/map.uk.webp)
 
@@ -10,7 +10,7 @@
 
 ## Для чого вона
 
-- **Дім, робота й друзі одночасно.** Будьте в кількох мережах, не перемикаючись між ними: мережі Tailscale під різними обліковими записами, Headscale, WireGuard, OpenVPN, ZeroTier і NetBird. Кожна має один перемикач, і видно її швидкість, пристрої та що через неї йде. Мережа офіційної програми Tailscale теж є у списку. Крок за кроком: [кілька облікових записів Tailscale](https://blackkostia.github.io/Network_Mesh/uk/several-tailscale/), [два VPN одночасно](https://blackkostia.github.io/Network_Mesh/uk/several-vpns/).
+- **Дім, робота й друзі одночасно.** Будьте в кількох мережах, не перемикаючись між ними: мережі Tailscale під різними обліковими записами, Headscale, WireGuard, OpenVPN, ZeroTier і NetBird. Кожна має один перемикач, і видно її швидкість, пристрої та що через неї йде. Мережа офіційної програми Tailscale теж є у списку. Крок за кроком: [кілька облікових записів Tailscale](https://netmost.github.io/uk/several-tailscale/), [два VPN одночасно](https://netmost.github.io/uk/several-vpns/).
 - **Усі пристрої в одному списку.** Домашній комп'ютер чи принтер на роботі відкривається за іменем у будь-якій програмі. «Знайти поруч» показує телефони, телевізори, принтери й камери у вашому Wi-Fi.
 - **Файли без хмари.** Фото йдуть напряму на ваш телефон чи інший комп'ютер у мережі Tailscale або Headscale. Для решти людей є посилання або QR-код. Файл віддає ваш комп'ютер, а не чужий сервер.
 - **Мости: поділитися чимось одним, а не всією мережею.** Друзі відкриють фільми у вас удома, і більше нічого. Ви вибираєте, хто й скільки часу може користуватися мостом, і бачите, хто заходив.
@@ -26,7 +26,7 @@
 
 **Linux** (Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora, openSUSE; x86-64):
 
-    curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh
+    curl -fsSL https://netmost.github.io/install.sh | sh
 
 [Сценарій](site/pages/install.sh) додає підписаний репозиторій, тому нові версії приходять разом з іншими оновленнями системи. Можна й самостійно завантажити пакет із [випусків](https://github.com/BlackKostia/Network_Mesh/releases/latest) і встановити його, наприклад `sudo apt install ./network-mesh_*_amd64.deb`. Така копія пропонує нові версії у своєму вікні.
 

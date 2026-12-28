@@ -7,7 +7,7 @@
 # try/phone.* make it fit a phone.
 set -eu
 name=Netmost
-address=https://blackkostia.github.io/Network_Mesh
+address=https://netmost.github.io
 repo=https://github.com/BlackKostia/Network_Mesh
 mkdir -p "$1"
 out=$(realpath "$1") # before cd, or a relative path would end up in site/

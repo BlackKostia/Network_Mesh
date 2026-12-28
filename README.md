@@ -2,7 +2,7 @@
 
 **All your networks in one window.** Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird side by side: several at the same time, with one list of devices, and an easy way to send files and to share only what you choose. For Linux, Windows, macOS and Android, in English and Ukrainian.
 
-[Українською](README.uk.md) · [Website](https://blackkostia.github.io/Network_Mesh/) · [Manual](https://blackkostia.github.io/Network_Mesh/manual/) · [Try it in your browser](https://blackkostia.github.io/Network_Mesh/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
+[Українською](README.uk.md) · [Website](https://netmost.github.io/) · [Manual](https://netmost.github.io/manual/) · [Try it in your browser](https://netmost.github.io/try/?lang=en) · [Watch the video (80 s)](site/pages/img/demo.en.mp4)
 
 ![Map of bridges between networks of different kinds and Docker](site/pages/img/map.en.webp)
 
@@ -10,7 +10,7 @@ The networks in the picture are invented.
 
 ## What it is for
 
-- **Home, work and friends at once.** Stay in several networks without switching between them: Tailscale networks under different accounts, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird. Each has one switch and shows its speed, its devices and what goes through it. The network of Tailscale's own app is in the list too. Step by step: [several Tailscale accounts](https://blackkostia.github.io/Network_Mesh/several-tailscale/), [two VPNs at the same time](https://blackkostia.github.io/Network_Mesh/several-vpns/).
+- **Home, work and friends at once.** Stay in several networks without switching between them: Tailscale networks under different accounts, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird. Each has one switch and shows its speed, its devices and what goes through it. The network of Tailscale's own app is in the list too. Step by step: [several Tailscale accounts](https://netmost.github.io/several-tailscale/), [two VPNs at the same time](https://netmost.github.io/several-vpns/).
 - **All devices in one list.** Open the computer at home or the printer at work by its name, in any program. “Find nearby” shows the phones, televisions, printers and cameras in your Wi-Fi.
 - **Files without a cloud.** Send photos straight to your phone or another computer in a Tailscale or Headscale network. For everybody else there is a link or a QR code. The file comes from your computer, not from somebody's server.
 - **Bridges: share one thing, not the whole network.** Friends can open the films at your home and nothing else. You choose who may use a bridge and for how long, and you see who did.
@@ -26,7 +26,7 @@ There are also a quick window near the clock, modes that switch several networks
 
 **Linux** (Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora, openSUSE; x86-64):
 
-    curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh
+    curl -fsSL https://netmost.github.io/install.sh | sh
 
 [The script](site/pages/install.sh) adds a signed package repository, so new versions arrive with the other updates of the system. You can also download the package from [Releases](https://github.com/BlackKostia/Network_Mesh/releases/latest) and install it yourself, for example with `sudo apt install ./network-mesh_*_amd64.deb`. That copy offers new versions in its window.
 
