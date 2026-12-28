@@ -20,7 +20,7 @@ function housePage() {
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(houseView === id), onclick: () => { houseView = id; render(); } }, t("ho_" + id));
   const tabs = (more) => h("div", { className: "choices" }, tab("pause"), canShare() && tab("vpn"), canWatch() && tab("sites"), more);
   if (houseView === "vpn") return h("div", { className: "page", "data-scroll": "sharing" }, title("house", t("hv_t"), "sharing"), tabs(), sharingView());
-  if (houseView === "sites") return h("div", { className: "page", "data-scroll": "sites" }, title("house", t("sv_t"), "sites"), tabs(), sitesView());
+  if (houseView === "sites") return h("div", { className: "page", "data-scroll": "sites" }, title("house", t("sv_t"), "watching"), tabs(), sitesView());
   const [nets, one] = houseIn(), homes = one ? routersIn(one) : [];
   lookRouters(homes);
   const found = one ? findDevices((d) => d.net.id === one.id) : [];

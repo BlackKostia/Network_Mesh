@@ -2,8 +2,14 @@
 
 ## Next version
 
+- A new arrangement, with every function still here. After the update the program shows what is where now. Pauses of the internet, “VPN for home” and “Site history” are together on the new page “At home”. “Bridges” are now “Access for others”, “Diagnostics” is now “Why doesn't it work?”, and “For all programs” is now “Open devices by name”
+- The more difficult settings are folded under “For experienced users”. “Advanced mode” in “Settings” keeps them all open, and shows the full form of a bridge and MAC addresses in lists at once
+- A new bridge in three questions: which device, what on it is needed, and for whom. The form with all fields is still there
+- A bridge can open several ports, for example 5000-5010, 27015, and work until a chosen date and time. There is a button “Make a copy”
+- “At home”: rules for experienced users. A device can be blocked by MAC or IP even if it is not in the network now
+- The menu “⋯” next to a device is divided into groups, and the help explains the new places
 - Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain, the password store of Linux, or Android. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
-- “Site history”, a new tab on the page “Devices”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
+- “Site history”, a new tab on the page “At home”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
 - “Site history” is off until you turn it on yourself. There is no hidden mode: everybody at home can open a page that says it is on. The list is only on your computer and deletes itself
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
 - “VPN for home” through a router with OpenWrt: sites that have IPv6 open on the chosen devices without a wait. IPv6 stays closed for them, so that nothing gets past the VPN, and the rest of the home is not affected

@@ -4,7 +4,7 @@
    one after the other instead of side by side, and the phone's Back button. It
    only runs on the site, after the program's own scripts. */
 (() => {
-  const TABS = ["home", "networks", "devices", "bridges"]; // the rest is behind "More"
+  const TABS = ["home", "networks", "devices", "house"]; // the rest is behind "More"
   const small = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
   const moreText = { uk: "Ще" }[new URLSearchParams(location.search).get("lang")] || "More";
   const body = document.body, nav = $("nav"), main = $("main");
