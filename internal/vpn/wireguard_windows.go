@@ -63,7 +63,7 @@ func coded(err error) error {
 		_, name, _ := strings.Cut(err.Error(), bothWhole+": ")
 		return &config.Error{Code: "vpn_both", Detail: "wg:" + name}
 	case strings.Contains(err.Error(), portTaken):
-		return &config.Error{Code: "vpn_port"}
+		return &config.Error{Code: "vpn_port_used"}
 	case strings.Contains(err.Error(), taken):
 		_, name, _ := strings.Cut(err.Error(), taken+": ")
 		return &config.Error{Code: "vpn_name_taken", Detail: name}
