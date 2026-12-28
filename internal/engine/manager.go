@@ -23,6 +23,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/vault"
 )
 
 func init() {
@@ -62,6 +63,7 @@ type Manager struct {
 	programs   programs
 	steering   steering
 	comp       computers
+	secrets    keeper
 	conflicts  []Conflict
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
@@ -112,6 +114,12 @@ func New(dir string) (*Manager, error) {
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
 		official: officialClient{from: askTailscale}, netbird: officialClient{from: askNetBird}, stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery, news: news,
 	}
+	m.secrets.vault = vault.Open(dir, InService)
+	m.comp.vault = m.secrets.vault
+	if err := m.loadInvites(); err != nil {
+		cancel()
+		return nil, err
+	}
 	if err := m.loadComputers(); err != nil {
 		cancel()
 		return nil, err
@@ -120,6 +128,7 @@ func New(dir string) (*Manager, error) {
 		cancel()
 		return nil, err
 	}
+	m.settleSecrets() // before the networks start
 	registerFiles()
 	managers.Store(m, true)
 	go m.loop()
@@ -157,6 +166,7 @@ func (m *Manager) loop() {
 	defer tick.Stop()
 	var looked time.Time
 	for {
+		m.settleSecrets()
 		m.reconcile()
 		m.testWays()
 		if time.Since(looked) > 15*time.Second {
@@ -265,7 +275,7 @@ func (m *Manager) reconcile() {
 		c := m.conns[p.ID]
 		if c == nil {
 			if p.Enabled && m.closing[p.ID] == nil && !m.wipe[p.ID] {
-				m.conns[p.ID] = startConn(m.dir, *p, m.authKeys[p.ID], m.routesLocked(p.ID), m.poke)
+				m.conns[p.ID] = startConn(m.secrets.vault, m.dir, *p, m.authKeys[p.ID], m.routesLocked(p.ID), m.poke)
 			}
 			continue
 		}
@@ -285,7 +295,7 @@ func (m *Manager) reconcile() {
 	}
 	saved = m.learnWaysLocked() || saved
 	if saved {
-		config.Save(m.dir, m.cfg)
+		m.saveConfigLocked(m.cfg)
 	}
 	m.reconcileLinksLocked()
 	m.reconcileProxyLocked()
@@ -619,7 +629,7 @@ func (m *Manager) Update(f func(c *config.Config) error) error {
 	if err := assignVirtual(&next, m.cfg); err != nil {
 		return err
 	}
-	if err := config.Save(m.dir, next); err != nil {
+	if err := m.saveConfigLocked(next); err != nil {
 		return err
 	}
 	for i := range next.Profiles {
@@ -962,6 +972,7 @@ type State struct {
 	Conflicts []Conflict     `json:"conflicts"`
 	Programs  []ProgramState `json:"programs"`
 	Invites   []InviteState  `json:"invites"`
+	Secrets   Secrets        `json:"secrets"`
 	Computers ComputersState `json:"computers"`
 	// Devices are those that the user has added, and Nearby those that the
 	// computer has seen in its own networks.
@@ -1016,7 +1027,7 @@ func (m *Manager) State() State {
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
 		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
-		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news,
+		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news, Secrets: m.secretsState(),
 	}
 	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)
 	s.AllApps = m.allAppsStateLocked(have)
