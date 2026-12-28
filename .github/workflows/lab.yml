@@ -1,0 +1,119 @@
+# Experiment only, will be removed.
+name: Lab
+on:
+  push:
+    branches: [claude/project-thread-7fgu7r]
+permissions:
+  contents: read
+  actions: read
+  checks: write
+concurrency:
+  group: lab-home
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        include:
+          - { os: windows-2025, n: 1 }
+          - { os: windows-2025, n: 2 }
+          - { os: windows-2025, n: 3 }
+    name: ${{ matrix.os }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: src
+      # The very files of the Check that lost its machine.
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          run-id: 52232624190
+          github-token: ${{ github.token }}
+      - name: Watch
+        run: |
+          mkdir C:\nm | Out-Null
+          Copy-Item src\lab\*.ps1 C:\nm
+          @{ name = "${{ matrix.os }} $env:N"; sha = $env:GITHUB_SHA; token = $env:GH_TOKEN; repo = $env:GITHUB_REPOSITORY } | ConvertTo-Json | Set-Content C:\nm\config.json
+          $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl'
+          Set-ItemProperty $k AutoReboot 1
+          Set-ItemProperty $k CrashDumpEnabled 3
+          foreach ($m in 'boot', 'watch') {
+            $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\nm\watch.ps1 $m"
+            $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
+            $x = @{ TaskName = "nm-$m"; Action = $a; Settings = $s; User = 'SYSTEM'; RunLevel = 'Highest' }
+            if ($m -eq 'boot') { $x.Trigger = New-ScheduledTaskTrigger -AtStartup }
+            Register-ScheduledTask @x | Out-Null
+          }
+          . C:\nm\t.ps1
+          Note 'start'
+          Start-ScheduledTask nm-watch
+      - name: About the machine
+        run: |
+          Get-ComputerInfo OsName,OsVersion,OsBuildNumber | Format-List
+          whoami /user
+          Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction
+          # As on a computer at home.
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+      # GitHub ends a test when it does not hear from the machine for too long, and
+      # then nobody turns off the VPN that took the whole internet.
+      - name: Free the internet when a test cannot
+        run: |
+          @'
+          $closed = 0
+          while ($true) {
+            Start-Sleep 10
+            if ((curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/) -ne '000') { $closed = 0; continue }
+            if (++$closed -lt 36) { continue } # about 4 minutes, longer than any test needs
+            $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
+            "$(Get-Date) no internet for 4 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
+            Start-Process -Wait 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
+            $on | Where-Object Name -like '*WireGuard*' | Stop-Service
+            $closed = 0
+          }
+          '@ | Set-Content C:\free.ps1
+          Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
+          Start-ScheduledTask nm-free
+      - name: Install an old version, then update it
+        run: |
+          gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
+          Start-Process -Wait (Get-Item old\*.exe) /S
+          (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany).DisplayVersion
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          $p = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany
+          $p | Format-List DisplayName,DisplayVersion,InstallLocation
+          Get-ChildItem 'C:\Program Files\Network_Mesh'
+          if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+      - name: Rounds
+        env: { NM_GUARD: 1 }
+        run: |
+          . C:\nm\t.ps1
+          choco install wireguard -y --no-progress | Select-Object -Last 2
+          $bad = 0
+          foreach ($i in 1..9) {
+            Note "round $i"
+            if ([int]$env:N % 3 -eq 0) {
+              T ./real.test.exe '-test.run=^TestRealLock$' '-test.v' '-test.timeout=9m'
+              if ($LASTEXITCODE) { $bad++ }
+              Start-Sleep 25
+            }
+            T ./real.test.exe '-test.run=^TestRealHome$' '-test.v' '-test.timeout=9m'
+            if ($LASTEXITCODE) { $bad++ }
+            Start-Sleep 25
+          }
+          Note "done, $bad failed"
+          Get-Content C:\nm\watch.log -Tail 30
+          Get-Content C:\freed.log -ErrorAction SilentlyContinue
+          Start-Sleep 100 # the last report
+          if ($bad) { exit 1 }
