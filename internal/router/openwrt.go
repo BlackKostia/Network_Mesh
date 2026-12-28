@@ -143,6 +143,26 @@ func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
 	return out, now, nil
 }
 
+// wrtNear returns the addresses of some devices from the router's list, on one
+// of its adapters or on all.
+func wrtNear(neigh, dev string, is func(mac string) bool) (v4, v6 []string) {
+	for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
+		f := strings.Fields(line)
+		i := slices.Index(f, "lladdr")
+		if i < 1 || len(f) < i+2 || dev != "" && (i < 3 || f[2] != dev) || MAC(f[i+1]) == "" || !is(MAC(f[i+1])) {
+			continue
+		}
+		switch a, err := netip.ParseAddr(f[0]); {
+		case err != nil || a.IsLinkLocalUnicast():
+		case a.Is4():
+			v4 = append(v4, a.String())
+		default:
+			v6 = append(v6, a.String())
+		}
+	}
+	return v4, v6
+}
+
 // wrtRules is the text of the rules, in a table of our own that comes before
 // the firewall. So a packet of a paused device never reaches the rule that
 // hands its connection to the fast path, and nor does an answer to it: answers
@@ -151,20 +171,7 @@ func (r *openwrt) rules() (out []wrtRule, now int64, err error) {
 func wrtRules(rules []wrtRule, neigh string) string {
 	var sets, chain strings.Builder
 	for _, x := range rules {
-		var v4, v6 []string
-		for line := range strings.Lines(neigh) { // 192.168.1.5 dev br-lan lladdr aa:… REACHABLE
-			f := strings.Fields(line)
-			if i := slices.Index(f, "lladdr"); i < 1 || len(f) < i+2 || MAC(f[i+1]) != x.mac {
-				continue
-			}
-			switch a, err := netip.ParseAddr(f[0]); {
-			case err != nil || a.IsLinkLocalUnicast():
-			case a.Is4():
-				v4 = append(v4, a.String())
-			default:
-				v6 = append(v6, a.String())
-			}
-		}
+		v4, v6 := wrtNear(neigh, "", func(mac string) bool { return mac == x.mac })
 		id, when := strings.ReplaceAll(x.mac, ":", ""), ""
 		if x.until > 0 {
 			when = fmt.Sprintf("meta time < %d ", x.until)

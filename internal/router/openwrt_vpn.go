@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ const (
 	wrtVPN      = "nmvpn" // the interface, and the beginning of all names in the settings
 	wrtVPNDir   = "/usr/share/nftables.d/chain-pre/"
 	wrtVPNFile  = "/92-network-mesh-vpn.nft"
+	wrtVPNGate  = "network_mesh_vpn" // the table of wrtVPNWall
+	wrtVPNWall  = "/usr/share/nftables.d/ruleset-post/92-network-mesh-vpn.nft"
 	wrtVPNTrial = wrtRun + "/vpn-trial"
 	wrtMark     = "0x10000000"
 	wrtRoutes   = "5206"
@@ -29,7 +32,8 @@ clear() {
 }
 back() {
 	clear; uci commit network; uci commit firewall
-	rm -f $n*$x ` + wrtVPNTrial + `; rmdir $n* 2>/dev/null
+	rm -f $n*$x ` + wrtVPNWall + ` ` + wrtVPNTrial + `; rmdir $n* 2>/dev/null
+	nft delete table inet ` + wrtVPNGate + ` 2>/dev/null
 	/etc/init.d/network reload; fw4 -q reload
 }
 `
@@ -75,7 +79,7 @@ func (r *openwrt) inHome(lan string, a netip.Addr) (bool, error) {
 }
 
 // vpnRules writes the files for the router's firewall.
-func vpnRules(lan string, dns fmt.Stringer, m Members) string {
+func vpnRules(lan string, dns fmt.Stringer, m Members, neigh string) string {
 	who := ""
 	if len(m) > 0 {
 		who = "ether saddr { " + strings.Join(m, ", ") + " } "
@@ -87,10 +91,11 @@ func vpnRules(lan string, dns fmt.Stringer, m Members) string {
 		// The names go to the server of the VPN, not to the internet provider.
 		{"dstnat", from + "meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 counter dnat ip to " + dns.String()},
 		{"input", from + "meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 counter reject"},
-		{"forward", from + fmt.Sprintf(`oifname != { "%s", "%s" } counter drop`, lan, wrtVPN)},
 	} {
 		fmt.Fprintf(&b, "cat > $t/%s <<'X'\n# Netmost: these devices have internet only through the VPN of the router. dns %s\n%s\nX\nput $t/%[1]s ${n}%[1]s$x\n", f[0], dns, f[1])
 	}
+	rules, near := wrtGateRules(wrtVPNGate, lan, []string{wrtVPN}, who, func(mac string) bool { return len(m) == 0 || slices.Contains(m, mac) }, neigh)
+	fmt.Fprintf(&b, "cat > $t/forward <<'X'\n%sX\nput $t/forward %s\ncat > $t/near <<'X'\n%sX\n", rules, wrtVPNWall, near)
 	return b.String()
 }
 
@@ -111,6 +116,10 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 		return err
 	} else if near {
 		dns = publicDNS
+	}
+	neigh, err := r.neigh()
+	if err != nil {
+		return err
 	}
 	var u strings.Builder
 	bad := false
@@ -177,10 +186,11 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 	_, err = r.run(wrtVPNShell+`trap 'c=$?; trap - EXIT; set +e; back; exit $c' EXIT
 clear
 set -e
-`+vpnRules(lan, dns, m)+`(umask 077; check uci batch)
+`+vpnRules(lan, dns, m, neigh)+`(umask 077; check uci batch)
 uci commit network; uci commit firewall
 check fw4 check
 good
+gate `+wrtVPNGate+` `+wrtVPNWall+`
 fw4 -q reload; /etc/init.d/network reload; ifup `+wrtVPN+`; true`, u.String())
 	return err
 }
@@ -193,7 +203,11 @@ func (r *openwrt) Members(_ context.Context, m Members) error {
 	if err != nil {
 		return err
 	}
-	s, err := r.run("sed -n 's/^# Netmost: .* dns //p' "+wrtVPNDir+"forward"+wrtVPNFile, "")
+	neigh, err := r.neigh()
+	if err != nil {
+		return err
+	}
+	s, err := r.run("sed -n 's/^# Netmost: .* dns //p' "+wrtVPNDir+"mangle_prerouting"+wrtVPNFile, "")
 	if err != nil {
 		return err
 	}
@@ -202,8 +216,8 @@ func (r *openwrt) Members(_ context.Context, m Members) error {
 		return odd("the VPN of the router")
 	}
 	_, err = r.run(wrtVPNShell+`set -e
-hold $n*$x
-`+vpnRules(lan, dns, m)+"check fw4 check\ngood\nfw4 -q reload", "")
+hold $n*$x `+wrtVPNWall+`
+`+vpnRules(lan, dns, m, neigh)+"check fw4 check\ngood\ngate "+wrtVPNGate+" "+wrtVPNWall+"\nfw4 -q reload", "")
 	return err
 }
 
@@ -218,8 +232,8 @@ func (r *openwrt) Disconnect(context.Context) error {
 }
 
 func (r *openwrt) VPN(context.Context) (*VPNState, error) {
-	s, err := r.run("f="+wrtVPNDir+"forward"+wrtVPNFile+`; [ -f $f ] || exit 0; echo yes
-sed -n 's/.*ether saddr { \(.*\) } oifname.*/\1/p' $f | tr -d , | grep . || echo
+	s, err := r.run("f="+wrtVPNDir+"mangle_prerouting"+wrtVPNFile+`; [ -f $f ] || exit 0; echo yes
+sed -n 's/.*ether saddr { \(.*\) } meta mark.*/\1/p' $f | tr -d , | grep . || echo
 date +%s; wg show `+wrtVPN+` latest-handshakes 2>/dev/null | cut -f2; true`, "")
 	if err != nil || s == "" {
 		return nil, err

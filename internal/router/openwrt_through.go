@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -14,8 +15,9 @@ import (
 // Their questions for names must not reach the router either, or it would ask
 // the internet provider. All stays after a restart of the router.
 const (
-	wrtHome   = "/usr/share/nftables.d/chain-pre/forward/91-network-mesh-home.nft"
+	wrtHome   = "/usr/share/nftables.d/ruleset-post/91-network-mesh-home.nft"
 	wrtHomeIn = "/usr/share/nftables.d/chain-pre/input/91-network-mesh-home.nft"
+	wrtGate   = "network_mesh_home" // the table
 	wrtNames  = "/etc/dnsmasq.conf"
 	wrtBegin  = "# Netmost: VPN for devices at home"
 	wrtEnd    = "# Netmost: end"
@@ -45,7 +47,62 @@ unhold() {
 }
 good() { trap - EXIT; set +e; rm -f $t/old*; }
 check() { "$@" >/dev/null 2>$t/err || { cat $t/err >&2; return 1; }; }
+gate() { { printf 'table inet %s\ndelete table inet %s\n' $1 $1; cat $2 $t/near; } > $t/gate; nft -f $t/gate; }
 `
+
+// wrtGateRules keeps devices from every way out but some. It is a table of its
+// own that comes before the firewall: the firewall hands open connections to a
+// fast path ("flow offloading"), which goes past all rules. A packet of these
+// devices must not get that far, and nor must an answer to one, so their
+// addresses are noted. The sets stay when the firewall is loaded again.
+//
+// near is for the shell function "gate", which loads the table at once: with
+// the addresses that the router knows now, and without old ones. The fast path
+// itself is emptied by "fw4 reload", and that comes after it.
+func wrtGateRules(table, lan string, out []string, who string, is func(mac string) bool, neigh string) (rules, near string) {
+	ways := `{ "` + strings.Join(append([]string{lan}, out...), `", "`) + `" }`
+	from := fmt.Sprintf(`iifname "%s" oifname != %s %s`, lan, ways, who)
+	rules = fmt.Sprintf(`table inet %[1]s {
+	set v4 {
+		type ipv4_addr
+		size 1024
+		flags dynamic,timeout
+		timeout 10m
+	}
+	set v6 {
+		type ipv6_addr
+		size 1024
+		flags dynamic,timeout
+		timeout 10m
+	}
+	chain forward {
+		type filter hook forward priority filter - 5; policy accept;
+	}
+}
+flush chain inet %[1]s forward
+table inet %[1]s {
+	chain forward {
+		iifname != %[2]s ip daddr @v4 counter drop
+		iifname != %[2]s ip6 daddr @v6 counter drop
+		%[3]supdate @v4 { ip saddr }
+		%[3]supdate @v6 { ip6 saddr }
+		%[3]scounter drop
+	}
+}
+`, table, ways, from)
+	v4, v6 := wrtNear(neigh, lan, is)
+	for _, x := range []struct {
+		set string
+		has []string
+	}{{"v4", v4}, {"v6", v6}} {
+		if len(x.has) > 0 {
+			near += fmt.Sprintf("add element inet %s %s { %s }\n", table, x.set, strings.Join(x.has, ", "))
+		}
+	}
+	return rules, near
+}
+
+func (r *openwrt) neigh() (string, error) { return r.run("ip neigh show 2>/dev/null; true", "") }
 
 // wrtShell has what the commands below share. again makes devices on Wi-Fi
 // connect anew, or they would keep the old gateway for hours. The first word
@@ -66,6 +123,7 @@ back() {
 	rm -f $f $g; rmdir "${f%/*}" "${g%/*}" 2>/dev/null
 	[ ! -f $d ] || { strip && { put $t/names $d || cat $t/names > $d; }; }
 	rm -f ` + wrtTrial + `
+	nft delete table inet ` + wrtGate + ` 2>/dev/null
 	/etc/init.d/dnsmasq restart; fw4 -q reload
 	[ -z "$old" ] || again $old
 }
@@ -83,7 +141,11 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 	if err != nil {
 		return err
 	}
-	var names, rules strings.Builder
+	neigh, err := r.neigh()
+	if err != nil {
+		return err
+	}
+	var names strings.Builder
 	fmt.Fprintf(&names, "%s for %s\n# %s\n", wrtBegin, strings.Join(append([]string{t.MAC}, t.Devices...), " "), base64.StdEncoding.EncodeToString(note))
 	for _, m := range append([]string{t.MAC}, t.Except...) {
 		names.WriteString("dhcp-mac=set:nm-own," + m + "\n")
@@ -95,13 +157,14 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 		names.WriteString("dhcp-mac=set:nm-home," + m + "\n")
 	}
 	fmt.Fprintf(&names, "dhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:router,%s\ndhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:dns-server,%s\n", t.IP, t.DNS)
-	rules.WriteString("# Netmost: these devices have internet only through the VPN of a computer.\n")
-	who := "!= { " + strings.Join(append([]string{t.MAC}, t.Except...), ", ") + " }"
+	who, is := "!= { "+strings.Join(append([]string{t.MAC}, t.Except...), ", ")+" }", func(mac string) bool { return mac != t.MAC && !slices.Contains(t.Except, mac) }
 	if len(t.Devices) > 0 {
-		who = "{ " + strings.Join(t.Devices, ", ") + " }"
+		who, is = "{ "+strings.Join(t.Devices, ", ")+" }", func(mac string) bool { return slices.Contains(t.Devices, mac) }
 	}
-	ask := rules.String() + fmt.Sprintf("iifname \"%s\" ether saddr %s meta l4proto { tcp, udp } th dport 53 counter reject\n", lan, who)
-	fmt.Fprintf(&rules, "iifname \"%s\" oifname != \"%s\" ether saddr %s counter drop\n", lan, lan, who)
+	const about = "# Netmost: these devices have internet only through the VPN of a computer.\n"
+	ask := about + fmt.Sprintf("iifname \"%s\" ether saddr %s meta l4proto { tcp, udp } th dport 53 counter reject\n", lan, who)
+	rules, near := wrtGateRules(wrtGate, lan, nil, "ether saddr "+who+" ", is, neigh)
+	rules = about + rules
 	// The devices ask again every few minutes, so that also those on a cable
 	// soon learn of a change. The computer keeps its address, or they would lose
 	// it. Entries of the user come first, and a second one for the same address
@@ -127,6 +190,8 @@ cat > $t/forward <<'X'
 %sX
 cat > $t/input <<'X'
 %sX
+cat > $t/near <<'X'
+%sX
 strip
 [ -z "$(tail -c1 $t/names)" ] || echo >> $t/names
 while read -r who line; do
@@ -140,8 +205,9 @@ check dnsmasq --test -C $t/names
 put $t/names $d; put $t/forward $f; put $t/input $g
 check fw4 check
 good
+gate `+wrtGate+` $f
 /etc/init.d/dnsmasq restart; fw4 -q reload
-again %s`, names.String(), rules.String(), ask, strings.Join(hold, "\n"), wrtEnd, strings.Join(append([]string{t.MAC}, t.Devices...), " ")), "")
+again %s`, names.String(), rules, ask, near, strings.Join(hold, "\n"), wrtEnd, strings.Join(append([]string{t.MAC}, t.Devices...), " ")), "")
 	return err
 }
 
