@@ -12,6 +12,7 @@ import (
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/vpn"
+	"network-mesh/internal/watch"
 )
 
 // findLock reads the state of the protection, and whether the VPNs suit it.
@@ -21,12 +22,7 @@ func (w *window) findLock(l vpn.List) {
 		return
 	}
 	out := api.Lock{State: s, Whole: []string{}}
-	whole := netsetup.Defaults()
-	for _, r := range netsetup.Routes() {
-		if r.Dst.Bits() == 1 {
-			whole = append(whole, r.Iface)
-		}
-	}
+	whole := watch.WholeDevs()
 	var devs []string
 	for _, v := range l.VPNs {
 		if v.On && slices.ContainsFunc(v.Devs, func(d string) bool { return slices.Contains(whole, d) }) {
@@ -68,7 +64,7 @@ func lockError(err error) error {
 }
 
 func (w *window) lockVPNs(ids []string) error {
-	err := lock.Set(w.target.Exe, ids)
+	err := w.byUser("", true, func() error { return lock.Set(w.target.Exe, ids) })
 	w.findVPNs()
 	return lockError(err)
 }

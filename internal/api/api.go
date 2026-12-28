@@ -26,6 +26,7 @@ import (
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
 	"network-mesh/internal/vpn"
+	"network-mesh/internal/watch"
 )
 
 // Info says what the surrounding application can do.
@@ -45,8 +46,12 @@ type Info struct {
 	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
 	Lock     *Lock     `json:"lock"`     // no internet without a VPN; nil if the system cannot do it
 	// Home is a VPN shared with devices at home; nil if the system cannot do it.
-	Home   *home.State `json:"home"`
-	Update *Update     `json:"update"`
+	Home *home.State `json:"home"`
+	// Watch tells about VPNs that have broken off or gone silent, and Returns
+	// whether one is turned on again after that. Those that cannot be are missing.
+	Watch   map[string]watch.State `json:"watch,omitempty"`
+	Returns map[string]bool        `json:"returns,omitempty"`
+	Update  *Update                `json:"update"`
 	// Programs says how rules for single programs work here.
 	Programs *Programs `json:"programs"`
 }
@@ -150,8 +155,10 @@ type DesktopHost struct {
 
 // VPNHost controls the other VPNs of the computer.
 type VPNHost struct {
-	Set  func(id string, on bool) error
-	Only func(id string, on bool) error // leaves it to chosen programs
+	Set    func(id string, on bool) error
+	Leave  func(id string) error          // leaves one off that has broken off
+	Return func(id string, on bool) error // turns it on again whenever it breaks off, or not
+	Only   func(id string, on bool) error // leaves it to chosen programs
 	// Alone ends the second one of a connection that runs twice.
 	Alone func(id string) error
 	// Answer gives a connection what its server asks for, and Forget drops the
@@ -321,6 +328,8 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	}
 	if v := host.VPN; v != nil {
 		post(mux, "host/vpn", func(r *http.Request, in idInput) (any, error) { return nil, v.Set(in.ID, in.Enabled) })
+		post(mux, "host/vpnreturn", func(r *http.Request, in idInput) (any, error) { return nil, v.Return(in.ID, in.Enabled) })
+		post(mux, "host/vpnleave", func(r *http.Request, in idInput) (any, error) { return nil, v.Leave(in.ID) })
 		post(mux, "host/vpnonly", func(r *http.Request, in idInput) (any, error) { return nil, v.Only(in.ID, in.Enabled) })
 		post(mux, "host/vpnalone", func(r *http.Request, in idInput) (any, error) { return nil, v.Alone(in.ID) })
 		post(mux, "host/vpnanswer", func(r *http.Request, in struct {
@@ -626,6 +635,22 @@ func Engine(m *engine.Manager) http.Handler {
 			c.Devices, err = upsert(c.Devices, in, func(d *config.Device) *string { return &d.ID })
 			return err
 		})
+	})
+	post(mux, "watch/save", func(r *http.Request, in config.Watch) (any, error) {
+		return nil, m.Update(func(c *config.Config) (err error) {
+			c.Watches, err = upsert(c.Watches, in, func(w *config.Watch) *string { return &w.ID })
+			return err
+		})
+	})
+	post(mux, "watch/remove", func(r *http.Request, in idInput) (any, error) {
+		return nil, m.Update(func(c *config.Config) error {
+			c.Watches = slices.DeleteFunc(c.Watches, func(w config.Watch) bool { return w.ID == in.ID })
+			return nil
+		})
+	})
+	post(mux, "watch/check", func(r *http.Request, in idInput) (any, error) {
+		m.WatchNow(in.ID)
+		return nil, nil
 	})
 	post(mux, "device/remove", func(r *http.Request, in idInput) (any, error) {
 		return nil, m.Update(func(c *config.Config) error {

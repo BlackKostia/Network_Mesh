@@ -164,6 +164,14 @@ func TestRealQuiet(t *testing.T) {
 	if on() {
 		t.Error("it is still on")
 	}
+	if !vpn.CanReturn(id) {
+		t.Error("it cannot come back by itself")
+	}
+	step("return", func() error { return vpn.Return(exe, id) })
+	if !on() {
+		t.Error("it has not come back")
+	}
+	step("off again", func() error { return vpn.Set(exe, id, false) })
 	step("remove", func() error { return vpn.Remove(id) })
 
 	// What is not in the list is not done.

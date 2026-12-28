@@ -80,7 +80,7 @@ func systemServices() []service {
 var ncDevRE = regexp.MustCompile(`InterfaceName : (\S+)`)
 
 func (s service) vpn() VPN {
-	v := VPN{ID: "nc:" + s.id, Kind: "VPN", Name: s.name, On: s.state == "Connected" || s.state == "Connecting", Open: true}
+	v := VPN{ID: "nc:" + s.id, Kind: "VPN", Name: s.name, On: s.state == "Connected" || s.state == "Connecting", Starting: s.state == "Connecting", Open: true}
 	switch p := strings.ToLower(s.program); {
 	case strings.Contains(p, "wireguard"):
 		v.Kind = "WireGuard"

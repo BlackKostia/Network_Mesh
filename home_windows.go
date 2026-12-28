@@ -65,7 +65,7 @@ func (w *window) setHome(id string) error {
 		}
 	}
 	if greedy {
-		if err := vpn.Share(w.target.Exe, id, true); err != nil {
+		if err := w.shareVPN(id, true); err != nil {
 			return err
 		}
 		for range 40 { // it connects anew
@@ -76,9 +76,19 @@ func (w *window) setHome(id string) error {
 	}
 	w.findVPNs()
 	if was != nil && was.Shared && was.VPN != id && slices.ContainsFunc(w.vpns.Load().VPNs, func(v vpn.VPN) bool { return v.ID == was.VPN }) {
-		return vpn.Share(w.target.Exe, was.VPN, false)
+		return w.shareVPN(was.VPN, false)
 	}
 	return nil
+}
+
+// shareVPN restarts the VPN, which must not look like a failure. One that has
+// broken off is not restarted, and stays on its way back.
+func (w *window) shareVPN(id string, on bool) error {
+	run := func() error { return vpn.Share(w.target.Exe, id, on) }
+	if w.care.guard.States()[id].Lost != nil {
+		return run()
+	}
+	return w.byUser(id, true, run)
 }
 
 func (w *window) freeHome(on bool) error {

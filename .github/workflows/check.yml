@@ -47,6 +47,7 @@ jobs:
       - name: Build the tests for real systems
         run: |
           go test -c -tags headless -o dist/real.test ./internal/engine
+          go test -c -o dist/watch.test ./internal/watch
           GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
           GOOS=windows go test -c -tags headless -o dist/steer.test.exe ./internal/steer
           GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
@@ -545,6 +546,11 @@ jobs:
           apt-cache policy | grep -E '^ *-1 https://pkgs.netbird.io'
           for p in zerotier-one netbird; do apt-cache policy $p | grep -E '^ *(\*\*\*)? *Candidate: [0-9]'; done
           sudo apt-get update 2>&1 | tee /tmp/apt; ! grep -E '^[EW]:' /tmp/apt
+      - name: An OpenVPN connection that breaks off
+        if: ${{ !cancelled() }}
+        run: |
+          chmod +x watch.test
+          sudo env RETURN_TEST=1 ./watch.test -test.run '^TestRealReturn$' -test.v -test.timeout 8m
       - name: Update from the program
         if: ${{ !cancelled() }}
         run: |
