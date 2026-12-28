@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/elevate"
 )
 
@@ -25,7 +26,7 @@ const (
 
 // Direct in the place of a VPN means that the devices go through this computer
 // and then on without a VPN.
-const Direct = "direct"
+const Direct = config.HomeDirect
 
 // OpenTime is how long the devices may go without the VPN.
 const OpenTime = time.Hour

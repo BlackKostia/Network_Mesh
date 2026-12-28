@@ -82,6 +82,7 @@
       { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
     ],
     routers: [],
+    visits: { from: "", devices: [], days: 0, state: "off", home: { "192.168.1.230": "02:00:5e:00:53:34" }, work: [] },
     files: [
       { id: "s2", net: "home", device: "my-phone", name: L("birthday-video.mp4", "день-народження.mp4"), size: 412e6, done: 263e6, state: "going", time: inDays(0) },
       { id: "s1", net: "home", device: "home-pc", name: L("holiday-photos.zip", "фото-з-відпустки.zip"), size: 86e6, done: 86e6, state: "done", time: inDays(-.02) },
@@ -142,6 +143,8 @@
     lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
     home: { supported: true, on: false, devices: [] },
   };
+  const visited = [["youtube.com", 12, 41], ["roblox.com", 95, 25], ["tiktok.com", 118, 18], ["classroom.google.com", 210, 9], ["uk.wikipedia.org", 230, 5], ["googlevideo.com", 12, 38, true], ["gstatic.com", 14, 22, true], ["fbcdn.net", 160, 6, true]]
+    .map(([site, ago, times, service]) => ({ site, last: new Date(now() - ago * 6e4).toISOString(), times, service }));
   let ownWiFi; // a Wi-Fi network of the computer
   window.demoStart?.({ state, host, vpns, systemNets, device, homeRouter }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
@@ -352,6 +355,16 @@
       host.home = { supported: true, on: true, wifi: true, vpn: id, status: "works", devices: [] };
       setTimeout(() => { if (host.home.wifi) host.home.devices = [{ ip: "192.168.177.20", works: true }]; }, 5000);
     },
+    "host/homenames": ({ macs }) => { host.home.names = macs; },
+    "visits/set": async ({ from, devices, days, agreed }) => {
+      await later(700);
+      if (!agreed) throw new Error("agreed");
+      Object.assign(state.visits, { from, days, state: "on", since: inDays(0), read: new Date(now()).toISOString(), url: "http://192.168.1.20:24680/", devices: devices.map((d) => ({ ...d, since: inDays(0) })) });
+    },
+    "visits/off": () => { Object.assign(state.visits, { from: "", devices: [], state: "off", url: "" }); },
+    "visits/clear": () => { visited.length = 0; },
+    "visits/list": ({ day }) => ({ days: [day], rows: visited }),
+    "visits/qr": sorry,
     "host/homefree": async ({ enabled }) => { await later(300); Object.assign(host.home, enabled ? { status: "open", open: Math.floor(Date.now() / 1000) + 3600 } : { status: "down", open: 0 }); },
     "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
     "invite/save": (v) => {

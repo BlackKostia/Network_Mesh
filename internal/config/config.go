@@ -519,8 +519,8 @@ type Settings struct {
 // Home is a VPN that other devices at home use through this computer. It is
 // never changed, only replaced.
 type Home struct {
-	VPN string `json:"vpn"` // its ID
-	Net string `json:"net"` // its adapter
+	VPN string `json:"vpn"`           // its ID, or HomeDirect
+	Net string `json:"net,omitempty"` // its adapter
 	// The home network: the computer's adapter and address in it, and its
 	// router.
 	Iface  string `json:"iface"`
@@ -531,6 +531,9 @@ type Home struct {
 	// vpn.Share, and have to be changed back.
 	Shared bool `json:"shared,omitempty"`
 }
+
+// HomeDirect in the place of a VPN means that the devices go on without one.
+const HomeDirect = "direct"
 
 // Config is the whole file.
 type Config struct {
@@ -777,7 +780,7 @@ func validHost(h string) bool {
 func (c *Config) Validate() error {
 	if h := c.Home; h != nil {
 		p, err := netip.ParsePrefix(h.Prefix)
-		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || h.Net == "" || h.Iface == "" || h.Net == h.Iface {
+		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || (h.Net == "") != (h.VPN == HomeDirect) || h.Iface == "" || h.Net == h.Iface {
 			return bad("home_lan", h.Prefix)
 		}
 		if r, err := netip.ParseAddr(h.Router); err != nil || !r.Is4() || !p.Contains(r) {

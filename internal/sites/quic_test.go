@@ -2,8 +2,11 @@ package sites
 
 import (
 	"encoding/binary"
+	"net"
 	"slices"
 	"testing"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 func vint(n int) []byte { return binary.BigEndian.AppendUint16(nil, uint16(n)|0x4000) }
@@ -60,5 +63,40 @@ func TestQUIC(t *testing.T) {
 	}
 	for i := range first {
 		new(Hello).QUIC(first[:i])
+	}
+}
+
+type sink struct {
+	net.Conn
+	n int
+}
+
+func (s *sink) Write(b []byte) (int, error) { s.n += len(b); return len(b), nil }
+
+type packetSink struct{ net.PacketConn }
+
+func (packetSink) WriteTo(b []byte, _ net.Addr) (int, error) { return len(b), nil }
+
+func TestConns(t *testing.T) {
+	var got []string
+	found := func(s string) { got = append(got, s) }
+	out := &sink{}
+	c := Conn(out, found)
+	hello := firstBytes(t, "films.example")
+	c.Write(hello[:100])
+	c.Write(hello[100:])
+	c.Write(hello) // later data is not looked at
+	if out.n != 2*len(hello) {
+		t.Errorf("%d bytes went on", out.n)
+	}
+	p := PacketConn(packetSink{}, found)
+	to := func(port int) net.Addr { return &net.UDPAddr{IP: net.IPv4(203, 0, 113, 1), Port: port} }
+	first := cover([]byte{1, 2, 3, 4, 5, 6, 7, 8}, 0, crypto(0, firstBytes(t, "video.example")[5:]))
+	p.WriteTo(first, to(443))
+	p.WriteTo(first, to(443))
+	p.WriteTo(first, to(5000))
+	p.WriteTo(question(t, "asked.example.", dnsmessage.TypeA, false), to(53))
+	if want := []string{"films.example", "video.example", "asked.example"}; !slices.Equal(got, want) {
+		t.Errorf("%q, not %q", got, want)
 	}
 }

@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"net/netip"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"network-mesh/internal/config"
@@ -37,3 +39,19 @@ func (m *Manager) FreeHome(bool) {}
 func (m *Manager) steerLocked(netsetup.Plan) {}
 
 func (m *Manager) steeredLocked(config.Program, *ProgramState) {}
+
+func (m *Manager) hear() {}
+
+// homeNames are what the service has read.
+func homeNames() []home.Name { return home.Names() }
+
+func hearing(st home.State, devices []VisitDevice) bool {
+	return !slices.ContainsFunc(devices, func(d VisitDevice) bool { return !slices.Contains(st.Names, d.MAC) })
+}
+
+func hardwareOf(ip netip.Addr, near map[netip.Addr]neighbor) string {
+	if x, ok := near[ip]; ok && x.mac != [6]byte{} {
+		return x.hardware()
+	}
+	return ""
+}

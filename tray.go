@@ -46,6 +46,9 @@ func trayMenu(w *window) {
 	text := trayText[lang.System()] // until the engine answers
 	open := systray.AddMenuItem(text["open"], "")
 	mini := systray.AddMenuItem(text["mini"], "")
+	sites := systray.AddMenuItem(text["sites"], "") // only says so
+	sites.Disable()
+	sites.Hide()
 	systray.AddSeparator()
 	clicks := make(chan int)
 	var nets [trayNetworks]netItem
@@ -105,7 +108,7 @@ func trayMenu(w *window) {
 				}
 			}
 		}
-		key += fmt.Sprint(list, on, fixed)
+		key += fmt.Sprint(list, on, fixed, s.Visits.From != "")
 		for _, m := range s.Modes {
 			key += "|" + m.ID + " " + m.Name
 		}
@@ -116,7 +119,14 @@ func trayMenu(w *window) {
 		open.SetTitle(text["open"])
 		mini.SetTitle(text["mini"])
 		quit.SetTitle(text["quit"])
-		systray.SetTooltip("Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed))
+		tip := "Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed)
+		if sites.SetTitle(text["sites"]); s.Visits.From != "" {
+			sites.Show()
+			tip += ". " + text["sites"]
+		} else {
+			sites.Hide()
+		}
+		systray.SetTooltip(tip)
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(list) {
