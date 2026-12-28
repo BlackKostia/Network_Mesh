@@ -23,6 +23,8 @@
 - Linux Mint: the icon by the clock does not become empty after the size of the panel changes
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
+- “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
+- The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
 
 ## 0.28.0
 

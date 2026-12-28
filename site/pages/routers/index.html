@@ -118,12 +118,24 @@
 
   <section id="vpn">
     <h2>A VPN for the television through the router</h2>
-    <p>A television, a console or a phone can reach the internet through a VPN. The way to do it depends on the router.</p>
+    <p>A television, a console or a phone can reach the internet through the computer and its VPN. Whether the router does this by itself depends on its make. Two other ways work with any router.</p>
     <table class="facts">
-      <tr><th>Any router</th><td>Type four numbers from the program into the television once. The computer has to be on.</td></tr>
-      <tr><th>OpenWrt</th><td>No numbers are needed: the router sends the chosen devices through the computer. Or the router keeps the VPN itself, and the computer can be off. Checked on the real system OpenWrt 24.10 and 25.12 in a virtual computer, but not on a router itself yet.</td></tr>
+      <tr><th>OpenWrt</th><td><b>Automatically, for the devices you choose.</b> The router sends them through the computer. Or the router keeps the VPN itself, and the computer can be off. Checked on the real system OpenWrt 24.10 and 25.12 in a virtual computer, but not on a router itself yet.</td></tr>
+      <tr><th>Older and oldest TP-Link</th><td><b>Not automatically.</b> They have one way to the internet for the whole home, which can't be changed for a single device. This was read in the software of TL-WR845N and TL-WR740N; similar models are probably the same.</td></tr>
+      <tr><th>MikroTik</th><td><b>The program can't do it yet.</b> The system RouterOS itself can give a single device <a href="https://manual.mikrotik.com/docs/network-management/dhcp/server">network settings of its own</a>.</td></tr>
+      <tr><th>The other makes</th><td><b>The program can't do it.</b> We do not know a reliable way to change the way of one device yet.</td></tr>
+      <tr><th>Any router: numbers</th><td>Type four numbers from the program into the device once.</td></tr>
+      <tr><th>Any router: Wi-Fi from the computer</th><td>A computer with Linux that is connected to the router with a cable makes a separate Wi-Fi network. A phone joins it with a QR code, a television with the password.</td></tr>
     </table>
-    <p>The steps are in the <a href="../manual/#home-vpn">manual</a>.</p>
+    <p>The program tells you this for every device: the page “Devices”, the menu “⋯” next to the device, <b>“Through this computer…”</b>. What happens while the computer is off, and all the steps, are in the <a href="../manual/#home-vpn">manual</a>.</p>
+    <h3>A VPN that the router keeps by itself, without APP_NAME</h3>
+    <p>Some routers can connect only chosen devices to a VPN. You turn this on in the pages of the router itself, and the program takes no part in it.</p>
+    <table class="facts">
+      <tr><th>ASUS</th><td>The section VPN Fusion, <a href="https://www.asus.com/support/faq/1048282/">instructions of ASUS</a>. WireGuard needs a system later than 3.0.0.4.388.23000.</td></tr>
+      <tr><th>TP-Link</th><td>The section VPN Client with its list of devices. Not all models have it: <a href="https://www.tp-link.com/us/support/faq/3135/">explanation by TP-Link</a>.</td></tr>
+      <tr><th>Keenetic</th><td>An access profile of its own with the VPN, to which you bind devices: <a href="https://support.keenetic.com/hero/kn-1011/en/21424-internet-access-through-a-wireguard-vpn-tunnel.html">instructions of Keenetic</a>.</td></tr>
+      <tr><th>UniFi</th><td>VPN Client and a rule for the device: <a href="https://help.ui.com/hc/en-us/articles/12566175125783">instructions of Ubiquiti</a>.</td></tr>
+    </table>
   </section>
 </main>
 
