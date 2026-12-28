@@ -593,6 +593,42 @@ func TestSites(t *testing.T) {
 	}
 }
 
+// TestBridgePorts goes through every port of a bridge with several, and through
+// none of those that were taken out of it.
+func TestBridgePorts(t *testing.T) {
+	l := newLab(t)
+	m := newManager(t, l, t.TempDir())
+	waitOn(t, m, 2, "w", "h")
+	self := m.State().Profiles[0].IPs[0]
+	first, second, other := localGreeter(t, "127.0.0.1:0", "first"), localGreeter(t, "127.0.0.1:0", "second"), localGreeter(t, "127.0.0.1:0", "other")
+	from := func(s *tsnet.Server, port uint16) func() (string, error) {
+		return func() (string, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			return ask(s.Dial(ctx, "tcp", fmt.Sprintf("%s:%d", self, port)))
+		}
+	}
+	bridge := func(more, allow string) {
+		update(t, m, func(c *config.Config) {
+			c.Bridges = []config.Bridge{{ID: "p", Kind: "port", From: "w", To: config.SystemAny, Proto: "tcp", ListenPort: 8000, TargetHost: "127.0.0.1", TargetPort: first, More: more, Enabled: true, Allow: []string{allow}}}
+		})
+	}
+	bridge(fmt.Sprint(second), ip4(l.workPC))
+	expect(t, "first port", "first hi", from(l.workPC, 8000))
+	expect(t, "second port", "second hi", from(l.workPC, second))
+	if got, err := from(l.workPC, other)(); err == nil {
+		t.Errorf("a port outside the bridge answers %q", got)
+	}
+	if got, err := from(l.workServer, second)(); err == nil {
+		t.Errorf("a device that is not allowed got %q from the second port", got)
+	}
+	bridge(fmt.Sprint(other), ip4(l.workPC))
+	expect(t, "the port after a change", "other hi", from(l.workPC, other))
+	if got, err := from(l.workPC, second)(); err == nil {
+		t.Errorf("a port taken out of the bridge answers %q", got)
+	}
+}
+
 func TestBridgeLimits(t *testing.T) {
 	l := newLab(t)
 	m := newManager(t, l, t.TempDir())
