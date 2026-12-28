@@ -119,7 +119,7 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 	if got := shell("cat /proc/sys/net/ipv4/ip_forward /proc/sys/net/ipv4/conf/br-home/forwarding | sort -u"); got != "0" {
 		t.Errorf("forwarding after turning off: %s", got)
 	}
-	if out := shell("sudo nft list tables | grep mesh_home; ip rule | grep 520; ls /etc/network-mesh/home* /etc/systemd/system/network-mesh-home.service /run/network-mesh-home 2> /dev/null; sudo iptables -S FORWARD 2> /dev/null | grep mesh_home; true"); out != "" {
+	if out := shell("sudo nft list tables | grep mesh_home; ip rule | grep 'iif br-home'; ls /etc/network-mesh/home* /etc/systemd/system/network-mesh-home.service /run/network-mesh-home 2> /dev/null; sudo iptables -S FORWARD 2> /dev/null | grep mesh_home; true"); out != "" {
 		t.Error(out)
 	}
 	if home.Get().On {
