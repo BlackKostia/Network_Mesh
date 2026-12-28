@@ -414,6 +414,14 @@ button.primary.danger { background: var(--bad); border-color: var(--bad); color:
 .numbers th:not(:first-child) { white-space: normal; }
 .stats .scroll { max-height: 240px; }
 .stats .foot { margin-top: 4px; }
+.saved h3 { margin: 16px 0 6px; }
+.saved > .notices:last-child { margin-top: 16px; }
+.saved summary > .grow { min-width: 0; overflow-wrap: anywhere; }
+.saved summary .flows { flex: none; }
+.saved summary { color: inherit; }
+.saved summary::before { content: "›"; color: var(--dim); width: 8px; flex: none; }
+.saved [open] > summary::before { transform: rotate(90deg); }
+.saved details > div { padding: 0 4px 10px; max-height: 260px; overflow: auto; }
 .under-tile { margin: 0 2px 14px; }
 
 /* Spare ways and conflicts */

@@ -102,8 +102,80 @@ function statsDetails(r) {
       r.id.startsWith("i:") && h("p", { className: "dim small under-tile" }, t(isTunnel(r) ? "x_vpn_t" : "x_sys_t")),
     ],
     h("div", { className: "row wrap foot" }, h("span", { className: "dim small grow" }, stats.since ? t("x_since", new Date(stats.since).toLocaleString(region(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : ""),
+      !far && h("button", { className: "small", onclick: showSaved }, t("x_view")),
       !far && h("button", { className: "small", onclick: () => confirmBox(t("x_clear_t"), t("x_clear"), async () => { await api("stats/clear", {}); }) }, t("x_clear"))));
 }
+
+/* What is saved on the disk */
+
+// savedGroups names the series of the file. A series has its parts by minute,
+// hour and day: [start in seconds, bytes in, bytes out].
+function savedGroups(series) {
+  const groups = { networks: [], devices: [], x_links: [], x_adapters: [] };
+  const net = (id) => state.profiles.find((p) => p.id === id)?.name || id;
+  for (const [key, s] of Object.entries(series)) {
+    const id = key.slice(2), names = [t("x_in"), t("x_out")];
+    const add = (group, title, kind, heads = names) => groups[group].push({ key, title, kind: kind !== title && kind, heads, past: s.past });
+    if (key.startsWith("n:")) add("networks", net(id));
+    else if (key.startsWith("d:")) add("devices", s.name || id, net(id.split("/")[0]));
+    else if (key.startsWith("b:")) {
+      const b = state.bridges.find((b) => b.id === id);
+      add("x_links", b ? bridgeTitle(b) : id, "", b && [t("x_to", sideOf(b.from).name), t("x_to", sideOf(b.to).name)]);
+    } else if (key.startsWith("f:")) {
+      const f = state.forwards.find((f) => f.id === id);
+      add("x_links", f ? TITLES.forward(f) : id, t("ports"));
+    } else if (key.startsWith("i:")) add("x_adapters", s.vpn || sideOf("if:" + id).name, id);
+  }
+  return Object.entries(groups).filter(([, l]) => l.length);
+}
+
+async function showSaved() {
+  let saved;
+  try { saved = await api("stats/saved", {}); } catch (e) { return toast(e.message); }
+  const groups = savedGroups(saved.series), ran = saved.series[""], open = new Set();
+  const box = h("div", { className: "saved" });
+  let period = "month";
+  const show = () => {
+    const parts = (past) => past[["hour", "day", "month"].indexOf(period)] || [];
+    // The rows are made when they are wanted: there can be hundreds of devices.
+    const entry = (key, title, kind, sums, heads, cells, list) => {
+      const body = h("div", {});
+      const fill = () => body.replaceChildren(list.length ? h("table", { className: "numbers" },
+        h("thead", {}, h("tr", {}, h("th", {}, t("x_time")), heads.map((n) => h("th", {}, n)))),
+        h("tbody", {}, [...list].reverse().map((p) => h("tr", {}, h("td", {}, pointName(p[0] * 1000, period)), cells(p).map((v) => h("td", {}, v))))))
+        : h("p", { className: "dim small" }, t("x_no_devices")));
+      if (open.has(key)) fill();
+      return h("details", { open: open.has(key), ontoggle: (e) => {
+        if (e.target.open) { open.add(key); fill(); } else open.delete(key);
+      } }, h("summary", {}, h("span", { className: "grow" }, title, kind && h("span", { className: "dim small" }, " " + kind)), h("span", { className: "small dim flows" }, sums)), body);
+    };
+    const total = (list, i) => list.reduce((sum, p) => sum + p[i], 0);
+    box.replaceChildren(
+      h("div", { className: "choices", role: "group", "aria-label": t("x_period") }, PERIODS.slice(1).map((p) =>
+        h("button", { type: "button", className: "choice", "aria-pressed": String(p === period), onclick: () => {
+          period = p;
+          show();
+          box.querySelector("[aria-pressed=true]").focus();
+        } }, t("x_" + p)))),
+      ...groups.flatMap(([name, rows]) => {
+        const all = rows.map((r) => ({ ...r, list: parts(r.past) })).map((r) => ({ ...r, in: total(r.list, 1), out: total(r.list, 2) }));
+        all.sort((a, b) => b.in + b.out - a.in - a.out || a.title.localeCompare(b.title));
+        return [h("h3", {}, t(name)), h("div", { className: "notices" }, all.map((r) =>
+          entry(r.key, r.title, r.kind, inOut(bytes(r.in), bytes(r.out)), r.heads, (p) => [bytes(p[1]), bytes(p[2])], r.list)))];
+      }),
+      ...(ran ? [h("div", { className: "notices" }, entry("", t("x_ran"), "", lasted(total(parts(ran.past), 1)), [t("x_ran")], (p) => [lasted(p[1])], parts(ran.past)))] : []));
+  };
+  show();
+  dialog(t("x_saved"), [h("p", {}, t("x_saved_t")), box,
+    h("div", { className: "small dim" }, t("x_file") + " (" + bytes(saved.size) + "): ", h("span", { className: "mono" }, copyable(saved.path, saved.path)))], null,
+    host.window && h("button", { type: "button", className: "left", onclick: () => act("host/folder", { open: saved.path.replace(/[\\/][^\\/]*$/, "") }) }, t("fl_open")));
+  $("dialog").classList.add("wide");
+}
+// lasted tells milliseconds in hours and minutes.
+const lasted = (ms) => {
+  const min = Math.round(ms / 6e4), hours = Math.floor(min / 60);
+  return [hours && t("rt_h", hours), (min % 60 || !hours) && t("rt_min", min % 60)].filter(Boolean).join(" ");
+};
 
 /* The way to the devices */
 
@@ -148,7 +220,7 @@ function deviceTraffic(r, devices) {
 
 const clock = (ms, seconds) => new Date(ms).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined });
 const dayName = (ms) => new Date(ms).toLocaleDateString(region(), { day: "numeric", month: "short" });
-const pointName = (ms) => statsPeriod === "month" ? dayName(ms) : statsPeriod === "day" ? `${clock(ms)}–${clock(ms + 36e5)}` : clock(ms, statsPeriod === "live");
+const pointName = (ms, period = statsPeriod) => period === "month" ? dayName(ms) : period === "day" ? `${clock(ms)}–${clock(ms + 36e5)}` : clock(ms, period === "live");
 
 // A point of the hour is an amount, which its measured seconds make a speed.
 const values = (p) => statsPeriod === "hour" ? [p[3] ? p[1] / p[3] : 0, p[3] ? p[2] / p[3] : 0] : [p[1], p[2]];

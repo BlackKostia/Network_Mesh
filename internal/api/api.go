@@ -449,6 +449,9 @@ func Engine(m *engine.Manager) http.Handler {
 	}) (any, error) {
 		return m.Stats(in.Period, in.ID, in.Names), nil
 	})
+	post(mux, "stats/saved", func(r *http.Request, in struct{}) (any, error) {
+		return m.SavedStats()
+	})
 	post(mux, "stats/clear", func(r *http.Request, in struct{}) (any, error) {
 		m.ClearStats()
 		return nil, nil

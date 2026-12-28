@@ -1,5 +1,9 @@
 # Changes
 
+## Next version
+
+- "Statistics": the "View" button next to "Clear" shows everything that the program has saved on the computer, and where that file is
+
 ## 0.27.0
 
 - A dark theme, a light one, or the same as the system: "Settings", "Appearance". The frame of the window changes together with the pages

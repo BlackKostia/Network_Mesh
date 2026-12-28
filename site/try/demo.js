@@ -247,6 +247,13 @@
     state: () => state,
     host: () => host,
     stats: statistics,
+    "stats/saved": () => {
+      const ids = statistics({ period: "hour" }).rows.map((r) => r.id), series = { "": { past: [[], [], []] } };
+      const past = (id) => ["hour", "day", "month"].map((period) => statistics({ period, id }).rows.find((r) => r.id === id).points.map((p) => [p[0] / 1000, p[1], p[2]]));
+      for (const id of ids) series[id] = { name: id.slice(2), vpn: id[0] === "i" ? vpnOf("if:" + id.slice(2))?.name : "", past: past(id) };
+      ["hour", "day", "month"].forEach((_, i) => { series[""].past[i] = series[ids[0]].past[i].map((p) => [p[0], [6e4, 36e5, 324e5][i], 0]); });
+      return { path: "/home/olena/.config/tailscale-many/stats.json", size: JSON.stringify(series).length, series };
+    },
     "stats/clear": sorry,
     settings: (s) => Object.assign(state.settings, s, { allApps: state.settings.allApps }) && {},
     allapps: ({ enabled }) => { state.settings.allApps = enabled; Object.assign(state.allApps, { state: enabled ? "on" : "off" }); },
