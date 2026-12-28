@@ -493,14 +493,21 @@ func missingWays(names []string, added map[wayRoute]bool) (out []wayRoute) {
 
 // Greedy lists running WireGuard networks that keep all other adapters from
 // being used. WireGuard for Windows does so when a network takes everything.
-func Greedy() (out []string) {
+func Greedy() []string { return wireguards(0) }
+
+// Whole lists running WireGuard networks that have the whole internet, also
+// those that let other adapters be used: they have it as two halves.
+func Whole() []string { return wireguards(1) }
+
+// wireguards lists those with a route that is at most so narrow.
+func wireguards(bits int) (out []string) {
 	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
 	if err != nil {
 		return nil
 	}
 	for i := range table {
 		r := &table[i]
-		if p := r.DestinationPrefix.Prefix(); !p.IsValid() || p.Bits() != 0 || r.Metric >= lastResort {
+		if p := r.DestinationPrefix.Prefix(); !p.IsValid() || p.Bits() > bits || r.Metric >= lastResort {
 			continue
 		}
 		if w, err := r.InterfaceLUID.Interface(); err == nil && strings.HasPrefix(w.Description(), "WireGuard") && !slices.Contains(out, w.Alias()) {
@@ -512,7 +519,10 @@ func Greedy() (out []string) {
 
 // Usual returns the index of the adapter that would lead to an address if the
 // one for programs did not exist, or 0.
-func Usual(dst netip.Addr) uint32 {
+func Usual(dst netip.Addr) uint32 { return UsualBut(dst, 0) }
+
+// UsualBut does so as if one more adapter did not exist.
+func UsualBut(dst netip.Addr, but uint32) uint32 {
 	usual.Lock()
 	defer usual.Unlock()
 	if time.Since(usual.at) > time.Second {
@@ -548,7 +558,7 @@ func Usual(dst netip.Addr) uint32 {
 		})
 	}
 	for _, r := range usual.routes {
-		if r.dst.Contains(dst) {
+		if r.index != but && r.dst.Contains(dst) {
 			return r.index
 		}
 	}

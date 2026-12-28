@@ -89,6 +89,7 @@ func registered(value string) []string {
 const (
 	onlyValue   = "WireGuardOnly"
 	sharedValue = "WireGuardShared" // the networks that besides has changed
+	openedValue = "WireGuardOpened" // those of them that arrange has changed
 )
 
 // register adds a name to such a list or takes it away.

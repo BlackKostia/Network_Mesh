@@ -3,6 +3,7 @@ name: Lab NetworkManager
 on:
   push:
     branches: [claude/project-thread-huj13r]
+    paths: ['**_linux*.go', 'lab/**']
 permissions:
   contents: read
 concurrency:

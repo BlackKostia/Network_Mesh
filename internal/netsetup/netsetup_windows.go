@@ -196,7 +196,7 @@ func HelperArg(arg string) error {
 		}
 		return nil
 	}
-	if err := FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll", 90*time.Second); err != nil {
+	if err := FetchWintun(exe, 90*time.Second); err != nil {
 		return fmt.Errorf("network driver: %w", err)
 	}
 	b, err := json.Marshal(a)
@@ -272,6 +272,12 @@ func removeService(m *mgr.Mgr) error {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return err
+}
+
+// FetchWintun gets the driver for the adapters of this program, unless it is
+// there. exe is this program in its protected folder.
+func FetchWintun(exe string, wait time.Duration) error {
+	return FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll", wait)
 }
 
 // FetchDriver gets a signed driver from its author, unless it is there. The
