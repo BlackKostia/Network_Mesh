@@ -103,7 +103,7 @@ function devicesPage() {
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
   const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), canShare() && tab("home"), more.length > 0 && h("div", { className: "filters" }, more));
   if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
-    title("devices", t("fl_t"), "files", primary(t("fl_link"), () => linkFile())), tabs(), filesView());
+    title("devices", t("fl_t"), "files", h("button", { onclick: () => linkFile() }, t("fl_link")), primary(t("fl_choose"), sendFile)), tabs(), filesView());
   if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
   if (deviceView === "home" && canShare()) return h("div", { className: "page", "data-scroll": "sharing" }, title("devices", t("hv_t"), "sharing"), tabs(), sharingView());
   loadPeers();
@@ -131,7 +131,7 @@ function devicesPage() {
       h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("p_net")), h("th", {}, t("connection")), h("th", {}))),
       h("tbody", {}, found.map(deviceRow)))
       : q || all.length && !inNetwork ? h("p", { className: "dim", style: "padding:26px 0" }, t("nothing"))
-        : empty(t("dv_none"), t("dv_none_t"), !nets.length && primary(t("add_network"), addNetwork)),
+        : empty(t("dv_none"), t("dv_none_t"), nets.every((n) => n.computer) && primary(t("add_network"), addNetwork)),
     near && !q && h("p", { className: "dim small", style: "padding:14px 0" }, t("sk_ask"), " ", h("button", { className: "link", onclick: seekForm }, t("sk_open"))));
 }
 
@@ -199,6 +199,7 @@ function deviceMenu(d) {
   const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
   const items = [
     ...routerItems(d),
+    wayItem(d),
     on && [t("ping"), t("ping_menu"), () => { $("dialog").close(); pingDevice(d); }],
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
     !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],

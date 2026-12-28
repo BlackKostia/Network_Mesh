@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A VPN for the television or console, without an app on it</title>
+<meta name="description" content="How to use a VPN on an LG, Samsung or other television, a PlayStation, Xbox or Switch when there is no VPN app for it: an app, the router or your Windows or Linux computer. Which way fits, and the steps.">
+<meta property="og:title" content="A VPN for the television or console, without an app on it">
+<meta property="og:description" content="Three ways to give a television or console a VPN, and the steps.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://SITE/vpn-for-tv/">
+<meta property="og:image" content="https://SITE/img/poster.en.jpg">
+<link rel="canonical" href="https://SITE/vpn-for-tv/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/vpn-for-tv/">
+<link rel="alternate" hreflang="en" href="https://SITE/vpn-for-tv/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32"><img src="../name.svg" alt="APP_NAME" width="126" height="23"></a>
+    <a href="../#install">Install</a>
+    <a href="../manual/">Manual</a>
+    <a href="../try/?lang=en">Try it in your browser</a>
+    <a href="../uk/vpn-for-tv/" lang="uk" hreflang="uk">Українською</a>
+  </header>
+  <h1>A VPN for the television or console</h1>
+  <p class="lead">Many televisions and consoles have no VPN app. They can still use the internet through a VPN: your computer at home shares its own. You install nothing on the television and change nothing in the router.</p>
+  <ul class="toc">
+    <li><a href="#ways">Which way fits you</a></li>
+    <li><a href="#steps">Share the VPN of a computer</a></li>
+    <li><a href="#know">What to know before</a></li>
+    <li><a href="#questions">Questions</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+  <section id="ways">
+    <h2>Which way fits you</h2>
+    <p>There are three usual ways. The simplest one that works for you is the best.</p>
+    <table class="facts">
+      <tr><th>An app on the television</th><td>Look for the app of your VPN service in the television's app store. If it is there, use it: no computer has to be on. Consoles usually have no such apps.</td></tr>
+      <tr><th>A VPN in the router</th><td>Some routers can connect to a VPN themselves. Then it works for the devices at home without a computer, but not every router can do it, and the setup is harder.</td></tr>
+      <tr><th>The VPN of your computer</th><td>Fits if the television has no app and the router cannot do it. You need a computer with Windows or Linux that is on while you watch. APP_NAME does this.</td></tr>
+    </table>
+  </section>
+
+  <section id="steps">
+    <h2>Share the VPN of a computer</h2>
+    <p>You need a WireGuard or OpenVPN network that leads to the internet. Many VPN services let you download such a file in your account on their site.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li><a href="../#install">Install APP_NAME</a> on the computer. It has to be in the same home network as the television.</li>
+          <li>On the page <b>“Networks”</b>, press <b>“Add”</b>, choose <b>“A settings file”</b> and pick the file of your VPN. Turn the network on and check that websites open.</li>
+          <li>Open <b>“Devices”</b>, the tab <b>“VPN for home”</b>, and press <b>“Share a VPN”</b>. Choose the VPN and press <b>“Next”</b>.</li>
+          <li>The program shows four numbers. Type them into the network settings of the television: IP address, subnet mask, gateway and DNS.</li>
+          <li>Open something from the internet on the television. The window then says “Connected”.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> A website that shows your IP address, opened on the television, names the country of your VPN.</p>
+        <p>Where the network settings are on LG, Samsung, Android TV, PlayStation 5, Xbox, Nintendo Switch and phones is <a href="../manual/#home-vpn">in the manual</a>.</p>
+      </div>
+      <img src="../img/manual/home-numbers.en.webp" width="1240" height="1256" loading="lazy" alt="Four numbers to type into the television: IP address, subnet mask, gateway and DNS">
+    </div>
+    <img class="whole" src="../img/manual/home.en.webp" width="2200" height="1280" loading="lazy" alt="The tab “VPN for home”: the device 192.168.1.230 uses the internet through “VPN for trips”">
+  </section>
+
+  <section id="know">
+    <h2>What to know before</h2>
+    <ul>
+      <li><b>The computer has to be on and awake</b> while you use the television. The window can be closed, but the program has to run.</li>
+      <li><b>If the VPN drops</b>, the television has no internet instead of going directly. When the VPN is back, it works again by itself.</li>
+      <li><b>Some video services refuse VPNs.</b> No program can promise that a certain service opens. Check the rules of the service as well.</li>
+      <li><b>IPv6.</b> If your home network has it, the television can get past the VPN. The program warns you, and IPv6 can be turned off on the television or in the router.</li>
+      <li><b>This is new.</b> It has been tested on Windows and Linux with other computers in the place of a television, not yet on a real television. Please <a href="https://REPO/issues">tell us</a> how it went.</li>
+    </ul>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <details><summary>Does it slow the video down?</summary><p>It can, because everything goes through the computer and the VPN. A cable between the computer and the router helps most.</p></details>
+    <details><summary>Can I give the VPN to several devices?</summary><p>Yes. Each one needs an IP address of its own: press “Add a device or show the numbers”.</p></details>
+    <details><summary>How do I go back to the usual internet?</summary><p>Choose “Automatic” in the same place in the network settings of the television.</p></details>
+    <details><summary>Does it work from a Mac or a phone?</summary><p>Not yet. Sharing works on Windows and Linux.</p></details>
+    <p>Does your computer need another VPN beside this one? See <a href="../several-vpns/">two VPNs at the same time</a>.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>APP_NAME is free, and its code is open under the GNU GPL v3. There has been no independent security audit yet. Networks and devices in the pictures are invented.</p>
+  <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a><br>Additional ideas and help with development: Oleksandr Syzko</p>
+  <p>An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. WireGuard is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too.</p>
+  <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
+</div></footer>
+</body>
+</html>

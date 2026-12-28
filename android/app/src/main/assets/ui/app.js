@@ -538,12 +538,12 @@ function showDevice(d) {
     check.disabled = false;
   });
   sheet(h('h3', {}, d.name), h('p.small', {}, [d.net.name, d.os, d.online != null && t(d.online ? 'online' : 'offline')].filter(Boolean).join(' · ')),
-    copyRow(t('d_name'), d.dns), copyRow(t('d_addr'), d.addr), copyRow(t('d_real'), d.real),
-    h('p.hint', {}, t('d_hint')),
     h('.buttons', {}, check, button(t('browser'), () => openURL('http://' + d.dns + '/')),
       d.mine && button(t('edit'), () => { $('sheet').close(); push(devicePage(d.mine)); }),
       d.mine && button(t('remove'), () => confirmIt(t('remove_device', { a: d.name }), '', t('remove'), () => act('removeDevice', { id: d.mine.id })), 'bad')),
-    result);
+    result,
+    copyRow(t('d_name'), d.dns), copyRow(t('d_addr'), d.addr), copyRow(t('d_real'), d.real),
+    h('p.hint', {}, t('d_hint')));
 }
 function devicePage(d) {
   const name = field('f_name', d?.name), host = field('f_host', d?.host, { hint: t('host_hint') });
