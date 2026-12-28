@@ -1,0 +1,154 @@
+# Experiment only, will be removed. Does Windows crash when a machine falls
+# silent? "crash": would we hear of a blue screen on a machine of GitHub?
+# "vm": the same tests in a Windows whose screen we can see.
+name: Lab VM
+on:
+  push:
+    branches: [claude/project-thread-7fgu7r]
+    paths: [.github/workflows/lab-vm.yml]
+permissions:
+  contents: read
+  actions: read
+  checks: write
+jobs:
+  crash:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+        n: [1, 2, 3, 4]
+        include:
+          - { os: windows-2025, n: 1 }
+          - { os: windows-2025, n: 2 }
+    name: crash ${{ matrix.os }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: src
+      # The very files of the Check that lost its machine.
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          run-id: 52232624190
+          github-token: ${{ github.token }}
+      - name: Watch
+        run: |
+          mkdir C:\nm | Out-Null
+          Copy-Item src\lab\*.ps1 C:\nm
+          @{ name = "crash ${{ matrix.os }} $env:N"; sha = $env:GITHUB_SHA; token = $env:GH_TOKEN; repo = $env:GITHUB_REPOSITORY } | ConvertTo-Json | Set-Content C:\nm\config.json
+          $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl'
+          Set-ItemProperty $k AutoReboot 1
+          Set-ItemProperty $k CrashDumpEnabled 3
+          foreach ($m in 'boot', 'watch') {
+            $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\nm\watch.ps1 $m"
+            $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
+            $x = @{ TaskName = "nm-$m"; Action = $a; Settings = $s; User = 'SYSTEM'; RunLevel = 'Highest' }
+            if ($m -eq 'boot') { $x.Trigger = New-ScheduledTaskTrigger -AtStartup }
+            Register-ScheduledTask @x | Out-Null
+          }
+          . C:\nm\t.ps1
+          Note 'start'
+          Start-ScheduledTask nm-watch
+      - name: About the machine
+        run: |
+          Get-ComputerInfo OsName,OsVersion,OsBuildNumber | Format-List
+          whoami /user
+          Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction
+          # As on a computer at home.
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+      # GitHub ends a test when it does not hear from the machine for too long, and
+      # then nobody turns off the VPN that took the whole internet.
+      - name: Free the internet when a test cannot
+        run: |
+          @'
+          $closed = 0
+          while ($true) {
+            Start-Sleep 10
+            if ((curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/) -ne '000') { $closed = 0; continue }
+            if (++$closed -lt 36) { continue } # about 4 minutes, longer than any test needs
+            $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
+            "$(Get-Date) no internet for 4 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
+            Start-Process -Wait 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
+            $on | Where-Object Name -like '*WireGuard*' | Stop-Service
+            $closed = 0
+          }
+          '@ | Set-Content C:\free.ps1
+          Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
+          Start-ScheduledTask nm-free
+      - name: Install an old version, then update it
+        run: |
+          gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
+          Start-Process -Wait (Get-Item old\*.exe) /S
+          (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany).DisplayVersion
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          $p = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany
+          $p | Format-List DisplayName,DisplayVersion,InstallLocation
+          Get-ChildItem 'C:\Program Files\Network_Mesh'
+          if (-not (Test-Path $env:NM_REAL_EXE)) { exit 1 }
+      - name: Crash
+        env: { NM_GUARD: 1 }
+        run: |
+          . C:\nm\t.ps1
+          choco install wireguard -y --no-progress | Select-Object -Last 2
+          $lock = [int]$env:N % 2 -eq 0
+          $after = if ($lock) { 'closed after' } else { ': shared: nm-home' }
+          Register-ScheduledTask nm-crash -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\nm\crash.ps1 `"$after`"") | Out-Null
+          Start-ScheduledTask nm-crash
+          T ./steer.test.exe '-test.run=^(TestPaths|TestGuard)$' '-test.v' '-test.timeout=2m'
+          T ./real.test.exe "-test.run=^TestReal$(if ($lock) { 'Lock' } else { 'Home' })$" '-test.v' '-test.timeout=9m'
+          Start-Sleep 600
+  vm:
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ['2022', '2025']
+        n: [1, 2, 3, 4]
+    name: vm ${{ matrix.v }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: dist, run-id: 52232624190, github-token: "${{ github.token }}", path: art }
+      - name: Windows
+        run: |
+          ls -l /dev/kvm; df -h / /mnt; nproc; docker pull -q dockurr/windows
+          mkdir -p oem shared
+          cp lab/vm/* lab/t.ps1 art/real.test.exe art/steer.test.exe art/network-mesh-setup-*.exe oem/
+          chmod 777 shared; sudo mkdir -p /mnt/vm
+          docker run -d --name win -e VERSION=${{ matrix.v }} -e RAM_SIZE=10G -e CPU_CORES=4 -e DISK_SIZE=40G -e ARGUMENTS='-qmp unix:/storage/qmp.sock,server=on,wait=off' -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+            -v /mnt/vm:/storage -v "$PWD/oem:/oem" -v "$PWD/shared:/shared" --stop-timeout 5 dockurr/windows
+          touch shared/log.txt
+          sudo apt-get install -y netpbm > /dev/null
+          python3 lab/vm/hear.py &
+          picture() {
+            sudo python3 lab/vm/qmp.py picture s.ppm || true
+            sudo cat /mnt/vm/s.ppm | pnmscale 0.6 | pnmtojpeg -quality 45 > s.jpg || true
+            echo "::group::$1.jpg"; base64 -w 0 s.jpg; echo; echo "::endgroup::"
+          }
+          seen=0; quiet=0
+          for i in $(seq 700); do
+            n=$(wc -c < shared/log.txt)
+            if [ "$n" = "$seen" ]; then quiet=$((quiet + 1)); else tail -c +$((seen + 1)) shared/log.txt; seen=$n; quiet=0; fi
+            [ -f shared/done.txt ] && break
+            [ $((i % 60)) = 0 ] && { date; docker logs --tail 1 win; picture "at-$i"; }
+            [ "$i" = 180 ] && ! grep -q 'prepare: ' shared/log.txt && break
+            [ $quiet = 90 ] && grep -q 'round 1' shared/log.txt && { echo "SILENT for 15 minutes"; picture silent; }
+            sleep 10
+          done
+          picture end
+          docker logs --tail 40 win || true
+          echo "rounds: $(grep -c ' round ' shared/log.txt), failed: $(grep -c -- '--- FAIL' shared/log.txt)"
+          if [ -f shared/done.txt ]; then cat shared/done.txt; exit 1; fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "vm-${{ matrix.v }}-${{ matrix.n }}", path: shared }
