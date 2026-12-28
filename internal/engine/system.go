@@ -11,6 +11,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/router"
 )
 
 // SystemNet is a network that this computer is connected to outside this app,
@@ -21,6 +22,7 @@ type SystemNet struct {
 	Kind    string   `json:"kind,omitempty"` // if the name does not show it
 	IPs     []string `json:"ips"`
 	Subnets []string `json:"subnets"`
+	MAC     string   `json:"mac,omitempty"` // of this computer in a cable or Wi-Fi network
 	// In and Out are the speed now in bytes per second, zero if it is small.
 	In  int64 `json:"in"`
 	Out int64 `json:"out"`
@@ -78,7 +80,7 @@ func systemNets() []SystemNet {
 		i := slices.IndexFunc(nets, func(n SystemNet) bool { return n.ID == id })
 		if i < 0 {
 			i = len(nets)
-			nets = append(nets, SystemNet{ID: id, Name: a.iface, Kind: netsetup.Kind(a.iface), Subnets: []string{}})
+			nets = append(nets, SystemNet{ID: id, Name: a.iface, Kind: netsetup.Kind(a.iface), Subnets: []string{}, MAC: ownMAC(a.iface)})
 		}
 		nets[i].Internet = nets[i].Internet || a.prefix.Addr() == out
 		nets[i].IPs = append(nets[i].IPs, a.prefix.Addr().String())
@@ -88,6 +90,14 @@ func systemNets() []SystemNet {
 	}
 	slices.SortFunc(nets, func(a, b SystemNet) int { return cmp.Compare(a.Name, b.Name) })
 	return nets
+}
+
+func ownMAC(iface string) string {
+	i, err := net.InterfaceByName(iface)
+	if err != nil || !physical(iface, tunnel) {
+		return ""
+	}
+	return router.MAC(i.HardwareAddr.String())
 }
 
 // system is the side of a bridge that is not a Tailscale network of this app.

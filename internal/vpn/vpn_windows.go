@@ -286,27 +286,6 @@ func Find([]string) List {
 	return out
 }
 
-// markQuiet finds the WireGuard connections through which nothing has come back.
-// WireGuard counts as on even if its server is gone.
-func markQuiet(l []VPN) {
-	var devs []string
-	for _, v := range l {
-		if v.Kind == "WireGuard" {
-			devs = append(devs, v.Devs...)
-		}
-	}
-	if devs == nil {
-		return
-	}
-	for _, c := range netsetup.Counters(devs) {
-		if c.In == 0 && c.Out > 0 {
-			for i := range l {
-				l[i].Quiet = l[i].Quiet || l[i].Kind == "WireGuard" && slices.Contains(l[i].Devs, c.Name)
-			}
-		}
-	}
-}
-
 // Scan asks the administrator to find configurations in protected folders. They
 // stay in the registry.
 func Scan(exe string) ([]string, error) {

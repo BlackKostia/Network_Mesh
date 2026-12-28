@@ -471,14 +471,19 @@ func openPorts(ctx context.Context, dial dialPort, host string) []uint16 {
 
 // hasInternet asks well-known name servers for a connection. Tests replace it.
 var hasInternet = func(ctx context.Context) bool {
+	return internetBy(ctx, func(ctx context.Context, s string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", s)
+	})
+}
+
+func internetBy(ctx context.Context, dial func(context.Context, string) (net.Conn, error)) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	servers := []string{"1.1.1.1:443", "8.8.8.8:443", "9.9.9.9:443"}
 	yes := make(chan bool, len(servers))
 	for _, s := range servers {
 		go func() {
-			var d net.Dialer
-			c, err := d.DialContext(ctx, "tcp", s)
+			c, err := dial(ctx, s)
 			if err == nil {
 				c.Close()
 			}

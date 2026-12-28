@@ -24,22 +24,44 @@ function rtPaused(c) {
   const h = Math.floor(min / 60), left = [h && t("rt_h", h), min % 60 && t("rt_min", min % 60)].filter(Boolean).join(" ");
   return t("rt_no_net_left", left || t("rt_min", 1));
 }
+// clientLooks is what a device of a router is, and its name.
+function clientLooks(r, c) {
+  const near = (state.nearby || []).find((d) => c.ip && d.ip === c.ip && d.net === r.net && (d.kind || d.through)) || c.near;
+  return { near, name: c.given || near?.name || c.name || near && nearName(near) || c.ip || c.mac };
+}
+// noInternet says that the router itself has none. If the program closes the way
+// out without a VPN, the check proves nothing.
+const noInternet = (r) => r.internet === "no" && !host.lock?.on;
+// unlistedOf is about a device that the router has not named.
+function unlistedOf(d) {
+  const homes = routersIn(d.net), dim = (text, more) => h("span", { className: "dim small", title: more || "" }, text);
+  const own = homes.find((r) => r.host === d.host), way = homes.find((r) => r.internet);
+  if (d.near?.gateway || own && homes.length === 1) {
+    if (own?.internet === "yes") return status("on", t("rt_has_net"));
+    return own && noInternet(own) ? h("span", { title: t("rt_out_h") }, status("off", t("rt_out"))) : dim(t("rt_unsure"), t("rt_unsure_h"));
+  }
+  if (!homes.some((r) => r.seen)) return dim(t("rt_wait"));
+  if (!d.near) return dim(t("rt_unlisted"), t("rt_unlisted_t"));
+  if (d.near.last) return status("off", t("rt_gone"));
+  if (way && noInternet(way)) return status("off", t("rt_router_out"));
+  return h("span", { title: t("rt_free_h") }, status("on", t("rt_free")));
+}
 // internetOf is what the list says about the internet of a device.
 function internetOf(d) {
   const c = d.client, r = d.router;
-  if (!c) return h("span", { className: "dim small" }, d.near?.gateway ? "" : t("rt_unlisted"));
+  if (!c) return unlistedOf(d);
   const pill = (look, text, more) => h("span", { className: "pill " + look, title: more || "" }, text);
   if (c.paused && c.blocked) return pill("warn", rtPaused(c));
   if (c.paused) return pill("", t(r.state === "on" ? "rt_waits" : "rt_waits_router"), rtPaused(c));
   if (c.blocked) return pill("bad", t("rt_foreign"), t("rt_foreign_h"));
-  if (c.new) return pill("", t("rt_new"), t("rt_new_h"));
-  return c.online ? status("on", t("rt_has_net")) : status("off", t("rt_gone"));
+  const now = !c.online ? status("off", t("rt_gone")) : noInternet(r) ? status("off", t("rt_router_out")) : status("on", t("rt_has_net"));
+  return c.new ? h("span", { className: "row" }, now, pill("", t("rt_new"), t("rt_new_h"))) : now;
 }
 
 const lookedAt = {}; // by router
 function lookRouters(list) {
   for (const r of list) {
-    if (r.state === "error" || Date.now() - lookedAt[r.id] < 300000) continue;
+    if (r.state === "error" || Date.now() - lookedAt[r.id] < (r.internet === "no" ? 30000 : 300000)) continue;
     lookedAt[r.id] = Date.now();
     api("router/look", { id: r.id, auto: true }).catch(() => {}).then(() => refresh());
   }
@@ -92,6 +114,8 @@ function removeRouter(r, force) {
   $("dialog").querySelector(".primary").classList.add("danger");
 }
 
+const routersThatWork = () => h("button", { type: "button", className: "link", onclick: () => { $("dialog").close(); go("help", () => { helpTopic = "routers"; helpQuery = ""; }); } }, t("rt_list"));
+
 // routerForm adds a router, or changes how to get in. A device that waits for
 // its pause comes next, or whatever else the router was needed for.
 async function routerForm(r, host, waits, then) {
@@ -118,7 +142,7 @@ async function routerForm(r, host, waits, then) {
         h("div", { className: "grow" }, h("strong", {}, rtKind(kind)), h("div", { className: "dim small" }, t("rt_found", found.host), " ", h("button", { type: "button", className: "link", onclick: () => { manual = true; draw(); } }, t("rt_other")))),
         !RT_TESTED.includes(kind) && h("span", { className: "pill warn" }, t("rt_trial")),
         h("input", { type: "hidden", name: "host", value: found.host }), h("input", { type: "hidden", name: "kind", value: kind })),
-      !card && !manual && h("p", { className: "note warn" }, t("rt_unknown")),
+      !card && !manual && h("p", { className: "note warn" }, t("rt_unknown"), " ", routersThatWork()),
       !card && h("div", { className: "two" },
         field(t("rt_kind"), select("kind", kind, [...kind ? [] : [["", t("rt_choose")]], ...RT_KINDS], draw)),
         field(t("rt_host"), text("host", old.host ?? found.host, { required: true, className: "mono", placeholder: "192.168.1.1" }))),
@@ -129,6 +153,7 @@ async function routerForm(r, host, waits, then) {
       ["mikrotik", "asus", "netgear", "linksys"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain")),
       ["tpcgi", "tprpm"].includes(kind) && h("p", { className: "dim small" }, t("rt_plain_old")),
       !RT_TESTED.includes(kind) && h("p", { className: "dim small" }, t("rt_trial_t")),
+      (card || manual) && h("p", { className: "small" }, routersThatWork()),
     ].filter(Boolean));
   };
   if (!found) {
@@ -156,6 +181,9 @@ function hhmm(s) {
 }
 const timeInput = (name, value) => text(name, value, { required: true, inputMode: "numeric", maxLength: 5, placeholder: "22:00" });
 
+// openNote says what a pause does to connections that are open already.
+const openNote = (r) => r.traits.holds ? t("rt_holds") : r.traits.unproven && t("rt_unproven");
+
 function pauseForm(d) {
   const { router: r, client: c } = d, group = r.clients.filter((x) => x.group);
   const morning = r.group.to || "07:00";
@@ -163,13 +191,15 @@ function pauseForm(d) {
   const picks = { 1: () => roundUp(1), 2: () => roundUp(2), 3: () => roundUp(3), morning: () => nextAt(morning), own: () => nextAt(own), ever: () => null };
   const name = (k) => k === "morning" ? t("rt_morning", morning) : t("rt_for_" + k);
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
-    c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => x.name || x.mac).join(", ")),
-    kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
+    c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => clientLooks(r, x).name).join(", ")),
+    c.also?.length || d.near?.through ? h("div", { className: "note warn" }, t("rt_shared")) : kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
+    r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
+    openNote(r) && h("p", { className: "dim small" }, openNote(r)),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
     await api("router/pause", { id: r.id, macs: f.get("group") ? group.map((x) => x.mac) : [c.mac], ...until && { until: until.toISOString() } });
-    toast(t("rt_done"));
+    toast(t(r.traits.holds ? "rt_done_holds" : "rt_done"));
   });
   const words = () => {
     const until = pick === "own" && !own ? null : picks[pick]();
@@ -192,7 +222,7 @@ const resume = async (d) => {
 
 function groupForm(r) {
   const g = r.group, days = new Set(g.days);
-  const list = r.clients.filter((c) => !c.self).sort((a, b) => !!b.group - !!a.group || b.online - a.online || (a.name || "я").localeCompare(b.name || "я"));
+  const list = r.clients.filter((c) => !c.self).map((c) => ({ ...c, ...clientLooks(r, c) })).sort((a, b) => !!b.group - !!a.group || b.online - a.online || a.name.localeCompare(b.name));
   const names = t("rt_days").split(" ");
   const form = dialog(t("rt_group_t"), [
     check("on", g.on, t("rt_nightly")),
@@ -202,9 +232,10 @@ function groupForm(r) {
       onclick: (e) => { days.has(day) ? days.delete(day) : days.add(day); e.currentTarget.setAttribute("aria-pressed", String(days.has(day))); form.changed = true; },
     }, names[day])))),
     h("div", { className: "field" }, h("span", {}, t("rt_who")), list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
-      h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut" }, c.name || c.mac), h("span", { className: "dim small mono" }, c.ip)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
+      h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut", title: c.mac }, c.name), h("span", { className: "dim small mono" }, c.ip || c.mac)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
     check("new", g.new, t("rt_new_too"), t("rt_new_too_h")),
-    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net")),
+    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net"), openNote(r) && " " + openNote(r)),
+    r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
   ], async (f) => {
     const devices = f.getAll("device");
     if (f.get("on") && !devices.length && !f.get("new")) throw new Error(t("rt_who_need"));
@@ -264,8 +295,9 @@ function internetRow(d) {
     h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
       h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
     h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address)),
-    h("td", {}, internetOf(d)),
+    h("td", {}, internetOf(d), pings[d.key] && h("div", { className: "dim small" }, pings[d.key].text)),
     h("td", {},
+      h("button", { className: "quiet", disabled: d.net.state !== "on", onclick: () => pingDevice(d) }, t("ping")),
       c && (c.paused || c.blocked ? h("button", { className: "quiet", onclick: () => resume(d) }, t("rt_enable")) : h("button", { className: "quiet", onclick: () => pauseForm(d) }, t("rt_pause"))),
       h("button", { className: "quiet", onclick: () => deviceMenu(d), title: t("m_more"), "aria-label": t("m_more") + ": " + d.name }, "⋯")));
 }

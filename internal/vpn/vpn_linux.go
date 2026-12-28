@@ -247,6 +247,7 @@ func Find(known []string) List {
 		}
 	}
 	out = append(out, others(out, devices)...)
+	markQuiet(out)
 	_, err := exec.LookPath("nmcli")
 	return List{VPNs: sorted(out), Hidden: hidden, CanImport: err == nil, Needs: needsHere(out, enabled)}
 }

@@ -1,6 +1,7 @@
-# Publishes the site with the apt and dnf repositories, and prepares the files
-# for winget. It runs after every release, and when somebody presses "Run
-# workflow". Until GitHub Pages and the secret SIGNING_KEY are set up (see
+# Publishes the apt and dnf repositories at https://blackkostia.github.io/Network_Mesh
+# and prepares the files for winget. The pages have moved to https://netmost.github.io,
+# which its own repository netmost/netmost.github.io publishes; here they lead there.
+# It runs after every release, and when somebody presses "Run workflow". Until GitHub Pages and the secret SIGNING_KEY are set up (see
 # packaging/PUBLISHING.md) it does nothing after a release.
 name: Site
 
@@ -77,16 +78,10 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/gpg"
           mkdir -m700 "$GNUPGHOME"
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
-          site/build.sh public "$VERSION"
-          # A file may be missing, such as the one for macOS when GitHub had no free
-          # Mac. Its button then leads to the list of all files.
-          gh release view "v$VERSION" --json assets --jq '.assets[].name' > assets
-          find public -name index.html > pages
-          xargs grep -oh 'releases/download/[^"]*' < pages | sort -u | while read -r link; do
-            grep -qxF "${link##*/}" assets || { echo "::warning::${link##*/} is not in the release"; xargs sed -i "s|$link|releases/latest|" < pages; }
-          done
+          site/build.sh new "$VERSION"
+          site/moved.sh new public
           packaging/repo/build.sh packages public
-          ls public/index.html public/uk/index.html public/try/index.html public/install.sh public/apt/dists/stable/InRelease
+          ls public/index.html public/uk/index.html public/try/index.html public/install.sh public/network-mesh.asc public/apt/dists/stable/InRelease
           gpgconf --kill all
           rm -rf "$GNUPGHOME"
 

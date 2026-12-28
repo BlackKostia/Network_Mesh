@@ -18,7 +18,7 @@ const (
 	wrtVPNFile  = "/92-network-mesh-vpn.nft"
 	wrtVPNTrial = wrtRun + "/vpn-trial"
 	wrtMark     = "0x10000000"
-	wrtTable    = "5206"
+	wrtRoutes   = "5206"
 )
 
 const wrtVPNShell = wrtFiles + `n=` + wrtVPNDir + `; x=` + wrtVPNFile + `
@@ -146,11 +146,11 @@ func (r *openwrt) Connect(_ context.Context, w *WireGuard, m Members, trial time
 		set(s, "route")
 		set(s+".interface", x[1])
 		set(s+".target", "0.0.0.0/0")
-		set(s+".table", wrtTable)
+		set(s+".table", wrtRoutes)
 		set(s+".metric", x[2])
 	}
 	set(net+"_stop.type", "unreachable")
-	for _, x := range [][3]string{{"near", "5205", "main"}, {"rule", "5206", wrtTable}} {
+	for _, x := range [][3]string{{"near", "5205", "main"}, {"rule", "5206", wrtRoutes}} {
 		s := net + "_" + x[0]
 		set(s, "rule")
 		set(s+".mark", wrtMark+"/"+wrtMark)

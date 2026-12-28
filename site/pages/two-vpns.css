@@ -1,0 +1,36 @@
+/* The animation of two-vpns.js. */
+.two-vpns {
+  --blue: light-dark(#e6f1fb, #0a3a72); --blue-line: light-dark(#185fa5, #6aaaf0); --blue-ink: light-dark(#0c447c, #b9d9fb);
+  --amber: light-dark(#faeeda, #653806); --amber-line: light-dark(#854f0b, #e79a3c); --amber-ink: light-dark(#633806, #fbd09a);
+  --green: light-dark(#e4f3dc, #0f4f1c); --green-line: light-dark(#3b6d11, #74c86e); --green-ink: light-dark(#27500a, #bdeab4);
+  --paper: light-dark(#eeedfe, #3f1d85); --paper-line: light-dark(#534ab7, #b9a6fa); --paper-ink: light-dark(#26215c, #f1ecff);
+  --soft: light-dark(#f2f3f1, #262b29); --text: light-dark(#1b211d, #eceeec); --quiet: light-dark(#59625c, #a9b3ad);
+  --wire: light-dark(#8b948e, #858e89); --yes: light-dark(#1d8a3c, #2fd15f); --no: light-dark(#c0271d, #ff7a6d);
+  color: var(--text); max-width: 860px;
+}
+.manual .two-vpns { margin-top: 24px; --soft: var(--panel); }
+.two-vpns svg { display: block; width: 100%; height: auto; }
+.two-vpns text { text-anchor: middle; fill: var(--text); font-family: inherit; }
+.two-vpns .big { font-size: 15px; font-weight: 600; }
+.two-vpns:lang(en) .big { font-size: 14px; } /* "VPN Office" is long */
+.two-vpns .small { font-size: 13px; fill: var(--quiet); }
+.two-vpns .blue rect { fill: var(--blue); stroke: var(--blue-line); }
+.two-vpns .blue text { fill: var(--blue-ink); }
+.two-vpns .amber rect { fill: var(--amber); stroke: var(--amber-line); }
+.two-vpns .amber text { fill: var(--amber-ink); }
+.two-vpns .green rect { fill: var(--green); stroke: var(--green-line); }
+.two-vpns .green text { fill: var(--green-ink); }
+.two-vpns .frame { fill: none; stroke: var(--quiet); stroke-width: 2; }
+.two-vpns .wire { fill: none; stroke: var(--wire); stroke-width: 3; }
+.two-vpns .join { fill: none; stroke: var(--yes); stroke-width: 5; }
+.two-vpns .cross { fill: none; stroke: var(--no); stroke-width: 4; stroke-linecap: round; }
+.two-vpns .tick { fill: none; stroke: var(--yes); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.two-vpns .paper rect { fill: var(--paper); stroke: var(--paper-line); }
+.two-vpns .paper path { fill: none; stroke: var(--paper-ink); stroke-width: 2; }
+.two-vpns svg:not(.joined) .on, .two-vpns svg.joined .off, .two-vpns svg:not(.done) .tick { display: none; }
+.two-vpns .words { background: var(--soft); border-radius: 10px; padding: 14px 16px; margin-top: 14px; }
+.two-vpns .words p { margin: 4px 0 0; max-width: none; }
+.two-vpns .keys { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.two-vpns button { font: inherit; color: inherit; background: none; border: 1px solid var(--wire); border-radius: 8px; min-height: 44px; padding: 6px 16px; cursor: pointer; }
+.two-vpns button:hover { background: var(--soft); }
+.two-vpns .keys span { margin-left: auto; color: var(--quiet); }

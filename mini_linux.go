@@ -137,7 +137,11 @@ static gboolean miniOpen(gpointer data) {
 	MiniArgs *a = data;
 	GtkWindow *w = miniWindow();
 	if (!w) return miniEnd(a);
+	gtk_widget_realize(GTK_WIDGET(w));
 	miniChange(w, a);
+	// GTK forgets the place of a window that it has not shown yet, and the
+	// desktop would show it in the middle or in the corner first.
+	gdk_window_move_resize(gtk_widget_get_window(GTK_WIDGET(w)), a->x, a->y, a->width, a->height);
 	miniPresent(w);
 	g_timeout_add(40, miniSettle, a);
 	return G_SOURCE_REMOVE;

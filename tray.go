@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/systray"
@@ -22,7 +23,7 @@ const (
 // runTray shows the tray icon with a menu that turns networks on and off.
 func runTray(w *window) {
 	startTray(w, func() {
-		systray.SetTooltip("Netmost")
+		showTip("Netmost")
 		if trayTap {
 			systray.SetOnTapped(func() { go w.toggleMini() })
 		}
@@ -42,6 +43,12 @@ type trayNet struct {
 	on, vpn  bool
 }
 
+func onClick(m *systray.MenuItem, do func()) {
+	for range m.ClickedCh {
+		go do()
+	}
+}
+
 func trayMenu(w *window) {
 	text := trayText[lang.System()] // until the engine answers
 	open := systray.AddMenuItem(text["open"], "")
@@ -50,6 +57,10 @@ func trayMenu(w *window) {
 	sites.Disable()
 	sites.Hide()
 	systray.AddSeparator()
+	// systray drops a click that nobody waits for, so each entry has somebody
+	// who does, also while the menu is being changed.
+	go onClick(open, w.show)
+	go onClick(mini, w.toggleMini)
 	clicks := make(chan int)
 	var nets [trayNetworks]netItem
 	for i := range nets {
@@ -75,15 +86,18 @@ func trayMenu(w *window) {
 	}
 	systray.AddSeparator()
 	quit := systray.AddMenuItem(text["quit"], "")
+	go onClick(quit, w.askQuit)
 
 	last, look := "", lookOn
+	var trouble steady
 	update := func() {
 		var s engine.State
 		if w.call("GET", "state", nil, &s) != nil {
 			return
 		}
 		l := w.vpns.Load()
-		if next := trayLook(s, l != nil && slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool { return v.On })); next != look {
+		todo := trouble.now(trayTrouble(s), time.Now())
+		if next := trayLook(s, l != nil && slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool { return v.On }), todo); next != look {
 			look = next
 			showLook(look)
 		}
@@ -108,7 +122,7 @@ func trayMenu(w *window) {
 				}
 			}
 		}
-		key += fmt.Sprint(list, on, fixed, s.Visits.From != "")
+		key += fmt.Sprint(list, on, fixed, todo, s.Visits.From != "")
 		for _, m := range s.Modes {
 			key += "|" + m.ID + " " + m.Name
 		}
@@ -126,7 +140,11 @@ func trayMenu(w *window) {
 		} else {
 			sites.Hide()
 		}
-		systray.SetTooltip(tip)
+		if todo != "" {
+			// Some panels read the text as HTML.
+			tip += ". " + fmt.Sprintf(text["todo"], strings.NewReplacer("&", "+", "<", "(", ">", ")").Replace(todo))
+		}
+		showTip(tip)
 		for i := range nets {
 			n := &nets[i]
 			if i >= len(list) {
@@ -160,12 +178,6 @@ func trayMenu(w *window) {
 		update()
 		select {
 		case <-tick.C:
-		case <-open.ClickedCh:
-			w.show()
-		case <-mini.ClickedCh:
-			go w.toggleMini()
-		case <-quit.ClickedCh:
-			go w.askQuit()
 		case i := <-apply:
 			go w.applyMode(modes[i].id) // can ask for a password
 		case i := <-clicks:
@@ -173,8 +185,11 @@ func trayMenu(w *window) {
 				go w.setVPN(n.id, !n.on)
 				continue
 			}
-			var out struct{}
-			w.call("POST", "profile/enable", map[string]any{"id": nets[i].id, "enabled": !nets[i].on}, &out)
+			in := map[string]any{"id": nets[i].id, "enabled": !nets[i].on}
+			go func() {
+				var out struct{}
+				w.call("POST", "profile/enable", in, &out)
+			}()
 		}
 	}
 }

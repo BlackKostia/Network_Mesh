@@ -627,13 +627,16 @@ func newMikroTik() *fakeMikroTik {
 		"ip/firewall/connection": {{".id": "*a", "src-address": "192.168.88.5:1000"}, {".id": "*b", "src-address": "192.168.88.55:1000"}},
 		"ip/dhcp-server/lease": {{".id": "*1", "mac-address": strings.ToUpper(phone), "address": "192.168.88.5", "host-name": "Phone", "status": "bound"},
 			{".id": "*2", "mac-address": strings.ToUpper(tablet), "address": "192.168.88.6", "status": "waiting"}},
-		"ipv6/firewall/filter": {}, "system/scheduler": {}, "system/logging": {{".id": "*1", "topics": "info", "action": "memory", "prefix": ""}},
+		"system/logging": {{".id": "*1", "topics": "info", "action": "memory", "prefix": ""}},
 		"log": {
 			{".id": "*1", "time": "2026-12-25 23:59:30", "message": "netmost: query from 192.168.88.5: #1 www.youtube.com. A"},
 			{".id": "*2", "time": "23:58:30", "message": "netmost: query from 192.168.88.6: #2 roblox.com. AAAA"},
 			{".id": "*3", "time": "23:58:31", "message": "netmost: done query: #2 roblox.com 1.2.3.4"},
 			{".id": "*4", "time": "23:58:32", "message": "user admin logged in"},
 		},
+		"ipv6/neighbor":            {{".id": "*1", "address": "2001:db8::5", "mac-address": strings.ToUpper(phone)}, {".id": "*2", "address": "2001:db8::55", "mac-address": strings.ToUpper(tablet)}},
+		"ipv6/firewall/connection": {{".id": "*a", "src-address": "2001:db8::5"}, {".id": "*b", "src-address": "[2001:db8::5]:1000"}, {".id": "*c", "src-address": "2001:db8::55"}},
+		"ipv6/firewall/filter":     {}, "system/scheduler": {},
 	}}
 }
 

@@ -4,12 +4,15 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
 	"math"
+	"slices"
+	"time"
 
 	"network-mesh/internal/engine"
 )
@@ -21,31 +24,55 @@ const (
 	lookTodo = "todo" // the user has to do something
 )
 
-func trayLook(s engine.State, vpnOn bool) string {
-	look := lookOff
-	if vpnOn {
-		look = lookOn
-	}
+// trayTrouble names the network or bridge that needs the user, if there is one.
+func trayTrouble(s engine.State) string {
 	for _, p := range s.Profiles {
 		switch p.State {
 		case "login", "approval", "error":
-			return lookTodo
+			return cmp.Or(p.Name, "Netmost")
 		case "on":
 			if p.Offline {
-				return lookTodo
+				return cmp.Or(p.Name, "Netmost")
 			}
-			look = lookOn
 		}
 	}
 	for _, b := range s.Bridges {
 		if b.State == "error" {
-			return lookTodo
+			return cmp.Or(b.Name, "Netmost") // a bridge can be without a name
 		}
 	}
-	if s.Recovery != nil {
-		return lookTodo
+	return ""
+}
+
+// troubleAfter is how long something is wrong before the icon says so. After a
+// start, sleep or a change of Wi-Fi networks need a moment to connect.
+const troubleAfter = 15 * time.Second
+
+// steady holds back a trouble that soon ends by itself.
+type steady struct{ since time.Time }
+
+func (t *steady) now(trouble string, at time.Time) string {
+	if trouble == "" {
+		t.since = time.Time{}
+		return ""
 	}
-	return look
+	if t.since.IsZero() {
+		t.since = at
+	}
+	if at.Sub(t.since) < troubleAfter {
+		return ""
+	}
+	return trouble
+}
+
+func trayLook(s engine.State, vpnOn bool, trouble string) string {
+	switch {
+	case trouble != "" || s.Recovery != nil:
+		return lookTodo
+	case vpnOn || slices.ContainsFunc(s.Profiles, func(p engine.ProfileState) bool { return p.State == "on" }):
+		return lookOn
+	}
+	return lookOff
 }
 
 // drawLook changes the icon for a look. A template has only one color, which

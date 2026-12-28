@@ -7,7 +7,7 @@
 # try/phone.* make it fit a phone.
 set -eu
 name=Netmost
-address=https://blackkostia.github.io/Network_Mesh
+address=https://netmost.github.io
 repo=https://github.com/BlackKostia/Network_Mesh
 mkdir -p "$1"
 out=$(realpath "$1") # before cd, or a relative path would end up in site/
@@ -16,7 +16,7 @@ version=${2:-$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' ../wails.json)}
 mkdir -p "$out/try"
 cp -r pages/. "$out/"
 find "$out" -name index.html -exec sed -i "/releases\/download/s/VERSION/$version/g; s/\"softwareVersion\": \"VERSION\"/\"softwareVersion\": \"$version\"/" {} +
-find "$out" \( -name index.html -o -name llms.txt \) -exec sed -i "s|https://SITE|$address|g; s|https://REPO|$repo|g; s/APP_NAME/$name/g" {} +
+find "$out" \( -name index.html -o -name llms.txt -o -name two-vpns.js \) -exec sed -i "s|https://SITE|$address|g; s|https://REPO|$repo|g; s/APP_NAME/$name/g" {} +
 # The map for search engines names every page by its own canonical address.
 {
   echo '<?xml version="1.0" encoding="UTF-8"?>'

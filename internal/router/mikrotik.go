@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -158,7 +160,7 @@ func (r *mikrotik) Block(ctx context.Context, c Client, until time.Time) (string
 			return "", err
 		}
 	}
-	r.hangUp(ctx, c.IP)
+	r.hangUp(ctx, c)
 	if !until.IsZero() {
 		return "", r.setTask(ctx, c.MAC, time.Until(until))
 	}
@@ -166,19 +168,38 @@ func (r *mikrotik) Block(ctx context.Context, c Client, until time.Time) (string
 }
 
 // hangUp ends the connections that are open, because fast ones no longer go
-// through the firewall.
-func (r *mikrotik) hangUp(ctx context.Context, ip string) {
-	if ip == "" {
-		return
+// through the firewall ("FastTrack", for IPv6 since RouterOS 7.18). The
+// manual asks for this order: first the rule that drops, then the removal.
+func (r *mikrotik) hangUp(ctx context.Context, c Client) {
+	v4, v6 := []string{c.IP}, []string{}
+	var near []struct {
+		IP  string `json:"address"`
+		MAC string `json:"mac-address"`
 	}
-	var list []struct {
-		ID  string `json:".id"`
-		Src string `json:"src-address"`
+	r.call(ctx, "GET", "ipv6/neighbor", nil, &near) // fails if IPv6 is off
+	for _, n := range near {
+		if MAC(n.MAC) == c.MAC {
+			v6 = append(v6, n.IP)
+		}
 	}
-	r.call(ctx, "GET", "ip/firewall/connection?.proplist="+url.QueryEscape(".id,src-address"), nil, &list)
-	for _, x := range list {
-		if x.Src == ip || strings.HasPrefix(x.Src, ip+":") {
-			r.call(ctx, "DELETE", "ip/firewall/connection/"+url.PathEscape(x.ID), nil, nil)
+	for family, ips := range map[string][]string{"ip": v4, "ipv6": v6} {
+		ips = slices.DeleteFunc(ips, func(ip string) bool { return ip == "" })
+		if len(ips) == 0 {
+			continue
+		}
+		var list []struct {
+			ID  string `json:".id"`
+			Src string `json:"src-address"`
+		}
+		r.call(ctx, "GET", family+"/firewall/connection?.proplist="+url.QueryEscape(".id,src-address"), nil, &list)
+		for _, x := range list {
+			host := x.Src
+			if a, err := netip.ParseAddrPort(x.Src); err == nil { // older ones write the port too
+				host = a.Addr().String()
+			}
+			if slices.Contains(ips, host) {
+				r.call(ctx, "DELETE", family+"/firewall/connection/"+url.PathEscape(x.ID), nil, nil)
+			}
 		}
 	}
 }

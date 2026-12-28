@@ -5,8 +5,8 @@ package main
 
 // trayText is the menu of the icon by the clock.
 var trayText = map[string]map[string]string{
-	"uk": {"open": "Відкрити", "mini": "Швидке вікно", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d", "sites": "Спостереження за сайтами ввімкнено"},
-	"en": {"open": "Open", "mini": "Quick window", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d", "sites": "Site history is on"},
+	"uk": {"open": "Відкрити", "mini": "Швидке вікно", "quit": "Вийти", "mode": "Режим «%s»", "status": "Підключено мереж: %d з %d", "todo": "Потребує уваги: %s", "sites": "Спостереження за сайтами ввімкнено"},
+	"en": {"open": "Open", "mini": "Quick window", "quit": "Quit", "mode": "Mode “%s”", "status": "Networks connected: %d of %d", "todo": "Needs attention: %s", "sites": "Site history is on"},
 }
 
 // notifyText are the notifications.

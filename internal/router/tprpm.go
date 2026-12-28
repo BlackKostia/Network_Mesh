@@ -18,7 +18,9 @@ import (
 // commands are those of the pages in the firmware of TL-WR740N V6 and TL-WR841N
 // V11. The lists come inside the pages, as arrays of JavaScript.
 //
-// A device is cut off by a rule of Access Control for its MAC address.
+// A device is cut off by a rule of Access Control for its MAC address. In the
+// firmware of TL-WR740N V6 the rules come before the one that lets known
+// connections through, so open ones end too, but they are for IPv4 only.
 type tpRpm struct {
 	w       *web
 	variant string // md5 or cookie, as the login page wants it, or basic

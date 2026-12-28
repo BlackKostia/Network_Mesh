@@ -26,6 +26,16 @@ function aboutNear(d) {
   ].filter(Boolean);
 }
 
+// macOf is the hardware address of a device and what to know about it. Only
+// networks such as Wi-Fi and ZeroTier have these addresses.
+function macOf(d) {
+  const x = d.near, seen = x?.mac || !x?.through && d.client?.mac;
+  if (seen) return [seen, x?.virtual ? "mac_virtual" : x?.hidden ? "dk_hidden_h" : ""];
+  const known = state.hardware || {}, dev = d.net.devs.find((id) => known[id + " " + plain(d.host)]);
+  if (dev) return [known[dev + " " + plain(d.host)], "mac_virtual"];
+  return d.peer && known[d.peer.id] ? [known[d.peer.id], "mac_lan"] : ["", ""];
+}
+
 const plain = (host) => host.replace(/\/(32|128)$/, "");
 function devicesOf(n) {
   const out = [], seen = new Set(), near = (state.nearby || []).filter((d) => isNet(n, d.net));
@@ -34,7 +44,8 @@ function devicesOf(n) {
     const key = plain(d.host).toLowerCase();
     if (seen.has(key) || d.ips?.some((ip) => seen.has(ip))) return;
     [key, ...(d.ips || [])].forEach((k) => seen.add(k));
-    const router = homes.find((r) => r.clients.some((c) => !c.self && c.ip && c.ip === key)), client = router?.clients.find((c) => c.ip === key);
+    const at = (test) => homes.flatMap((r) => r.clients.filter((c) => !c.self && test(c)).map((c) => [r, c]))[0];
+    const [router, client] = at((c) => c.ip && c.ip === key) || at((c) => c.also?.includes(key)) || [];
     out.push({ net: n, router, client, os: "", ips: [], routes: [], address: d.host, online: n.state === "on", near: near.find((x) => x.ip === key), ...d, key: (n.side || n.id) + " " + d.host });
   };
   for (const d of state.devices || []) if (isNet(n, d.net)) add({ name: d.name, host: d.host, from: "manual", own: d });
@@ -46,8 +57,7 @@ function devicesOf(n) {
     if (/^\d+(\.\d+){3}(\/32)?$/.test(a) && out.length < 200) add({ name: plain(a), host: plain(a), from: "settings" });
   // The router knows more devices than the computer, and the user's names.
   for (const r of homes) for (const c of r.clients) if (!c.self) {
-    const x = near.find((d) => d.ip === c.ip && d.kind) || c.near;
-    add({ near: x, name: c.given || x?.name || c.name || x && nearName(x) || c.ip || c.mac, host: c.ip || c.mac, from: "router", online: c.online, router: r, client: c });
+    add({ ...clientLooks(r, c), host: c.ip || c.mac, from: "router", online: c.online, router: r, client: c });
   }
   for (const d of near) add({ name: d.name || nearName(d), host: d.ip, from: "near", ...d.last && { online: false } });
   return out;
@@ -102,7 +112,7 @@ function devicesPage() {
   if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
   const q = query.trim().toLowerCase(), all = allDevices();
   const found = all.filter((d) => !inNetwork || d.net.id === inNetwork)
-    .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, kindOf(d)[0] === "device" ? "" : t("dk_" + kindOf(d)[0]), d.near?.maker || "", d.near?.model || "", ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)))
+    .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, kindOf(d)[0] === "device" ? "" : t("dk_" + kindOf(d)[0]), d.near?.maker || "", d.near?.model || "", ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)) || macOf(d)[0].includes(q.replaceAll("-", ":")))
     .sort((a, b) => b.online - a.online || !!a.net.computer - !!b.net.computer || a.name.localeCompare(b.name, undefined, { numeric: true }));
   seek(found.slice(0, 24));
   const one = inNetwork ? netFor(inNetwork) : nets.length === 1 && nets[0], homes = far ? [] : one ? routersIn(one) : state.routers || [];
@@ -190,6 +200,7 @@ function deviceMenu(d) {
   const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
   const items = [
     ...routerItems(d),
+    on && [t("ping"), t("ping_menu"), () => { $("dialog").close(); pingDevice(d); }],
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
     !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
     [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
@@ -202,9 +213,11 @@ function deviceMenu(d) {
     !far && [t(pinOf(d) ? "pn_off" : "pn_on"), t("pn_t"), () => act("pin", { net: side, host: d.host, name: d.name, on: !pinOf(d) })],
     d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && !d.client && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })],
   ];
-  menu(d.name, `${d.net.name} · ${d.address}`, items);
+  const [mac, about] = macOf(d);
+  menu(d.name, `${d.net.name} · ${d.address}`, items, mac && h("div", { className: "hardware" },
+    h("div", { className: "row" }, h("span", { className: "dim small" }, t("mac")), copyable(h("span", { className: "mono" }, mac), mac)), about && h("div", { className: "dim small" }, t(about))));
 }
-const menu = (name, about, items) => dialog(name, [h("p", { className: "dim small" }, about), h("div", { className: "menu" },
+const menu = (name, about, items, more) => dialog(name, [h("p", { className: "dim small" }, about), more, h("div", { className: "menu" },
   items.filter(Boolean).map(([label, more, onclick]) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, label), h("span", { className: "dim small" }, more))))], null);
 
 // otherNet is where people who get access probably are. Bridges need an

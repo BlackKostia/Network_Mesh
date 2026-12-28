@@ -16,6 +16,7 @@
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="../manual.css">
+<link rel="stylesheet" href="../two-vpns.css">
 </head>
 <body>
 <div class="top small"><div class="wrap">
@@ -371,6 +372,9 @@
       <img src="../img/manual/bridge-form.en.webp" width="1000" height="1992" loading="lazy" alt="The window “New bridge”: “Home” gets access, the Wi-Fi is opened, the address is 192.168.1.41, both ports are 9100, only olha-pc is allowed">
     </div>
     <a class="large" href="../img/manual/bridge.en.webp"><img class="whole" src="../img/manual/bridge.en.webp" width="1480" height="190" loading="lazy" alt="The finished bridge in the list: its state is “Working”, below are the address and the button “Copy”"></a>
+    <h3 id="two-vpns">A bridge between two VPNs</h3>
+    <p>Your laptop has two VPNs on at the same time, and a bridge joins them. A computer that is only in the first one prints on a printer that is only in the second. The addresses are invented for the example.</p>
+    <div class="two-vpns"></div>
   </section>
 
   <section id="pause">
@@ -384,7 +388,7 @@
           <li>Enter the password of the router's settings page. It is not the password of the Wi-Fi, and it is often on a sticker on the bottom.</li>
           <li>Press <b>“Connect”</b>.</li>
         </ol>
-        <p>Many models of TP-Link, Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys and UniFi will do. Most routers that internet providers hand out do not work with it yet. “Trial support” means that this make has not been checked on a real router yet.</p>
+        <p>Many models of TP-Link, Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys and UniFi will do. Most routers that internet providers hand out do not work with it yet. “Trial support” means that this make has not been checked on a real router yet, or hardly. <a href="../routers/">The full list of models, and what to do if yours is missing</a>.</p>
       </div>
       <img src="../img/manual/router-add.en.webp" width="1000" height="920" loading="lazy" alt="The window “Add a router”: TP-Link was found, with a field for the password of the router">
     </div>
@@ -411,6 +415,7 @@
         <ul>
           <li>With most routers, the computer has to be on when a pause begins and ends.</li>
           <li>The router does not turn off the mobile internet of a phone.</li>
+          <li>Some routers, such as the TL-WR845N, let through what is already open: sites do not open, but a video goes on. Turn Wi-Fi off and on again on that device. <a href="../routers/#open">What your router does</a>.</li>
           <li>A phone can change its address and become new to the router. The switch “New devices have no internet then either” protects against that. Guests have no internet then either.</li>
           <li>The password of the router is kept only on your computer.</li>
         </ul>
@@ -518,5 +523,6 @@
   <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. WireGuard is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too.</p>
   <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
 </div></footer>
+<script src="../two-vpns.js"></script>
 </body>
 </html>

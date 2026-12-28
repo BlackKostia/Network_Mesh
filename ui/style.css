@@ -373,6 +373,8 @@ button.primary.danger { background: var(--bad); border-color: var(--bad); color:
   .facts dd { margin-bottom: 8px; }
   .devices td:nth-child(5) { grid-area: 4 / 1 / 5 / 3; text-align: left; margin-left: -8px; }
 }
+.hardware { margin: 0 0 12px; }
+.hardware .row { gap: 8px; }
 .devices .copyable { white-space: normal; }
 .devices th:nth-child(1) { width: 26%; }
 .devices th:nth-child(3) { width: 24%; }

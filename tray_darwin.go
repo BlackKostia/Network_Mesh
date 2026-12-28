@@ -62,3 +62,5 @@ func showLook(look string) {
 	b := pngLook(trayIcon, look, true)
 	systray.SetTemplateIcon(b, b)
 }
+
+func showTip(tip string) { systray.SetTooltip(tip) }

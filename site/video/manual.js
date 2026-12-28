@@ -161,7 +161,7 @@ function phone() { // runs in the page
     await page.fill("[name=password]", "example");
     await dialog("router-add");
     await save();
-    await page.click('.devices.internet tr:has-text("192.168.1.41") button.quiet');
+    await page.click('.devices.internet tr:has-text("192.168.1.41") button.quiet:nth-last-child(2)');
     await page.click(".times button:nth-child(4)");
     await dialog("pause");
     await save();

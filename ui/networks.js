@@ -32,7 +32,7 @@ function networks() {
     if (taken.has(n.id)) continue;
     // Tailscale's own program and NetBird tell about their networks as ours do.
     const o = n.official, kind = o ? profileKind(o) : n.kind || sysKind(n.name), tunnel = KINDS.includes(kind);
-    list.push({ id: n.id, side: n.id, official: o, name: o?.tailnet || !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
+    list.push({ id: n.id, side: n.id, official: o, name: o?.tailnet || !tunnel && kind || n.name, kind: tunnel ? kind : kind ? n.name : "", state: "on", computer: !tunnel, devs: [n.id], mac: n.mac, ips: n.ips, subnets: n.subnets, in: n.in, out: n.out, internet: n.internet });
   }
   const rank = (n) => n.computer ? KINDS.length + 1 : KINDS.includes(n.kind) ? KINDS.indexOf(n.kind) : KINDS.length;
   return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -60,7 +60,7 @@ function sideOf(id) {
 }
 // shown is the state for the eye. A connected network without a link to its
 // server is not as it should be, although its devices may still answer.
-const shown = (n) => n.state === "on" && (n.p?.offline || careOf(n.vpn)?.silent) ? "offline" : n.state === "off" && careOf(n.vpn)?.lost ? "lost" : n.state;
+const shown = (n) => n.state === "on" && (n.p?.offline || careOf(n.vpn)?.silent || quietLong(n.vpn)) ? "offline" : n.state === "off" && careOf(n.vpn)?.lost ? "lost" : n.state;
 const netName = (id) => h("span", { className: "netname" }, dot(sideOf(id).state), h("span", { className: "cut" }, sideOf(id).name));
 
 // sideSelect chooses a network. what is "to" for any network or the whole
@@ -227,7 +227,7 @@ function networkDetails(n) {
     x?.wait && !x.asks && note("", t("vq_wait")),
     x?.twin && note("warn", h("p", {}, t("v_twin")), h("div", { className: "row" }, h("button", { disabled: vpnBusy.has(x.id), onclick: () => vpnAct(x.id, "host/vpnalone", { id: x.id }) }, t("v_twin_b")))),
     careNote(x),
-    on && !x?.twin && !careOf(x)?.silent && quietLong(x) && note("", t("v_quiet")),
+    on && !x?.twin && !careOf(x)?.silent && quietLong(x) && note("warn", h("p", {}, t("v_quiet")), clockNote(x)),
     x?.canOnly && onlyRow(x),
     x?.saved && !x.asks && h("section", { className: "tile block" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("strong", {}, t("vq_saved")), h("div", { className: "dim small" }, t("vq_saved_t"))),
       h("button", { onclick: () => vpnAct(x.id, "host/vpnforget", { id: x.id }) }, t("vq_forget")))),
@@ -250,6 +250,8 @@ function networkDetails(n) {
     traffic(n),
     who && on && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),
       h("dl", { className: "facts" }, [["tailnet", who.tailnet], ["this_device", who.self], ["address", n.ips.join(", ")], ["f_alias", p?.alias], ["nw_adapter", o && n.devs[0].slice(3)]].filter(([, v]) => v).map(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, copyable(h("span", { className: "mono" }, v), v))]))),
+    n.computer && n.mac && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")),
+      h("dl", { className: "facts" }, [["nw_adapter", n.id.slice(3)], ["address", n.ips.join(", ")], ["mac", n.mac]].map(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, copyable(h("span", { className: "mono" }, v), v))]))),
     s.id && h("details", { className: "tile block more", open: detailsOpen, ontoggle: (e) => { detailsOpen = e.target.open; } }, h("summary", {}, t("nw_all")), vpnFacts(s)));
 }
 let detailsOpen = false;

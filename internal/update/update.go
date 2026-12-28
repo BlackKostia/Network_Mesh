@@ -23,7 +23,7 @@ import (
 
 // Tests replace it, and so do builds of the Android app that its checks throw
 // away. No release does.
-var latestURL = "https://api.github.com/repos/BlackKostia/Network_Mesh/releases/latest"
+var latestURL = repoAPI + "releases/latest"
 
 const maxSize = 300 << 20
 

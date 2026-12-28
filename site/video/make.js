@@ -70,7 +70,7 @@ const scenes = {
     await s.type("[name=password]", "example");
     await s.click("#dialog .actions .primary");
     await s.wait(1.8);
-    await s.click(`.devices.internet tr:has-text("192.168.1.41") button.quiet`);
+    await s.click(`.devices.internet tr:has-text("192.168.1.41") button.quiet:nth-last-child(2)`);
     await s.wait(.5);
     await s.click(".times button:nth-child(4)");
     await s.wait(.7);

@@ -25,12 +25,13 @@ import (
 type care struct {
 	guard     *watch.Guard
 	eyes      *watch.Eyes
+	clock     *watch.Clock
 	returning chan string // the IDs of those that are off again or not
 	busy      map[string]bool
 }
 
-func newCare() *care {
-	return &care{guard: watch.New(), returning: make(chan string, 64), busy: map[string]bool{}, eyes: &watch.Eyes{
+func newCare(dir string) *care {
+	return &care{guard: watch.New(), clock: &watch.Clock{Path: filepath.Join(dir, "clock.json"), Starts: watch.Starts}, returning: make(chan string, 64), busy: map[string]bool{}, eyes: &watch.Eyes{
 		Ping: func(ctx context.Context, dev string, ip netip.Addr) error { return engine.PingThrough(ctx, dev, ip) },
 	}}
 }
@@ -136,6 +137,10 @@ func (w *window) look(l vpn.List) {
 	now := time.Now()
 	seen, online := c.eyes.See(l, w.leftVPNs(), now)
 	news, again := c.guard.Look(now, seen, online)
+	states := c.guard.States()
+	c.clock.Look(now, slices.ContainsFunc(l.VPNs, func(v vpn.VPN) bool {
+		return v.Kind == "WireGuard" && (v.Quiet || states[v.ID].Silent != nil)
+	}))
 	for _, id := range again {
 		if c.busy[id] {
 			continue

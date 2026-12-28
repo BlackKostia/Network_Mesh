@@ -32,7 +32,7 @@
       device("family", "grandma-pc", "windows", "100.64.9.10"), device("family", "parents-pc", "windows", "100.64.9.11", { direct: false })] } },
     { id: "if:tun0", name: "tun0", ips: ["10.80.0.6"], subnets: ["10.80.0.0/16"] },
     { id: "if:wg0", name: "wg0", ips: ["10.20.0.2"], subnets: ["10.20.0.0/24"] },
-    { id: "if:wlan0", name: "wlan0", ips: ["192.168.1.20"], subnets: ["192.168.1.0/24"], internet: true },
+    { id: "if:wlan0", name: "wlan0", mac: "00:00:5e:00:53:14", ips: ["192.168.1.20"], subnets: ["192.168.1.0/24"], internet: true },
     { id: "if:ztexample1", name: "ztexample1", ips: ["10.147.20.5"], subnets: ["10.147.20.0/24"] },
   ];
 
@@ -78,9 +78,10 @@
       { id: "w2", name: L("Office printer", "Офісний принтер"), net: "nm:office", host: "10.20.0.40" },
     ],
     nearby: [
-      { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link" },
-      { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
+      { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link", mac: "00:00:5e:00:53:01" },
+      { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name", mac: "00:00:5e:00:53:34" },
     ],
+    hardware: { "home-home-pc": "00:00:5e:00:53:57", "if:ztexample1 10.147.20.31": "02:00:5e:10:00:31" },
     routers: [],
     visits: { from: "", devices: [], days: 0, state: "off", home: { "192.168.1.230": "02:00:5e:00:53:34" }, work: [] },
     files: [
@@ -112,7 +113,7 @@
   // The router, which the visitor can add with any password.
   const homeRouter = {
     id: "rt1", name: L("Home router", "Домашній роутер"), net: "if:wlan0", host: "192.168.1.1", kind: "tplink", user: "admin", model: "Archer AX53",
-    traits: { timer: false, whole: true, user: false, send: false, vpn: false }, state: "on", seen: inDays(0), inWindow: false,
+    traits: { timer: false, whole: true, user: false, send: false, vpn: false }, state: "on", seen: inDays(0), inWindow: false, internet: "yes",
     group: { on: true, from: "22:00", to: "07:00", days: [0, 1, 2, 3, 4], devices: [], new: false },
     clients: [["phone", 41, L("Emma's phone", "Телефон Марійки"), 1], ["tablet", 42, L("Emma's tablet", "Планшет Марійки"), 1], ["console", 50, "PlayStation", 1], ["phone", 20, L("My phone", "Мій телефон")], ["tv", 34, L("Living room TV", "Телевізор у вітальні")], ["", 77, "", 0, 1]]
       .map(([kind, ip, name, group, isNew]) => ({ mac: "02:00:5e:00:53:" + ip, ip: "192.168.1." + ip, name, given: name, near: { ip: "192.168.1." + ip, kind, by: "name", hidden: !kind }, online: true, group: !!group, new: !!isNew })),
@@ -301,7 +302,7 @@
         { ip: "192.168.1.63", name: "Galaxy-S21.lan", kind: "phone", by: "name", hidden: true },
         { ip: "192.168.1.77", name: "", kind: "phone", by: "hiding", hidden: true },
       ];
-      state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", ...d }))];
+      state.nearby = [...state.nearby.filter((d) => !seen.some((x) => x.ip === d.ip)), ...seen.map((d) => ({ net: "if:wlan0", mac: (d.hidden ? "02" : "00") + ":00:5e:00:53:" + d.ip.slice(-2), ...d }))];
     },
     "router/find": async () => { await later(900); return { host: homeRouter.host, kind: homeRouter.kind, traits: homeRouter.traits }; },
     "router/save": async (r) => { await later(700); homeRouter.name = r.name; kids(homeRouter); state.routers = [homeRouter]; return { id: homeRouter.id }; },

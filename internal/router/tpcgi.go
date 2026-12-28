@@ -354,6 +354,9 @@ func (r *tpCGI) Clients(ctx context.Context) ([]Client, error) {
 // tpName is the name of our rule. It may have 15 letters.
 func tpName(mac string) string { return "NM" + strings.ToUpper(strings.ReplaceAll(mac, ":", "")) }
 
+// Block does not end connections that are open. TL-WR845N 3.19 sends those past
+// its rules (shortcut-fe) while they are in use, and its pages have no command
+// that forgets them. Its rules for IPv6 know no hardware addresses.
 func (r *tpCGI) Block(ctx context.Context, c Client, _ time.Time) (string, error) {
 	v, err := r.access(ctx)
 	if err != nil || v.blocked(c.MAC) {
