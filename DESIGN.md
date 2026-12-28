@@ -116,6 +116,7 @@ A television or a console gets this computer as its gateway and DNS, and its con
 - **Linux.** The service `network-mesh-home` holds the nftables table `network_mesh_home`, a routing table of its own and two rules for packets from the home network. Its way ends in "unreachable", so without the VPN nothing goes out. The DNS queries of the devices go to the server of the VPN.
 - **Windows.** The packets go to the adapter for programs, and Network_Mesh carries the connections on, so it has to run. A lasting rule of the Windows filter keeps the devices in when it does not. WireGuard closes all other ways when it takes `0.0.0.0/0`, so that is written as two halves while the VPN is shared.
 - Only IPv4 is shared. In another network, or with another router, sharing waits.
+- Not measured yet: whether Windows tells a device about the shorter way through the router (ICMP redirect) while Network_Mesh does not run.
 
 ## Bridges
 

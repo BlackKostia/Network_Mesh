@@ -713,6 +713,11 @@ func removeWireGuard(name, dir string) error {
 			return err
 		}
 	}
+	if slices.Contains(registered(sharedValue), name) { // or the next one with this name would inherit it
+		if err := register(sharedValue, name, false); err != nil {
+			return err
+		}
+	}
 	for _, suffix := range append([]string{onlyMark}, wireguardSuffixes...) {
 		if err := os.Remove(filepath.Join(dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
