@@ -175,8 +175,20 @@ function phone() { // runs in the page
     await close();
 
     // A VPN for the television, later with another router.
+    // What the menu of a device says about the ways, with two routers.
+    const ways = async (picture) => {
+      await page.evaluate(async (tv) => { host.os = "linux"; await deviceWays(allDevices().find((d) => d.name === tv)); }, N("Living room TV", "Телевізор у вітальні"));
+      await dialog(picture);
+      await close();
+    };
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await page.evaluate(async () => { Object.assign(manualRouter, { kind: "tpcgi", model: "TL-WR845N" }); await refresh(true); });
+    await wait(2500);
+    await ways("home-device");
     await page.evaluate(() => { Object.assign(manualRouter, { kind: "openwrt", model: "OpenWrt" }); manualRouter.traits.send = manualRouter.traits.vpn = true; });
     await wait(2500);
+    await ways("home-device-auto");
+    await page.setViewportSize({ width: 1100, height: 640 });
     await page.evaluate(() => api("host/vpn", { id: "nm:trip", enabled: true }));
     await wait(4000);
     await page.evaluate(() => refresh(true));

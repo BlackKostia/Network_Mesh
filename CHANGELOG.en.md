@@ -1,6 +1,6 @@
 # Changes
 
-## Next version
+## 0.29.0
 
 - Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain, the password store of Linux, or Android. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
@@ -22,6 +22,8 @@
 - The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
 - Switches and question marks are easier to hit, and devices that are off are easier to read in the list
 - Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
+- “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
+- The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks

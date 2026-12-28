@@ -199,7 +199,21 @@
 
   <section id="home-vpn">
     <h2>A VPN for the television, console and phones</h2>
-    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them and only type in four numbers once. This works on Windows and Linux.</p>
+    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them. This works on Windows and Linux.</p>
+    <h3 id="home-ways">Which way to choose</h3>
+    <p>The program tells you what is possible at your home. On the page <b>“Devices”</b> open the menu <b>“⋯”</b> next to the television or phone and choose <b>“Through this computer…”</b>. If it can't be automatic, the reason and the other ways are there.</p>
+    <div class="part">
+      <table class="facts">
+        <tr><th>Type the numbers</th><td><b>Router:</b> any. <b>What you do:</b> type four numbers into the device once. <b>The computer is off:</b> the device has no internet until you choose “Automatic” on it.</td></tr>
+        <tr><th><a href="#home-router">Through the router</a></th><td><b>Router:</b> only with OpenWrt. <b>What you do:</b> tick the devices in the program, and change nothing on them. <b>The computer is off:</b> before that the program puts the router back as it was. If the computer freezes, the devices wait for it without internet.</td></tr>
+        <tr><th><a href="#home-wifi">Wi-Fi from the computer</a></th><td><b>Router:</b> any, but the computer needs Linux and a cable. <b>What you do:</b> connect the device to the new network once. <b>The computer is off:</b> this network is gone, connect the device to the usual Wi-Fi.</td></tr>
+        <tr><th><a href="#home-in-router">VPN in the router</a></th><td><b>Router:</b> only with OpenWrt. <b>What you do:</b> give the program a WireGuard file. <b>The computer is off:</b> everything goes on working.</td></tr>
+      </table>
+      <img src="../img/manual/home-device.en.webp" width="1240" height="1516" loading="lazy" alt="The window for a television: not automatically with this router, but possible with Wi-Fi from the computer or by typing the numbers">
+    </div>
+    <p>The makes of routers, and what each can do, are in the <a href="../routers/#vpn">list of routers</a>.</p>
+    <p><b>Pauses of the internet and the computer.</b> It is the router that makes a <a href="#pause">pause</a>. If numbers are typed into a device, or it is on the Wi-Fi of the computer, the router sees only the computer, and a pause does not act on the device. With the ways through a router with OpenWrt it does.</p>
+    <h3>Type the numbers into the device</h3>
     <div class="part">
       <div>
         <ol>
