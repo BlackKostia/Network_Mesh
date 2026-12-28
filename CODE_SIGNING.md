@@ -22,10 +22,13 @@ The program has no accounts, advertising or usage statistics of its own, and its
 - **The networks you add.** Each one talks to its control server (Tailscale, or the Headscale server you enter), to relays and to your devices. The Tailscale library also sends diagnostic logs to Tailscale, as the official client does. The variable `TS_NO_LOGS_NO_SUPPORT=true` turns that off. See the [privacy policy of Tailscale](https://tailscale.com/privacy-policy).
 - **Your router and the devices at home.** Only if you add your router, or press “Find nearby”. Nothing of it leaves your network.
 - **Site history.** Only if you turn it on in your home network. The names of sites that the chosen devices open are written down on this computer only, and are deleted after 1, 7 or 30 days, or at once when it is turned off. A page in the home network says that it is on; without that page nothing is written down.
+- **Is there internet?** When you press the button in “Diagnostics”, the program may try to connect to well-known name servers (1.1.1.1, 8.8.8.8 and 9.9.9.9). It does the same every few minutes while the page “Devices” is open and your router has been added, to see whether the router has internet; that check goes past your VPN, so these servers see your own address. It sends them nothing else.
+- **Names of sites.** If a VPN for a program or for devices at home has no name server of its own, the names are asked through that VPN from the public servers 9.9.9.9 and 1.1.1.1.
+- **What has to open.** Only if you add a site or device there: the program checks every few minutes whether it opens.
 - **Updates.** The installed program asks GitHub for the latest release. This can be turned off in the settings.
 - **The Wintun driver.** On Windows, the first feature that needs a network adapter downloads it from [wintun.net](https://www.wintun.net) and compares its checksum.
 - **The WireGuard driver.** On Windows, the first WireGuard network that is added downloads it from [wireguard.com](https://download.wireguard.com/wireguard-nt/) and compares its checksum.
-- **OpenVPN.** On Windows, the first OpenVPN network that is added downloads the engine and its drivers from [openvpn.org](https://swupdate.openvpn.org/community/releases/) and compares their checksums.
+- **OpenVPN.** On Windows, the first OpenVPN network that is added downloads the engine and its drivers from [openvpn.org](https://swupdate.openvpn.org/community/releases/) and from [OpenVPN's pages on GitHub](https://github.com/OpenVPN), and compares their checksums.
 - **Programs that a network needs.** Only if you press “Download and install”: ZeroTier, NetBird and, on Linux, the OpenVPN part of the system come from their makers or from the repositories of the system.
 - **WebView2.** If Windows does not have it, the installer gets it from Microsoft.
 

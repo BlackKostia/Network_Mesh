@@ -193,6 +193,7 @@ function pauseForm(d) {
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
     c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => clientLooks(r, x).name).join(", ")),
     c.also?.length || d.near?.through ? h("div", { className: "note warn" }, t("rt_shared")) : kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
+    !far && throughUs(d) && !r.sending && h("div", { className: "note warn" }, t("hv_d_paused_t")),
     r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
     openNote(r) && h("p", { className: "dim small" }, openNote(r)),
     h("p", { className: "dim small ends" })], async (f) => {

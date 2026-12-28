@@ -77,7 +77,7 @@ function sharingView() {
   if (s === "off" && held.length) return [held, h("p", {}, h("button", { className: "link", disabled: sharingBusy, onclick: () => shareVPNForm() }, t("hv_rv_too")))];
   if (s === "off") return h("div", { className: "hero" }, h("h2", {}, t("hv_hero")), h("p", { className: "dim" }, t("hv_hero_t")), shareChain(),
     h("div", { className: "row" }, primary(t("hv_start"), () => shareVPNForm(), sharingBusy)),
-    h("p", { className: "dim small" }, t("hv_start_d"), " ", h("button", { className: "link", disabled: sharingBusy, onclick: () => shareVPNForm(DIRECT) }, t("hv_start_d_do"))));
+    h("p", { className: "dim small" }, t("hv_start_d"), " ", h("button", { className: "link", disabled: sharingBusy, onclick: () => shareVPNForm(null, DIRECT) }, t("hv_start_d_do"))));
   const r = sendingRouter(), devices = x.devices.map(shareDevice), look = { works: "on", moved: "wait", open: "wait", away: "off" }[s] || "error";
   const again = (label) => h("button", { disabled: sharingBusy, onclick: () => setSharing(x.vpn).catch((e) => toast(e.message)) }, t(label));
   return [
@@ -118,8 +118,59 @@ function sharingView() {
   ];
 }
 
+// autoWay says whether the router can lead this one device through the computer.
+function autoWay(d) {
+  const r = d.router || routersIn(d.net)[0], mac = d.client?.mac, has = (v) => v && (v.all || v.devices.includes(mac));
+  const held = d.client?.paused || d.client?.blocked;
+  const state = !canShare() ? "os" : !r ? "add" : has(r.vpn) ? "held" : has(r.sending) && !held ? "sent" : !r.traits.send ? "no" : r.vpn ? "both"
+    : r.state === "away" || r.state === "error" ? "away" : !d.client ? "unlisted" : held ? "paused" : "can";
+  return { state, r };
+}
+const throughUs = (d) => (host.home?.devices || []).some((x) => x.ip === (d.client?.ip || d.host));
+// wayItem is in the menu of every device at home.
+function wayItem(d) {
+  const gate = (state.nearby || []).find((x) => x.gateway && isNet(d.net, x.net))?.ip;
+  if (far || !d.net.computer || d.client?.self || d.host === gate || (state.routers || []).some((r) => r.host === d.host)) return null;
+  return [t("hv_d_m"), t({ can: "hv_d_m_can", sent: "hv_d_m_on", held: "hv_d_m_on", add: "hv_d_m_add", os: "hv_d_m_os", no: "hv_d_m_no" }[autoWay(d).state] || "hv_d_m_wait"), () => deviceWays(d).catch((e) => toast(e.message))];
+}
+// deviceWays tells for one device which ways there are here, and why not.
+async function deviceWays(d) {
+  const { state: s, r } = autoWay(d), wifi = canShare() && host.os === "linux" ? await api("host/homewifi", {}).catch(() => null) : null;
+  const typed = !["sent", "held"].includes(s) && throughUs(d);
+  const named = r && (r.model && r.model !== r.name ? `${r.name}, ${r.model}` : r.name);
+  const words = s !== "no" ? t("hv_d_" + s, r?.name) : ["tpcgi", "tprpm"].includes(r.kind) ? t("hv_d_no", named) + " " + t("hv_d_one") : t(r.kind === "mikrotik" ? "hv_d_later" : "hv_d_unknown", named);
+  const close = (then) => () => { $("dialog").close(); then(); };
+  const part = (good, name, words, off, ...buttons) => h("div", { className: "note " + (good ? "good" : "warn") }, h("strong", {}, name), h("div", {}, words), good && h("div", { className: "dim small" }, off), buttons.some(Boolean) && h("div", { className: "row" }, buttons));
+  const button = (label, then) => h("button", { type: "button", onclick: then }, t(label));
+  const wifiWhy = !wifi ? t("hv_d_wifi_os") : sendingRouter() ? t("hv_d_wifi_sent") : wifi.state !== "ready" && !host.home.wifi && t("hv_wifi_" + wifi.state, wifi.card);
+  dialog(t("hv_d_t", d.name), [
+    canShare() && h("p", { className: "dim" }, t("hv_d_about")),
+    typed && h("div", { className: "note good" }, t("hv_d_typed")),
+    part(["can", "sent", "held"].includes(s), t("hv_d_auto"), words, t(s === "held" ? "hv_d_off_held" : "hv_d_off_router"),
+      s === "can" && button("hv_on", () => beginWay("router", d)), ["sent", "held", "both"].includes(s) && button("hv_d_show", close(() => go("devices", () => { deviceView = "home"; }))),
+      s === "add" && button("rt_add", () => routerForm(null, (state.nearby || []).find((x) => x.gateway && isNet(d.net, x.net))?.ip))),
+    canShare() && [h("h2", {}, t("hv_d_other")),
+      part(!wifiWhy, t("hv_w_wifi"), wifiWhy || t("hv_d_wifi"), t("hv_d_off_wifi"), !wifiWhy && (host.home.wifi && host.home.on ? button("hv_wifi_show", () => wifiCard().catch((e) => toast(e.message))) : button("hv_d_wifi_do", () => beginWay("wifi", d)))),
+      part(true, t("hv_w_type"), t("hv_d_type"), t("hv_d_off_type"), button("hv_d_type_do", () => beginWay("type", d))),
+      h("p", { className: "dim small" }, t("hv_d_pause"))],
+    h("p", { className: "small" }, routersThatWork()),
+  ], null);
+  $("dialog").classList.add("medium");
+}
+// beginWay takes the VPN that is shared already, or asks for one.
+function beginWay(way, d) {
+  const x = host.home, go = async (id) => {
+    if (way === "router") return sendForm(d.router, id, d.client.mac);
+    if (way === "wifi") return wifiForm(id, await api("host/homewifi", {}));
+    await shareIt(id);
+    if (host.home.on) await numbersForm();
+  };
+  if (x.on && !x.wifi && x.status === "works") go(x.vpn).catch((e) => toast(e.message));
+  else shareVPNForm(go);
+}
+
 // shareVPNForm is the first step: which VPN.
-function shareVPNForm(first) {
+function shareVPNForm(then, first) {
   const l = shareVPNs(), locked = host.lock?.on;
   const why = (x) => !x.on ? t("hv_is_off") : lockedOut(x) ? t("hv_is_locked") : !leadsOut(x) ? t("k_part_one") : "";
   const some = l.some((x) => !why(x));
@@ -137,6 +188,7 @@ function shareVPNForm(first) {
     h("p", { className: "dim small" }, t("hv_password")),
     host.os === "windows" && l.some((x) => x.kind === "WireGuard") && h("p", { className: "dim small" }, t("hv_wg"))], async () => {
     if (!chosen) throw new Error(t("hv_pick"));
+    if (then) return then(chosen);
     if (!sendingRouter()) return wayForm(chosen);
     await shareIt(chosen);
   });
@@ -224,9 +276,9 @@ function whoForm(r, now, direct) {
 }
 
 // sendForm is the third step for the way through the router: which devices.
-function sendForm(r, id) {
-  const now = r.sending, who = whoForm(r, now, id ? id === DIRECT : isDirect());
-  const f = dialog(ht(id ? id === DIRECT : isDirect(), "hv_whom"), [who.body, h("p", { className: "dim small" }, ht(id ? id === DIRECT : isDirect(), "hv_off_pc")), h("p", { className: "dim small" }, t("hv_again"))], async () => {
+function sendForm(r, id, more) {
+  const now = r.sending, direct = id ? id === DIRECT : isDirect(), who = whoForm(r, more ? { ...now, devices: [...now?.devices || [], more] } : now, direct);
+  const f = dialog(ht(direct, "hv_whom"), [who.body, h("p", { className: "dim small" }, ht(direct, "hv_off_pc")), h("p", { className: "dim small" }, t("hv_again"))], async () => {
     const devices = who.chosen();
     toast(t("rt_working"));
     if (id) await shareIt(id);

@@ -73,11 +73,12 @@ jobs:
       - run: go test -tags headless ./...
       - run: go test . # and the window
 
-  # The other computer of the ZeroTier network.
+  # The other computer of the ZeroTier network. It waits for linux and for
+  # windows-2025, which may stand in GitHub's queue long before they start.
   zerotier-peer:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 100
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -106,7 +107,7 @@ jobs:
           name: zerotier
           path: zt.txt
           retention-days: 1
-      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 45m
+      - run: chmod +x real.test && sudo -E ./real.test -test.run '^TestRealPeer$' -test.v -test.timeout 95m
 
   windows:
     needs: build

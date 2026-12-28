@@ -115,7 +115,6 @@ func TestTexts(t *testing.T) {
 	}
 }
 
-// The help has the same topics everywhere, built from the same parts.
 // TestScope: the pages share one scope, where the last of two functions with the
 // same name silently takes the place of the other.
 func TestScope(t *testing.T) {
@@ -135,6 +134,7 @@ func TestScope(t *testing.T) {
 	}
 }
 
+// The help has the same topics everywhere, built from the same parts.
 func TestHelp(t *testing.T) {
 	part := regexp.MustCompile(`(?m)^      \["([a-z][\w-]*)", "|\{ (list|names|small|tip|warn|code|flow|go|table):`)
 	var first []string
@@ -264,6 +264,10 @@ func TestSite(t *testing.T) {
 			}
 			pages[rel] = true
 			links(t, p)
+			// The repository and the folder on a Mac keep the old name.
+			if s := readText(t, p); strings.Contains(s, "BlackKostia/APP_NAME") || strings.Contains(s, "APP_NAME.app") {
+				t.Errorf("%s: APP_NAME stands where the old name Network_Mesh is right", p)
+			}
 			// Whoever is thanked in the program is thanked everywhere.
 			if s := readText(t, p); strings.Contains(s, "<footer") && !strings.Contains(s, "Oleksandr Syzko") && !strings.Contains(s, "Сизько Олександр Вікторович") {
 				t.Errorf("%s does not name who helped with the program", p)
