@@ -106,7 +106,7 @@ function devicesPage() {
     title("devices", t("fl_t"), "files", h("button", { onclick: () => linkFile() }, t("fl_link")), primary(t("fl_choose"), sendFile)), tabs(), filesView());
   if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
   if (deviceView === "home" && canShare()) return h("div", { className: "page", "data-scroll": "sharing" }, title("devices", t("hv_t"), "sharing"), tabs(), sharingView());
-  if (deviceView === "sites" && canWatch()) return h("div", { className: "page", "data-scroll": "sites" }, title("devices", t("sv_t"), "sites"), tabs(), sitesView());
+  if (deviceView === "sites" && canWatch()) return h("div", { className: "page", "data-scroll": "sites" }, title("devices", t("sv_t"), "watching"), tabs(), sitesView());
   loadPeers();
   const nets = networks();
   if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";

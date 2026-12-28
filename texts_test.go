@@ -141,6 +141,9 @@ func TestHelp(t *testing.T) {
 	for _, l := range lang.All {
 		var parts []string
 		for _, m := range part.FindAllStringSubmatch(partOf(t, "ui/help.js", l), -1) {
+			if m[1] != "" && slices.Contains(parts, m[1]) {
+				t.Errorf("%s: two topics are called %s", l, m[1])
+			}
 			parts = append(parts, m[1]+m[2])
 		}
 		if first == nil {

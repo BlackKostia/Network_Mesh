@@ -221,7 +221,7 @@ const MANUAL = {
         { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
         { go: "devices" },
       ]],
-      ["sites", "Побачити, які сайти відкривають пристрої", "Спостереження у вашій домашній мережі", [
+      ["watching", "Побачити, які сайти відкривають пристрої", "Спостереження у вашій домашній мережі", [
         "Програма може записувати назви сайтів, які відкривають вибрані пристрої вдома, наприклад телефон дитини. Режим вимкнено, доки ви не ввімкнете його самі.",
         ["Відкрийте **Пристрої**, вкладку **Спостереження**. Програма покаже, у яких мережах це можливо.", "Натисніть **Увімкнути…**, виберіть пристрої і скільки зберігати записи.", "Прочитайте, що написано у вікні, і підтвердьте це.", "Покажіть родині QR-код або посилання: на тій сторінці видно, що режим увімкнено."],
         { names: [
@@ -802,7 +802,7 @@ const MANUAL = {
         { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
         { go: "devices" },
       ]],
-      ["sites", "See which sites the devices open", "Site history in your home network", [
+      ["watching", "See which sites the devices open", "Site history in your home network", [
         "The program can write down the names of the sites that chosen devices at home open, such as a child's phone. This is off until you turn it on yourself.",
         ["Open **Devices**, the tab **Site history**. The program shows in which networks this is possible.", "Press **Turn on…**, choose the devices and how long to keep the list.", "Read what the window says, and confirm it.", "Show the family the QR code or the link: that page says that this is on."],
         { names: [
