@@ -29,9 +29,9 @@ func RunService() error { return errUnsupported }
 // Reapply is only for Linux.
 func Reapply() error { return nil }
 
-func install(_, _ string) error { return errUnsupported }
-func remove() error             { return nil }
-func open(time.Time) error      { return errUnsupported }
+func install(string) error { return errUnsupported }
+func remove() error        { return nil }
+func open(time.Time) error { return errUnsupported }
 
 var sendARP = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("SendARP")
 

@@ -185,7 +185,6 @@ const bytes = (n) => {
 // The menu goes from what there is, over how to use it, to the rest.
 const MENU = ["home", null, "networks", "devices", null, "access", "bridges", null, "stats", "check", "settings", "help"];
 const ICONS = {
-  wifi: "M4 10a12 12 0 0 1 16 0M7 13.5a7.5 7.5 0 0 1 10 0M10 17a3 3 0 0 1 4 0M12 20h.01",
   home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
   networks: "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10",
   devices: "M4 5h16v10H4zM9 19h6M12 15v4",

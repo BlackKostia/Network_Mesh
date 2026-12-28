@@ -45,21 +45,6 @@ func routers(mux *http.ServeMux, m *engine.Manager) {
 	}) (any, error) {
 		return nil, m.SetRouterGroup(r.Context(), in.ID, in.Group)
 	})
-	post(mux, "router/send", func(r *http.Request, in struct {
-		ID      string
-		All     bool
-		Devices []string
-	}) (any, error) {
-		return nil, m.SendDevices(r.Context(), in.ID, in.All, in.Devices)
-	})
-	post(mux, "router/keep", func(r *http.Request, in idInput) (any, error) { return nil, m.KeepSending(r.Context(), in.ID) })
-	post(mux, "router/back", func(r *http.Request, in idInput) (any, error) { return nil, m.EndSending(r.Context(), in.ID) })
-	post(mux, "router/vpn", func(r *http.Request, in engine.RouterVPNInput) (any, error) {
-		return nil, m.SetRouterVPN(r.Context(), in)
-	})
-	post(mux, "router/vpnkeep", func(r *http.Request, in idInput) (any, error) { return nil, m.KeepRouterVPN(r.Context(), in.ID) })
-	post(mux, "router/vpnend", func(r *http.Request, in idInput) (any, error) { return nil, m.EndRouterVPN(r.Context(), in.ID) })
-	post(mux, "router/vpnlook", func(r *http.Request, in idInput) (any, error) { return nil, m.LookRouterVPN(r.Context(), in.ID) })
 	post(mux, "router/device", func(r *http.Request, in engine.RouterDevice) (any, error) {
 		return nil, m.SetRouterDevice(r.Context(), in)
 	})

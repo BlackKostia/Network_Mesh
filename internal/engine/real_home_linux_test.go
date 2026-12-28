@@ -72,7 +72,7 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 			t.Fatal(err)
 		}
 	}
-	if err := home.Set(exe, id, ""); err == nil {
+	if err := home.Set(exe, id); err == nil {
 		t.Error("took a VPN that is off")
 	}
 	set(true)
@@ -84,10 +84,10 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 	if err != nil || n.Gateway != "192.168.77.10" || n.IP != "192.168.77.251" {
 		t.Errorf("%+v, %v", n, err)
 	}
-	if err := home.Set(exe, id, ""); err != nil {
+	if err := home.Set(exe, id); err != nil {
 		t.Fatal(err)
 	}
-	defer home.Set(exe, "", "")
+	defer home.Set(exe, "")
 	sh("sudo ip route add " + real + " && sudo ip route del default via 192.168.77.1 dev br-home metric 1 && sudo ip route add default via 192.168.77.1 dev br-home metric 9000")
 	state("shared", home.Works)
 	is("shared", "nm-home")
@@ -112,7 +112,7 @@ ip route add default via 192.168.77.1 dev br-home metric 1'`)
 	sh("sudo " + exe + " helper reapply")
 	set(true)
 	is("after an update", "nm-home")
-	if err := home.Set(exe, "", ""); err != nil {
+	if err := home.Set(exe, ""); err != nil {
 		t.Fatal(err)
 	}
 	is("turned off", "")

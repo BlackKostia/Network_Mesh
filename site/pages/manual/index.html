@@ -177,13 +177,13 @@
 
   <section id="home-vpn">
     <h2>A VPN for the television, console and phones</h2>
-    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them and only type in four numbers once. This works on Windows and Linux.</p>
+    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them and only type in four numbers once. The router stays as it is. This works on Windows and Linux.</p>
     <div class="part">
       <div>
         <ol>
           <li>Turn on the VPN on the page <b>“Networks”</b> and check that websites open.</li>
           <li>Open <b>“Devices”</b>, the tab <b>“VPN for home”</b>, and press <b>“Share a VPN”</b>.</li>
-          <li>Choose the VPN, then <b>“Type it into the device”</b>. The system may ask for the administrator's confirmation.</li>
+          <li>Choose the VPN and press <b>“Next”</b>. The system may ask for the administrator's confirmation.</li>
           <li>Open the network settings on the television or console. Below is where to find them.</li>
           <li>Type in the four numbers from the window of the program: IP address, subnet mask, gateway and DNS. Take your own, not those in the picture.</li>
           <li>Open something from the internet on the device. The window then says “Connected”.</li>
@@ -199,61 +199,6 @@
         </ul>
       </div>
       <img src="../img/manual/home-numbers.en.webp" width="1240" height="1256" loading="lazy" alt="Four numbers to type into the television: IP address, subnet mask, gateway and DNS">
-    </div>
-    <h3 id="home-router">Nothing to change on the devices: through the router</h3>
-    <p>If your router runs OpenWrt, you do not have to type any numbers. The router sends the chosen devices through your computer by itself.</p>
-    <div class="part">
-      <div>
-        <ol>
-          <li>Add the router to the program, unless you already have: <a href="#pause">“Turn off the children's internet”</a>.</li>
-          <li>Press <b>“Share a VPN”</b>, choose the VPN, and then <b>“Through the router and this computer”</b>.</li>
-          <li>Tick the devices, or choose <b>“Everybody at home”</b>, and press <b>“Turn on”</b>.</li>
-          <li>Open something from the internet on a device. If it works, press <b>“Keep”</b>. Without an answer within three minutes the router goes back to how it was.</li>
-        </ol>
-        <ul>
-          <li>The computer has to be on all the time. When it shuts down or goes to sleep, the program puts the router back as it was, and the devices go directly, without the VPN. After the start it sends them through the VPN again.</li>
-          <li>If the computer freezes or loses power, these devices have no internet until it works again.</li>
-          <li>Devices on Wi-Fi disconnect for a moment. A device on a cable changes over within a few minutes.</li>
-        </ul>
-      </div>
-      <img src="../img/manual/home-who.en.webp" width="1000" height="1048" loading="lazy" alt="The list of devices at home with the living room TV ticked">
-    </div>
-    <h3 id="home-in-router">Without the computer: a VPN in the router itself</h3>
-    <p>A router with OpenWrt can connect to the VPN by itself. Then the computer can be off, and you change nothing on the devices.</p>
-    <div class="part">
-      <div>
-        <ol>
-          <li>Get a WireGuard file from your account on the site of your VPN service. Its name ends in <b>.conf</b>.</li>
-          <li>Add the router to the program, unless you already have: <a href="#pause">“Turn off the children's internet”</a>.</li>
-          <li>Press <b>“Share a VPN”</b> and choose the way <b>“VPN in the router itself”</b>.</li>
-          <li>Choose the file, tick the devices and press <b>“Turn on”</b>. The first time this can take a minute.</li>
-          <li>Open something from the internet on a device. If it works, press <b>“Keep”</b>. Without an answer within three minutes the router goes back to how it was.</li>
-        </ol>
-        <ul>
-          <li>The router needs a file of its own. If the same file is in use on the computer too, the VPN breaks off in both places.</li>
-          <li>If the VPN drops, the chosen devices have no internet instead of going directly.</li>
-          <li>The keys of the VPN are kept only in the router.</li>
-        </ul>
-      </div>
-      <img src="../img/manual/home-file.en.webp" width="1240" height="1328" loading="lazy" alt="The window “VPN in the router itself”: a WireGuard file and the living room TV are chosen">
-    </div>
-    <h3 id="home-wifi">A Wi-Fi network from the computer (Linux)</h3>
-    <p>The computer makes one more Wi-Fi network. Whoever joins it goes through the VPN, and there are no numbers to type. The program checks by itself whether your Wi-Fi adapter can do it.</p>
-    <div class="part">
-      <div>
-        <ol>
-          <li>Connect the computer to the router with a cable: with one Wi-Fi adapter it can't both get the internet and pass it on.</li>
-          <li>Press <b>“Share a VPN”</b>, choose the VPN, and then <b>“A Wi-Fi network from the computer”</b>.</li>
-          <li>Keep the proposed name and password or type your own, and press <b>“Make the Wi-Fi”</b>.</li>
-          <li>Phone: point the camera at the QR code. Television or console: choose the new network in the list of Wi-Fi and type in the password.</li>
-        </ol>
-        <ul>
-          <li>The computer has to be on and awake while you use this Wi-Fi.</li>
-          <li>The phone and the television see each other when both are in the new Wi-Fi.</li>
-          <li>If this way does not suit, the reason is next to it: no adapter, Wi-Fi is off, or a cable is needed.</li>
-        </ul>
-      </div>
-      <img src="../img/manual/home-wifi.en.webp" width="1000" height="896" loading="lazy" alt="The window “New Wi-Fi”: the name of the network and the password">
     </div>
     <h3>Where it is on your device</h3>
     <p>The names depend on the model and the language, so they may differ a little.</p>

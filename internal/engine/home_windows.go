@@ -284,8 +284,3 @@ func (m *Manager) Home() home.State {
 	slices.SortFunc(out.Devices, func(a, b home.Device) int { return strings.Compare(a.IP, b.IP) })
 	return out
 }
-
-func (m *Manager) sharedHome() home.State { return m.Home() }
-
-// homeEnds: the program itself carries the devices on.
-func homeEnds() bool { return true }

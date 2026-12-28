@@ -66,8 +66,6 @@ type Traits struct {
 	Timer bool `json:"timer"` // the router ends a pause itself
 	Whole bool `json:"whole"` // a blocked device loses the home network too
 	User  bool `json:"user"`  // signing in needs a user name
-	Send  bool `json:"send"`  // it is a Gateway
-	VPN   bool `json:"vpn"`   // it is a Tunnel
 }
 
 type kind struct {
@@ -87,7 +85,7 @@ var kinds = map[string]kind{
 	"mikrotik": {Traits{Timer: true, User: true}, "admin", detectMikroTik, openMikroTik},
 	"asus":     {Traits{User: true}, "admin", detectASUS, openASUS},
 	"keenetic": {Traits{User: true}, "admin", detectKeenetic, openKeenetic},
-	"openwrt":  {Traits{Timer: true, User: true, Send: true, VPN: true}, "root", detectOpenWrt, openOpenWrt},
+	"openwrt":  {Traits{Timer: true, User: true}, "root", detectOpenWrt, openOpenWrt},
 	"netgear":  {Traits{Whole: true, User: true}, "admin", detectNetgear, openNetgear},
 	"fritzbox": {Traits{User: true}, "", detectFritz, openFritz},
 }

@@ -4,7 +4,6 @@ package main
 
 import (
 	"net/netip"
-	"network-mesh/internal/api"
 	"slices"
 	"strings"
 	"time"
@@ -86,6 +85,3 @@ func (w *window) freeHome(on bool) error {
 	var out struct{}
 	return w.call("POST", "home/free", map[string]bool{"enabled": on}, &out)
 }
-
-// wifiHost is only for Linux so far.
-func wifiHost(*window, *api.HomeHost) {}

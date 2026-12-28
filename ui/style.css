@@ -578,8 +578,6 @@ dialog .body { display: contents; }
 .toweb.cut i.vpn { border-top: 3px dashed var(--bad); }
 .hero .toweb { width: 100%; margin: 6px 0 0; }
 .shared th:last-child, .shared td:last-child { text-align: right; }
-.wifi { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
-.wifi img { background: #fff; border-radius: 10px; }
 .typein { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
 .typein code { font-size: 16px; font-weight: 600; }
 .vpnlist { display: grid; gap: 8px; }
@@ -587,13 +585,8 @@ dialog .body { display: contents; }
 .vpnpick:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .vpnpick > span { display: grid; gap: 2px; min-width: 0; }
 .vpnpick.no { color: var(--dim); }
-.way > span { flex: 1; }
-.way .toweb { background: var(--sunk); border: 0; padding: 9px 12px; margin: 4px 0; font-size: 12.5px; }
-.way .toweb .icon { width: 24px; height: 24px; }
-.way.no .toweb { opacity: .5; }
 @media (max-width: 760px) {
   .toweb { padding: 14px 10px; }
-  .wifi { grid-template-columns: minmax(0, 1fr); }
   .typein { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
   .typein .dim { grid-column: 1 / -1; }
 }
