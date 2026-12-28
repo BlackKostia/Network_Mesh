@@ -38,6 +38,7 @@ func TestBegin(t *testing.T) {
 	}{
 		{"stays", [][]svc.Status{{{State: svc.StartPending}, up}}, nil, 1},
 		{"falls right after it was up", [][]svc.Status{{up, ending, ended(windows.ERROR_OBJECT_ALREADY_EXISTS)}, {up}}, nil, 2},
+		{"does not start once", [][]svc.Status{{{State: svc.StartPending}, ended(windows.ERROR_BAD_LENGTH)}, {up}}, nil, 2},
 		{"falls for another reason", [][]svc.Status{{up, ended(windows.ERROR_ACCESS_DENIED)}, {up}}, windows.ERROR_ACCESS_DENIED, 1},
 	} {
 		f := &fakeService{starts: c.starts}

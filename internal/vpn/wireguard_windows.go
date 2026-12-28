@@ -191,10 +191,12 @@ type starter interface {
 }
 
 // begin starts a tunnel and waits until it is there. Right after a tunnel has
-// ended, its address may still be taken for a moment.
+// ended, its address may still be taken for a moment. Once in many starts a
+// tunnel also ended with "the command length is incorrect", and the next start
+// was fine.
 func begin(s starter) error {
 	err := beginOnce(s)
-	for try := 0; try < 5 && errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS); try++ {
+	for try := 0; try < 5 && (errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_BAD_LENGTH)); try++ {
 		time.Sleep(time.Second)
 		err = beginOnce(s)
 	}
