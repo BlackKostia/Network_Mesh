@@ -211,7 +211,11 @@ func TestPairWithWrongDevice(t *testing.T) {
 			return err
 		}
 		res.Body.Close()
-		if res.StatusCode != http.StatusForbidden {
+		switch res.StatusCode {
+		case http.StatusForbidden:
+		case http.StatusBadRequest: // also refused: the liar is not in the list of devices yet
+			return errors.New(res.Status)
+		default:
 			t.Errorf("the liar got in: %s", res.Status)
 		}
 		return nil
