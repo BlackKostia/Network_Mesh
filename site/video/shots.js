@@ -77,6 +77,11 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
     await page.clock.runFor(500);
     await page.click(".choices button:nth-child(4)");
     await shot("statistics");
+    await page.click(".foot button:first-of-type"); // what is saved
+    await page.click("#dialog .saved summary");
+    await page.waitForSelector("#dialog .saved tbody tr:nth-child(30)");
+    await shot("saved");
+    await page.keyboard.press("Escape");
     await page.click("#nav-check");
     await page.fill("#why-text", "photos:5000");
     await page.click(".why form button");

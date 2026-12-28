@@ -489,6 +489,24 @@ func (m *Manager) ClearStats() {
 	m.stats.save(time.Now(), statsKeep(m.Config()))
 }
 
+// SavedStats is the file with the history, as it is on the disk.
+type SavedStats struct {
+	Path   string          `json:"path"`
+	Size   int             `json:"size"`
+	Series json.RawMessage `json:"series"` // by the keys of readings, "" is the time that was measured
+}
+
+// SavedStats writes the history and reads it back, so that people see what is
+// kept about them and not what the program thinks it keeps.
+func (m *Manager) SavedStats() (SavedStats, error) {
+	m.stats.save(time.Now(), statsKeep(m.Config()))
+	b, err := os.ReadFile(m.stats.path)
+	if err != nil {
+		return SavedStats{}, err
+	}
+	return SavedStats{Path: m.stats.path, Size: len(b), Series: b}, nil
+}
+
 // speedOf is the current speed of a network, rounded so that the state does not
 // change all the time.
 func (s *stats) speedOf(id string) (in, out int64) {

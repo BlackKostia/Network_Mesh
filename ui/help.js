@@ -365,7 +365,7 @@ const MANUAL = {
           ["Мости й порти", "Скільки передано в кожен бік."],
           ["Wi-Fi, Ethernet, Docker", "Трафік цього комп'ютера через адаптер, а не всієї мережі: телефон чи телевізор поруч тут не видно. Усі VPN ідуть усередині Wi-Fi або Ethernet, тому ці числа не додаються."]], plain: true },
         "Напряму швидше. Через ретранслятор з'єднання йде тоді, коли два пристрої не можуть побачити один одного, наприклад через суворий брандмауер.",
-        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері, **Очистити** видаляє їх."] },
+        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері. **Переглянути** внизу сторінки показує все, що збережено, а **Очистити** видаляє це."] },
         { go: "stats" },
       ]],
       ["modes", "Режими: усе одним натисканням", "Наприклад, «Робота» і «Дім»", [
@@ -861,7 +861,7 @@ const MANUAL = {
           ["Bridges and ports", "How much went each way."],
           ["Wi-Fi, Ethernet, Docker", "Traffic of this computer through the adapter, not of the whole network: a phone or a TV nearby is not here. All VPNs travel inside Wi-Fi or Ethernet, so these numbers don't add up."]], plain: true },
         "Direct is faster. A connection goes through a relay when two devices can't see each other, for example because of a strict firewall.",
-        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer, and **Clear** deletes it."] },
+        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer. **View** at the bottom of the page shows everything that is saved, and **Clear** deletes it."] },
         { go: "stats" },
       ]],
       ["modes", "Modes: everything in one click", "For example, “Work” and “Home”", [
