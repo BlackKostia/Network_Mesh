@@ -23,10 +23,10 @@ quiet) pkill -f 'stream.py'; sleep 1; rm -f /tmp/wrt/poke; setsid python3 "$d/qu
 poke) c() { nft list table inet lab | sed -n 's/.*packets \([0-9]*\) .*comment "quiet".*/\1/p'; }
 	a=$(c); touch /tmp/wrt/poke; sleep 4; [ "$(c)" != "$a" ] && echo out || echo shut; pkill -f quiet.py;;
 close) pkill -f 'stream.py keep'; true;;
-ways) nft reset counters >/dev/null 2>&1; nft reset rules table inet lab >/dev/null 2>&1; a=$(nft list table inet lab); sleep 3; b=$(nft list table inet lab)
+ways) echo "LOOK $(date +%T.%N)" >> /tmp/wrt/wan.txt; nft reset counters >/dev/null 2>&1; nft reset rules table inet lab >/dev/null 2>&1; a=$(nft list table inet lab); sleep 3; b=$(nft list table inet lab)
 	for i in "wan0 tcp" "wan0 udp" "wan0 tcp6" "wg0 tcp" "wg0 udp" "wg0 tcp6"; do
 		x=$(echo "$a" | sed -n "s/.*packets \([0-9]*\) .*comment \"$i\".*/\1/p"); y=$(echo "$b" | sed -n "s/.*packets \([0-9]*\) .*comment \"$i\".*/\1/p")
 		[ "$x" = "$y" ] || printf '%s ' "$(echo $i | tr ' ' :)"
 	done | tee /tmp/wrt/last; echo "MARK $(date +%T) $(cat /tmp/wrt/last)" >> /tmp/wrt/wan.txt
-	if grep -q 'wan0:tcp .*wg0' /tmp/wrt/last; then ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@192.168.1.1 'grep 9000 /proc/net/nf_conntrack; nft list table inet network_mesh_vpn' >> /tmp/wrt/odd.log </dev/null 2>&1; fi;;
+	ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@192.168.1.1 'echo "== $(date +%T)"; grep -E "tcp .*dport=9000" /proc/net/nf_conntrack' >> /tmp/wrt/odd.log </dev/null 2>&1;;
 esac
