@@ -423,7 +423,7 @@ func (m *Manager) reconcileLinksLocked() {
 			continue
 		}
 		toIface, _ := config.SystemInterface(b.To) // a VPN can get another adapter
-		sig := fmt.Sprint(b.Kind, b.From, b.To, toIface, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen, to != nil)
+		sig := fmt.Sprint(b.Kind, b.From, b.To, toIface, b.Proto, b.ListenPort, b.TargetHost, b.TargetPort, b.More, b.Subnets, ips, m.cfg.Settings.ProxyPort, b.VirtualIP, b.Allow, m.adapterGen, to != nil)
 		virtual = virtual || fromSystem && b.Kind != config.BridgePort
 		ensure("b:"+b.ID, sig, conns, func(ctx context.Context, l *link) error {
 			l.cnt.gate = m.gateLocked(b.ID)
@@ -432,13 +432,18 @@ func (m *Manager) reconcileLinksLocked() {
 				return m.startVirtual(ctx, l, b, sys, target)
 			}
 			if fromSystem {
-				port := b.ListenPort
-				if netsetup.NeedsRedirect(port) {
-					port = redirect(b).To
+				for _, p := range b.Ports() {
+					port := p.Listen
+					if netsetup.NeedsRedirect(port) {
+						port = redirect(b, port).To
+					}
+					if err := sys.listen(ctx, l, b.Proto, port, func(ctx context.Context) (net.Conn, error) {
+						return target.dial(ctx, b.Proto, b.TargetHost, p.Target)
+					}); err != nil {
+						return err
+					}
 				}
-				return sys.listen(ctx, l, b.Proto, port, func(ctx context.Context) (net.Conn, error) {
-					return target.dial(ctx, b.Proto, b.TargetHost, b.TargetPort)
-				})
+				return nil
 			}
 			return startBridge(ctx, l, b, from, target, ips)
 		})
@@ -511,25 +516,27 @@ type dialer interface {
 func startBridge(ctx context.Context, l *link, b config.Bridge, from *conn, to dialer, ips []netip.Addr) error {
 	switch b.Kind {
 	case config.BridgePort:
-		dial := func(ctx context.Context) (net.Conn, error) {
-			return to.dial(ctx, b.Proto, b.TargetHost, b.TargetPort)
-		}
-		if b.Proto == "tcp" {
-			ln, err := from.srv.Listen("tcp", fmt.Sprintf(":%d", b.ListenPort))
-			if err != nil {
-				return err
+		for _, p := range b.Ports() {
+			dial := func(ctx context.Context) (net.Conn, error) {
+				return to.dial(ctx, b.Proto, b.TargetHost, p.Target)
 			}
-			l.own(ln)
-			go serveTCP(ctx, ln, dial, l.cnt)
-			return nil
-		}
-		for _, ip := range ips {
-			pc, err := from.srv.ListenPacket("udp", netip.AddrPortFrom(ip, b.ListenPort).String())
-			if err != nil {
-				return err
+			if b.Proto == "tcp" {
+				ln, err := from.srv.Listen("tcp", fmt.Sprintf(":%d", p.Listen))
+				if err != nil {
+					return err
+				}
+				l.own(ln)
+				go serveTCP(ctx, ln, dial, l.cnt)
+				continue
 			}
-			l.own(pc)
-			go serveUDP(ctx, pc, dial, l.cnt)
+			for _, ip := range ips {
+				pc, err := from.srv.ListenPacket("udp", netip.AddrPortFrom(ip, p.Listen).String())
+				if err != nil {
+					return err
+				}
+				l.own(pc)
+				go serveUDP(ctx, pc, dial, l.cnt)
+			}
 		}
 		return nil
 

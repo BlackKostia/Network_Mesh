@@ -149,7 +149,7 @@ async function deviceWays(d) {
     canShare() && h("p", { className: "dim" }, t("hv_d_about")),
     typed && h("div", { className: "note good" }, t("hv_d_typed")),
     part(["can", "sent", "held"].includes(s), t("hv_d_auto"), words, t(s === "held" ? "hv_d_off_held" : "hv_d_off_router"),
-      s === "can" && button("hv_on", () => beginWay("router", d)), ["sent", "held", "both"].includes(s) && button("hv_d_show", close(() => go("devices", () => { deviceView = "home"; }))),
+      s === "can" && button("hv_on", () => beginWay("router", d)), ["sent", "held", "both"].includes(s) && button("hv_d_show", close(() => openHouse("vpn"))),
       s === "add" && button("rt_add", () => routerForm(null, (state.nearby || []).find((x) => x.gateway && isNet(d.net, x.net))?.ip))),
     canShare() && [h("h2", {}, t("hv_d_other")),
       part(!wifiWhy, t("hv_w_wifi"), wifiWhy || t("hv_d_wifi"), t("hv_d_off_wifi"), !wifiWhy && (host.home.wifi && host.home.on ? button("hv_wifi_show", () => wifiCard().catch((e) => toast(e.message))) : button("hv_d_wifi_do", () => beginWay("wifi", d)))),

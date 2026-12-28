@@ -1,7 +1,7 @@
 "use strict";
 /* Programs with a network of their own */
 
-function programsSection() {
+function programsSection(more) {
   const full = !host.programs || host.programs.full;
   return way(t("g_title"), state.programs.some((p) => p.running || p.steered && p.state === "on") ? "on" : "off", [about("programs"), h("button", { disabled: !firstNet(), onclick: () => programForm() }, t("g_add"))], t("g_about"),
     !full && h("div", { className: "note" }, t(host.os === "windows" ? "g_windows" : "g_mac")),
@@ -18,7 +18,7 @@ function programsSection() {
         host.programs?.shortcuts.includes(p.id) && h("span", {}, t("g_in_menu")),
         p.steered && p.state === "on" && h("span", {}, t("g_always")),
         p.lastErr && h("span", { className: "cut", title: p.lastErr }, t("g_last", p.lastErr))),
-      programTrouble(p)))));
+      programTrouble(p)))), more);
 }
 
 // programTrouble says why a rule does not work and offers the way out.

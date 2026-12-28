@@ -405,8 +405,9 @@ function addNetwork() {
     toast(t("nb_have"));
   });
   dialog(t("add_network"), [h("p", { className: "dim" }, t("ad_ask")), h("div", { className: "topics add-net" },
+    v?.canImport && item("file", () => importFile(), "", "openvpn"),
     item("ts", () => networkForm()), item("hs", () => networkForm(null, true)),
-    v && [item("zt", zeroTier, "", "zerotier"), item("nb", netBird, "", "netbird"), v.canImport && [item("wg", withProgram("wireguard", wireguardForm), "", "wireguard"), item("file", () => importFile(), "file", "openvpn")]]),
+    v && [item("zt", zeroTier, "", "zerotier"), item("nb", netBird, "", "netbird"), v.canImport && [item("wg", withProgram("wireguard", wireguardForm), "", "wireguard")]]),
     !v ? h("p", { className: "dim small" }, t(far ? "ad_far" : "ad_window"))
       : !v.canImport && h("p", { className: "dim small" }, t(host.os === "darwin" ? "ad_mac" : "ad_no_nm")),
     host.os === "darwin" && ["wireguard", "openvpn"].some(lacks) && h("div", { className: "row wrap" }, ["wireguard", "openvpn"].filter(lacks).map((k) => h("button", { type: "button", onclick: () => openURL(PROGRAMS[k][1]()) }, t("np_get_one", PROGRAMS[k][0]))))], null);

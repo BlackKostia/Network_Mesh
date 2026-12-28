@@ -45,6 +45,12 @@ func routers(mux *http.ServeMux, m *engine.Manager) {
 	}) (any, error) {
 		return nil, m.SetRouterGroup(r.Context(), in.ID, in.Group)
 	})
+	post(mux, "router/rules", func(r *http.Request, in struct {
+		ID    string
+		Rules []engine.RouterRule
+	}) (any, error) {
+		return nil, m.SetRouterRules(r.Context(), in.ID, in.Rules)
+	})
 	post(mux, "router/send", func(r *http.Request, in struct {
 		ID      string
 		All     bool

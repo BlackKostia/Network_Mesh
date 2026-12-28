@@ -1,7 +1,7 @@
 "use strict";
 /* Spare ways to a device */
 
-let deviceView = "list";
+let deviceView = "list"; // of the page with all devices
 const reserveOf = (d) => state.reserves.find((r) => r.ways.some((w) => isNet(d.net, w.net) && [d.host, d.dns, d.name, ...d.ips].includes(w.host)));
 
 function spareView() {

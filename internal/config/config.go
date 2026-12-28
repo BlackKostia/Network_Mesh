@@ -104,16 +104,19 @@ type Profile struct {
 // Bridge carries connections that arrive from network From into network To.
 // Each side is a profile ID or a system network, see SystemPrefix.
 type Bridge struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Kind       string   `json:"kind"`
-	From       string   `json:"from"`
-	To         string   `json:"to"`
-	Proto      string   `json:"proto,omitempty"`
-	ListenPort uint16   `json:"listenPort,omitempty"`
-	TargetHost string   `json:"targetHost,omitempty"`
-	TargetPort uint16   `json:"targetPort,omitempty"`
-	Subnets    []string `json:"subnets,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	Proto      string `json:"proto,omitempty"`
+	ListenPort uint16 `json:"listenPort,omitempty"`
+	TargetHost string `json:"targetHost,omitempty"`
+	TargetPort uint16 `json:"targetPort,omitempty"`
+	// More are further ports of a BridgePort, such as "5001-5010, 27015". Each
+	// has the same number on both sides.
+	More    string   `json:"more,omitempty"`
+	Subnets []string `json:"subnets,omitempty"`
 	// VirtualIP is where this computer finds the device of a BridgeDevice that
 	// starts in a system network. The engine assigns it.
 	VirtualIP string `json:"virtualIP,omitempty"`
@@ -499,6 +502,8 @@ type Settings struct {
 	Language  string `json:"language"`
 	// Theme is "light", "dark", or empty for that of the system.
 	Theme string `json:"theme,omitempty"`
+	// Expert shows at once what is folded away for most users.
+	Expert bool `json:"expert,omitempty"`
 	// Notify shows desktop notifications about problems.
 	Notify bool `json:"notify"`
 	// NoFiles refuses files from other devices.
@@ -867,11 +872,21 @@ func (c *Config) Validate() error {
 			if !validHost(b.TargetHost) {
 				return bad("bad_target", b.TargetHost)
 			}
-			k := listen{b.From, b.Proto, b.ListenPort}
-			if used[k] {
-				return bad("port_taken", fmt.Sprint(b.ListenPort))
+			more, err := parsePorts(b.More)
+			if err != nil {
+				return err
 			}
-			used[k] = true
+			if b.ListenPort == b.TargetPort { // it may be a part of the range
+				delete(more, b.ListenPort)
+			}
+			b.More = formatPorts(more)
+			for _, p := range b.Ports() {
+				k := listen{b.From, b.Proto, p.Listen}
+				if used[k] {
+					return bad("port_taken", fmt.Sprint(p.Listen))
+				}
+				used[k] = true
+			}
 			b.Subnets = nil
 		case BridgeDevice:
 			if !validHost(b.TargetHost) {
@@ -882,7 +897,7 @@ func (c *Config) Validate() error {
 				return bad("device_bridge_taken")
 			}
 			devices[b.From] = true
-			b.Proto, b.ListenPort, b.TargetPort, b.Subnets = "tcp", 0, 0, nil
+			b.Proto, b.ListenPort, b.TargetPort, b.More, b.Subnets = "tcp", 0, 0, "", nil
 		case BridgeSubnet:
 			if len(b.Subnets) == 0 {
 				return bad("subnet_required")
@@ -908,7 +923,7 @@ func (c *Config) Validate() error {
 				}
 				routes = append(routes, route{b.From, fromSystem, p})
 			}
-			b.Proto, b.ListenPort, b.TargetPort, b.TargetHost = "tcp", 0, 0, ""
+			b.Proto, b.ListenPort, b.TargetPort, b.More, b.TargetHost = "tcp", 0, 0, "", ""
 		default:
 			return bad("bad_kind", b.Kind)
 		}

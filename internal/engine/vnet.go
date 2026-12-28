@@ -205,8 +205,10 @@ func Plan(dir string, c config.Config) netsetup.Plan {
 			continue
 		}
 		if b.Kind == config.BridgePort {
-			if netsetup.NeedsRedirect(b.ListenPort) {
-				p.Ports = append(p.Ports, redirect(b))
+			for _, x := range b.Ports() {
+				if netsetup.NeedsRedirect(x.Listen) {
+					p.Ports = append(p.Ports, redirect(b, x.Listen))
+				}
 			}
 			continue
 		}
@@ -238,9 +240,9 @@ func overlaps(p netip.Prefix, other string) bool {
 	return err == nil && o.Overlaps(p)
 }
 
-func redirect(b config.Bridge) netsetup.Port {
+func redirect(b config.Bridge, port uint16) netsetup.Port {
 	iface, _ := config.SystemInterface(b.From)
-	return netsetup.Port{Iface: iface, Proto: b.Proto, Port: b.ListenPort, To: lowPortBase + b.ListenPort}
+	return netsetup.Port{Iface: iface, Proto: b.Proto, Port: port, To: lowPortBase + port}
 }
 
 // permitted reports whether the administrator has already set up what bridge b

@@ -24,6 +24,17 @@ const solveConflict = (c) => {
 const takesAll = (x) => !!x.only || vpnInfo[x.id]?.default || (vpnInfo[x.id]?.wireguard?.peers || []).some((p) => p.allowedIPs?.includes("0.0.0.0/0")) ||
   state.conflicts.some((c) => c.kind === "default" && [c.a.side, c.b.side].some((s) => vpnOf(s)?.id === x.id)) || !!networks().find((n) => n.id === x.id)?.internet;
 
+// togetherRow opens the same window at any time, for the VPNs in use. The others
+// would lose the internet of the computer without anybody noticing.
+function togetherRow() {
+  const all = (host.vpn?.vpns || []).filter((x) => x.canOnly), used = all.filter((x) => x.on || x.only || state.programs.some((p) => vpnOf(p.net)?.id === x.id));
+  if (all.length < 2) return null;
+  return h("div", { className: "row" }, h("span", { className: "grow dim small" }, t(used.length > 1 ? "tg_row" : "tg_row_off")), h("button", { disabled: used.length < 2, onclick: async () => {
+    for (const x of used) if (x.edit && !x.ask && !vpnInfo[x.id]?.id) await loadVPN(x); // which of them take the whole internet
+    togetherForm(used);
+  } }, t("tg_title") + "…"));
+}
+
 // togetherForm asks in one window what only the user can know: what goes
 // through which VPN. next is a VPN to turn on afterwards.
 async function togetherForm(vpns, next) {
@@ -60,7 +71,7 @@ async function togetherForm(vpns, next) {
     return { c, lost, input };
   });
   const moved = vpns.filter((x) => x.moved);
-  const body = h("div", { className: "body" }, h("p", {}, t(next ? "tg_t_next" : "tg_t", vpnNames(vpns), next?.name)),
+  const body = h("div", { className: "body" }, h("p", {}, t(next ? "tg_t_next" : clashes().length ? "tg_t" : "tg_t_any", vpnNames(vpns), next?.name)),
     moved.length > 0 && h("div", { className: "note tip" }, moved.map((x) => h("p", { className: "small" }, t("tg_port", x.moved, x.name)))),
     part(t("tg_programs"), [t("tg_programs_t"), host.os !== "windows" && " " + t("tg_programs_run")], rows),
     whole.length > 0 && part(t("tg_rest"), t("tg_rest_t"), h("div", { className: "netcards", role: "radiogroup", "aria-label": t("tg_rest") },

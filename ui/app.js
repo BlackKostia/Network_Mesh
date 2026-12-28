@@ -183,7 +183,7 @@ const bytes = (n) => {
 };
 
 // The menu goes from what there is, over how to use it, to the rest.
-const MENU = ["home", null, "networks", "devices", null, "access", "bridges", null, "stats", "check", "settings", "help"];
+const MENU = ["home", null, "networks", "devices", "house", null, "access", "bridges", null, "stats", "check", "settings", "help"];
 const ICONS = {
   wifi: "M4 10a12 12 0 0 1 16 0M7 13.5a7.5 7.5 0 0 1 10 0M10 17a3 3 0 0 1 4 0M12 20h.01",
   home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
@@ -208,6 +208,7 @@ const ICONS = {
   k_console: "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.5 1.5h-7A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M16 11.5h.1",
   k_home: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z",
   k_device: "M5 5h14v14H5zM12 15.5v.1M10.2 10a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.2",
+  house: "M4 14h16v5H4zM8 16.5h.1M12 16.5h.1M12 14v-3M8.5 8.5a5 5 0 0 1 7 0M6 6a8.5 8.5 0 0 1 12 0",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1 .9-1 1.7M12 16.5v.1",
 };
 function icon(name) {
@@ -222,6 +223,7 @@ function icon(name) {
 }
 function go(p, then) {
   if (far && !FAR_PAGES.includes(p)) showComputer("");
+  if (p !== page) query = ""; // the search of the other list
   page = p;
   if (p === "help" && then === undefined) helpTopic = "";
   then?.();
@@ -263,7 +265,7 @@ function render() {
     $("main").replaceChildren(...[lost && h("div", { className: "note bad" }, t("lost")), trialNote(), miniPage()].filter(Boolean));
     return;
   }
-  const show = { home: homePage, networks: networksPage, devices: devicesPage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page];
+  const show = { home: homePage, networks: networksPage, devices: devicesPage, house: housePage, access: accessPage, bridges: bridgesPage, stats: statsPage, check: checkPage, settings: settingsPage, help: helpPage }[page];
   let body;
   try { body = show(); } catch (e) { // the other pages still work
     console.error(e);
@@ -323,7 +325,7 @@ function attention() {
     if (["permit", "approval", "noroute", "error"].includes(b.state)) add(b.state === "error", t("t_bridge", bridgeTitle(b), t("l_" + b.state).toLowerCase()), t("t_show"), () => go("bridges", () => { bridgeView = "list"; }));
   for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   if (!far && ["down", "part", "names", "error", "open"].includes(lockState())) add(lockState() !== "open", t("t_lock_" + lockState()), t("t_show"), () => go("access"));
-  if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
+  if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => openHouse("vpn"));
   if (watchOn() && ["permit", "page", "error"].includes(state.visits.state)) add(true, t("t_sites"), t("t_show"), openSites);
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
   const together = clashes();
@@ -358,16 +360,16 @@ function homePage() {
     notes,
     !far && firstSteps(),
     h("div", { className: "tiles" },
-      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "quiet small", onclick: addNetwork }, t("add"))),
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("networks")), h("button", { className: "small", onclick: addNetwork }, t("add"))),
         list.map((n) => h("div", { className: "line" }, dot(shown(n)),
           h("button", { className: "link cut", title: n.name, onclick: () => showNetwork(n.id) }, n.name), kindTag(n), ofSystem(n), h("span", { className: "grow" }),
           shown(n) !== "on" && n.state !== "off" && h("span", { className: "dim small" }, stateText(n)),
           netSwitch(n, "home-") || h("span", { className: "dim small" }, t("v_fixed"))))),
-      !far && h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "quiet small", onclick: () => go("access") }, t("t_show"))),
+      !far && h("div", { className: "stack" }, h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("access")), h("button", { className: "small", onclick: () => go("access") }, t("t_show"))),
         state.allApps.supported && h("div", { className: "line" }, dot(appsLook()), h("span", { className: "grow" }, t("a_all")), appsToggle("home-apps")),
         host.canProxy && h("div", { className: "line" }, dot(host.browser ? "on" : "off"), h("span", { className: "grow" }, t("a_browser")), browserToggle("home-browser")),
-        h("div", { className: "line" }, dot(state.forwards.some((f) => f.enabled) ? "on" : "off"), h("span", { className: "grow" }, t("ports")), h("span", { className: "dim small" }, t("h_of", state.forwards.filter((f) => f.enabled).length, state.forwards.length)))),
-      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("bridges")), h("button", { className: "quiet small", onclick: () => go("bridges") }, t("t_show"))),
+        h("div", { className: "line" }, dot(state.forwards.some((f) => f.enabled) ? "on" : "off"), h("span", { className: "grow" }, t("ports")), h("span", { className: "dim small" }, t("h_of", state.forwards.filter((f) => f.enabled).length, state.forwards.length)))), houseTile()),
+      h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", { className: "grow" }, t("bridges")), h("button", { className: "small", onclick: () => go("bridges") }, t("t_show"))),
         state.bridges.slice(0, 6).map((b) => h("div", { className: "line" }, dot(bridgeLook(b)), h("span", { className: "grow cut", title: bridgeTitle(b) }, bridgeTitle(b)), h("span", { className: "dim small" }, t("l_" + b.state)))),
         !state.bridges.length && h("p", { className: "dim small" }, t("h_no_bridges"))),
       modesTile(), !far && computersTile()));
@@ -815,7 +817,7 @@ function leftover() {
 }
 
 function bridgesPage() {
-  const add = () => primary(t("add_bridge"), () => bridgeForm());
+  const add = () => primary(t("add_bridge"), () => startBridge());
   const none = () => empty(t("no_bridges"), t("no_bridges_t"), h("div", { className: "row middle" }, add(), h("button", { onclick: () => go("help", () => { helpTopic = "bridges"; }) }, t("h_how"))));
   const invited = state.invites.filter((v) => !over(v)).length;
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(bridgeView === id), onclick: () => { bridgeView = id; render(); } }, t("bv_" + id), id === "invites" && invited > 0 && ` (${invited})`);
@@ -832,8 +834,8 @@ const permitRow = (label) => h("div", { className: "row" }, host.window
 
 function bridgeItem(b) {
   const from = sideOf(b.from), to = sideOf(b.to);
-  const left = b.kind === "port" ? `:${b.listenPort} ${b.proto.toUpperCase()}` : b.kind === "device" ? b.virtualIP || t("all_ports") : "";
-  const right = b.kind === "port" ? `${b.targetHost}:${b.targetPort}` : b.kind === "device" ? b.targetHost : b.subnets.join(", ");
+  const left = b.kind === "port" ? `:${b.listenPort}${b.more ? ", " + b.more : ""} ${b.proto.toUpperCase()}` : b.kind === "device" ? b.virtualIP || t("all_ports") : "";
+  const right = b.kind === "port" ? `${b.targetHost}:${allPorts(b)}` : b.kind === "device" ? b.targetHost : b.subnets.join(", ");
   const system = isSystem(b.from), virtual = system && b.kind !== "port";
   const self = from.self || from.hostname || from.ips[0] || "127.0.0.1";
   return h("div", { className: "item" + (b.enabled ? "" : " off") },
@@ -901,6 +903,7 @@ function bridgeForm(b) {
       v.kind !== "subnet" && h("div", { className: v.kind === "port" ? "two port" : "" },
         field(t("b_target"), h("span", {}, text("targetHost", v.targetHost, { required: true, placeholder: "nas" })), null),
         v.kind === "port" && field(t("b_port"), port("targetPort", v.targetPort))),
+      v.kind === "port" && field(t("b_more"), text("more", v.more, { placeholder: "5001-5010, 27015" }), t("b_more_h")),
       v.kind === "subnet" && field(t("b_subnets"), text("subnets", subnets, { required: true }),
         lan.length ? h("span", { className: "row small" }, lan.filter((n) => !n.includes(":")).map((n) => h("button", { type: "button", className: "quiet mono",
           onclick: () => { rest.querySelector("[name=subnets]").value = n; } }, n))) : t("b_subnets_h")),
@@ -914,18 +917,22 @@ function bridgeForm(b) {
     if (active) rest.querySelector(`[name=${active}]`)?.focus();
   };
   draw();
-  const limits = [["", t("b_forever")], ...[1, 2, 8, 24].map((n) => [String(n), t("b_hours", n)])];
-  if (v.expires) limits.push(["keep", t("b_until", when(v.expires))]);
   dialog(t(b?.id ? "b_title" : "b_title_new"), [
     field(t("b_kind"), select("kind", v.kind, ["port", "device", "subnet"].map((k) => [k, t("k_" + k)]), draw)), rest,
-    field(t("b_limit"), select("limit", v.expires ? "keep" : "", limits), t("b_limit_h")),
+    limitField(v.expires),
   ], (f) => saveBridge({
     allow: chosen(f),
-    expires: f.get("limit") === "keep" ? v.expires : f.get("limit") ? new Date(Date.now() + f.get("limit") * 3600e3).toISOString() : undefined,
+    expires: readLimit(f, v.expires),
     id: b?.id ?? "", name: f.get("name"), kind: f.get("kind"), from: f.get("from"), to: f.get("to"),
-    proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"),
+    proto: f.get("proto") || "tcp", listenPort: +f.get("listenPort"), targetHost: f.get("targetHost") || "", targetPort: +f.get("targetPort"), more: f.get("more") || "",
     subnets: words(f.get("subnets")), enabled: v.enabled || !!f.get("limit"),
-  }), b?.id && removeButton(bridgeTitle(b), "bridge/remove", b.id));
+  }), b?.id && [removeButton(bridgeTitle(b), "bridge/remove", b.id), h("button", { type: "button", onclick: () => copyBridge(b) }, t("b_copy"))]);
+}
+// copyBridge starts a new bridge that is like b.
+function copyBridge(b) {
+  const { id, virtualIP, ...like } = b;
+  const listenPort = b.more ? b.listenPort : freePort(b.from, b.proto, b.listenPort);
+  bridgeForm({ ...like, listenPort, name: b.name && t("b_copy_name", b.name) });
 }
 
 // chosen lists who may use a bridge. An empty list would mean everybody.
@@ -1082,7 +1089,7 @@ function whyHelp(w, s) {
     if (s.code === "off" && n?.p) add(t("st_turn_on"), () => again(act("profile/enable", { id: n.p.id, enabled: true })));
     else if (s.code === "login" && n?.p?.authURL) add(t("login"), () => openURL(n.p.authURL));
     else add(t("w_to_net"), () => showNetwork(w.net));
-  } else if (s?.key === "find") add(t("w_to_devices"), () => go("devices", () => { deviceView = "list"; inNetwork = n?.id || ""; }));
+  } else if (s?.key === "find") add(t("w_to_devices"), () => showDevices(n?.id || ""));
   else if (s?.key === "access" && !far) {
     if (s.code === "off" && state.allApps.supported) add(t("w_apps"), () => again(setApps(true)));
     else if (s.code === "short") add(t("w_copy_name"), () => copy(s.detail));
@@ -1140,7 +1147,7 @@ async function applyMode(m) {
 }
 
 function modesTile() {
-  return h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", {}, t("modes")), about("modes"), h("span", { className: "grow" }), h("button", { className: "quiet small", onclick: () => modeForm() }, t("add"))),
+  return h("section", { className: "tile" }, h("div", { className: "row" }, h("h2", {}, t("modes")), about("modes"), h("span", { className: "grow" }), h("button", { className: "small", onclick: () => modeForm() }, t("add"))),
     !state.modes.length && h("p", { className: "dim small" }, t("no_modes_t")),
     state.modes.map((m) => h("div", { className: "line" }, dot(modeActive(m) ? "on" : "off"), h("button", { className: "link cut", title: t("edit"), onclick: () => modeForm(m) }, m.name),
       h("span", { className: "grow" }), modeActive(m) ? h("span", { className: "dim small" }, t("m_active")) : h("button", { className: "small", onclick: () => applyMode(m) }, t("m_apply")))));
@@ -1223,11 +1230,24 @@ const browserToggle = (id) => {
 };
 
 function accessPage() {
+  const trouble = state.proxyErr || state.forwards.some((f) => f.enabled && f.state === "error");
   return h("div", { className: "page", "data-scroll": "access" },
     title("access", t("a_t"), "access"),
     leftover(),
-    h("div", { className: "ways" }, !far && host.lock && lockSection(), state.allApps.supported && appsSection(), programsSection(), sitesSection(), portsSection()));
+    h("div", { className: "ways" }, programsSection(!far && togetherRow()), !far && host.lock && lockSection(), state.allApps.supported && appsSection(),
+      fold("access", t("a_pro"), state.sites.length + state.forwards.length, trouble, sitesSection(), portsSection())));
 }
+
+// expert is the switch in the settings that has everything open at once.
+const expert = () => !!(own || state)?.settings.expert;
+const folds = {};
+const setExpert = (on) => {
+  for (const k in folds) delete folds[k];
+  act("settings", { ...state.settings, expert: on }, t("s_saved"));
+};
+// fold holds what only experienced users need. n says how much there is.
+const fold = (id, name, n, wanted, ...kids) => h("details", { className: "fold", id: "fold-" + id, open: folds[id] ?? !!(expert() || wanted), ontoggle: (e) => { if (e.target.isConnected) folds[id] = e.target.open; } },
+  h("summary", {}, h("strong", {}, t("pro")), ": ", name, n > 0 && ` (${n})`), h("div", {}, kids));
 
 const way = (name, look, sw, text, ...rest) => h("section", { className: "way" },
   h("div", { className: "row" }, dot(look), h("h2", { className: "grow" }, name), sw), h("p", { className: "dim" }, text), rest);
@@ -1250,14 +1270,14 @@ function appsSection() {
       a.names === "blocked" && h("div", { className: "note bad" }, t(a.why ? "a_names_" + a.why : "a_names_blocked"),
         a.guards?.length > 0 && [h("p", {}, t("a_names_guard", a.guards.join(", "))), h("div", { className: "copy" }, h("code", { className: "mono" }, state.exe), h("button", { onclick: () => copy(state.exe) }, t("copy")))],
         !a.why && host.window && h("div", { className: "row" }, h("button", { disabled: asking, onclick: () => permit(true) }, t("a_repair")))),
-      a.names === "ok" && d && h("div", { className: "how" }, h("h3", {}, t("a_how")),
+      a.names === "ok" && d && h("details", { open: expert() }, h("summary", {}, t("a_how")), h("div", { className: "how" },
         h("table", { className: "names" }, h("tbody", {},
           d.dns && row(d.dns, t("a_full")),
           a.noShort ? row(d.name + ".tsm", t("a_short_tsm")) : row(d.name, t("a_short")),
           row(`${d.name}.${p.alias}.tsm`, t("a_alias", p.name)),
           net && !a.byFile && row(`${sample}.${net[0].alias}.tsm`, t("a_routed", net[1].name)),
           d.addr && row(d.addr, t("a_addr")))),
-        h("p", { className: "small dim" }, t("a_example"), " ", h("code", { className: "mono" }, `ssh user@${d.dns || d.name}`))),
+        h("p", { className: "small dim" }, t("a_example"), " ", h("code", { className: "mono" }, `ssh user@${d.dns || d.name}`)))),
       a.other.length > 0 && h("div", { className: "note" }, t("a_other", a.other.map((id) => netOf(id)?.name).filter(Boolean).join(", "))),
       net && state.net.supported && h("details", {}, h("summary", {}, t("a_nets", new Set(routed.map(([n, , r]) => n.id + r)).size)), h("div", {}, h("p", { className: "small dim" }, t("a_nets_t")),
         h("div", { className: "nets" }, routed.map(([n, x, r]) => h("div", { className: "line" }, h("span", { className: "mono" }, r), h("span", { className: "dim small grow cut" }, `${x.name}, ${n.name}`),
@@ -1478,7 +1498,14 @@ function settingsPage() {
   return h("div", { className: "page", "data-scroll": "settings" },
     title("settings", "", "auto"),
     h("div", { className: "settings" },
-      h("section", {}, h("h2", {}, t("s_app")),
+      h("section", {}, h("h2", {}, t("s_look")),
+        h("div", { className: "field", role: "group", "aria-label": t("s_theme") }, h("span", {}, t("s_theme")),
+          h("div", { className: "row theme" }, ["", "light", "dark"].map((v) =>
+            h("button", { id: "set-theme-" + v, className: "choice", "aria-pressed": String((s.theme || "") === v), onclick: () => set({ theme: v }) }, t("s_theme_" + v))))),
+        h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
+          h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
+            Object.entries(LANGUAGES).map(([v, l]) => h("option", { value: v, selected: v === s.language }, l))))),
+      h("section", {}, h("h2", {}, t("s_start")),
         host.window && [
           host.os !== "darwin" && opt("keepRunning", t("s_keep"), t(host.tray ? "s_keep_h" : "s_keep_no")),
           h("label", { className: "check" }, toggle("set-ask", !s.quietQuit, (on) => set({ quietQuit: !on }), t("s_ask")),
@@ -1488,23 +1515,20 @@ function settingsPage() {
           host.canServe && hostOpt("service", t("s_service"), t("s_service_h")),
           host.asks != null && hostOpt("asks", t("s_asks"), t("s_asks_h")),
         ],
-        h("div", { className: "field", role: "group", "aria-label": t("s_theme") }, h("span", {}, t("s_theme")),
-          h("div", { className: "row theme" }, ["", "light", "dark"].map((v) =>
-            h("button", { id: "set-theme-" + v, className: "choice", "aria-pressed": String((s.theme || "") === v), onclick: () => set({ theme: v }) }, t("s_theme_" + v))))),
-        h("label", { className: "field", style: "width:200px" }, h("span", {}, t("s_lang")),
-          h("select", { id: "set-lang", onchange: (e) => set({ language: e.target.value }) },
-            Object.entries(LANGUAGES).map(([v, l]) => h("option", { value: v, selected: v === s.language }, l)))),
-        h("div", { className: "field" }, h("span", {}, t("a_title")),
-          h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
-          h("span", { className: "dim small" }, t("a_h"))),
         h("div", { className: "row" }, h("button", {
           onclick: () => state.settings.quietQuit ? quitNow() : askQuit(),
-        }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
-        h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+        }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h")))),
       secretsSettings(),
       desktopSettings(),
       computersSettings(),
-      h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
+      h("section", {}, h("h2", {}, t("a_title")),
+        h("div", { className: "row" }, h("button", { onclick: saveBackup }, t("a_save")), h("button", { onclick: loadBackup }, t("a_load"))),
+        h("p", { className: "dim small" }, t("a_h")), h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h"))),
+      h("section", {}, h("h2", {}, t("pro")),
+        h("label", { className: "check" }, toggle("set-expert", !!s.expert, setExpert, t("s_expert")),
+          h("span", {}, t("s_expert"), h("div", { className: "dim small" }, t("s_expert_h")))),
+        h("h3", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
         state.proxyErr && h("div", { className: "note bad", style: "margin:0" }, state.proxyErr),
         opt("proxyEnabled", t("s_proxy_on")),
         opt("allowDirect", t("s_direct"), t("s_direct_h")),
@@ -1513,8 +1537,7 @@ function settingsPage() {
         s.proxyEnabled && [
           code(t("s_pac"), `http://${addr}/proxy.pac`, t("s_pac_h")),
           code(t("s_ssh"), `ssh -o ProxyCommand="${/\s/.test(state.exe) ? "network-mesh" : state.exe} nc %h %p" user@nas`),
-        ]),
-      aboutProgram(host.window && opt("updates", t("u_auto"), t("u_auto_h")))));
+        ])));
 }
 
 // Here, not in their own files: a window can change its size while the scripts still load.

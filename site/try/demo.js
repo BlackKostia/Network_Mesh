@@ -130,9 +130,9 @@
     allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
   };
   const vpns = [
-    { id: "nm:office", auto: "yes", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, devs: ["wg0"] },
-    { id: "nm:client", auto: "no", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, devs: [] },
-    { id: "nm:trip", auto: "no", kind: "WireGuard", name: L("VPN for trips", "VPN для подорожей"), on: false, edit: true, devs: [] },
+    { id: "nm:office", auto: "yes", kind: "WireGuard", name: L("Office", "Офіс"), on: true, edit: true, canOnly: true, devs: ["wg0"] },
+    { id: "nm:client", auto: "no", kind: "OpenVPN", name: L("Client site", "Мережа клієнта"), on: false, edit: true, canOnly: true, devs: [] },
+    { id: "nm:trip", auto: "no", kind: "WireGuard", name: L("VPN for trips", "VPN для подорожей"), on: false, edit: true, canOnly: true, devs: [] },
     { id: "zt:", auto: "yes", kind: "ZeroTier", name: "ZeroTier", on: true, edit: true, devs: ["ztexample1"] },
     { id: "ts:", auto: "yes", kind: "Tailscale", name: "family.example.com", on: true, system: true, devs: ["tailscale0"] }, // Tailscale's own program
     { id: "nb:", auto: "yes", kind: "NetBird", name: "NetBird", on: true, system: true, devs: ["wt0"] },
@@ -310,6 +310,12 @@
     "router/look": async () => { await later(400); },
     "router/pause": async ({ macs, until }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: true, blocked: true, until, new: false }); },
     "router/resume": async ({ macs }) => { await later(500); for (const c of homeRouter.clients) if (macs.includes(c.mac)) Object.assign(c, { paused: false, blocked: false, until: undefined }); },
+    "router/rules": ({ rules }) => {
+      const of = (x) => homeRouter.clients.find((c) => c.mac === x.device || c.ip === x.device);
+      for (const x of homeRouter.rules || []) if (of(x)?.rule) Object.assign(of(x), { paused: false, blocked: false, rule: false });
+      homeRouter.rules = rules.map((x) => ({ ...x, state: !x.on ? "off" : of(x) ? "on" : "wait" }));
+      for (const x of rules) if (x.on && of(x)) Object.assign(of(x), { paused: true, blocked: true, rule: true, until: undefined });
+    },
     "router/group": ({ group }) => { homeRouter.group = group; for (const c of homeRouter.clients) c.group = group.devices.includes(c.mac); },
     "router/device": ({ mac, name, group }) => { Object.assign(homeRouter.clients.find((c) => c.mac === mac), { name, given: name, group, new: false }); kids(homeRouter); },
     "router/send": async ({ all, devices }) => {

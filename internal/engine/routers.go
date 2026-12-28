@@ -51,6 +51,7 @@ type savedRouter struct {
 	Pauses map[string]time.Time `json:"pauses"`
 	// Skips are devices that have internet in spite of the timetable.
 	Skips map[string]time.Time `json:"skips"`
+	Rules []RouterRule         `json:"rules,omitempty"`
 	// Applied is what this program has blocked in the router.
 	Applied map[string]applied `json:"applied"`
 	Sending *sending           `json:"sending,omitempty"`
@@ -236,6 +237,11 @@ func (s *savedRouter) want(clients []router.Client, own map[string]bool, now tim
 		}
 		if end, ok := out[mac]; !ok || until.IsZero() || until.After(end) {
 			out[mac] = until
+		}
+	}
+	for _, x := range s.Rules {
+		for _, mac := range x.macs(clients) {
+			out[mac] = time.Time{}
 		}
 	}
 	for mac := range out {
@@ -434,9 +440,9 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 		r.mu.Unlock()
 		return err
 	}
-	old := s.Group.On
+	old, rules := s.Group.On, s.Rules
 	pauses := maps.Clone(s.Pauses)
-	s.Group.On = false
+	s.Group.On, s.Rules = false, nil
 	clear(s.Pauses)
 	left := len(s.Applied)
 	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
@@ -451,7 +457,7 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 		}
 		if err != nil && !force {
 			r.mu.Lock()
-			s.Group.On, s.Pauses = old, pauses
+			s.Group.On, s.Pauses, s.Rules = old, pauses, rules
 			r.mu.Unlock()
 			return &config.Error{Code: "rt_left", Detail: err.Error()}
 		}
@@ -466,7 +472,7 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	if left > 0 {
 		if err := m.tend(ctx, id, true, false); err != nil && !force {
 			r.mu.Lock()
-			s.Group.On, s.Pauses = old, pauses
+			s.Group.On, s.Pauses, s.Rules = old, pauses, rules
 			m.saveRoutersLocked()
 			r.mu.Unlock()
 			return &config.Error{Code: "rt_left", Detail: err.Error()}
@@ -609,6 +615,11 @@ func (m *Manager) ResumeDevices(ctx context.Context, id string, macs []string) e
 		delete(s.Pauses, mac)
 		if in {
 			s.Skips[mac] = end
+		}
+		for i, x := range s.Rules {
+			if slices.Contains(x.macs(l.clients), mac) {
+				s.Rules[i].On = false
+			}
 		}
 		if _, ours := s.Applied[mac]; !ours && slices.ContainsFunc(l.clients, func(c router.Client) bool { return c.MAC == mac && c.Blocked }) {
 			s.Applied[mac] = applied{}
@@ -790,10 +801,10 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 	traits, _ := router.TraitsOf(s.Login.Kind)
 	want := s.want(l.clients, own, now)
 	_, in := s.Group.window(now)
-	look = look || in && s.Group.New && now.Sub(l.seen) >= newDevicesEvery
+	look = look || in && s.Group.New && now.Sub(l.seen) >= newDevicesEvery || s.seeks() && now.Sub(l.seen) >= rulesLookedAt
 	todo := func() (block, unblock []string) {
 		for mac, until := range want {
-			if a, ok := s.Applied[mac]; !ok || traits.Timer && a.Until.Sub(until).Abs() > time.Second {
+			if a, ok := s.Applied[mac]; !ok && (by || !s.absent(mac, l.clients, now)) || ok && traits.Timer && a.Until.Sub(until).Abs() > time.Second {
 				block = append(block, mac)
 			}
 		}
@@ -870,6 +881,12 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 		return router.Client{MAC: mac}
 	}
 	r.mu.Lock()
+	l.clients = clients
+	if s.hold(clients) {
+		if e := m.saveRoutersLocked(); e != nil {
+			log.Printf("router: %v", e)
+		}
+	}
 	want = s.want(clients, own, r.now()) // new devices may have come since
 	block, unblock = todo()
 	for mac := range want { // somebody may have unblocked one in the router
@@ -895,6 +912,12 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 		r.mu.Unlock()
 		undo, e := c.Block(ctx, device(mac), want[mac])
 		if e != nil {
+			r.mu.Lock()
+			later := errors.Is(e, router.ErrUnknown) && s.absent(mac, clients, r.now())
+			r.mu.Unlock()
+			if later {
+				continue
+			}
 			if failed = cmp.Or(failed, e); !errors.Is(e, router.ErrUnknown) {
 				break
 			}
@@ -937,6 +960,7 @@ type RouterState struct {
 	Detail   string         `json:"detail,omitempty"`
 	Seen     *time.Time     `json:"seen"` // when the devices were read
 	Group    RouterGroup    `json:"group"`
+	Rules    []RouterRule   `json:"rules"`
 	Clients  []RouterClient `json:"clients"`
 	InWindow bool           `json:"inWindow"` // the timetable holds now
 	// Internet is whether the router itself has it: yes, no or unknown (empty).
@@ -965,6 +989,8 @@ type RouterClient struct {
 	Paused  bool       `json:"paused,omitempty"`
 	Until   *time.Time `json:"until,omitempty"` // no time: until the user ends it
 	Blocked bool       `json:"blocked,omitempty"`
+	// Rule means that a rule of the user holds for it.
+	Rule bool `json:"rule,omitempty"`
 }
 
 // hasIPv6 reports whether the computer can use IPv6 on the internet through an
@@ -1003,7 +1029,7 @@ func (r *routers) states() []RouterState {
 	for _, s := range r.saved {
 		_, l, _ := r.getLocked(s.ID)
 		x := RouterState{ID: s.ID, Name: s.Name, Net: s.Net, Host: s.Login.Host, Kind: s.Login.Kind, User: s.Login.User, Model: s.Model,
-			State: cmp.Or(l.state, "wait"), Err: l.err, Detail: l.detail, Clients: []RouterClient{}, Group: s.Group}
+			State: cmp.Or(l.state, "wait"), Err: l.err, Detail: l.detail, Clients: []RouterClient{}, Group: s.Group, Rules: s.rules(l.clients)}
 		x.Traits, _ = router.TraitsOf(s.Login.Kind)
 		x.Sending, x.VPN = s.sending(r.now()), s.vpn(l, r.now())
 		x.Group.Days, x.Group.Devices = slices.Clone(s.Group.Days), slices.Clone(s.Group.Devices)
@@ -1054,6 +1080,7 @@ func (r *routers) states() []RouterState {
 				if !until.IsZero() {
 					d.Until = &until
 				}
+				d.Rule = slices.ContainsFunc(s.Rules, func(x RouterRule) bool { return slices.Contains(x.macs(l.clients), c.MAC) })
 			}
 			d.New = d.New && !d.Self
 			x.Clients = append(x.Clients, d)

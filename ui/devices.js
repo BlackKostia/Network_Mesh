@@ -99,41 +99,52 @@ function deviceStatus(d) {
 }
 
 const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
-function devicesPage() {
-  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
-  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), canShare() && tab("home"), canWatch() && tab("sites"), more.length > 0 && h("div", { className: "filters" }, more));
-  if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
-    title("devices", t("fl_t"), "files", h("button", { onclick: () => linkFile() }, t("fl_link")), primary(t("fl_choose"), sendFile)), tabs(), filesView());
-  if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
-  if (deviceView === "home" && canShare()) return h("div", { className: "page", "data-scroll": "sharing" }, title("devices", t("hv_t"), "sharing"), tabs(), sharingView());
-  if (deviceView === "sites" && canWatch()) return h("div", { className: "page", "data-scroll": "sites" }, title("devices", t("sv_t"), "sites"), tabs(), sitesView());
+// findDevices are those of the list that the search finds, in its order.
+function findDevices(test) {
   loadPeers();
-  const nets = networks();
-  if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
-  const q = query.trim().toLowerCase(), all = allDevices();
-  const found = all.filter((d) => !inNetwork || d.net.id === inNetwork)
+  const q = query.trim().toLowerCase();
+  const found = allDevices().filter(test)
     .filter((d) => !q || [d.name, d.host, d.address, d.os, d.user || "", d.net.name, d.net.kind, kindOf(d)[0] === "device" ? "" : t("dk_" + kindOf(d)[0]), d.near?.maker || "", d.near?.model || "", ...d.ips, ...d.routes].some((s) => s.toLowerCase().includes(q)) || macOf(d)[0].includes(q.replaceAll("-", ":")))
     .sort((a, b) => b.online - a.online || !!a.net.computer - !!b.net.computer || a.name.localeCompare(b.name, undefined, { numeric: true }));
   seek(found.slice(0, 24));
+  return found;
+}
+const searchField = () => h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } });
+const lookButton = () => h("button", { disabled: looking, title: t("dv_look_h"), onclick: lookNearby }, t(looking ? "dv_looking" : "dv_look"));
+const seekLine = () => h("p", { className: "dim small", style: "padding:14px 0" }, t("sk_ask"), " ", h("button", { className: "link", onclick: seekForm }, t("sk_open")));
+const internetTable = (found) => h("table", { className: "devices internet" },
+  h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("rt_internet")), h("th", {}))),
+  h("tbody", {}, found.map(internetRow)));
+const deviceTable = (found) => h("table", { className: "devices" },
+  h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("p_net")), h("th", {}, t("connection")), h("th", {}))),
+  h("tbody", {}, found.map(deviceRow)));
+// macLine shows the hardware address in the list to experienced users.
+const macLine = (d) => expert() && macOf(d)[0] && h("div", { className: "dim small mono" }, macOf(d)[0]);
+
+function devicesPage() {
+  const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
+  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
+  if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
+    title("devices", t("fl_t"), "files", h("button", { onclick: () => linkFile() }, t("fl_link")), primary(t("fl_choose"), sendFile)), tabs(), filesView());
+  if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
+  const nets = networks();
+  if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
+  const q = query.trim(), found = findDevices((d) => !inNetwork || d.net.id === inNetwork);
   const one = inNetwork ? netFor(inNetwork) : nets.length === 1 && nets[0], homes = far ? [] : one ? routersIn(one) : state.routers || [];
   lookRouters(homes);
   const internet = one && homes.length > 0; // the list is about the internet then
   const near = !far && nets.some((n) => n.computer && (!inNetwork || n.id === inNetwork));
   return h("div", { className: "page", "data-scroll": "devices" },
-    title("devices", t(state.allApps.state === "on" ? "dv_t_apps" : "dv_t"), "devices", near && h("button", { disabled: looking, title: t("dv_look_h"), onclick: lookNearby }, t(looking ? "dv_looking" : "dv_look")), nets.length > 0 && primary(t("dv_add"), () => deviceForm(null, { net: inNetwork && netFor(inNetwork).side || undefined }))),
+    title("devices", t(state.allApps.state === "on" ? "dv_t_apps" : "dv_t"), "devices", near && lookButton(), nets.length > 0 && primary(t("dv_add"), () => deviceForm(null, { net: inNetwork && netFor(inNetwork).side || undefined }))),
     tabs(
       nets.length > 1 && h("select", { id: "in-network", "aria-label": t("p_net"), onchange: (e) => { inNetwork = e.target.value; e.target.blur(); render(); } },
         [["", t("dv_all")], ...nets.map((n) => [n.id, n.name])].map(([id, name]) => h("option", { value: id, selected: id === inNetwork }, name))),
-      h("input", { type: "text", id: "search", className: "search", placeholder: t("search"), "aria-label": t("search"), value: query, oninput: (e) => { query = e.target.value; render(); } })),
-    homes.map((r) => routerCard(r, !internet)), !homes.length && (!one || one.computer) && routerOffer(one),
-    found.length ? internet ? h("table", { className: "devices internet" },
-      h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("rt_internet")), h("th", {}))),
-      h("tbody", {}, found.map(internetRow))) : h("table", { className: "devices" },
-      h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("p_net")), h("th", {}, t("connection")), h("th", {}))),
-      h("tbody", {}, found.map(deviceRow)))
-      : q || all.length && !inNetwork ? h("p", { className: "dim", style: "padding:26px 0" }, t("nothing"))
+      searchField()),
+    homes.map((r) => routerCard(r, true)), !homes.length && (!one || one.computer) && routerOffer(one),
+    found.length ? internet ? internetTable(found) : deviceTable(found)
+      : q || !inNetwork && allDevices().length ? h("p", { className: "dim", style: "padding:26px 0" }, t("nothing"))
         : empty(t("dv_none"), t("dv_none_t"), nets.every((n) => n.computer) && primary(t("add_network"), addNetwork)),
-    near && !q && h("p", { className: "dim small", style: "padding:14px 0" }, t("sk_ask"), " ", h("button", { className: "link", onclick: seekForm }, t("sk_open"))));
+    near && !q && seekLine());
 }
 
 let looking = false;
@@ -175,7 +186,7 @@ function deviceRow(d) {
   return h("tr", { className: d.online || d.peer?.idle ? "" : "offline" },
     h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
       h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
-    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), ip && ip !== d.address && h("div", { className: "dim small mono" }, ip)),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), ip && ip !== d.address && h("div", { className: "dim small mono" }, ip), macLine(d)),
     h("td", {}, h("span", { className: "row called" }, h("button", { className: "link cut", title: d.net.name, onclick: () => showNetwork(d.net.id) }, d.net.name), kindTag(d.net))),
     h("td", {}, d.client?.paused || d.client?.blocked ? internetOf(d) : status(st, words)),
     h("td", {},
@@ -194,29 +205,41 @@ function deviceForm(d, preset) {
   ], (f) => api("device/save", { id: d?.id ?? "", net: f.get("net"), host: f.get("host"), name: f.get("name") }), d && removeButton(d.name, "device/remove", d.id));
 }
 
-// deviceMenu holds all ways to use a device, with an explanation each. They are
-// the same in every network.
+// deviceMenu holds all ways to use a device, in groups. They are the same in
+// every network.
 function deviceMenu(d) {
-  const r = reserveOf(d), side = d.net.side, on = d.net.state === "on";
-  const items = [
-    ...routerItems(d),
-    wayItem(d),
-    on && [t("ping"), t("ping_menu"), () => { $("dialog").close(); pingDevice(d); }],
-    host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
-    !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
-    [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
-    state.watches && [t("wt_menu"), t("wt_menu_t"), () => watchForm(null, { net: side, host: d.host, name: d.name })],
-    [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
+  const r = reserveOf(d), side = d.net.side, on = d.net.state === "on", pinned = pinOf(d);
+  const [mac, about] = macOf(d), rules = d.net.computer && !far && routersIn(d.net)[0];
+  const groups = [
+    ["dm_use",
+      host.window && on && [t("connect"), t("dm_connect"), () => connectForm(d)],
+      !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
+      !far && [t(pinned ? "pn_off" : "pn_on"), t("dm_pin"), () => act("pin", { net: side, host: d.host, name: d.name, on: !pinned })]],
+    ["dm_give",
+      [t("dm_bridge"), t("dm_bridge_t"), () => startBridge({ from: otherNet(d.net), to: side, targetHost: d.host })],
+      !far && [t("dm_guest"), t("dm_guest_t"), () => inviteForm({ net: side, via: otherNet(d.net), address: "http://" + d.host })]],
+    [d.net.computer && !far ? "dm_net" : "dm_name",
+      ...routerItems(d), wayItem(d),
+      d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && !d.client && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })]],
+    ["dm_help",
+      on && [t("ping"), t("ping_menu"), () => { $("dialog").close(); pingDevice(d); }],
+      [t("why_title"), t("dm_why"), () => whyFor(d.host, side)],
+      state.watches && [t("wt_menu"), t("dm_watch"), () => watchForm(null, { net: side, host: d.host, name: d.name })]],
+  ].map(([key, ...items]) => [key, items.filter(Boolean)]);
+  const pro = [
     !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],
-    !far && [t("n_add"), t("n_menu_t"), () => inviteForm({ net: side, via: otherNet(d.net), address: "http://" + d.host })],
     [t(r ? "r_title" : "r_title_new"), t("r_menu"), () => r ? reserveForm(r) : reserveForm(null, slug(d.name), sameDevices().find(([n]) => n === slug(d.name))?.[1] || [{ net: side, host: d.host }])],
-    !far && [t(pinOf(d) ? "pn_off" : "pn_on"), t("pn_t"), () => act("pin", { net: side, host: d.host, name: d.name, on: !pinOf(d) })],
-    d.from === "manual" ? [t("dv_edit"), t("dv_edit_t"), () => deviceForm(d.own)] : d.from !== "network" && !d.client && [t("dv_name"), t("dv_name_t"), () => deviceForm(null, { net: side, host: d.host, name: d.name })],
-  ];
-  const [mac, about] = macOf(d);
-  menu(d.name, `${d.net.name} · ${d.address}`, items, mac && h("div", { className: "hardware" },
-    h("div", { className: "row" }, h("span", { className: "dim small" }, t("mac")), copyable(h("span", { className: "mono" }, mac), mac)), about && h("div", { className: "dim small" }, t(about))));
+    rules && !d.client?.self && (mac || v4(d.host) !== null) && [t("ru_add"), t("dm_rule"), () => ruleForm(rules, mac || d.host)],
+  ].filter(Boolean);
+  const item = ([label, more, onclick]) => h("button", { type: "button", className: "act", onclick }, h("strong", {}, label), h("span", { className: "dim small" }, more));
+  const part = ([key, items]) => items.length > 0 && h("section", { className: "acts-part" }, h("h3", {}, t(key)), items.map(item));
+  dialog(d.name, [h("p", { className: "dim small" }, `${d.net.name} · ${d.address}`),
+    h("div", { className: "menu parts" }, h("div", {}, groups.slice(0, 2).map(part)), h("div", {}, groups.slice(2).map(part))),
+    h("details", { open: expert() }, h("summary", {}, t("pro")), h("div", {},
+      mac && h("div", { className: "hardware" }, h("div", { className: "row" }, h("span", { className: "dim small" }, t("mac")), copyable(h("span", { className: "mono" }, mac), mac)), about && h("div", { className: "dim small" }, t(about))),
+      h("div", { className: "parts" }, pro.map(item))))], null);
+  $("dialog").classList.add("medium");
 }
 const menu = (name, about, items, more) => dialog(name, [h("p", { className: "dim small" }, about), more, h("div", { className: "menu" },
   items.filter(Boolean).map(([label, more, onclick]) => h("button", { type: "button", className: "topic", onclick }, h("strong", {}, label), h("span", { className: "dim small" }, more))))], null);
@@ -228,7 +251,7 @@ const otherNet = (n) => { const o = networks().find((x) => x.id !== n.id && !x.c
 function subnetMenu(n, r) {
   const ours = n.p ? ANY : state.profiles.find((p) => p.state === "on")?.id ?? state.profiles[0]?.id;
   menu(r, n.name, [
-    !r.includes(":") && ours && [t("nw_open_bridge"), t("nw_open_net_t"), () => bridgeForm(null, { kind: "subnet", from: ours, to: n.side, subnets: [r] })],
+    !r.includes(":") && ours && [t("nw_open_bridge"), t("nw_open_net_t"), () => startBridge({ kind: "subnet", from: ours, to: n.side, subnets: [r] })],
     n.p && !r.includes(":") && state.net.supported && [t("nw_open_here"), t("nw_open_here_t"), async () => {
       $("dialog").close();
       try { await saveBridge({ id: "", name: "", kind: "subnet", from: ANY, to: n.id, subnets: [r], proto: "tcp", enabled: true }); } catch (e) { toast(e.message); }

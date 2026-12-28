@@ -22,6 +22,7 @@ type testRouter struct {
 	err     error // of every sign-in
 	refuse  error // of every block
 	deaf    bool  // says yes and does nothing
+	unknown bool  // blocks only devices that it knows
 	opened  int
 	undo    []string
 }
@@ -41,6 +42,9 @@ func (r *testRouter) set(mac string, b bool) {
 func (r *testRouter) Block(_ context.Context, c router.Client, _ time.Time) (string, error) {
 	if r.refuse != nil {
 		return "", r.refuse
+	}
+	if r.unknown && !slices.ContainsFunc(r.clients, func(x router.Client) bool { return x.MAC == c.MAC }) {
+		return "", router.ErrUnknown
 	}
 	r.set(c.MAC, true)
 	return "was", nil

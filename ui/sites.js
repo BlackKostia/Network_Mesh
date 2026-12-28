@@ -3,7 +3,7 @@
    list is kept, on a page of its own. */
 
 const canWatch = () => !far && !!state?.visits;
-const openSites = () => go("devices", () => { deviceView = "sites"; });
+const openSites = () => openHouse("sites");
 const watchOn = () => canWatch() && !!state.visits.from;
 const watchedNow = {}; // what the list shows: mac, day, query, data
 let siteQuery = "", siteMore = false;
@@ -34,7 +34,7 @@ function watchPlaces() {
     // Docker and the like have no router of the user.
     if (!mine.length && !(state.nearby || []).some((d) => d.gateway && isNet(n, d.net)) && !n.internet) continue;
     if (homeRuns()) continue; // the first row is about it
-    const how = canShare() ? { label: "sv_how", act: () => go("devices", () => { deviceView = "home"; }) } : { label: "rt_add", act: () => routerForm(null, "", null, () => render()) };
+    const how = canShare() ? { label: "sv_how", act: () => openHouse("vpn") } : { label: "rt_add", act: () => routerForm(null, "", null, () => render()) };
     out.push({ ...row, sub: mine[0] ? mine[0].model || mine[0].name : row.sub, can: "part", why: t(!canShare() ? "sv_part_mac" : mine.length ? "sv_part_router" : "sv_part_none"), ...how });
   }
   const order = ["yes", "part", "no"];

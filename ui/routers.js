@@ -77,7 +77,7 @@ function routerCard(r, elsewhere) {
     h("span", { className: "what" }, icon("k_router")),
     h("div", { className: "grow" }, h("strong", {}, r.name), h("div", { className: "dim small" }, [r.model !== r.name && r.model, r.host, n > 0 && t("rt_devices", n)].filter(Boolean).join(" · "))),
     status(look, words),
-    net && h("button", { onclick: () => { inNetwork = net.id; render(); } }, t("rt_pauses")),
+    net && h("button", { onclick: () => openHouse("pause", net.id) }, t("rt_pauses")),
     h("button", { onclick: () => groupForm(r) }, t("rt_schedule")),
     h("button", { className: "quiet", onclick: () => routerMenu(r), title: t("m_more"), "aria-label": t("m_more") + ": " + r.name }, "⋯"),
     why && h("p", { className: "small why-not" }, why));
@@ -126,7 +126,8 @@ async function routerForm(r, host, waits, then) {
     if (r) return;
     toast(t("rt_ready"));
     await refresh(true);
-    inNetwork = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? inNetwork; // where the pauses are
+    houseNet = netFor(state.routers.find((x) => x.id === id)?.net)?.id ?? houseNet;
+    if (page === "devices" || page === "house" && houseView === "pause") openHouse("pause"); // where the pauses are
     if (waits) pauseFound(waits);
     then?.(state.routers.find((x) => x.id === id));
   });
@@ -295,7 +296,7 @@ function internetRow(d) {
   return h("tr", { className: d.online ? "" : "offline" },
     h("td", {}, h("div", { className: "kinded" }, h("span", { className: "what" + (sure ? "" : " maybe"), title: kind === "device" ? t("dk_device") : kindWords(kind, sure) }, icon("k_" + kind)),
       h("div", {}, copyable(h("strong", {}, d.name), d.dns || d.host), h("div", { className: "dim small" }, about.flatMap((x, i) => i ? [" · ", x] : [x]))))),
-    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address)),
+    h("td", {}, copyable(h("span", { className: "mono" }, d.address), d.address), macLine(d)),
     h("td", {}, internetOf(d), pings[d.key] && h("div", { className: "dim small" }, pings[d.key].text)),
     h("td", {},
       h("button", { className: "quiet", disabled: d.net.state !== "on", onclick: () => pingDevice(d) }, t("ping")),

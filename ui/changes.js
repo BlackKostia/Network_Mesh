@@ -35,7 +35,7 @@ function changeList(changes) {
 }
 
 // showChanges opens the versions that came after the one before, or the last.
-async function showChanges() {
+async function showChanges(keep) {
   const from = !far && state.updatedFrom;
   let list;
   try {
@@ -49,7 +49,7 @@ async function showChanges() {
     h("div", {}, changeList(v.changes))))));
   $("dialog").classList.add("wide");
   $("dialog").querySelector(".actions .primary").focus(); // not the first line of the list
-  if (from) act("news/seen", {});
+  if (from && keep !== true) act("news/seen", {});
 }
 
 // showNext tells about a version that is not installed yet.
@@ -61,6 +61,19 @@ function showNext(r) {
   $("dialog").classList.add("wide");
 }
 
-const newsNote = () => h("div", { className: "note update" }, h("strong", { className: "grow" }, t("n_done", state.version)),
+// The version that brought the page "At home" and the other new places. "?" is
+// a very old one.
+const NEW_PLACES = "0.31.0";
+const older = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number), i = x.findIndex((n, i) => n !== y[i]); return a === "?" || i >= 0 && x[i] < y[i]; };
+const MOVED = ["pauses", "sites", "bridges", "check", "programs", "ports", "settings"];
+const showMoved = () => { dialog(t("mv_title"), [h("p", {}, t("mv_all")), h("table", { className: "names moved" }, h("tbody", {}, MOVED.map((k) => h("tr", {}, h("td", {}, t("mv_" + k)), h("td", {}, h("strong", {}, t("mv_" + k + "_to")))))))], null); $("dialog").classList.add("medium"); };
+
+// newsNote is there once after an update. Whoever knows the old places is told
+// that nothing is gone, and where everything can be opened at once.
+const newsNote = () => older(state.updatedFrom, NEW_PLACES) ? h("div", { className: "note update places" },
+  h("strong", {}, t("mv_note", state.version)), h("p", {}, t("mv_note_t")),
+  h("label", { className: "check" }, toggle("news-expert", expert(), setExpert, t("s_expert")), h("span", {}, t("s_expert"), h("div", { className: "dim small" }, t("mv_expert")))),
+  h("div", { className: "row" }, h("button", { onclick: showMoved }, t("mv_where")), h("button", { onclick: () => showChanges(true) }, t("u_notes")),
+    primary(t("t_seen"), () => act("news/seen", {})))) : h("div", { className: "note update" }, h("strong", { className: "grow" }, t("n_done", state.version)),
   h("div", { className: "row" }, h("button", { className: "primary", onclick: showChanges }, t("u_notes")),
     h("button", { className: "quiet", onclick: () => act("news/seen", {}) }, t("t_seen"))));
