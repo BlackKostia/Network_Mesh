@@ -215,14 +215,16 @@ func (r *openwrt) save(rules []wrtRule) error {
 mkdir -p "${f%/*}"; old=/tmp/network-mesh.old; rm -f $old; [ ! -f $f ] || cp $f $old
 undo() {
 	if [ -f $old ]; then mv $old $f; else rm -f $f; fi
+	if [ -n "$2" ]; then nft delete table $table 2>/dev/null || true; [ ! -f $f ] || nft -f $f || true; fi
 	echo "$1" >&2; exit 1
 }
 cat > $f
 fw4 check >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
 fw4 print 2>/dev/null | grep "include.*$f" >/dev/null || undo "fw4 does not read ruleset-post"
-{ echo "table $table"; echo "delete table $table"; cat $f; echo "$seen"; } | nft -f -
-rm -f `+wrtOld+`; fw4 reload
-nft list table $table >/dev/null 2>&1 || undo "no table after fw4 reload"
+{ echo "table $table"; echo "delete table $table"; cat $f; echo "$seen"; } | nft -f - || undo "nft does not load the table"
+rm -f `+wrtOld+`
+fw4 reload || undo "fw4 reload failed" loaded
+nft list table $table >/dev/null 2>&1 || undo "no table after fw4 reload" loaded
 rm -f $old`, wrtRules(rules))
 	return err
 }
