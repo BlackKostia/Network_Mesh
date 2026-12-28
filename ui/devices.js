@@ -34,7 +34,8 @@ function devicesOf(n) {
     const key = plain(d.host).toLowerCase();
     if (seen.has(key) || d.ips?.some((ip) => seen.has(ip))) return;
     [key, ...(d.ips || [])].forEach((k) => seen.add(k));
-    const router = homes.find((r) => r.clients.some((c) => !c.self && c.ip && c.ip === key)), client = router?.clients.find((c) => c.ip === key);
+    const at = (test) => homes.flatMap((r) => r.clients.filter((c) => !c.self && test(c)).map((c) => [r, c]))[0];
+    const [router, client] = at((c) => c.ip && c.ip === key) || at((c) => c.also?.includes(key)) || [];
     out.push({ net: n, router, client, os: "", ips: [], routes: [], address: d.host, online: n.state === "on", near: near.find((x) => x.ip === key), ...d, key: (n.side || n.id) + " " + d.host });
   };
   for (const d of state.devices || []) if (isNet(n, d.net)) add({ name: d.name, host: d.host, from: "manual", own: d });
@@ -46,8 +47,7 @@ function devicesOf(n) {
     if (/^\d+(\.\d+){3}(\/32)?$/.test(a) && out.length < 200) add({ name: plain(a), host: plain(a), from: "settings" });
   // The router knows more devices than the computer, and the user's names.
   for (const r of homes) for (const c of r.clients) if (!c.self) {
-    const x = near.find((d) => d.ip === c.ip && d.kind) || c.near;
-    add({ near: x, name: c.given || x?.name || c.name || x && nearName(x) || c.ip || c.mac, host: c.ip || c.mac, from: "router", online: c.online, router: r, client: c });
+    add({ ...clientLooks(r, c), host: c.ip || c.mac, from: "router", online: c.online, router: r, client: c });
   }
   for (const d of near) add({ name: d.name || nearName(d), host: d.ip, from: "near", ...d.last && { online: false } });
   return out;

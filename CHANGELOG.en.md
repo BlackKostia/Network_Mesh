@@ -1,5 +1,13 @@
 # Changes
 
+## Next version
+
+- "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
+- "Devices": a second router and other devices whose address was typed in by hand are no longer marked "The router does not see it" while they are in the network
+- "Devices": a phone connected through a second router or a Wi-Fi repeater no longer looks like one more TP-Link device. Before a pause the program warns that it may affect everybody connected there
+- The timetable of pauses shows the same names of devices as the page "Devices", and "New" no longer hides the state of the internet
+- After "Turn off" the program says that pages and videos already open may work for about a minute more
+
 ## 0.28.0
 
 - The program is now called Netmost. It is the same program: updates come as before, and your networks, rules, autostart and settings stay. Only the name and its lettering in the window are new

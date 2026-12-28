@@ -24,22 +24,44 @@ function rtPaused(c) {
   const h = Math.floor(min / 60), left = [h && t("rt_h", h), min % 60 && t("rt_min", min % 60)].filter(Boolean).join(" ");
   return t("rt_no_net_left", left || t("rt_min", 1));
 }
+// clientLooks is what a device of a router is, and its name.
+function clientLooks(r, c) {
+  const near = (state.nearby || []).find((d) => c.ip && d.ip === c.ip && d.net === r.net && (d.kind || d.through)) || c.near;
+  return { near, name: c.given || near?.name || c.name || near && nearName(near) || c.ip || c.mac };
+}
+// noInternet says that the router itself has none. If the program closes the way
+// out without a VPN, the check proves nothing.
+const noInternet = (r) => r.internet === "no" && !host.lock?.on;
+// unlistedOf is about a device that the router has not named.
+function unlistedOf(d) {
+  const homes = routersIn(d.net), dim = (text, more) => h("span", { className: "dim small", title: more || "" }, text);
+  const own = homes.find((r) => r.host === d.host), way = homes.find((r) => r.internet);
+  if (d.near?.gateway || own && homes.length === 1) {
+    if (own?.internet === "yes") return status("on", t("rt_has_net"));
+    return own && noInternet(own) ? h("span", { title: t("rt_out_h") }, status("off", t("rt_out"))) : dim(t("rt_unsure"), t("rt_unsure_h"));
+  }
+  if (!homes.some((r) => r.seen)) return dim(t("rt_wait"));
+  if (!d.near) return dim(t("rt_unlisted"), t("rt_unlisted_t"));
+  if (d.near.last) return status("off", t("rt_gone"));
+  if (way && noInternet(way)) return status("off", t("rt_router_out"));
+  return h("span", { title: t("rt_free_h") }, status("on", t("rt_free")));
+}
 // internetOf is what the list says about the internet of a device.
 function internetOf(d) {
   const c = d.client, r = d.router;
-  if (!c) return h("span", { className: "dim small" }, d.near?.gateway ? "" : t("rt_unlisted"));
+  if (!c) return unlistedOf(d);
   const pill = (look, text, more) => h("span", { className: "pill " + look, title: more || "" }, text);
   if (c.paused && c.blocked) return pill("warn", rtPaused(c));
   if (c.paused) return pill("", t(r.state === "on" ? "rt_waits" : "rt_waits_router"), rtPaused(c));
   if (c.blocked) return pill("bad", t("rt_foreign"), t("rt_foreign_h"));
-  if (c.new) return pill("", t("rt_new"), t("rt_new_h"));
-  return c.online ? status("on", t("rt_has_net")) : status("off", t("rt_gone"));
+  const now = !c.online ? status("off", t("rt_gone")) : noInternet(r) ? status("off", t("rt_router_out")) : status("on", t("rt_has_net"));
+  return c.new ? h("span", { className: "row" }, now, pill("", t("rt_new"), t("rt_new_h"))) : now;
 }
 
 const lookedAt = {}; // by router
 function lookRouters(list) {
   for (const r of list) {
-    if (r.state === "error" || Date.now() - lookedAt[r.id] < 300000) continue;
+    if (r.state === "error" || Date.now() - lookedAt[r.id] < (r.internet === "no" ? 30000 : 300000)) continue;
     lookedAt[r.id] = Date.now();
     api("router/look", { id: r.id, auto: true }).catch(() => {}).then(() => refresh());
   }
@@ -162,8 +184,8 @@ function pauseForm(d) {
   const picks = { 1: () => roundUp(1), 2: () => roundUp(2), 3: () => roundUp(3), morning: () => nextAt(morning), own: () => nextAt(own), ever: () => null };
   const name = (k) => k === "morning" ? t("rt_morning", morning) : t("rt_for_" + k);
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
-    c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => x.name || x.mac).join(", ")),
-    kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
+    c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => clientLooks(r, x).name).join(", ")),
+    c.also?.length || d.near?.through ? h("div", { className: "note warn" }, t("rt_shared")) : kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
@@ -191,7 +213,7 @@ const resume = async (d) => {
 
 function groupForm(r) {
   const g = r.group, days = new Set(g.days);
-  const list = r.clients.filter((c) => !c.self).sort((a, b) => !!b.group - !!a.group || b.online - a.online || (a.name || "я").localeCompare(b.name || "я"));
+  const list = r.clients.filter((c) => !c.self).map((c) => ({ ...c, ...clientLooks(r, c) })).sort((a, b) => !!b.group - !!a.group || b.online - a.online || a.name.localeCompare(b.name));
   const names = t("rt_days").split(" ");
   const form = dialog(t("rt_group_t"), [
     check("on", g.on, t("rt_nightly")),
@@ -201,7 +223,7 @@ function groupForm(r) {
       onclick: (e) => { days.has(day) ? days.delete(day) : days.add(day); e.currentTarget.setAttribute("aria-pressed", String(days.has(day))); form.changed = true; },
     }, names[day])))),
     h("div", { className: "field" }, h("span", {}, t("rt_who")), list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
-      h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut" }, c.name || c.mac), h("span", { className: "dim small mono" }, c.ip)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
+      h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut", title: c.mac }, c.name), h("span", { className: "dim small mono" }, c.ip || c.mac)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
     check("new", g.new, t("rt_new_too"), t("rt_new_too_h")),
     h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net")),
   ], async (f) => {

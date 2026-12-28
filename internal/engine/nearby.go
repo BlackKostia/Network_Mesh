@@ -48,6 +48,13 @@ type nearby struct {
 	known map[netip.Addr]*known
 	kept  map[netip.Addr]kept
 	many  map[[6]byte]bool // hardware addresses that several devices had at once
+	boxes []box            // the routers in the list
+}
+
+// box is a router in one of the computer's networks.
+type box struct {
+	net, ip string
+	mac     [6]byte
 }
 
 // kept is a device that was seen. The system soon forgets quiet ones, such as
@@ -141,16 +148,19 @@ func (n *nearby) through(list []Nearby) {
 		}
 		return k, k.mac
 	}
+	n.boxes = nil
+	for _, r := range list {
+		if _, m := mac(&r); r.Kind == kRouter && m != [6]byte{} {
+			n.boxes = append(n.boxes, box{r.Net, r.IP, m})
+		}
+	}
 	for i := range list {
 		d := &list[i]
 		k, m := mac(d)
 		if m == [6]byte{} || d.Gateway || d.Name != "" || d.Model != "" || len(k.told.clues) > 0 {
 			continue
 		}
-		d.Through = n.many[m] || slices.ContainsFunc(list, func(r Nearby) bool {
-			_, o := mac(&r)
-			return r.Kind == kRouter && r.Net == d.Net && r.IP != d.IP && sameBox(m, o)
-		})
+		d.Through = n.behindLocked(d.Net, d.IP, m)
 		if d.Through {
 			d.Maker, d.Chip, d.Hidden, d.Kind, d.Sure, d.By = "", "", false, "", false, ""
 			if k.asked {
@@ -158,6 +168,17 @@ func (n *nearby) through(list []Nearby) {
 			}
 		}
 	}
+}
+
+func (n *nearby) behindLocked(net, ip string, mac [6]byte) bool {
+	return n.many[mac] || slices.ContainsFunc(n.boxes, func(r box) bool { return r.net == net && r.ip != ip && sameBox(mac, r.mac) })
+}
+
+// behind says the same as through about a device that only a router has named.
+func (n *nearby) behind(net, ip string, mac [6]byte) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return mac != [6]byte{} && n.behindLocked(net, ip, mac)
 }
 
 // sameBox reports whether two hardware addresses are of one router: they
