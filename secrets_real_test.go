@@ -274,7 +274,12 @@ func TestRealSecrets(t *testing.T) {
 
 	// A copy of the folder without the store of this computer opens nothing.
 	os.WriteFile(filepath.Join(l.dir, "vault.json"), []byte(`{"id":"0000000000000000","check":"x"}`), 0o600)
-	if v := vault.Open(l.dir, false); v.State().Kind != "lost" {
-		t.Errorf("a foreign folder: %+v", v.State())
+	want := "lost"
+	if runtime.GOOS == "linux" { // no keyring runs here, and it may have the key
+		want = "locked"
+	}
+	// The window offers a new key in both cases.
+	if s := vault.Open(l.dir, false).State(); s.Kind != want || !s.Used {
+		t.Errorf("a foreign folder: %+v", s)
 	}
 }
