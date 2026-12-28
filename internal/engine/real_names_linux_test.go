@@ -87,6 +87,20 @@ func TestRealNamesFile(t *testing.T) {
 		return err
 	})
 
+	// The administrator takes the names back while the app is connected.
+	plan := shell("jq -c .plan /run/tailscale-many/net.json 2>/dev/null || python3 -c 'import json;print(json.dumps(json.load(open(\"/run/tailscale-many/net.json\"))[\"plan\"]))'")
+	apply := func(p string) string { return shell("echo '" + p + "' | sudo /usr/bin/network-mesh helper") }
+	if out := apply(strings.NewReplacer(`"tsm",`, "", `,"tsm"`, "", `"short":"tsm"`, `"short":""`, `"short": "tsm"`, `"short":""`, `, "tsm"`, "").Replace(plan)); out != "" {
+		t.Fatal(out)
+	}
+	if now := read("/etc/hosts"); strings.Contains(now, ".tsm") {
+		t.Errorf("names of the old plan:\n%s", now)
+	}
+	if out := apply(plan); out != "" {
+		t.Fatal(out)
+	}
+	works("with the plan again")
+
 	a.kill()
 	clean("after a crash of the program")
 	a.start()

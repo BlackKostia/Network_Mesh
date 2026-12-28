@@ -381,18 +381,22 @@ func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip
 	if failing > fileAfter || file != nil || netsetup.OnlyHosts() {
 		order.Hosts = m.fileNames(ctx)
 	}
-	changed, until := again || !maps.Equal(order.Hosts, file), time.Now().Add(7*time.Second)
+	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
+	there := func() bool { return ask(fileProbe+"."+AliasZone+".") == dnsAddr(vnet) }
+	// On Linux others may write that file too.
+	lost := file != nil && netsetup.OnlyHosts() && !there()
+	changed, until := again || lost || !maps.Equal(order.Hosts, file), time.Now().Add(7*time.Second)
 	if changed {
 		if !a.order(order) {
 			return false
 		}
 		m.mu.Lock()
 		if m.book != b { // turned off meanwhile
-			a.order(netsetup.NamesOrder{})
 			if m.names.file != nil { // and on again
 				m.names.file, m.names.again = nil, time.Time{}
 			}
 			m.mu.Unlock()
+			a.order(netsetup.NamesOrder{})
 			return false
 		}
 		if m.names.file = order.Hosts; again {
@@ -407,10 +411,9 @@ func (m *Manager) mendNames(ctx context.Context, ok bool, ask func(string) netip
 	if order.Hosts == nil {
 		return false
 	}
-	vnet, _ := netip.ParsePrefix(m.Config().Settings.VirtualNet)
 	// Go itself looks into a file that has changed only after five seconds.
 	for {
-		if ask(fileProbe+"."+AliasZone+".") == dnsAddr(vnet) {
+		if there() {
 			return true
 		}
 		if !changed || !netsetup.OnlyHosts() {

@@ -54,64 +54,95 @@ func OnlyHosts() bool {
 // Tunnel is the adapter with the way to the service for names.
 type Tunnel struct {
 	*os.File
-	mu    sync.Mutex
+	orders sync.Mutex // one at a time
+
+	mu    sync.Mutex // never held while waiting
 	names net.Conn
+	drops int
 }
 
 // Close gives both back.
 func (t *Tunnel) Close() error {
-	t.mu.Lock()
 	t.drop()
-	t.mu.Unlock()
 	return t.File.Close()
 }
 
+// drop leaves the service, which then removes the names.
 func (t *Tunnel) drop() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.drops++
 	if t.names != nil {
 		t.names.Close()
 		t.names = nil
 	}
 }
 
+// reach returns the way to the service, unless there was a drop since.
+func (t *Tunnel) reach(drops int, again bool) (net.Conn, error) {
+	t.mu.Lock()
+	c := t.names
+	gone := t.drops != drops
+	if again && !gone && c != nil {
+		c.Close()
+		c, t.names = nil, nil
+	}
+	t.mu.Unlock()
+	if gone {
+		return nil, net.ErrClosed
+	}
+	if c != nil {
+		return c, nil
+	}
+	c, err := net.DialTimeout("unix", namesSocket, 2*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.drops != drops {
+		c.Close()
+		return nil, net.ErrClosed
+	}
+	t.names = c
+	return c, nil
+}
+
 // OrderNames passes an order to the service. It is false if the names could not
-// be written. Again has no meaning here: systemd-resolved keeps its settings.
+// be written. Without names it does not wait. Again has no meaning here:
+// systemd-resolved keeps its settings.
 func OrderNames(adapter io.Writer, o NamesOrder) bool {
 	t, ok := adapter.(*Tunnel)
 	if !ok {
 		return false
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(o.Hosts) == 0 && t.names == nil {
+	if len(o.Hosts) == 0 {
+		t.drop()
 		return true
 	}
+	t.mu.Lock()
+	drops := t.drops
+	t.mu.Unlock()
+	t.orders.Lock()
+	defer t.orders.Unlock()
 	b, err := json.Marshal(o)
 	if err != nil {
 		return false
 	}
 	b = append(b, '\n')
-	for range 2 { // the service may have been replaced by an update
-		if t.names == nil {
-			if t.names, err = net.DialTimeout("unix", namesSocket, 2*time.Second); err != nil {
-				t.names = nil
-				return false
-			}
+	for try := range 2 { // the service may have been replaced by an update
+		c, err := t.reach(drops, try > 0)
+		if err != nil {
+			return false
 		}
-		t.names.SetDeadline(time.Now().Add(5 * time.Second))
+		c.SetDeadline(time.Now().Add(5 * time.Second))
 		answer := make([]byte, 16)
 		n := 0
-		if _, err = t.names.Write(b); err == nil {
-			n, err = t.names.Read(answer)
+		if _, err = c.Write(b); err == nil {
+			n, err = c.Read(answer)
 		}
 		if err == nil {
-			if len(o.Hosts) == 0 {
-				t.drop()
-			}
 			return string(answer[:n]) == "ok\n"
-		}
-		t.drop()
-		if len(o.Hosts) == 0 {
-			return true // without the app the service removes them
 		}
 	}
 	return false
@@ -187,7 +218,22 @@ PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=64
 RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
 `, exe, exe),
 	}
 }
@@ -224,6 +270,17 @@ func holdNames(uid int) error {
 	})
 }
 
+// forgetNames ends the service, so that no name of an old plan stays. The app
+// asks for it again.
+func forgetNames() {
+	if _, err := os.Lstat(unitDir + namesUnit + ".service"); err == nil {
+		run([]command{cmd("systemctl stop %s.service", namesUnit).tolerant()})
+	}
+}
+
+// maxNames is for all clients. Every program of the computer reads the file.
+const maxNames = 2000
+
 // dropNames removes the service and its names.
 func dropNames() error {
 	if _, err := os.Lstat(unitDir + namesUnit + ".socket"); err == nil {
@@ -259,13 +316,17 @@ func serveNames(l net.Listener, idle time.Duration, plan func() Plan) error {
 	var mu sync.Mutex
 	clients := map[net.Conn]map[string]string{} // two copies of the app may run
 	quit := time.AfterFunc(idle, func() { l.Close() })
-	// update writes the names of all clients.
+	// update writes the names of all clients that the plan still allows.
 	update := func() error {
 		all := map[string]string{}
 		for _, hosts := range clients {
 			maps.Copy(all, hosts)
 		}
-		return setHosts(allowedHosts(plan(), all))
+		all = allowedHosts(plan(), all)
+		if len(all) > maxNames {
+			return errors.New("too many names")
+		}
+		return setHosts(all)
 	}
 	for {
 		c, err := l.Accept()
@@ -305,8 +366,12 @@ func serveNames(l net.Listener, idle time.Duration, plan func() Plan) error {
 					return
 				}
 				mu.Lock()
+				old := clients[c]
 				clients[c] = o.Hosts
 				err := update()
+				if err != nil {
+					clients[c] = old
+				}
 				mu.Unlock()
 				answer := "ok\n"
 				if err != nil {

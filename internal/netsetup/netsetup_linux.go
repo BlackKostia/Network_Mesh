@@ -404,6 +404,7 @@ func apply(p Plan, uid int) error {
 		undo(old.Plan)
 		os.Remove(runFile)
 	}
+	forgetNames() // without a plan the service allows none
 	systemd := hasSystemd()
 	if p.DNS == "" {
 		if err := dropNames(); err != nil {

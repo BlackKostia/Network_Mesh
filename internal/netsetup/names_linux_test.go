@@ -2,6 +2,7 @@ package netsetup
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -18,7 +19,7 @@ func namesPlan() Plan {
 }
 
 // names starts the service on files of the test.
-func names(t *testing.T) (ended chan error) {
+func names(t *testing.T, plan func() Plan) (ended chan error) {
 	t.Helper()
 	oldHosts, oldSocket := etcHosts, namesSocket
 	dir := t.TempDir()
@@ -31,7 +32,7 @@ func names(t *testing.T) (ended chan error) {
 		t.Fatal(err)
 	}
 	ended = make(chan error, 1)
-	go func() { ended <- serveNames(l, 300*time.Millisecond, namesPlan) }()
+	go func() { ended <- serveNames(l, 300*time.Millisecond, plan) }()
 	t.Cleanup(func() {
 		l.Close()
 		etcHosts, namesSocket = oldHosts, oldSocket
@@ -59,7 +60,7 @@ func hostsNow(t *testing.T) string {
 }
 
 func TestNamesService(t *testing.T) {
-	ended := names(t)
+	ended := names(t, namesPlan)
 	before, _ := os.Stat(etcHosts)
 	a, b := tunnel(t), tunnel(t)
 	if !OrderNames(a, NamesOrder{Hosts: map[string]string{
@@ -81,6 +82,12 @@ func TestNamesService(t *testing.T) {
 	// Turned off in one, and the other one crashes.
 	if !OrderNames(a, NamesOrder{}) {
 		t.Error("nothing was refused")
+	}
+	for range 50 {
+		if !strings.Contains(hostsNow(t), "nas.home.tsm") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if got := hostsNow(t); strings.Contains(got, "nas.home.tsm") || !strings.Contains(got, "pc.home.tsm") {
 		t.Errorf("%q", got)
@@ -147,5 +154,44 @@ func TestNamesUnits(t *testing.T) {
 	}
 	if out, _ := exec.Command("systemd-analyze", args...).CombinedOutput(); strings.Contains(string(out), namesUnit) {
 		t.Errorf("%s", out)
+	}
+}
+
+func TestNamesLimits(t *testing.T) {
+	names(t, namesPlan)
+	tun := tunnel(t)
+	few := map[string]string{"nas.home.tsm": "198.18.0.1"}
+	if !OrderNames(tun, NamesOrder{Hosts: few}) {
+		t.Fatal("refused")
+	}
+	many := map[string]string{}
+	for i := range maxNames + 1 {
+		many[fmt.Sprintf("d%d.home.tsm", i)] = "198.18.0.1"
+	}
+	if OrderNames(tun, NamesOrder{Hosts: many}) {
+		t.Error("took too many names")
+	}
+	if got := hostsNow(t); strings.Count(got, "198.18.") != 1 {
+		t.Errorf("%d bytes", len(got))
+	}
+}
+
+// A service that hangs must not hold up whoever turns the mode off.
+func TestNamesHang(t *testing.T) {
+	old := namesSocket
+	t.Cleanup(func() { namesSocket = old })
+	namesSocket = filepath.Join(t.TempDir(), "s")
+	l, err := net.Listen("unix", namesSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	tun := tunnel(t)
+	done := make(chan bool)
+	go func() { done <- OrderNames(tun, NamesOrder{Hosts: map[string]string{"a.tsm": "198.18.0.1"}}) }()
+	time.Sleep(200 * time.Millisecond)
+	start := time.Now()
+	if !OrderNames(tun, NamesOrder{}) || <-done || time.Since(start) > time.Second {
+		t.Errorf("took %v", time.Since(start))
 	}
 }
