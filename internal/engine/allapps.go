@@ -250,7 +250,7 @@ func (m *Manager) reconcileBookLocked() {
 	if m.names.code != "ok" {
 		pause = 4 * time.Second
 	} else if m.names.byFile {
-		pause = 15 * time.Second // new devices have to get into the file
+		pause = 15 * time.Second  // new devices have to get into the file
 		if netsetup.OnlyHosts() { // nobody else is asked then
 			pause = 5 * time.Second
 		}
