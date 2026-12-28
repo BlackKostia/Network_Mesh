@@ -51,7 +51,7 @@ var changesEN string
 // changes is what the window shows as "What's new".
 var changes = map[string]string{"uk": changesUK, "en": changesEN}
 
-var version = "0.26.1"
+var version = "0.27.0"
 
 const usage = `Network_Mesh %s
 
