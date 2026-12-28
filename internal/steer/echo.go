@@ -48,7 +48,7 @@ func (s *Steer) echo(b []byte) bool {
 	b = slices.Clone(b)
 	go func() {
 		defer func() { <-s.pings }()
-		from, passed, err := s.ping(dst, b[head+8:], hops)
+		from, passed, err := s.ping(src, dst, b[head+8:], hops)
 		if err != nil {
 			return
 		}

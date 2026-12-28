@@ -31,3 +31,18 @@ func TestOnly(t *testing.T) {
 		t.Errorf("%q", off)
 	}
 }
+
+func TestBesides(t *testing.T) {
+	in := "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.0.0.0/8 # all\nEndpoint = a:1\n"
+	want := "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1, 10.0.0.0/8 # all\nEndpoint = a:1\n"
+	if got := besides(in); got != want || besides(got) != want {
+		t.Errorf("%q", got)
+	}
+	if got := alone(besides(in)); got != in {
+		t.Errorf("%q", got)
+	}
+	// "Change" writes the list anew.
+	if got := alone("[Peer]\nAllowedIPs = 10.0.0.0/8, 128.0.0.0/1, ::/1, 0.0.0.0/1\n"); got != "[Peer]\nAllowedIPs = 10.0.0.0/8, ::/1, 0.0.0.0/0\n" {
+		t.Errorf("%q", got)
+	}
+}

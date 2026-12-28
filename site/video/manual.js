@@ -173,6 +173,26 @@ function phone() { // runs in the page
     await dialog("timetable");
     await close();
 
+    // A VPN for the television.
+    await page.evaluate(() => api("host/vpn", { id: "nm:trip", enabled: true }));
+    await wait(4000);
+    await page.evaluate(() => refresh(true));
+    await page.locator("main .choices button", { hasText: await says("dt_home") }).click();
+    await page.locator("button", { hasText: await says("hv_start") }).click();
+    await page.locator("#dialog label", { hasText: N("VPN for trips", "VPN для подорожей") }).click();
+    await page.click("#dialog .actions .primary");
+    for (let i = 0; i < 20 && !await page.locator("#dialog .typein").count(); i++) await wait(500);
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await dialog("home-numbers");
+    await wait(9000);
+    await close();
+    await page.setViewportSize({ width: 1100, height: 640 });
+    await wait(1700);
+    await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
+    await page.screenshot(file("home"));
+    await page.evaluate(async () => { await setSharing(""); await api("host/vpn", { id: "nm:trip", enabled: false }); });
+    await wait(4000);
+
     await page.click("#nav-access");
     await page.setViewportSize({ width: 1000, height: 900 });
     await page.evaluate(() => programForm());

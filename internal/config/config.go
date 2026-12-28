@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -172,6 +174,63 @@ type Device struct {
 	Host string `json:"host"`
 }
 
+// Watch is something in a network that has to open. The program looks every few
+// minutes whether it does.
+type Watch struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Net  string `json:"net"` // a profile ID or a system network
+	Host string `json:"host"`
+	// Port is 0 for a device that only has to answer.
+	Port uint16 `json:"port,omitempty"`
+}
+
+// maxWatches keeps the program from looking all the time.
+const maxWatches = 100
+
+// target is what has to open, whatever its name.
+func (w Watch) target() Watch { return Watch{Net: w.Net, Host: w.Host, Port: w.Port} }
+
+// normalize takes the address of a site or "host:port" as the host.
+func (w *Watch) normalize() error {
+	raw, name := strings.TrimSpace(w.Host), strings.TrimSpace(w.Name)
+	host, port := raw, ""
+	if scheme, _, ok := strings.Cut(raw, "://"); ok {
+		u, err := url.Parse(raw)
+		if err != nil || u.User != nil {
+			return bad("bad_target", raw)
+		}
+		host, port = u.Hostname(), cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443", "ftp": "21", "ssh": "22", "rdp": "3389", "smb": "445"}[strings.ToLower(scheme)])
+	} else {
+		host, _, _ = strings.Cut(raw, "/")
+		if h, p, err := net.SplitHostPort(host); err == nil {
+			host, port = h, p
+		}
+	}
+	if port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return bad("bad_port")
+		}
+		w.Port = uint16(n)
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if ip := parseAddr(host); ip.IsValid() {
+		if ip = ip.Unmap(); ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() {
+			return bad("bad_target", raw)
+		}
+		host = ip.String()
+	} else if !validHost(host) {
+		ascii, err := idna.Lookup.ToASCII(host)
+		if err != nil || !validHost(ascii) {
+			return bad("bad_target", raw)
+		}
+		host = ascii
+	}
+	w.Host, w.Name = host, cmp.Or(name, host)
+	return nil
+}
+
 // Pin is a device that the user wants at hand.
 type Pin struct {
 	Net  string `json:"net"` // a profile ID or a system network
@@ -226,6 +285,11 @@ func (c *Config) Merge(from Config, open bool) {
 	merge(&c.Reserves, from.Reserves, func(r Reserve) string { return r.ID })
 	merge(&c.Programs, from.Programs, func(p Program) string { return p.ID })
 	merge(&c.Devices, from.Devices, func(d Device) string { return d.ID })
+	for _, w := range from.Watches {
+		// The same thing may be here under another ID.
+		c.Watches = slices.DeleteFunc(c.Watches, func(o Watch) bool { return o.ID != w.ID && o.target() == w.target() })
+	}
+	merge(&c.Watches, from.Watches, func(w Watch) string { return w.ID })
 	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
 	for k, v := range from.Users {
 		c.Users[k] = v
@@ -452,6 +516,22 @@ type Settings struct {
 	PoolNet string `json:"poolNet,omitempty"`
 }
 
+// Home is a VPN that other devices at home use through this computer. It is
+// never changed, only replaced.
+type Home struct {
+	VPN string `json:"vpn"` // its ID
+	Net string `json:"net"` // its adapter
+	// The home network: the computer's adapter and address in it, and its
+	// router.
+	Iface  string `json:"iface"`
+	Prefix string `json:"prefix"`
+	Router string `json:"router"`
+	MAC    string `json:"mac,omitempty"`
+	// Shared means that the settings of the VPN were changed for this, see
+	// vpn.Share, and have to be changed back.
+	Shared bool `json:"shared,omitempty"`
+}
+
 // Config is the whole file.
 type Config struct {
 	Profiles []Profile `json:"profiles"`
@@ -466,6 +546,9 @@ type Config struct {
 	Modes   []Mode   `json:"modes"`
 	Devices []Device `json:"devices"`
 	Pins    []Pin    `json:"pins"`
+	// Home shares a VPN with devices at home, on Windows.
+	Home    *Home   `json:"home,omitempty"`
+	Watches []Watch `json:"watches"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -484,6 +567,7 @@ func Default() Config {
 		Modes:    []Mode{},
 		Devices:  []Device{},
 		Pins:     []Pin{},
+		Watches:  []Watch{},
 		Users:    map[string]string{},
 		Settings: Settings{ProxyEnabled: true, ProxyPort: 11055, AllowDirect: true, KeepRunning: true, Notify: true, Updates: true, Language: lang.System()},
 	}
@@ -502,6 +586,7 @@ func (c Config) Clone() Config {
 	c.Modes = append([]Mode{}, c.Modes...)
 	c.Devices = append([]Device{}, c.Devices...)
 	c.Pins = append([]Pin{}, c.Pins...)
+	c.Watches = append([]Watch{}, c.Watches...)
 	c.Ignored = slices.Clone(c.Ignored)
 	c.Programs = append([]Program{}, c.Programs...)
 	c.Invites = append([]Invite{}, c.Invites...)
@@ -690,6 +775,15 @@ func validHost(h string) bool {
 // Validate normalizes the configuration and checks it as a whole, so that no
 // two entries claim the same address.
 func (c *Config) Validate() error {
+	if h := c.Home; h != nil {
+		p, err := netip.ParsePrefix(h.Prefix)
+		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || h.Net == "" || h.Iface == "" || h.Net == h.Iface {
+			return bad("home_lan", h.Prefix)
+		}
+		if r, err := netip.ParseAddr(h.Router); err != nil || !r.Is4() || !p.Contains(r) {
+			return bad("home_lan", h.Router)
+		}
+	}
 	aliases := map[string]bool{}
 	ids := map[string]bool{}
 	for i := range c.Profiles {
@@ -882,6 +976,24 @@ func (c *Config) Validate() error {
 			return bad("unknown_network")
 		}
 	}
+	if len(c.Watches) > maxWatches {
+		return bad("watch_many", strconv.Itoa(maxWatches))
+	}
+	seen := map[Watch]bool{}
+	for i := range c.Watches {
+		w := &c.Watches[i]
+		if err := w.normalize(); err != nil {
+			return err
+		}
+		if !c.oneNetwork(w.Net) {
+			return bad("unknown_network")
+		}
+		same := w.target()
+		if seen[same] {
+			return bad("watch_taken", w.Name)
+		}
+		seen[same] = true
+	}
 	for i := range c.Devices {
 		d := &c.Devices[i]
 		d.Name, d.Host = strings.TrimSpace(d.Name), strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.Host), "."))
@@ -989,6 +1101,7 @@ func (c *Config) DropNetwork(id string) {
 	c.Programs = slices.DeleteFunc(c.Programs, func(p Program) bool { return p.Net == id })
 	c.Devices = slices.DeleteFunc(c.Devices, func(d Device) bool { return d.Net == id })
 	c.Pins = slices.DeleteFunc(c.Pins, func(p Pin) bool { return p.Net == id })
+	c.Watches = slices.DeleteFunc(c.Watches, func(w Watch) bool { return w.Net == id })
 	c.Invites = slices.DeleteFunc(c.Invites, func(v Invite) bool { return v.Net == id || strings.TrimPrefix(v.Via, PublicPrefix) == id })
 }
 

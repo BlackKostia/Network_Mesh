@@ -161,6 +161,15 @@ const MANUAL = {
         { warn: "Якщо короткому імені відповідає і пристрій у вашій домашній мережі, користуйтеся повним іменем." },
         { go: "access" },
       ]],
+      ["watch", "Коли VPN обривається", "Сповіщення, повернення й перевірка потрібного", [
+        "Доки Netmost працює, хоча б у значку біля годинника, програма стежить за вашими VPN. Якщо якийсь обірветься довше ніж на кілька секунд, вона скаже про це, а якщо він приніс вам увесь інтернет, то й про те, що тепер сайти відкриваються без нього.",
+        "**Повертати після обриву.** Програма сама вмикає VPN знову: одразу, а якщо не вийшло, то дедалі рідше, але не рідше ніж раз на п'ять хвилин. Після сну комп'ютера чи зникнення Wi-Fi вона чекає, доки з'явиться мережа. Те, що ви вимкнули самі, лишається вимкненим. Змінити це можна на сторінці мережі.",
+        "**Сервер не відповідає.** VPN може бути ввімкнений, а його сервер уже ні. Програма помічає це приблизно за дві хвилини. Сама вона тоді нічого не вимикає, щоб інтернет не пішов напряму. Кнопка **Підключити заново** на сторінці мережі робить це, коли вирішите ви.",
+        "**Що має відкриватися.** Додайте на сторінці мережі сайт або пристрій, який вам важливий: фотоальбом удома, принтер, сайт роботи. Програма перевіряє його щоразу, коли мережа підключилася, а потім кожні п'ять хвилин, і скаже, якщо він перестав відкриватися і чому.",
+        { list: ["У Windows програма повертає мережі WireGuard і ZeroTier, якщо система не питає дозволу щоразу. Мережі OpenVPN, додані в програмі, повертаються самі.", "У Linux програма повертає мережі, які тримає NetworkManager. Якщо пароль не збережено, вона попросить увійти.", "На Mac про обрив VPN програма лише повідомляє: система не каже, чи ви вимкнули його самі."] },
+        { tip: "Щоб під час обриву ніщо не виходило в інтернет напряму, увімкніть **Без VPN немає інтернету** на сторінці **Програми й сайти**. На Mac цього поки немає." },
+        { go: "networks" },
+      ]],
       ["lock", "Закрити інтернет, коли VPN вимкнено", "Захист усього комп'ютера від обриву VPN", [
         "Коли VPN обривається, комп'ютер зазвичай мовчки виходить в інтернет напряму. З увімкненим захистом **Без VPN немає інтернету** цього не станеться.",
         ["Під'єднайте VPN і перевірте, що сайти відкриваються.", "Відкрийте **Програми й сайти** і ввімкніть **Без VPN немає інтернету**.", "Виберіть, через які VPN можна виходити, і підтвердьте пароль адміністратора."],
@@ -168,6 +177,15 @@ const MANUAL = {
         "**Wi-Fi у готелі чи кафе.** Щоб відкрилася сторінка входу, натисніть **Відкрити інтернет на 10 хвилин**. Потім він закриється сам.",
         { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
         { go: "access" },
+      ]],
+      ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
+        "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа. Роутер не змінюється.",
+        ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
+        { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Netmost можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
+        "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
+        "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
+        { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
+        { go: "devices" },
       ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
         ["Відкрийте **Пристрої** й почніть вводити ім'я, адресу або мережу.", "**Перевірити** показує, чи відповідає пристрій.", "**Під'єднатися** відкриває SSH або віддалений стіл Windows саме через ту мережу, у якій є пристрій. Програма запам'ятає користувача."],
@@ -365,7 +383,7 @@ const MANUAL = {
           ["Мости й порти", "Скільки передано в кожен бік."],
           ["Wi-Fi, Ethernet, Docker", "Трафік цього комп'ютера через адаптер, а не всієї мережі: телефон чи телевізор поруч тут не видно. Усі VPN ідуть усередині Wi-Fi або Ethernet, тому ці числа не додаються."]], plain: true },
         "Напряму швидше. Через ретранслятор з'єднання йде тоді, коли два пристрої не можуть побачити один одного, наприклад через суворий брандмауер.",
-        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері, **Очистити** видаляє їх."] },
+        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері. **Переглянути** внизу сторінки показує все, що збережено, а **Очистити** видаляє це."] },
         { go: "stats" },
       ]],
       ["modes", "Режими: усе одним натисканням", "Наприклад, «Робота» і «Дім»", [
@@ -657,6 +675,15 @@ const MANUAL = {
         { warn: "If a device in your home network has the same short name, use the full name." },
         { go: "access" },
       ]],
+      ["watch", "When a VPN breaks off", "Notifications, return, and checks of what you need", [
+        "While Netmost runs, at least as the icon by the clock, it watches your VPNs. If one breaks off for more than a few seconds, the program tells you, and if it had brought you the whole internet, also that sites now open without it.",
+        "**Bring back after a break.** The program turns the VPN on again by itself: at once, and if that fails, more and more rarely, but at least every five minutes. After the computer was asleep or the Wi-Fi was gone, it waits for the network. What you have turned off yourself stays off. You can change this on the page of the network.",
+        "**The server does not answer.** A VPN can be on while its server is not. The program notices that within about two minutes. It then turns nothing off by itself, so that the internet does not go directly. The button **Connect anew** on the page of the network does it when you decide so.",
+        "**What has to open.** On the page of a network, add a site or device that matters to you: the photos at home, a printer, the site of your work. The program checks it each time the network has connected, and then every five minutes, and tells you if it stops opening, and why.",
+        { list: ["On Windows the program brings back WireGuard and ZeroTier networks, unless the system asks for permission each time. OpenVPN networks that were added in the program come back by themselves.", "On Linux the program brings back the networks that NetworkManager holds. If the password is not saved, it asks you to sign in.", "On a Mac the program only tells you that a VPN broke off: the system does not say whether you turned it off yourself."] },
+        { tip: "To let nothing out directly during a break, turn on **No internet without a VPN** on the page **Apps and sites**. A Mac does not have this yet." },
+        { go: "networks" },
+      ]],
       ["lock", "Close the internet while the VPN is off", "Protection of the whole computer when a VPN drops", [
         "When a VPN drops, a computer usually goes on directly without a word. With **No internet without a VPN** turned on, this does not happen.",
         ["Connect the VPN and check that sites open.", "Open **Apps and sites** and turn on **No internet without a VPN**.", "Choose the VPNs that may lead outside and confirm with the administrator's password."],
@@ -664,6 +691,15 @@ const MANUAL = {
         "**Wi-Fi in a hotel or a café.** To see its sign-in page, press **Open the internet for 10 minutes**. Then it closes by itself.",
         { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
+      ]],
+      ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
+        "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once. The router stays as it is.",
+        ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
+        { list: ["The computer has to be on and awake while you use the device. The window of Netmost may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
+        "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
+        "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
+        { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
+        { go: "devices" },
       ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [
         ["Open **Devices** and start typing a name, an address or a network.", "**Test** shows whether the device answers.", "**Connect** opens SSH or Windows remote desktop through exactly the network that has the device. The program remembers the user."],
@@ -861,7 +897,7 @@ const MANUAL = {
           ["Bridges and ports", "How much went each way."],
           ["Wi-Fi, Ethernet, Docker", "Traffic of this computer through the adapter, not of the whole network: a phone or a TV nearby is not here. All VPNs travel inside Wi-Fi or Ethernet, so these numbers don't add up."]], plain: true },
         "Direct is faster. A connection goes through a relay when two devices can't see each other, for example because of a strict firewall.",
-        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer, and **Clear** deletes it."] },
+        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer. **View** at the bottom of the page shows everything that is saved, and **Clear** deletes it."] },
         { go: "stats" },
       ]],
       ["modes", "Modes: everything in one click", "For example, “Work” and “Home”", [

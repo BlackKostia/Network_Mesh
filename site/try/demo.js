@@ -73,6 +73,10 @@
       { id: "d3", name: L("Client database", "База клієнта"), net: "nm:client", host: "10.80.3.7" },
       { id: "d4", name: L("Game server", "Ігровий сервер"), net: "if:ztexample1", host: "10.147.20.31" },
     ],
+    watches: [
+      { id: "w1", name: L("File server", "Файловий сервер"), net: "nm:office", host: "10.20.0.11", port: 445 },
+      { id: "w2", name: L("Office printer", "Офісний принтер"), net: "nm:office", host: "10.20.0.40" },
+    ],
     nearby: [
       { net: "if:wlan0", ip: "192.168.1.1", name: "", gateway: true, kind: "router", sure: true, by: "itself", maker: "TP-Link" },
       { net: "if:wlan0", ip: "192.168.1.34", name: "tv-box.lan", kind: "tv", by: "name" },
@@ -119,7 +123,7 @@
     version: "VERSION", profiles: [state.profiles[0]].map((p) => ({ ...p, self: "garage-pc.home-example.ts.net", ips: ["100.64.1.15"] })),
     system: [{ id: "if:eth0", name: "eth0", ips: ["192.168.8.2"], subnets: ["192.168.8.0/24"] }],
     bridges: [{ id: "g1", name: L("Garage camera", "Камера в гаражі"), kind: "port", from: "home", to: "if:eth0", proto: "tcp", listenPort: 8080, targetHost: "192.168.8.30", targetPort: 80, enabled: true, ...link("on", 23, 71e6) }],
-    forwards: [], sites: [], reserves: [], conflicts: [], programs: [], modes: [], users: {}, devices: [], vpnNames: {},
+    forwards: [], sites: [], reserves: [], watches: [], conflicts: [], programs: [], modes: [], users: {}, devices: [], vpnNames: {},
     nearby: [{ net: "if:eth0", ip: "192.168.8.30", name: "camera.lan", kind: "camera", by: "name" }],
     allApps: { supported: false, state: "off", other: [] }, settings: state.settings, net: { supported: true, pending: false, plan: {} },
   };
@@ -134,9 +138,11 @@
   const host = {
     window: true, tray: true, canServe: true, login: true, service: false, canProxy: true, browser: true,
     vpn: { vpns, hidden: false, canImport: true }, programs: { full: true, menu: true, shortcuts: ["p1"] }, update: { version: "VERSION", new: null, busy: false },
+    watch: {}, returns: { "nm:office": true, "nm:client": true, "nm:trip": true },
     lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
+    home: { supported: true, on: false, devices: [] },
   };
-  window.demoStart?.({ state, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
+  window.demoStart?.({ state, host, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
     "nm:office": { id: "nm:office", kind: "WireGuard", name: L("Office", "Офіс"), auto: true, dns: ["10.20.0.1"], routes: [], search: [], metric: -1,
       wireguard: { interface: "wg0", addresses: ["10.20.0.2/24"], peerRoutes: true,
@@ -214,6 +220,7 @@
     for (const b of state.bridges) b.state = !b.enabled ? "off" : up(b.from) && up(b.to) ? "on" : "waiting";
     for (const f of state.forwards) f.state = !f.enabled ? "off" : up(f.profile) ? "on" : "waiting";
     for (const p of state.programs) p.state = up(p.net) ? "on" : "waiting";
+    for (const w of state.watches) if (!w.step) w.state = !up(w.net) ? "off" : w.checked < Date.now() - 2000 ? "ok" : w.checked ? "wait" : (w.checked = Date.now(), "wait");
     for (const r of state.reserves) {
       for (const w of r.ways) w.state = up(w.net) ? "ok" : "off";
       r.active = r.ways.findIndex((w) => w.state === "ok");
@@ -247,6 +254,13 @@
     state: () => state,
     host: () => host,
     stats: statistics,
+    "stats/saved": () => {
+      const ids = statistics({ period: "hour" }).rows.map((r) => r.id), series = { "": { past: [[], [], []] } };
+      const past = (id) => ["hour", "day", "month"].map((period) => statistics({ period, id }).rows.find((r) => r.id === id).points.map((p) => [p[0] / 1000, p[1], p[2]]));
+      for (const id of ids) series[id] = { name: id.slice(2), vpn: id[0] === "i" ? vpnOf("if:" + id.slice(2))?.name : "", past: past(id) };
+      ["hour", "day", "month"].forEach((_, i) => { series[""].past[i] = series[ids[0]].past[i].map((p) => [p[0], [6e4, 36e5, 324e5][i], 0]); });
+      return { path: "/home/olena/.config/tailscale-many/stats.json", size: JSON.stringify(series).length, series };
+    },
     "stats/clear": sorry,
     settings: (s) => Object.assign(state.settings, s, { allApps: state.settings.allApps }) && {},
     allapps: ({ enabled }) => { state.settings.allApps = enabled; Object.assign(state.allApps, { state: enabled ? "on" : "off" }); },
@@ -266,6 +280,12 @@
     "reserve/remove": ({ id }) => { state.reserves = state.reserves.filter((r) => r.id !== id); },
     "profile/order": (ids) => { state.profiles.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); },
     "device/save": (d) => { save(state.devices, { ...d, name: d.name || d.host }); },
+    "watch/save": (w) => { // as config.Watch does it
+      const [, scheme, host, port] = w.host.trim().match(/^(?:(\w+):\/\/)?([^/:]+)(?::(\d+))?/) || [];
+      if (!host || /\s/.test(host)) throw new Error(t("e_bad_target"));
+      save(state.watches, { ...w, host, port: +port || { http: 80, https: 443 }[scheme] || 0, name: w.name.trim() || host, checked: 0 });
+    },
+    "watch/remove": ({ id }) => { state.watches = state.watches.filter((w) => w.id !== id); },
     "device/remove": ({ id }) => { state.devices = state.devices.filter((d) => d.id !== id); },
     "device/seek": async ({ ip }) => { await later(1500); return ip.startsWith("192.168.1.") ? { state: "silent" } : { state: "other", nets: ["192.168.1.0/24"] }; },
     "device/look": async () => {
@@ -301,6 +321,13 @@
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
     "host/lock": async ({ vpns: chosen }) => { await later(500); Object.assign(host.lock, { on: chosen.length > 0, vpns: chosen, open: 0 }); },
+    "host/homelook": async () => { await later(700); return { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20", ip: "192.168.1.230" }; },
+    "host/home": async ({ id }) => {
+      await later(700);
+      host.home = { supported: true, on: !!id, vpn: id, status: "works", numbers: { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20" }, devices: [] };
+      if (id) setTimeout(() => { if (host.home.on) host.home.devices = [{ ip: "192.168.1.230", works: true }]; }, 6000);
+    },
+    "host/homefree": async ({ enabled }) => { await later(300); Object.assign(host.home, enabled ? { status: "open", open: Math.floor(Date.now() / 1000) + 3600 } : { status: "down", open: 0 }); },
     "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
     "invite/save": (v) => {
       const old = find(state.invites, v.id);
@@ -349,7 +376,9 @@
       if (!d.online) return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("device", "offline", new Date(now() - 95 * 6e4).toISOString(), "fail")] };
       return { steps: [step("net", "on", net.name), step("find", "found", d.dns), step("path", d.direct ? "direct" : "relay", String(Math.round(ping(name).latencyMs)), d.direct ? "ok" : "warn"), ...(port ? [step("port", "open", String(port))] : [])] };
     },
-    "host/vpn": async ({ id, enabled }) => { await later(500); find(vpns, id).on = enabled; },
+    "host/vpn": async ({ id, enabled }) => { await later(500); find(vpns, id).on = enabled; delete host.watch[id]; },
+    "host/vpnreturn": ({ id, enabled }) => { host.returns[id] = enabled; },
+    "host/vpnleave": ({ id }) => { delete host.watch[id]; },
     "host/vpnimport": ({ name, text }) => { // only the form, because the demo opens no files
       if (!text) sorry();
       const id = "nm:" + now(), get = (k) => text.match(new RegExp("^" + k + " *= *(.+)$", "m"))?.[1] || "";

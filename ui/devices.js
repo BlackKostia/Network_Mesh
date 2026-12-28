@@ -91,10 +91,11 @@ function deviceStatus(d) {
 const showDevices = (id) => go("devices", () => { inNetwork = id; query = ""; deviceView = "list"; });
 function devicesPage() {
   const tab = (id) => h("button", { className: "choice", "aria-pressed": String(deviceView === id), onclick: () => { deviceView = id; render(); } }, t("dt_" + id));
-  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), more.length > 0 && h("div", { className: "filters" }, more));
+  const tabs = (...more) => h("div", { className: "choices" }, tab("list"), !far && tab("files"), tab("spare"), canShare() && tab("home"), more.length > 0 && h("div", { className: "filters" }, more));
   if (deviceView === "files" && !far) return h("div", { className: "page", "data-scroll": "files" },
     title("devices", t("fl_t"), "files", primary(t("fl_link"), () => linkFile())), tabs(), filesView());
   if (deviceView === "spare") return h("div", { className: "page", "data-scroll": "spare" }, title("devices", "", "spare"), tabs(), spareView());
+  if (deviceView === "home" && canShare()) return h("div", { className: "page", "data-scroll": "sharing" }, title("devices", t("hv_t"), "sharing"), tabs(), sharingView());
   loadPeers();
   const nets = networks();
   if (!nets.some((n) => n.id === inNetwork)) inNetwork = "";
@@ -191,6 +192,7 @@ function deviceMenu(d) {
     host.window && on && [t("connect"), t("nw_connect_t"), () => connectForm(d)],
     !far && on && [t("fl_send"), t(direct(d) ? "fl_send_t" : "fl_send_link_t"), () => sendTo(d)],
     [t("why_title"), t("w_menu"), () => whyFor(d.host, side)],
+    state.watches && [t("wt_menu"), t("wt_menu_t"), () => watchForm(null, { net: side, host: d.host, name: d.name })],
     [t("nw_open_bridge"), t("nw_open_bridge_t"), () => bridgeForm(null, { from: otherNet(d.net), to: side, targetHost: d.host })],
     !far && [t("nw_open_site"), t("nw_open_site_t"), () => siteForm(null, { profile: side, url: "http://" + d.host })],
     !far && [t("m_port"), t("m_port_t"), () => portForm(null, { profile: side, targetHost: d.host })],

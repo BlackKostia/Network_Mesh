@@ -58,6 +58,7 @@ type Manager struct {
 	book       *book // addresses for AllApps, nil without it
 	names      namesState
 	reserves   reserves
+	watches    watches
 	programs   programs
 	steering   steering
 	comp       computers
@@ -125,6 +126,7 @@ func New(dir string) (*Manager, error) {
 	go m.servePrograms()
 	go m.watchVPNs()
 	go m.watchRouters()
+	go m.watchThings()
 	return m, nil
 }
 
@@ -956,6 +958,8 @@ type State struct {
 	// computer has seen in its own networks.
 	Devices []config.Device `json:"devices"`
 	Pins    []config.Pin    `json:"pins"`
+	// Watches are the things that have to open.
+	Watches []WatchState `json:"watches"`
 	// Files are those that were sent or have arrived since the start.
 	Files    []Transfer `json:"files"`
 	FilesDir string     `json:"filesDir"`
@@ -986,7 +990,7 @@ type State struct {
 // State returns a snapshot for the UI.
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
-	system, reserves, nearby, filesDir, routers := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states()
+	system, reserves, nearby, filesDir, routers, watching := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states(), m.watchStates()
 	m.tellOfficial(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
@@ -998,7 +1002,7 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Pins: cfg.Pins, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
+		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
 		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news,
 	}
 	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)

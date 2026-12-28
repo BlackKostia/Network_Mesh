@@ -69,6 +69,8 @@ type window struct {
 	proxyMu  sync.Mutex  // held while the proxy settings of the system change
 	vpns     atomic.Pointer[vpn.List]
 	locked   atomic.Pointer[api.Lock]
+	care     *care
+	leaving  sync.Mutex                     // held while the file of leaveFile changes
 	waiting  atomic.Value                   // the file of a connection whose program is missing
 	provides sync.Mutex                     // held while such a program is being installed
 	release  atomic.Pointer[update.Release] // a newer version
@@ -101,7 +103,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		log.Printf("no log file: %v", err)
 	}
 	size := loadSize(dir)
-	w := &window{target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
+	w := &window{care: newCare(), target: autostart.Target{Exe: exe, Dir: dir}, canServe: autostart.ServiceSupported(), canProxy: sysproxy.Supported()}
 	w.shell = api.Shell(http.HandlerFunc(w.serveEngine), ui, api.Host{
 		Quit:    w.quit,
 		Changes: changes,
@@ -111,7 +113,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 				Window: true, OS: goruntime.GOOS, Tray: trayVisible(), Mini: w.mini.Load(), Dark: systemDark(), Round: ownCorners(), CanServ: w.canServe,
 				Login: autostart.Login(w.target), Service: autostart.ServiceInstalled(w.target),
 				Asks: asks(), CanProxy: w.canProxy, Browser: w.browser.Load(),
-				VPN: w.vpnList(), Lock: w.locked.Load(), Update: w.updateInfo(), Programs: w.programsInfo(),
+				VPN: w.vpnList(), Lock: w.locked.Load(), Watch: w.care.guard.States(), Returns: w.returns(), Home: w.homeState(), Update: w.updateInfo(), Programs: w.programsInfo(),
 			}
 		},
 		Mini: func(full bool) {
@@ -141,11 +143,12 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		OpenFolder: openFolder,
 		Desktop:    w.desktopHost(),
 		VPN: &api.VPNHost{
-			Set: w.setVPN, Only: w.onlyVPN, Alone: w.aloneVPN, Answer: w.answerVPN, Forget: w.forgetVPN, Lock: w.lockVPNs, Free: w.freeInternet, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
+			Set: w.setVPN, Return: w.returnVPN, Leave: w.leaveVPN, Only: w.onlyVPN, Alone: w.aloneVPN, Answer: w.answerVPN, Forget: w.forgetVPN, Lock: w.lockVPNs, Free: w.freeInternet, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
 			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: getVPN, Secrets: vpnSecrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
 			Provide: w.provideVPN, Again: func() (string, error) { return w.importFile(w.waitingFile()) },
 		},
+		Home: w.homeHost(),
 		Programs: &api.ProgramsHost{
 			Start: func(id string, force bool) error { return programs.Start(exe, dir, id, force) }, List: programs.Installed, Icons: programs.Icons,
 			Shortcut: func(id, name string, on bool) error { return programs.Shortcut(exe, dir, id, name, on) },
@@ -186,6 +189,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 			go runTray(w)
 			go w.notifications()
 			go w.watchUpdates()
+			go vpn.WatchEnds()
 			go w.watchVPNs()
 			if err := integrate(w.target); err != nil {
 				log.Printf("desktop integration: %v", err)

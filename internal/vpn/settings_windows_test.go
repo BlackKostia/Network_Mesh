@@ -85,3 +85,23 @@ func TestComments(t *testing.T) {
 		t.Errorf("%v: %q", err, out)
 	}
 }
+
+// TestSharedAndChanged: "Change" writes the file anew while the network is
+// shared with devices at home.
+func TestSharedAndChanged(t *testing.T) {
+	const text = "[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.0.0.1/24\n\n" +
+		"[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 192.0.2.1:51820\n"
+	shared := besides(text)
+	s, err := settingsOf("office", shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.DNS = []string{"10.0.0.9"}
+	after, err := changed("office", shared, s)
+	if err != nil || strings.Contains(after, "/0") {
+		t.Fatalf("%q %v", after, err)
+	}
+	if after = alone(after); !strings.Contains(after, "AllowedIPs = 0.0.0.0/0, ::/0\n") || !strings.Contains(after, "DNS = 10.0.0.9") {
+		t.Errorf("%q", after)
+	}
+}

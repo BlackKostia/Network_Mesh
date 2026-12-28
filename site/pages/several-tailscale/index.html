@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Several Tailscale accounts at the same time on one computer</title>
+<meta name="description" content="Tailscale's own app keeps one account active at a time. How to stay in two or more tailnets at once on Windows, Linux, macOS and Android, step by step, and when you do not need another program for it.">
+<meta property="og:title" content="Several Tailscale accounts at the same time on one computer">
+<meta property="og:description" content="How to stay in two or more tailnets at once, step by step.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://SITE/several-tailscale/">
+<meta property="og:image" content="https://SITE/img/poster.en.jpg">
+<link rel="canonical" href="https://SITE/several-tailscale/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/several-tailscale/">
+<link rel="alternate" hreflang="en" href="https://SITE/several-tailscale/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32"><img src="../name.svg" alt="APP_NAME" width="126" height="23"></a>
+    <a href="../#install">Install</a>
+    <a href="../manual/">Manual</a>
+    <a href="../try/?lang=en">Try it in your browser</a>
+    <a href="../uk/several-tailscale/" lang="uk" hreflang="uk">Українською</a>
+  </header>
+  <h1>Several Tailscale accounts at the same time</h1>
+  <p class="lead">Tailscale's own app remembers several accounts, but <a href="https://tailscale.com/docs/features/client/fast-user-switching">only one of them is active at a time</a>. With APP_NAME, the networks of home, work and friends stay on together, on one computer or an Android phone.</p>
+  <ul class="toc">
+    <li><a href="#first">Do you need another program?</a></li>
+    <li><a href="#steps">Turn on several accounts</a></li>
+    <li><a href="#names">Two devices with one name</a></li>
+    <li><a href="#phone">On a phone</a></li>
+    <li><a href="#questions">Questions</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+<section id="first">
+    <h2>Do you need another program?</h2>
+    <p>Not always. It depends on what you want to open.</p>
+    <table class="facts">
+      <tr><th>One device of a friend</th><td>Ask the friend to <a href="https://tailscale.com/docs/features/sharing">share that device</a> with you in Tailscale. It appears in your own network, and nothing has to be installed.</td></tr>
+      <tr><th>Two networks, but never together</th><td>Add both accounts in Tailscale's own app and switch between them. While one is on, the devices of the other do not open.</td></tr>
+      <tr><th>Two or more networks at once</th><td>For example, photos from home open while you work in the network of your company. That is what APP_NAME is for.</td></tr>
+    </table>
+  </section>
+
+  <section id="steps">
+    <h2>Turn on several accounts</h2>
+    <p>You need a computer with Windows, Linux or macOS, and the sign-in to each account.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li><a href="../#install">Install APP_NAME</a>. Tailscale's own app can stay, they do not disturb each other.</li>
+          <li>Open the page <b>“Networks”</b>, press <b>“Add”</b> and choose <b>“A Tailscale account”</b>.</li>
+          <li>Give the network a name, for example “Home”. Save it and press <b>“Sign in with browser”</b>.</li>
+          <li>Do the same for the next account. The first one stays on.</li>
+          <li>Open the page <b>“Apps and sites”</b> and turn on <b>“For all programs”</b>. Now the devices of all these networks open in any program.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> A green dot next to each network, and the devices of all of them on the page “Devices”.</p>
+        <p>If the browser is already signed in to another account, it may offer that one. Choose the right account there.</p>
+      </div>
+      <img src="../img/manual/add.en.webp" width="1240" height="1264" loading="lazy" alt="The window “Add a network”: a Tailscale account, the address of a Headscale server, a ZeroTier network ID, a NetBird account, WireGuard settings and a settings file">
+    </div>
+    <img class="whole" src="../img/networks.en.webp" width="2200" height="1380" loading="lazy" alt="Three Tailscale networks and a Headscale one are on at the same time, next to WireGuard and OpenVPN">
+    <p class="care">If a network belongs to your work, ask first whether you may connect to it from this program. In each network, your computer appears as one more device, and an administrator may have to approve it.</p>
+  </section>
+
+  <section id="names">
+    <h2>Two devices with one name</h2>
+    <p>Two networks may each have a device called “photos”, or two devices with the same address. Both stay reachable, because on your computer every device gets an address of its own.</p>
+    <p>To say which one you mean, add the short name of the network: <code>photos.home.tsm</code> and <code>photos.work.tsm</code>. You see and change the short name in the settings of the network.</p>
+  </section>
+
+  <section id="phone">
+    <h2>On a phone</h2>
+    <p>Android allows one VPN at a time. APP_NAME for Android takes that place and keeps all your networks inside it, so you do not need the Tailscale app on that phone. The app is new, and few people have used it so far.</p>
+    <p>There is no version for iPhone. An iPhone with the usual Tailscale app can be a device in one of your networks.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <details><summary>Do the networks become one?</summary><p>No. Your computer is in all of them, but the devices of one network do not see those of another. If you want to open one thing to the other network, such as a printer, make a <a href="../manual/#share">bridge</a> for it.</p></details>
+    <details><summary>Does it work with Headscale?</summary><p>Yes. Choose “The address of a Headscale server” when you add the network. Tailscale and Headscale networks can be on together.</p></details>
+    <details><summary>Can I keep Tailscale's own app?</summary><p>Yes. Its network appears in the same list, marked “System”, and its settings stay in its own app.</p></details>
+    <details><summary>Does all my internet go through these networks?</summary><p>No, only what is meant for their devices. Sites open as before.</p></details>
+    <details><summary>What does not work?</summary><p>“For all programs” carries IPv4 only: TCP, UDP and ping. On Linux, names of devices need systemd-resolved, and without it their addresses still work. The version for macOS is new and has been tested mostly by scripts.</p></details>
+    <p>Do you also have WireGuard or OpenVPN? See <a href="../several-vpns/">two VPNs at the same time</a>.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>APP_NAME is free, and its code is open under the GNU GPL v3. There has been no independent security audit yet. Networks and devices in the pictures are invented.</p>
+  <p>Developer: Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. WireGuard is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too.</p>
+  <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
+</div></footer>
+</body>
+</html>

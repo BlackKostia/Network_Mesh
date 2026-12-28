@@ -21,6 +21,7 @@ var remotePaths = map[string]bool{
 	"bridge/save": true, "bridge/remove": true, "bridge/log": true,
 	"reserve/save": true, "reserve/remove": true, "conflict/ignore": true,
 	"device/save": true, "device/remove": true,
+	"watch/save": true, "watch/remove": true, "watch/check": true,
 	"mode/save": true, "mode/remove": true, "mode/apply": true,
 	"check": true, "check/all": true, "check/device": true, "why": true,
 }

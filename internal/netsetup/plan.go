@@ -56,7 +56,10 @@ type Plan struct {
 	// Programs go their own way through an adapter of their own. Only Windows
 	// needs that.
 	Programs []Program `json:"programs,omitempty"`
-	// Owner is the configuration that Programs belong to. Another one of the
+	// Home are devices around that go through a VPN of this computer. Only
+	// Windows needs that here, see the package home.
+	Home *Home `json:"home,omitempty"`
+	// Owner is the configuration that Programs and Home belong to. Another one of the
 	// same user must not carry them on, because it does not know their rules.
 	Owner string `json:"owner,omitempty"`
 }
@@ -70,6 +73,20 @@ func (p Plan) ProgramsOf(owner string) []Program {
 	return p.Programs
 }
 
+// HomeOf returns the home network of the plan if it belongs to owner.
+func (p Plan) HomeOf(owner string) *Home {
+	if p.Owner != owner {
+		return nil
+	}
+	return p.Home
+}
+
+// Home is the network at home.
+type Home struct {
+	Iface  string `json:"iface"`  // the computer's adapter in it
+	Prefix string `json:"prefix"` // its addresses
+}
+
 // Program is one whose connections the app carries on.
 type Program struct {
 	Path string `json:"path"` // its .exe file
@@ -81,13 +98,16 @@ type Program struct {
 }
 
 // Empty reports whether nothing is needed.
-func (p Plan) Empty() bool { return p.Addr == "" && len(p.Ports) == 0 && len(p.Programs) == 0 }
+func (p Plan) Empty() bool {
+	return p.Addr == "" && len(p.Ports) == 0 && len(p.Programs) == 0 && p.Home == nil
+}
 
 // Equal reports whether two plans ask for the same.
 func (p Plan) Equal(o Plan) bool {
 	return p.Addr == o.Addr && slices.Equal(p.Routes, o.Routes) && slices.Equal(p.Forward, o.Forward) && slices.Equal(p.Ports, o.Ports) &&
 		p.DNS == o.DNS && slices.Equal(p.Domains, o.Domains) && p.Short == o.Short && slices.Equal(p.Programs, o.Programs) &&
-		(len(p.Programs) == 0 || p.Owner == "" || o.Owner == "" || p.Owner == o.Owner)
+		(p.Home == nil) == (o.Home == nil) && (p.Home == nil || *p.Home == *o.Home) &&
+		(len(p.Programs) == 0 && p.Home == nil || p.Owner == "" || o.Owner == "" || p.Owner == o.Owner)
 }
 
 var domainRE = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -149,6 +169,15 @@ func (p Plan) Check() error {
 	}
 	if len(p.Programs) > 0 && !CanSteer {
 		return errors.New("this system does not need programs in the plan")
+	}
+	if p.Home != nil {
+		if !CanSteer {
+			return errors.New("this system does not need the home network in the plan")
+		}
+		n, err := netip.ParsePrefix(p.Home.Prefix)
+		if err != nil || validPrefix(p.Home.Prefix) != nil || n.Masked() != n || !n.Addr().IsPrivate() || n.Bits() < 16 || !validIface(p.Home.Iface) || Ours(p.Home.Iface) {
+			return fmt.Errorf("bad home network %+v", *p.Home)
+		}
 	}
 	if len(p.Owner) > 64 {
 		return errors.New("bad owner")

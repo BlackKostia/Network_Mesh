@@ -2,6 +2,7 @@ package vpn
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +31,62 @@ func onlyWireGuard(text string, on bool) string {
 		}
 		if k, _, ok := strings.Cut(t, "="); ok && in && strings.EqualFold(strings.TrimSpace(k), "Table") {
 			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
+// besides writes the whole internet as two halves. WireGuard for Windows closes
+// all other adapters only if it is written as one. alone takes that back.
+func besides(text string) string {
+	return eachAllowed(text, func(l []string) (out []string) {
+		for _, p := range l {
+			switch p {
+			case "0.0.0.0/0":
+				out = append(out, "0.0.0.0/1", "128.0.0.0/1")
+			case "::/0":
+				out = append(out, "::/1", "8000::/1")
+			default:
+				out = append(out, p)
+			}
+		}
+		return out
+	})
+}
+
+func alone(text string) string {
+	return eachAllowed(text, func(l []string) []string {
+		for _, x := range [][3]string{{"0.0.0.0/1", "128.0.0.0/1", "0.0.0.0/0"}, {"::/1", "8000::/1", "::/0"}} {
+			if i := slices.Index(l, x[0]); i >= 0 && slices.Contains(l, x[1]) {
+				l[i] = x[2]
+				l = slices.DeleteFunc(l, func(p string) bool { return p == x[1] })
+			}
+		}
+		return l
+	})
+}
+
+// eachAllowed changes the lists of AllowedIPs. A line whose list stays the same
+// stays as it is written.
+func eachAllowed(text string, change func([]string) []string) string {
+	var out strings.Builder
+	for line := range strings.Lines(strings.TrimSuffix(text, "\n") + "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(k), "AllowedIPs") {
+			v, comment, commented := strings.Cut(strings.TrimSpace(v), "#")
+			var l []string
+			for _, p := range strings.Split(v, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					l = append(l, p)
+				}
+			}
+			if now := change(slices.Clone(l)); !slices.Equal(now, l) {
+				line = k + "= " + strings.Join(now, ", ")
+				if commented {
+					line += " #" + comment
+				}
+				line += "\n"
+			}
 		}
 		out.WriteString(line)
 	}

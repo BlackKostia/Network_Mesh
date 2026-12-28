@@ -47,6 +47,7 @@ jobs:
       - name: Build the tests for real systems
         run: |
           go test -c -tags headless -o dist/real.test ./internal/engine
+          go test -c -o dist/watch.test ./internal/watch
           GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
           GOOS=windows go test -c -tags headless -o dist/steer.test.exe ./internal/steer
           GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
@@ -141,9 +142,9 @@ jobs:
           while ($true) {
             Start-Sleep 10
             if ((curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/) -ne '000') { $closed = 0; continue }
-            if (++$closed -lt 16) { continue } # about 4 minutes, longer than any test needs
+            if (++$closed -lt 36) { continue } # at least 6 minutes, longer than any test needs
             $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
-            "$(Get-Date) no internet for 4 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
+            "$(Get-Date) no internet for 6 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
             Start-Process -Wait 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
             $on | Where-Object Name -like '*WireGuard*' | Stop-Service
             $closed = 0
@@ -218,6 +219,11 @@ jobs:
       - name: No internet without a VPN
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealLock$' '-test.v' '-test.timeout=9m'
+      - name: A VPN for devices at home
+        if: ${{ !cancelled() }}
+        run: |
+          Start-Sleep 25 # or the task that frees the internet counts on from the last test
+          ./real.test.exe '-test.run=^TestRealHome$' '-test.v' '-test.timeout=9m'
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
@@ -481,6 +487,7 @@ jobs:
           resolvectl query github.com
           EOF
           docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealLock$' -test.v -test.timeout 9m
+          docker exec -u runner -e NM_REAL_EXE box /box/real.test -test.run '^TestRealHome$' -test.v -test.timeout 6m
       - name: ZeroTier
         if: ${{ !cancelled() }}
         run: |
@@ -539,6 +546,11 @@ jobs:
           apt-cache policy | grep -E '^ *-1 https://pkgs.netbird.io'
           for p in zerotier-one netbird; do apt-cache policy $p | grep -E '^ *(\*\*\*)? *Candidate: [0-9]'; done
           sudo apt-get update 2>&1 | tee /tmp/apt; ! grep -E '^[EW]:' /tmp/apt
+      - name: An OpenVPN connection that breaks off
+        if: ${{ !cancelled() }}
+        run: |
+          chmod +x watch.test
+          sudo env RETURN_TEST=1 ./watch.test -test.run '^TestRealReturn$' -test.v -test.timeout 8m
       - name: Update from the program
         if: ${{ !cancelled() }}
         run: |

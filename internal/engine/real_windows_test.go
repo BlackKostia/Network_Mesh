@@ -150,7 +150,6 @@ func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
 func TestRealOpenVPN(t *testing.T) {
 	exe := realExe(t)
 	dir := t.TempDir()
-	port := freeUDPPort(t)
 	certificates(t, dir)
 	write := func(file, text string) string {
 		path := filepath.Join(dir, file)
@@ -160,19 +159,40 @@ func TestRealOpenVPN(t *testing.T) {
 		return path
 	}
 	const openvpn = `C:\Program Files\OpenVPN\bin\openvpn.exe`
-	server := write("server.conf", fmt.Sprintf("dev tun\nwindows-driver tap-windows6\ntopology subnet\nserver 10.68.0.0 255.255.255.0\nproto udp\nlocal 127.0.0.1\nport %d\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\npush \"redirect-gateway def1\"\nverb 3\n", port))
-	c := exec.Command(openvpn, "--config", server)
-	c.Dir = dir
+	// Once the server could not take its port ("Access is denied"), so it gets
+	// another one then.
+	var c *exec.Cmd
 	var said strings.Builder
-	c.Stdout, c.Stderr = &said, &said
-	if err := c.Start(); err != nil {
-		t.Fatal(err)
+	var ended chan error
+	port := 0
+	for try := 1; ; try++ {
+		port = freeUDPPort(t)
+		server := write("server.conf", fmt.Sprintf("dev tun\nwindows-driver tap-windows6\ntopology subnet\nserver 10.68.0.0 255.255.255.0\nproto udp\nlocal 127.0.0.1\nport %d\ndh none\nca ca.crt\ncert server.crt\nkey server.key\nkeepalive 5 20\npush \"redirect-gateway def1\"\nverb 3\n", port))
+		c = exec.Command(openvpn, "--config", server)
+		c.Dir = dir
+		c.Stdout, c.Stderr = &said, &said
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ended = make(chan error, 1)
+		go func(c *exec.Cmd, ended chan error) { ended <- c.Wait() }(c, ended)
+		select {
+		case err := <-ended:
+			t.Logf("the server on port %d has ended: %v\n%s\n%s", port, err, said.String(), shell("netsh int ipv4 show excludedportrange protocol=udp"))
+			if try == 3 {
+				t.Fatal("no server")
+			}
+			said.Reset()
+			continue
+		case <-time.After(5 * time.Second):
+		}
+		break
 	}
 	const name, id = "nm-ovpn", "ovpn:nm-ovpn"
 	log := filepath.Join(os.Getenv("USERPROFILE"), "OpenVPN", "log", name+".log")
 	defer func() {
 		c.Process.Kill()
-		c.Wait()
+		<-ended
 		exec.Command("taskkill", "/F", "/IM", "openvpn-gui.exe").Run()
 		if t.Failed() {
 			b, _ := os.ReadFile(log)

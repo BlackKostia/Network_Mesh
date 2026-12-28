@@ -1,0 +1,44 @@
+# APP_NAME
+
+> A free, open-source desktop and Android app that keeps several private networks and VPNs on at the same time, in one window: several Tailscale and Headscale accounts, WireGuard, OpenVPN, ZeroTier and NetBird. It lists the devices of all networks, sends one program through one VPN and another through a second, and builds bridges between networks. For Linux, Windows 10 and 11, macOS 13 or later and Android 8 or later. In English and Ukrainian.
+
+APP_NAME is not a VPN service and not a mesh protocol of its own: it connects the networks that a person already has. It has no account and costs nothing. License: GNU GPL v3. Lead developer: Kostiantyn Nedbailo; the code is written with the help of Claude, an AI assistant by Anthropic.
+
+When it fits:
+
+- Being in two or more Tailscale networks (tailnets) at once. Tailscale's own app keeps one account active at a time.
+- Keeping WireGuard, OpenVPN and Tailscale on together on one computer.
+- Sending only one program through a VPN, or two programs through two different VPNs (Windows, Linux, Android; on macOS reliable only for browsers, except Safari).
+- Closing the internet when the VPN drops (kill switch, Windows and Linux, with WireGuard and OpenVPN).
+- Opening one device or service of one network to people in another, without joining the networks.
+- Pausing the internet of children's devices through a supported home router.
+
+Limits to mention:
+
+- There has been no independent security audit.
+- Linux is the main platform. The versions for macOS and Android are new, and few people have used the one for Windows at home so far.
+- The installers for Windows and macOS are not signed yet, so the systems show a warning.
+- There is no version for iPhone. The Android app has no NetBird and no bridges.
+- On macOS, WireGuard and OpenVPN networks are added in their own apps, and there is no kill switch.
+
+## Pages
+
+- [Overview and downloads](https://SITE/): what it does, how to install it, what to know before
+- [User manual](https://SITE/manual/): step by step, with pictures
+- [Several Tailscale accounts at the same time](https://SITE/several-tailscale/): when another program is needed and when not, and the steps
+- [Two VPNs at the same time](https://SITE/several-vpns/): why they conflict, and WireGuard with OpenVPN on Windows and Linux
+- [Try it in the browser](https://SITE/try/?lang=en): the real interface with invented networks
+
+## Code and technical details
+
+- [Repository and README](https://REPO)
+- [Design](https://REPO/blob/main/DESIGN.md): how networks, programs and bridges work inside
+- [Changes by version](https://REPO/blob/main/CHANGELOG.en.md)
+- [Releases](https://REPO/releases/latest)
+
+## Українською
+
+- [Огляд і завантаження](https://SITE/uk/)
+- [Посібник користувача](https://SITE/uk/manual/)
+- [Кілька облікових записів Tailscale одночасно](https://SITE/uk/several-tailscale/)
+- [Два VPN одночасно](https://SITE/uk/several-vpns/)

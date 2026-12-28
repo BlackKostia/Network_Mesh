@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кілька облікових записів Tailscale одночасно на одному комп'ютері</title>
+<meta name="description" content="Програма Tailscale тримає активним лише один обліковий запис. Як бути у двох і більше мережах Tailscale одночасно у Windows, Linux, macOS та Android, крок за кроком, і коли інша програма для цього не потрібна.">
+<meta property="og:title" content="Кілька облікових записів Tailscale одночасно на одному комп'ютері">
+<meta property="og:description" content="Як бути у двох і більше мережах Tailscale одночасно, крок за кроком.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://SITE/uk/several-tailscale/">
+<meta property="og:image" content="https://SITE/img/poster.uk.jpg">
+<link rel="canonical" href="https://SITE/uk/several-tailscale/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/several-tailscale/">
+<link rel="alternate" hreflang="en" href="https://SITE/several-tailscale/">
+<link rel="icon" href="../../icon.svg">
+<link rel="stylesheet" href="../../style.css">
+<link rel="stylesheet" href="../../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../../icon.svg" alt="" width="32" height="32"><img src="../../name.svg" alt="APP_NAME" width="126" height="23"></a>
+    <a href="../#install">Встановити</a>
+    <a href="../manual/">Посібник</a>
+    <a href="../../try/?lang=uk">Спробувати в браузері</a>
+    <a href="../../several-tailscale/" lang="en" hreflang="en">English</a>
+  </header>
+  <h1>Кілька облікових записів Tailscale одночасно</h1>
+  <p class="lead">Програма Tailscale пам'ятає кілька облікових записів, але <a href="https://tailscale.com/docs/features/client/fast-user-switching">активним може бути лише один</a>. З APP_NAME мережі дому, роботи й друзів увімкнено разом, на одному комп'ютері або телефоні з Android.</p>
+  <ul class="toc">
+    <li><a href="#first">Чи потрібна інша програма?</a></li>
+    <li><a href="#steps">Увімкнути кілька записів</a></li>
+    <li><a href="#names">Два пристрої з одним іменем</a></li>
+    <li><a href="#phone">На телефоні</a></li>
+    <li><a href="#questions">Запитання</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+<section id="first">
+    <h2>Чи потрібна інша програма?</h2>
+    <p>Не завжди. Залежить від того, що ви хочете відкривати.</p>
+    <table class="facts">
+      <tr><th>Один пристрій друга</th><td>Попросіть друга <a href="https://tailscale.com/docs/features/sharing">поділитися цим пристроєм</a> у Tailscale. Він з'явиться у вашій власній мережі, і встановлювати нічого не треба.</td></tr>
+      <tr><th>Дві мережі, але не разом</th><td>Додайте обидва облікові записи в програмі Tailscale і перемикайтеся між ними. Поки ввімкнено один, пристрої іншого не відкриваються.</td></tr>
+      <tr><th>Дві чи більше мереж одночасно</th><td>Наприклад, домашні фото відкриваються, поки ви працюєте в мережі своєї компанії. Саме для цього є APP_NAME.</td></tr>
+    </table>
+  </section>
+
+  <section id="steps">
+    <h2>Увімкнути кілька записів</h2>
+    <p>Потрібен комп'ютер із Windows, Linux або macOS і вхід у кожен обліковий запис.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li><a href="../#install">Встановіть APP_NAME</a>. Програму Tailscale можна залишити, вони одна одній не заважають.</li>
+          <li>Відкрийте сторінку <b>«Мережі»</b>, натисніть <b>«Додати»</b> і виберіть <b>«Обліковий запис Tailscale»</b>.</li>
+          <li>Дайте мережі назву, наприклад «Дім». Збережіть і натисніть <b>«Увійти в браузері»</b>.</li>
+          <li>Так само додайте наступний обліковий запис. Перший лишиться ввімкненим.</li>
+          <li>Відкрийте сторінку <b>«Програми й сайти»</b> і ввімкніть <b>«Для всіх програм»</b>. Тепер пристрої всіх цих мереж відкриваються в будь-якій програмі.</li>
+        </ol>
+        <p class="result"><b>Що має вийти.</b> Біля кожної мережі зелена крапка, а на сторінці «Пристрої» видно пристрої їх усіх.</p>
+        <p>Якщо в браузері вже виконано вхід в інший обліковий запис, він може запропонувати саме його. Виберіть там потрібний запис.</p>
+      </div>
+      <img src="../../img/manual/add.uk.webp" width="1240" height="1264" loading="lazy" alt="Вікно «Додати мережу»: обліковий запис Tailscale, адреса сервера Headscale, код мережі ZeroTier, обліковий запис NetBird, параметри WireGuard і файл налаштувань">
+    </div>
+    <img class="whole" src="../../img/networks.uk.webp" width="2200" height="1380" loading="lazy" alt="Три мережі Tailscale й одна Headscale ввімкнені одночасно, поруч WireGuard та OpenVPN">
+    <p class="care">Якщо мережа належить вашій роботі, спершу спитайте, чи можна підключатися до неї з цієї програми. У кожній мережі ваш комп'ютер з'явиться як ще один пристрій, і адміністратор, можливо, має його схвалити.</p>
+  </section>
+
+  <section id="names">
+    <h2>Два пристрої з одним іменем</h2>
+    <p>У двох мережах можуть бути пристрої з іменем «photos» або з однаковою адресою. Відкриваються обидва, бо на вашому комп'ютері кожен пристрій має власну адресу.</p>
+    <p>Щоб указати, який саме потрібен, додайте коротке ім'я мережі: <code>photos.home.tsm</code> і <code>photos.work.tsm</code>. Коротке ім'я видно в параметрах мережі, там його й змінюють.</p>
+  </section>
+
+  <section id="phone">
+    <h2>На телефоні</h2>
+    <p>Android дозволяє лише один VPN за раз. APP_NAME для Android займає це місце і тримає всередині всі ваші мережі, тож програма Tailscale на цьому телефоні не потрібна. Програма нова, і користувалося нею поки мало людей.</p>
+    <p>Версії для iPhone немає. iPhone зі звичайною програмою Tailscale може бути пристроєм в одній із ваших мереж.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Запитання</h2>
+    <details><summary>Чи стають мережі однією?</summary><p>Ні. Ваш комп'ютер є в усіх, але пристрої однієї мережі не бачать пристроїв іншої. Якщо хочете відкрити іншій мережі щось одне, наприклад принтер, зробіть для нього <a href="../manual/#share">міст</a>.</p></details>
+    <details><summary>Чи працює з Headscale?</summary><p>Так. Коли додаєте мережу, виберіть «Адресу сервера Headscale». Мережі Tailscale і Headscale можуть бути ввімкнені разом.</p></details>
+    <details><summary>Чи можна залишити програму Tailscale?</summary><p>Так. Її мережа є в тому самому списку з позначкою «Системна», а налаштування лишаються в ній самій.</p></details>
+    <details><summary>Чи піде через ці мережі весь мій інтернет?</summary><p>Ні, лише те, що призначене їхнім пристроям. Сайти відкриваються як раніше.</p></details>
+    <details><summary>Що не працює?</summary><p>Режим «Для всіх програм» передає лише IPv4: TCP, UDP і ping. У Linux для імен пристроїв потрібен systemd-resolved, без нього працюють адреси. Версія для macOS нова, і перевіряли її переважно сценаріями.</p></details>
+    <p>Маєте ще й WireGuard чи OpenVPN? Дивіться <a href="../several-vpns/">два VPN одночасно</a>.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>APP_NAME безкоштовна, її код відкритий за ліцензією GNU GPL v3. Незалежної перевірки безпеки ще не було. Мережі та пристрої на знімках вигадані.</p>
+  <p>Розробник: Недбайло Костянтин Геннадійович, <a href="https://github.com/BlackKostia">BlackKostia</a>. Незалежний проєкт, не пов'язаний із Tailscale, WireGuard, OpenVPN, ZeroTier чи NetBird. WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам.</p>
+  <p><small>Програми російського походження не підтримуються: <a href="https://REPO/blob/main/ORIGIN.uk.md">список із джерелами</a>.</small></p>
+</div></footer>
+</body>
+</html>

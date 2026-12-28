@@ -30,6 +30,7 @@ import (
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/elevate"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/home"
 	"network-mesh/internal/journal"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/netsetup"
@@ -126,9 +127,11 @@ func main() {
 		case "net":
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":
-			err = errors.Join(netsetup.Reapply(), lock.Reapply())
+			err = errors.Join(netsetup.Reapply(), lock.Reapply(), home.Reapply())
 		case "lock":
 			err = lock.Helper(flag.Args()[2:])
+		case "home":
+			err = home.Helper(flag.Args()[2:])
 		case "quiet": // in Windows, see elevate.Quiet
 			var exe string
 			if exe, err = os.Executable(); err == nil {
@@ -145,6 +148,8 @@ func main() {
 		err = netsetup.RunService()
 	case "lockservice": // started by the system, see lock.Set
 		err = lock.RunService()
+	case "homeservice": // started by the system, see home.Set
+		err = home.RunService()
 	case "quietservice": // started by Windows, see elevate.Quiet
 		err = elevate.RunService()
 	case "vpnservice": // for a moment, see vpn.SetOnly and vpn.Get
@@ -185,7 +190,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)

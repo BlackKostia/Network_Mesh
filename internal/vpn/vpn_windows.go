@@ -45,21 +45,30 @@ func programFiles(path ...string) string {
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
-// state returns whether a service exists and runs.
+// state returns whether a service exists and runs, or is about to.
 func state(name string) (there, on bool) {
+	there, st := serviceState(name)
+	return there, st == svc.Running || st == svc.StartPending
+}
+
+// serviceState returns 0 for a state that is not known.
+func serviceState(name string) (there bool, st svc.State) {
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		return false, false
+		return false, 0
 	}
 	defer windows.CloseServiceHandle(m)
 	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(name), windows.SERVICE_QUERY_STATUS)
 	if err != nil {
-		return errors.Is(err, windows.ERROR_ACCESS_DENIED), false
+		return errors.Is(err, windows.ERROR_ACCESS_DENIED), 0
 	}
 	s := mgr.Service{Name: name, Handle: h}
 	defer s.Close()
-	st, err := s.Query()
-	return true, err == nil && (st.State == svc.Running || st.State == svc.StartPending)
+	q, err := s.Query()
+	if err != nil {
+		return true, 0
+	}
+	return true, q.State
 }
 
 // starts reports whether Windows starts a service by itself.
@@ -196,16 +205,18 @@ func Find([]string) List {
 		}
 		out.VPNs = append(out.VPNs, v)
 	}
-	if there, on := state(ztService); there {
-		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Edit: true, Auto: starts(ztService)}
+	if there, st := serviceState(ztService); there {
+		on := st == svc.Running || st == svc.StartPending
+		v := VPN{ID: "zt:", Kind: "ZeroTier", Name: "ZeroTier", On: on, Starting: st == svc.StartPending, Edit: true, Auto: starts(ztService)}
 		if on {
 			v.Devs = adapters("zerotier")
 		}
 		out.VPNs = append(out.VPNs, v)
 	}
 	wg := func(service, n string, only bool) VPN {
-		_, on := state(service + n)
-		v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Edit: true, Ask: true, Remove: true, CanOnly: true, Only: only, Auto: starts(service + n)}
+		_, st := serviceState(service + n)
+		on := st == svc.Running || st == svc.StartPending
+		v := VPN{ID: "wg:" + n, Kind: "WireGuard", Name: n, On: on, Starting: st == svc.StartPending, Edit: true, Ask: true, Remove: true, CanOnly: true, Only: only, Auto: starts(service + n)}
 		if on {
 			v.Devs = []string{n}
 		}
@@ -419,6 +430,12 @@ func Helper(args []string, out io.Writer) error {
 		return endTwin(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
+	case len(args) == 2 && (args[0] == "share" || args[0] == "unshare"):
+		m, name := split(args[1])
+		if m != "wg" {
+			return errUnknown
+		}
+		return shareHelper(name, args[0])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
 		if m == "ovpn" {
@@ -704,6 +721,11 @@ func removeOther(id string) error {
 func removeWireGuard(name, dir string) error {
 	if there, _ := state(serviceOf(name)); there {
 		if err := stopWireGuard(name); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(registered(sharedValue), name) { // or the next one with this name would inherit it
+		if err := register(sharedValue, name, false); err != nil {
 			return err
 		}
 	}
