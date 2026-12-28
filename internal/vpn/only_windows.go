@@ -67,6 +67,12 @@ func shareHelper(name, how string) error {
 	if !nameRE.MatchString(name) || wireguardFile(name) == "" {
 		return errUnknown
 	}
+	// From now on, arrange leaves it as it is.
+	if slices.Contains(registered(openedValue), name) {
+		if err := register(openedValue, name, false); err != nil {
+			return err
+		}
+	}
 	if err := asSystem(name, how); err != nil {
 		return err
 	}
@@ -89,6 +95,7 @@ func registered(value string) []string {
 const (
 	onlyValue   = "WireGuardOnly"
 	sharedValue = "WireGuardShared" // the networks that besides has changed
+	openedValue = "WireGuardOpened" // those of them that arrange has changed
 )
 
 // register adds a name to such a list or takes it away.
@@ -129,7 +136,7 @@ func onlyHelper(name string, on bool) error {
 	if _, runs := state(serviceOf(name)); !runs {
 		return nil
 	}
-	return restartWireGuard(name)
+	return errors.Join(restartWireGuard(name), closeAgain())
 }
 
 const (

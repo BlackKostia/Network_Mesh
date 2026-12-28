@@ -153,7 +153,9 @@ const MANUAL = {
       ["conflicts", "Коли мережі заважають одна одній", "Однакові адреси, весь інтернет, DNS", [
         { names: [
           ["Дві мережі з однаковими адресами", "Наприклад, удома й на роботі 192.168.1.0/24. Система може вибрати лише один шлях. Для Tailscale і Headscale допоможе адреса з коротким іменем мережі, наприклад 192.168.1.10.robota.tsm. Для WireGuard і OpenVPN залиште в параметрах лише потрібні адреси, наприклад 192.168.1.10/32."],
-          ["Два VPN хочуть весь інтернет", "Залиште це лише в одному. В іншому вимкніть **Увесь інтернет через VPN** або **Пускати через нього весь інтернет**."],
+          ["Два VPN із подібними налаштуваннями", "Netmost покаже повідомлення з кнопкою **Вибрати**. У вікні **Що через який VPN** скажіть, які програми ходять через кожен і куди йде решта інтернету. Обидва VPN працюватимуть разом. У Windows це вміють два WireGuard, додані в Netmost. Кожен з'єднується зі своїм сервером напряму, тож обидва сервери бачать вашу справжню адресу."],
+          ["Два VPN хочуть весь інтернет", "Залиште це одному, а іншому виберіть **Лише для вибраних програм** на його сторінці. Вікно **Що через який VPN** робить це саме. У Linux програми другого VPN запускайте з Netmost."],
+          ["Однаковий порт WireGuard", "Netmost сам дає другій мережі інший порт. Якщо до вашого комп'ютера підключаються інші, порт треба змінити вам: **Змінити**, **Додаткові параметри**, **Локальний порт**."],
           ["Після ввімкнення VPN не відкриваються сайти", "Можливо, він забрав DNS. Вимкніть у його параметрах **Усі DNS-запити через цей VPN** або **Брати DNS-сервери від VPN**."],
           ["Офіційний Tailscale поруч", "Не заважає. Якщо обидва в тій самій мережі, повні імена відкриває він."]], plain: true },
         "Програма сама помічає такі збіги. Вони з'являються в **Огляді** та внизу **Діагностики**, а кнопка **Вирішити** пропонує виправлення:",
@@ -721,7 +723,9 @@ const MANUAL = {
       ["conflicts", "When networks disturb each other", "Same addresses, whole internet, DNS", [
         { names: [
           ["Two networks with the same addresses", "For example, 192.168.1.0/24 at home and at work. The system can choose only one way. For Tailscale and Headscale, add the short name of the network to the address: 192.168.1.10.work.tsm. For WireGuard and OpenVPN, leave only the addresses you need in the options, for example 192.168.1.10/32."],
-          ["Two VPNs want the whole internet", "Leave it to one. In the other, turn off **All internet traffic through the VPN** or **Send all internet traffic through it**."],
+          ["Two VPNs with similar settings", "Netmost shows a message with the button **Choose**. In the window **What goes through which VPN**, say which programs use each of them and where the rest of the internet goes. Both VPNs will work together. In Windows two WireGuard networks added in Netmost can do it. Each connects to its server directly, so both servers see your real address."],
+          ["Two VPNs want the whole internet", "Leave it to one, and choose **Only for chosen programs** on the page of the other. The window **What goes through which VPN** does this for you. In Linux, start the programs of the second VPN from Netmost."],
+          ["The same WireGuard port", "Netmost gives the second network another port by itself. If others connect to your computer, you have to change the port: **Edit**, **More options**, **Local port**."],
           ["Sites don't open after you turn on a VPN", "It may have taken over DNS. Turn off **All DNS requests through this VPN** or **Take DNS servers from the VPN** in its options."],
           ["The official Tailscale next to it", "No harm. If both are in the same network, it opens the full names."]], plain: true },
         "The program notices such overlaps by itself. They appear in **Overview** and at the bottom of **Diagnostics**, and **Solve** offers a fix:",

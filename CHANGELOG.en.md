@@ -1,5 +1,12 @@
 # Changes
 
+## Next version
+
+- Linux and Windows: two VPNs with the same settings but different servers work together (in Windows only WireGuard so far). In the window “What goes through which VPN” you choose which programs use each of them and where the rest of the internet goes. Before, two WireGuard networks that take the whole internet could stop it completely, and in Windows a second one with the same address did not turn on
+- Linux: when a VPN from a `wg-quick` file takes the whole internet, a second one like that does not turn on and leave you without a connection. The program says how to use both
+- Windows: when the server of a second VPN gives OpenVPN the address that another VPN already has, the program says so and does not turn it on. Before, it looked connected but did not work
+- Two such VPNs were tried on Ubuntu 22.04 and 24.04 and on Windows Server 2022 and 2025 in GitHub's machines. Not checked yet: real sleep and restart of a computer, Windows 10 and 11 at home, computers with ARM, internet through PPPoE, networks with IPv6. If something goes wrong, turn one of the two VPNs off and write to us
+
 ## 0.29.0
 
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device

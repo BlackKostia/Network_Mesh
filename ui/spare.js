@@ -98,8 +98,9 @@ function reserveForm(r, name, ways) {
 /* Conflicts of addresses */
 
 // With "for all programs" every device has an address of its own, so then only
-// the networks of the computer itself can get in each other's way.
-const conflictBad = (c) => !c.ignored && (c.kind === "system" || c.kind === "default" || state.allApps.state !== "on");
+// the networks of the computer itself can get in each other's way. Once a VPN is
+// left to chosen programs, the user has already said what goes through it.
+const conflictBad = (c) => !c.ignored && !(c.kind === "system" && [c.a, c.b].some((s) => vpnOf(s.side)?.only)) && (c.kind === "system" || c.kind === "default" || state.allApps.state !== "on");
 const claimName = (c) => vpnOf(c.side)?.name || sideOf(c.side)?.name || c.side;
 const conflictText = (c) => t("x_" + c.kind, c.net, claimName(c.a), claimName(c.b));
 
@@ -109,7 +110,7 @@ function conflictsSection() {
   return h("section", { className: "conflicts" }, h("div", { className: "row" }, h("h2", {}, t("x_same")), about("conflicts")),
     h("div", { className: "list" }, list.map((c) => h("div", { className: "item" }, h("div", { className: "row wrap" },
       h("div", { className: "path" }, dot(conflictBad(c) ? "wait" : "off"), h("span", { className: "grow" }, conflictText(c))),
-      h("div", { className: "acts" }, c.ignored && h("span", { className: "pill" }, t("x_hidden")), h("button", { onclick: () => conflictDialog(c) }, t(conflictBad(c) ? "x_solve" : "x_more"))))))));
+      h("div", { className: "acts" }, c.ignored && h("span", { className: "pill" }, t("x_hidden")), h("button", { onclick: () => solveConflict(c) }, t(conflictBad(c) ? "x_solve" : "x_more"))))))));
 }
 
 function conflictDialog(c) {

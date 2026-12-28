@@ -1,9 +1,11 @@
 package vpn
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -85,7 +87,8 @@ func networkManager() (out []VPN, devices map[string]bool) {
 	if err != nil {
 		return nil, devices
 	}
-	var below []string // active connections of adapters
+	var below []string                                         // active connections of adapters
+	addresses, own := map[string]string{}, map[string]string{} // of VPNs that are on; the names of adapters that are set
 	for line := range strings.Lines(text) {
 		f := fields(strings.TrimRight(line, "\n"))
 		if len(f) == 8 && f[2] == "yes" && f[5] == "yes" && f[1] != "vpn" {
@@ -107,18 +110,42 @@ func networkManager() (out []VPN, devices map[string]bool) {
 			if v.Kind = "VPN"; service == "openvpn" {
 				v.Kind = "OpenVPN"
 			}
-			// DEVICE is the adapter below, so look for the VPN's own address.
+			// DEVICE is the adapter below, so it has to be found, see below.
 			if v.On {
 				text, _ := system("nmcli", "-g", "IP4.ADDRESS", "connection", "show", f[0])
-				if dev := adapterWith(text); dev != "" {
-					v.Devs = []string{dev}
-					devices[dev] = true
-				}
+				addresses[v.ID] = text
 			}
 		default:
 			continue
 		}
+		if v.CanOnly = v.Kind != "VPN"; v.CanOnly {
+			if _, p, err := load(f[0]); err == nil {
+				v.Only = p.only()
+				own[v.ID] = p.tunnel()
+			}
+			if port, ok := moved.Load(v.ID); ok {
+				v.Moved = port.(uint32)
+			}
+		}
 		out = append(out, v)
+	}
+	for id := range addresses {
+		if i, err := net.InterfaceByName(own[id]); err != nil {
+			own[id] = ""
+		} else {
+			devices[i.Name] = true
+		}
+	}
+	taken := maps.Clone(devices)
+	for i, v := range out {
+		text, on := addresses[v.ID]
+		if !on {
+			continue
+		}
+		if dev := cmp.Or(own[v.ID], adapterWith(text, taken)); dev != "" {
+			out[i].Devs = []string{dev}
+			devices[dev] = true
+		}
 	}
 	// NetworkManager starts a VPN by itself only together with another
 	// connection, such as Wi-Fi, that names it.
@@ -306,21 +333,25 @@ func others(known []VPN, devices map[string]bool) (out []VPN) {
 }
 
 // adapterWith finds the adapter that has one of the addresses in the output of
-// nmcli, such as "10.8.0.2/24 | 10.9.0.2/24".
-func adapterWith(text string) string {
-	have := map[string]string{}
+// nmcli, such as "10.8.0.2/24 | 10.9.0.2/24", and that belongs to no other VPN.
+// If two VPNs have the same address, it rather says nothing than guesses.
+func adapterWith(text string, taken map[string]bool) string {
+	have := map[string][]string{}
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
+		if taken[i.Name] || wireguardUp(i.Name) {
+			continue
+		}
 		addrs, _ := i.Addrs()
 		for _, a := range addrs {
 			if p, err := netip.ParsePrefix(a.String()); err == nil {
-				have[p.Addr().String()] = i.Name
+				have[p.Addr().String()] = append(have[p.Addr().String()], i.Name)
 			}
 		}
 	}
 	for _, f := range strings.FieldsFunc(text, func(r rune) bool { return r == '|' || r == ' ' || r == '\n' }) {
-		if ip, _, _ := strings.Cut(f, "/"); have[ip] != "" {
-			return have[ip]
+		if ip, _, _ := strings.Cut(f, "/"); len(have[ip]) == 1 {
+			return have[ip][0]
 		}
 	}
 	return ""
@@ -462,6 +493,11 @@ func Set(exe, id string, on bool) error {
 	if m == "nm" {
 		// The network menu's own service checks the rights and asks for secrets.
 		switched(id, on)
+		if on {
+			if err := makeRoom(name); err != nil {
+				return err
+			}
+		}
 		_, err := system("nmcli", "--wait", "40", "connection", word, "uuid", name)
 		return err
 	}
@@ -472,7 +508,7 @@ func Set(exe, id string, on bool) error {
 		return setNetBird(exe, on)
 	}
 	_, err := elevate.Run(exe, "helper", "vpn", word, id)
-	return err
+	return refused(err)
 }
 
 // Helper does the administrator's part. It starts only what is in folders that
@@ -513,6 +549,11 @@ func Helper(args []string, out io.Writer) error {
 	u, ok := units[m]
 	if !ok || !nameRE.MatchString(name) {
 		return errUnknown
+	}
+	if m == "wg" && up {
+		if err := checkFile(name); err != nil {
+			return err
+		}
 	}
 	_, err := system("systemctl", verb, u.unit+name+".service")
 	if m == "wg" && !up && wireguardUp(name) {

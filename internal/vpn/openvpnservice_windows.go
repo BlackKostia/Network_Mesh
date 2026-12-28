@@ -123,7 +123,11 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 			}
 		case a.Status.Question != nil && a.Status.Question.Wrong:
 			return &config.Error{Code: "vpn_login"}
-		case a.Status.On || a.Status.Question != nil:
+		case a.Status.On:
+			if text, _ := os.ReadFile(o.log()); !ovpn.SameAddress(string(text)) { // or the service is about to end it
+				return nil
+			}
+		case a.Status.Question != nil:
 			return nil
 		case why != "" && ovpn.NoDriver(why) && repair != nil:
 			o.end(svc.Stop)
@@ -131,6 +135,8 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 				return err
 			}
 			repair = nil
+		case why == sameAddress:
+			return coded(errSameAddress)
 		case why != "":
 			return &config.Error{Code: "vpn_failed", Detail: why}
 		}
@@ -313,6 +319,9 @@ func (l *leader) lead() {
 			os.WriteFile(l.state("old"), nil, 0o600)
 			continue
 		}
+		if errors.Is(err, errSameAddress) && try == 0 && l.pause(2*time.Second) {
+			continue // it may have been its own from before
+		}
 		if l.session.WrongKey() {
 			continue // which asks again
 		}
@@ -433,7 +442,7 @@ func (l *leader) once(old bool) error {
 			failed = strings.Join(strings.Split(s, "\n")[1:], " ")
 		}
 	}()
-	talked, fallback := make(chan struct{}), false
+	talked, fallback, same := make(chan struct{}), false, false
 	go func() { // the way out, whatever the engine is doing
 		select {
 		case <-ended:
@@ -476,11 +485,23 @@ func (l *leader) once(old bool) error {
 				endEngine(uint32(pid))
 				<-talked
 			}
+			if same {
+				return errSameAddress
+			}
 			if text, _ := os.ReadFile(l.own.log()); len(text) == 0 && failed != "" {
 				return errors.New(failed)
 			}
 			return nil
 		case <-time.After(250 * time.Millisecond):
+			if !same && !l.was && l.session.Status().On {
+				if text, _ := os.ReadFile(l.own.log()); ovpn.SameAddress(string(text)) {
+					same = true
+					l.session.Stop()
+				}
+			}
+			if same {
+				continue
+			}
 			if l.was = l.was || l.session.Status().On; l.was || old || fallback {
 				continue
 			}
