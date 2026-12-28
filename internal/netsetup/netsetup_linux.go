@@ -404,9 +404,11 @@ func apply(p Plan, uid int) error {
 		undo(old.Plan)
 		os.Remove(runFile)
 	}
-	systemd := false
-	if fi, err := os.Stat("/run/systemd/system"); err == nil && fi.IsDir() {
-		systemd = true
+	systemd := hasSystemd()
+	if p.DNS == "" {
+		if err := dropNames(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}
 	if p.Empty() {
 		if systemd {
@@ -447,6 +449,12 @@ func apply(p Plan, uid int) error {
 	}
 	if err := write(runFile, b); err != nil {
 		return err
+	}
+	if p.DNS != "" {
+		// Everything else works without it, and the app says so.
+		if err := holdNames(uid); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}
 	if !systemd {
 		return nil
