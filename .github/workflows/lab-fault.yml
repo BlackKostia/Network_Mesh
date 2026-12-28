@@ -1,0 +1,41 @@
+# Experiment only, will be removed.
+name: Lab fault
+on:
+  push:
+    branches: [claude/project-thread-7fgu7r]
+    paths: [.github/workflows/lab-fault.yml]
+permissions:
+  contents: read
+jobs:
+  fault:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        n: [1, 2, 3, 4, 5]
+    name: fault ${{ matrix.os }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false }
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $false; $ErrorActionPreference = 'Continue'
+          Add-Type -Namespace N -Name K -MemberDefinition '[DllImport("kernel32.dll")] public static extern ulong GetEnabledXStateFeatures();'
+          "CPU: $((Get-CimInstance Win32_Processor).Name) xstate $('{0:x}' -f [N.K]::GetEnabledXStateFeatures())"
+          $src = Get-Content "$(go env GOROOT)\src\runtime\stack.go" -Raw
+          $new = $src.Replace('stackSystem = goos.IsWindows*4096', 'stackSystem = goos.IsWindows*16384')
+          if ($new -eq $src) { throw 'nothing replaced' }
+          Set-Content stack.go $new -NoNewline
+          @{ Replace = @{ "$(go env GOROOT)\src\runtime\stack.go" = "$PWD\stack.go" } } | ConvertTo-Json | Set-Content overlay.json
+          go build -o plain.exe ./lab/fault; go build -overlay overlay.json -o more.exe ./lab/fault
+          foreach ($exe in 'plain', 'more') {
+            $r = @(foreach ($i in 1..20) { $o = & ".\$exe.exe" once 2>&1; "$LASTEXITCODE" })
+            "RESULT $exe once: $(($r | Group-Object | ForEach-Object { "$($_.Count) x exit $($_.Name)" }) -join ', ')"
+            if ($o -match 'fatal') { "$($o[0..5] -join ' | ')" }
+            $r = @(foreach ($n in 0..120) { $null = & ".\$exe.exe" $n 2>&1; "$LASTEXITCODE" })
+            "RESULT $exe depths: $(($r | Group-Object | ForEach-Object { "$($_.Count) x exit $($_.Name)" }) -join ', ')"
+          }
+          exit 0
