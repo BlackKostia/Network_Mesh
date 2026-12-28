@@ -16,13 +16,14 @@ func TestBringBack(t *testing.T) {
 	const id = "x:1"
 	for name, c := range map[string]struct {
 		before, during func(g *watch.Guard, now time.Time)
-		fails          bool
+		fails          error
 		up, down       int
 	}{
-		"nobody minds":     {up: 1},
-		"left before":      {before: leave, up: 0},
-		"left meanwhile":   {during: leave, up: 1, down: 1},
-		"left, and failed": {during: leave, fails: true, up: 1},
+		"nobody minds":      {up: 1},
+		"left before":       {before: leave, up: 0},
+		"left meanwhile":    {during: leave, up: 1, down: 1},
+		"left, and failed":  {during: leave, fails: errors.New("no"), up: 1, down: 1},
+		"left, never begun": {during: leave, fails: vpn.ErrAsks, up: 1},
 		"left, but on again": {during: func(g *watch.Guard, now time.Time) {
 			leave(g, now)
 			g.Turned(id, true, now)
@@ -60,10 +61,7 @@ func TestBringBack(t *testing.T) {
 			if c.during != nil {
 				c.during(g, now)
 			}
-			if c.fails {
-				return errors.New("no")
-			}
-			return nil
+			return c.fails
 		}, func() error { down++; return nil })
 		if up != c.up || down != c.down {
 			t.Errorf("%s: turned on %d times and off %d times, want %d and %d", name, up, down, c.up, c.down)

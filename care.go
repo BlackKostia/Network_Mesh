@@ -110,13 +110,19 @@ func (c *care) bringBack(id string, up, down func() error) error {
 		return nil
 	}
 	err := up()
+	asks := errors.Is(err, vpn.ErrAsks) // then nothing has been started
 	switch {
 	case c.guard.Left(id, turn):
-		if err == nil {
-			return down()
+		if asks {
+			return nil
+		}
+		// Even after a failure: the system may still be connecting when up has
+		// stopped waiting. One that is off already makes down fail.
+		if e := down(); err == nil {
+			return e
 		}
 	case err != nil:
-		c.guard.Failed(id, errors.Is(err, vpn.ErrAsks))
+		c.guard.Failed(id, asks)
 	}
 	return err
 }
