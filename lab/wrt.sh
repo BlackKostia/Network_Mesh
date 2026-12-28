@@ -35,7 +35,7 @@ ip addr add 10.2.0.1/24 dev wg0; ip link set wg0 up
 setsid python3 $L/serve.py > serve.log 2>&1 < /dev/null &
 sleep 2
 for n in tv other pc; do [ -n "$(sh $L/lease.sh $n | tee /dev/stderr)" ]; done
-sleep 25; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
+for i in 1 2 3 4 5 6 7 8; do sleep 10; ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/" && break; ip netns exec tv ip -6 a; ip netns exec tv ip -6 r; $S "logread | grep odhcpd | tail -5; ip -6 a show br-lan"; [ $i != 3 ] || $S "/etc/init.d/odhcpd restart"; done; sleep 5; echo "IPv6 of the television: $(ip netns exec tv curl -s -m 5 "http://[2001:db8:ffff::1]:8080/")"
 $S 'ip -4 r; ip -6 r; uci show network; nslookup downloads.openwrt.org; (command -v apk && apk update || opkg update) 2>&1 | tail -30; date'
 sh $L/stream.sh serve; sleep 1; cat stream.log
 $S 'uci set firewall.@defaults[0].flow_offloading=1; uci commit firewall; fw4 reload; nft list flowtables; uname -r'
