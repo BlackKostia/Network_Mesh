@@ -6,6 +6,8 @@
 - “Site history”, a new tab on the page “Devices”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
 - “Site history” is off until you turn it on yourself. There is no hidden mode: everybody at home can open a page that says it is on. The list is only on your computer and deletes itself
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
+- “VPN for home” through a router with OpenWrt: sites that have IPv6 open on the chosen devices without a wait. IPv6 stays closed for them, so that nothing gets past the VPN, and the rest of the home is not affected
+- “VPN for home”: if the numbers are typed into the device itself, the program says exactly how to check whether it gets past the VPN with IPv6, and what to do. Devices that the router leads no longer have this warning
 
 ## 0.29.0
 
