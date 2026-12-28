@@ -109,8 +109,19 @@ func With(dir, id string, key []byte, err error) *Vault {
 		if v.err == nil {
 			v.err = ErrNone
 		}
+		v.used = v.usedID() != ""
 	}
 	return v
+}
+
+// UseKey gives a vault of With another key, after the user has decided so. What
+// the old one has sealed stays closed.
+func (v *Vault) UseKey(id string, key []byte) error {
+	if len(key) != chacha20poly1305.KeySize || !idRE.MatchString(id) {
+		return ErrNone
+	}
+	v.set(found{id: id, key: key, by: "keystore", booted: true})
+	return nil
 }
 
 func (v *Vault) now() found {
@@ -154,7 +165,7 @@ func (v *Vault) readMeta() (*Meta, error) {
 }
 
 func (v *Vault) usedID() string {
-	for _, pattern := range []string{"*.json", "*.sealed", filepath.Join("networks", "*", "*.sealed")} {
+	for _, pattern := range []string{"*.json", "*.sealed", filepath.Join("networks", "*", "*.sealed"), filepath.Join("zerotier", "*.sealed")} {
 		l, _ := filepath.Glob(filepath.Join(quoteGlob(v.dir), pattern))
 		for _, name := range l {
 			if strings.HasPrefix(filepath.Base(name), "vault.") {

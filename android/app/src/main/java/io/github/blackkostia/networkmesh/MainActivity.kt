@@ -195,6 +195,13 @@ class MainActivity : ComponentActivity() {
                 pool.execute { answer(id, Core.call(method, args)) }
                 return
             }
+            if (method == "phone.newKey") {
+                pool.execute {
+                    val ok = Core.renew(Vault.renew(filesDir.resolve("core")))
+                    answer(id, if (ok) "{\"ok\":true}" else problem("secret_locked").toString())
+                }
+                return
+            }
             runOnUiThread {
                 try {
                     phone(id, method.removePrefix("phone."), JSONObject(args))

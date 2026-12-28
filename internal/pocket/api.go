@@ -68,6 +68,7 @@ type State struct {
 	PrivateDNS string            `json:"privateDNS,omitempty"`
 	ZeroTier   bool              `json:"zerotier"` // this build has it
 	VPN        bool              `json:"vpn"`      // the phone sends its traffic here
+	Secrets    Secrets           `json:"secrets"`
 }
 
 // State returns a snapshot.
@@ -76,7 +77,7 @@ func (m *Manager) State() State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := State{On: m.cfg.On, Internet: m.cfg.Internet, Skip: m.cfg.Skip, Apps: maps.Clone(m.cfg.Apps), Nets: []NetState{}, Devices: []DeviceState{}, Conflicts: []Conflict{},
-		Offline: sys.Default == "", PrivateDNS: sys.PrivateDNS, ZeroTier: zt.Supported, VPN: m.gate.tun.Load() != nil}
+		Offline: sys.Default == "", PrivateDNS: sys.PrivateDNS, ZeroTier: zt.Supported, VPN: m.gate.tun.Load() != nil, Secrets: m.secretsLocked()}
 	for _, n := range m.cfg.Nets {
 		x := NetState{ID: n.ID, Name: n.Name, Alias: n.Alias, Kind: n.Kind, Server: n.Server, On: n.On, Exit: n.Exit, Networks: []string{}, Peers: []PeerState{}}
 		x.Status = Status{State: stOff, IPs: []string{}}

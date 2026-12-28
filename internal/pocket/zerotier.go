@@ -13,6 +13,7 @@ import (
 
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 
+	"network-mesh/internal/vault"
 	"network-mesh/internal/zt"
 )
 
@@ -23,16 +24,24 @@ type ztHub struct {
 	node *zt.Node
 	uses int
 	journal
+	vault  *vault.Vault
+	secret *ztSecret
 }
+
 
 func (h *ztHub) get() (*zt.Node, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.node == nil {
-		n, err := zt.New(filepath.Join(h.dir, "zerotier"), h.logf)
+		s, err := openZTSecret(h.vault, h.dir)
+		if err != nil {
+			return nil, secretError(err)
+		}
+		n, err := zt.New(filepath.Join(h.dir, "zerotier"), s, h.logf)
 		if err != nil {
 			return nil, err
 		}
+		h.secret = s
 		n.Moved(localIPs())
 		h.node = n
 	}

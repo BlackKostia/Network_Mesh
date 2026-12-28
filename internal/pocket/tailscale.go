@@ -23,6 +23,8 @@ import (
 	"tailscale.com/tsnet"
 
 	"network-mesh/internal/tsclose"
+	"network-mesh/internal/vault"
+	"network-mesh/internal/vault/tsstate"
 )
 
 func init() {
@@ -42,6 +44,7 @@ const (
 type tsNet struct {
 	journal
 	srv     *tsnet.Server
+	store   *tsstate.Store
 	subnets bool
 	changed func()
 	cancel  context.CancelFunc
@@ -57,17 +60,18 @@ type tsNet struct {
 
 func netDir(dir, id string) string { return filepath.Join(dir, "networks", id) }
 
-func startTailscale(dir string, n Net, authKey, hostname string, changed func()) (*tsNet, error) {
+func startTailscale(v *vault.Vault, dir string, n Net, authKey, hostname string, changed func()) (*tsNet, error) {
 	path := netDir(dir, n.ID)
-	if err := os.MkdirAll(path, 0o700); err != nil {
-		return nil, err
+	store, err := tsstate.Open(v, path, n.ID)
+	if err != nil {
+		return nil, secretError(err)
 	}
 	if n.Hostname != "" {
 		hostname = n.Hostname
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &tsNet{subnets: n.Subnets, want: n.Exit, changed: changed, cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
-	t.srv = &tsnet.Server{Dir: path, Hostname: hostname, ControlURL: n.Server, AuthKey: authKey, UserLogf: t.logf}
+	t := &tsNet{store: store, subnets: n.Subnets, want: n.Exit, changed: changed, cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
+	t.srv = &tsnet.Server{Dir: path, Store: store, Hostname: hostname, ControlURL: n.Server, AuthKey: authKey, UserLogf: t.logf}
 	go t.run(ctx)
 	return t, nil
 }
