@@ -19,6 +19,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/desktop"
 	"network-mesh/internal/engine"
+	"network-mesh/internal/home"
 	"network-mesh/internal/lock"
 	"network-mesh/internal/notices"
 	"network-mesh/internal/ovpn"
@@ -43,7 +44,9 @@ type Info struct {
 	Browser  bool      `json:"browser"`  // browsers get the proxy from the system
 	VPN      *vpn.List `json:"vpn"`      // other VPNs of the computer
 	Lock     *Lock     `json:"lock"`     // no internet without a VPN; nil if the system cannot do it
-	Update   *Update   `json:"update"`
+	// Home is a VPN shared with devices at home; nil if the system cannot do it.
+	Home   *home.State `json:"home"`
+	Update *Update     `json:"update"`
 	// Programs says how rules for single programs work here.
 	Programs *Programs `json:"programs"`
 }
@@ -65,6 +68,13 @@ type Programs struct {
 	Menu bool `json:"menu"` // a rule can be in the application menu
 	// Shortcuts are the rules that are in the menu.
 	Shortcuts []string `json:"shortcuts"`
+}
+
+// HomeHost shares a VPN with other devices at home.
+type HomeHost struct {
+	Look func() (*home.Numbers, error)
+	Set  func(vpn string) error
+	Free func(on bool) error
 }
 
 // ProgramsHost starts programs that have a network of their own.
@@ -123,6 +133,7 @@ type Host struct {
 	InstallUpdate func() error
 	VPN           *VPNHost
 	Programs      *ProgramsHost
+	Home          *HomeHost
 	Desktop       *DesktopHost // nil if this is not Windows
 	// Changes are the texts of CHANGELOG.md, by language.
 	Changes map[string]string
@@ -289,6 +300,11 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 	if d := host.Desktop; d != nil {
 		post(mux, "host/desktop", func(r *http.Request, in struct{}) (any, error) { return d.Look() })
 		post(mux, "host/desktopset", set(d.Set))
+	}
+	if s := host.Home; s != nil {
+		post(mux, "host/homelook", func(r *http.Request, in struct{}) (any, error) { return s.Look() })
+		post(mux, "host/home", func(r *http.Request, in idInput) (any, error) { return nil, s.Set(in.ID) })
+		post(mux, "host/homefree", func(r *http.Request, in idInput) (any, error) { return nil, s.Free(in.Enabled) })
 	}
 	if p := host.Programs; p != nil {
 		type input struct {
@@ -579,6 +595,13 @@ func Engine(m *engine.Manager) http.Handler {
 		img, err := m.InviteQR(in.ID)
 		return map[string]string{"image": img}, err
 	})
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Home(), nil) })
+	post(mux, "home/set", func(r *http.Request, in struct{ Home *config.Home }) (any, error) {
+		var was *config.Home
+		err := m.Update(func(c *config.Config) error { was, c.Home = c.Home, in.Home; return nil })
+		return map[string]*config.Home{"was": was}, err
+	})
+	post(mux, "home/free", func(r *http.Request, in idInput) (any, error) { m.FreeHome(in.Enabled); return nil, nil })
 	post(mux, "program/save", func(r *http.Request, in config.Program) (any, error) {
 		if in.ID == "" {
 			in.ID = config.NewID()

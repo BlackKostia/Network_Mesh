@@ -3,6 +3,7 @@
 ## Next version
 
 - "Statistics": the "View" button next to "Clear" shows everything that the program has saved on the computer, and where that file is
+- Windows and Linux: “VPN for home” on the page “Devices”. A television, console or phone uses the internet through the VPN of your computer, and you install nothing on it. The program shows which four numbers to type into the network settings of the device, and tells you when it has connected. If the VPN drops, the device has no internet instead of going directly
 
 ## 0.27.0
 

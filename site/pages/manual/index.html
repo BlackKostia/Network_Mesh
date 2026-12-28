@@ -34,6 +34,7 @@
     <li><a href="#devices">Open your device</a></li>
     <li><a href="#desktop">Work on another computer</a></li>
     <li><a href="#programs">A program through its own VPN</a></li>
+    <li><a href="#home-vpn">A VPN for the television and console</a></li>
     <li><a href="#lock">No internet without a VPN</a></li>
     <li><a href="#files">Send a file</a></li>
     <li><a href="#share">Give somebody access</a></li>
@@ -172,6 +173,52 @@
       </div>
       <img src="../img/manual/program.en.webp" width="1240" height="1428" loading="lazy" alt="The window “Add program”: Firefox is chosen, below it are cards of the networks that say what will go through them">
     </div>
+  </section>
+
+  <section id="home-vpn">
+    <h2>A VPN for the television, console and phones</h2>
+    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them and only type in four numbers once. The router stays as it is. This works on Windows and Linux.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li>Turn on the VPN on the page <b>“Networks”</b> and check that websites open.</li>
+          <li>Open <b>“Devices”</b>, the tab <b>“VPN for home”</b>, and press <b>“Share a VPN”</b>.</li>
+          <li>Choose the VPN and press <b>“Next”</b>. The system may ask for the administrator's confirmation.</li>
+          <li>Open the network settings on the television or console. Below is where to find them.</li>
+          <li>Type in the four numbers from the window of the program: IP address, subnet mask, gateway and DNS. Take your own, not those in the picture.</li>
+          <li>Open something from the internet on the device. The window then says “Connected”.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> The device uses the internet through the VPN. To check, open a website on it that shows your IP address: the country has to be that of your VPN.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li>The computer has to be on and awake while you use the device. You can close the window of Network_Mesh, but do not quit the program.</li>
+          <li>If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.</li>
+          <li>Each device needs an IP address of its own. For a second device press <b>“Add a device or show the numbers”</b>.</li>
+          <li>WireGuard and OpenVPN usually lead to the internet at once. With Tailscale, first choose the device through which the network reaches the internet.</li>
+          <li>To go back to the usual internet, choose <b>“Automatic”</b> in the same place on the device.</li>
+        </ul>
+      </div>
+      <img src="../img/manual/home-numbers.en.webp" width="1240" height="1256" loading="lazy" alt="Four numbers to type into the television: IP address, subnet mask, gateway and DNS">
+    </div>
+    <h3>Where it is on your device</h3>
+    <p>The names depend on the model and the language, so they may differ a little.</p>
+    <details><summary>LG television</summary><p>“All Settings”, “General”, “Network”, the connection to the internet. For Wi-Fi open “Advanced Wi-Fi Settings”, for a cable press “Edit”. On models of 2018–2020 “Network” or “Connection” is right in all settings. Clear “Set Automatically” and type in the numbers.</p></details>
+    <details><summary>Samsung television</summary><p>“Settings”, “All Settings”, then “Network”. On models of 2022–2024 it is under “Connection”, on others it may be under “General”. Then “Network Status”, “IP Settings”, “Enter manually”. DNS is typed in there too, under “DNS Setting”.</p></details>
+    <details><summary>Android TV and Google TV (Sony and others)</summary><p>“Settings”, “Network &amp; Internet”, your network, “IP settings”, “Static”. Instead of the mask there may be “Network prefix length”: type in the number that the program shows, usually 24. If it asks about a proxy, answer “None”.</p></details>
+    <details><summary>PlayStation 5</summary><p>“Settings”, “Network”, “Set Up Internet Connection”. Choose Wi-Fi or cable, then the manual setup. IP address: “Manual”. MTU: “Automatic”. Proxy: “Do Not Use”. At the end, run the connection test.</p></details>
+    <details><summary>Xbox Series and Xbox One</summary><p>“Settings”, “Network settings”, “Advanced settings”, “IP settings”, “Manual”. Type in the address, mask and gateway, go back and type in the DNS under “DNS settings”.</p></details>
+    <details><summary>Nintendo Switch</summary><p>“System Settings”, “Internet”, “Internet Settings”, your network, “Change Settings”. Choose the manual setup of the IP address, and then of the DNS.</p></details>
+    <details><summary>iPhone and iPad</summary><p>“Settings”, “Wi-Fi”, the “i” next to your network, “Configure IP”, “Manual”. The field “Router” is the gateway. DNS is typed in below, under “Configure DNS”.</p></details>
+    <details><summary>Android phone</summary><p>“Settings”, “Wi-Fi”, your network, the pencil or “Modify network”, “Advanced options”, “IP settings”, “Static”. If Network_Mesh is on the phone itself, it is easier to turn on the VPN there: see <a href="#phone">“Android phone”</a>.</p></details>
+    <a class="large" href="../img/manual/home.en.webp"><img class="whole" src="../img/manual/home.en.webp" width="2200" height="1280" loading="lazy" alt="The tab “VPN for home”: the device 192.168.1.230 uses the internet through “VPN for trips”"></a>
+    <h3>If something is wrong</h3>
+    <table class="facts">
+      <tr><th>“Closed” next to a device</th><td>The VPN has dropped, and the program does not let the device go directly. Press “Connect the VPN” or “Let them go without the VPN for 1 hour”.</td></tr>
+      <tr><th>The device does not appear</th><td>Compare the number “Gateway”, and turn Wi-Fi off and on again on the device. It has to be in the same network as the computer, not in the one for guests.</td></tr>
+      <tr><th>The program warns about IPv6</th><td>With IPv6 the device can get to the internet past the VPN. Turn IPv6 off on the device or in the router's settings.</td></tr>
+      <tr><th>Slow video</th><td>Connect the computer to the router with a cable.</td></tr>
+      <tr><th>A bank or a video service does not work</th><td>Some services refuse VPNs. Choose “Automatic” on the device again.</td></tr>
+    </table>
   </section>
 
   <section id="lock">

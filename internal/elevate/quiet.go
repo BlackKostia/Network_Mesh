@@ -51,7 +51,7 @@ func Quiet(args []string, sid string) bool {
 		}
 		return true
 	case "vpn":
-		return slices.Contains([]string{"add", "addovpn", "down", "edit", "only", "remove", "scan", "start", "up", "whole", "zt"}, rest[0])
+		return slices.Contains([]string{"add", "addovpn", "down", "edit", "only", "remove", "scan", "share", "start", "unshare", "up", "whole", "zt"}, rest[0])
 	}
 	return false
 }

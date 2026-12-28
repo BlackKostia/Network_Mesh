@@ -169,6 +169,15 @@ const MANUAL = {
         { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
         { go: "access" },
       ]],
+      ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
+        "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа. Роутер не змінюється.",
+        ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
+        { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Network_Mesh можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
+        "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
+        "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
+        { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
+        { go: "devices" },
+      ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
         ["Відкрийте **Пристрої** й почніть вводити ім'я, адресу або мережу.", "**Перевірити** показує, чи відповідає пристрій.", "**Під'єднатися** відкриває SSH або віддалений стіл Windows саме через ту мережу, у якій є пристрій. Програма запам'ятає користувача."],
         "Відкриється звичайна програма комп'ютера, і пароль запитає вона. Для віддаленого стола в Linux потрібен freerdp або Remmina, на Mac програма Windows App з App Store.",
@@ -664,6 +673,15 @@ const MANUAL = {
         "**Wi-Fi in a hotel or a café.** To see its sign-in page, press **Open the internet for 10 minutes**. Then it closes by itself.",
         { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
+      ]],
+      ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
+        "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once. The router stays as it is.",
+        ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
+        { list: ["The computer has to be on and awake while you use the device. The window of Network_Mesh may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
+        "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
+        "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
+        { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
+        { go: "devices" },
       ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [
         ["Open **Devices** and start typing a name, an address or a network.", "**Test** shows whether the device answers.", "**Connect** opens SSH or Windows remote desktop through exactly the network that has the device. The program remembers the user."],

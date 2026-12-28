@@ -113,9 +113,9 @@ func nameServers() []netip.Addr {
 	return l
 }
 
-// tunnel reports whether an adapter may be that of a VPN. The name comes from a
+// Tunnel reports whether an adapter may be that of a VPN. The name comes from a
 // file, and that of the Wi-Fi card would open everything.
-func tunnel(dev string) bool {
+func Tunnel(dev string) bool {
 	if dev == "tun*" || dev == "tap*" {
 		return true
 	}
@@ -177,7 +177,7 @@ func rules(s saved, open time.Duration, dns []netip.Addr) string {
 	line("chain way {")
 	devs := []string{`"lo"`}
 	for _, d := range append(slices.Clone(ownDevs), s.devs()...) {
-		if tunnel(d) {
+		if Tunnel(d) {
 			devs = append(devs, `"`+d+`"`)
 		}
 	}
@@ -283,8 +283,8 @@ WantedBy=sysinit.target
 `, nft, bootFile, exe, filepath.Base(runDir), filepath.Dir(savedFile))
 }
 
-// protected reports whether only root can replace a file, and the folders above.
-func protected(path string) bool {
+// Protected reports whether only root can replace a file, and the folders above.
+func Protected(path string) bool {
 	for {
 		fi, err := os.Lstat(path)
 		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
@@ -315,7 +315,7 @@ func install(s saved) error {
 	if err != nil {
 		return err
 	}
-	if !protected(exe) {
+	if !Protected(exe) {
 		return netsetup.ErrNotInstalled
 	}
 	tool, err := exec.LookPath("nft")

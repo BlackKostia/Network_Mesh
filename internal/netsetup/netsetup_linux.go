@@ -169,6 +169,16 @@ func routes() bool {
 	return err != nil || strings.TrimSpace(string(b)) != "0"
 }
 
+// Forwards reports whether a bridge needs an interface to pass packets on.
+func Forwards(iface string) bool {
+	a, err := readApplied()
+	return err == nil && slices.Contains(a.Plan.Forward, iface)
+}
+
+// Routing reports whether the computer passes packets on between all its
+// networks, for example because of Docker.
+func Routing() bool { return routes() }
+
 // rulePriority is before the rules of other VPNs. Tailscale's own client, for
 // example, looks into its table at 5270, and with an exit node that table
 // takes everything.
