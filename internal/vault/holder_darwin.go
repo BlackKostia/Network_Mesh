@@ -252,12 +252,18 @@ func Helper(args []string, in io.Reader) error {
 		if err := os.MkdirAll(shareDir, 0o700); err != nil {
 			return err
 		}
-		if err := WriteFile(filepath.Join(shareDir, id), []byte(hex.EncodeToString(half)+"\n")); err != nil {
+		share := filepath.Join(shareDir, id)
+		before, _ := os.ReadFile(share)
+		if err := WriteFile(share, []byte(hex.EncodeToString(half)+"\n")); err != nil {
 			return err
 		}
 		subtle.XORBytes(key, key, half)
 		if _, err := security(false, addCommand(id, key, systemChain), "-i"); err != nil {
-			return err
+			// The entry that was there needs its own half.
+			if before == nil {
+				return errors.Join(err, os.Remove(share))
+			}
+			return errors.Join(err, WriteFile(share, before))
 		}
 		job := launchd.Job{Label: jobLabel(id), Keep: "always", Args: []string{"/bin/sh", "-c", jobScript(id, uid)}}
 		if err := job.Install(); err != nil {
