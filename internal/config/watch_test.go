@@ -53,4 +53,17 @@ func TestWatch(t *testing.T) {
 	if err := c.Validate(); err == nil || err.(*Error).Code != "watch_taken" {
 		t.Error(err)
 	}
+	c.Watches = []Watch{{ID: "1", Net: "if:wg0", Host: "10.0.0.1"}, {ID: "2", Net: "if:wg0", Host: "10.0.0.2"}}
+	from := Default()
+	from.Watches = []Watch{{ID: "3", Name: "new", Net: "if:wg0", Host: "10.0.0.1"}, {ID: "2", Net: "if:wg0", Host: "10.0.0.3"}}
+	c.Merge(from, false)
+	if err := c.Validate(); err != nil || len(c.Watches) != 2 {
+		t.Error(err, c.Watches)
+	}
+	for i := range maxWatches {
+		c.Watches = append(c.Watches, Watch{ID: fmt.Sprint("m", i), Net: "if:wg0", Host: fmt.Sprint("10.1.0.", i+1)})
+	}
+	if err := c.Validate(); err == nil || err.(*Error).Code != "watch_many" {
+		t.Error(err)
+	}
 }

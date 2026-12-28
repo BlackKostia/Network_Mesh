@@ -2,6 +2,7 @@ package vpn
 
 import (
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,8 +62,16 @@ func (e *nmEnds) listen() error {
 			return err
 		}
 	}
+	const busName = "org.freedesktop.DBus"
+	if err := bus.AddMatchSignal(dbus.WithMatchInterface(busName), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchSender(busName), dbus.WithMatchArg(0, nmName)); err != nil {
+		return err
+	}
 	signals := make(chan *dbus.Signal, 64)
 	bus.Signal(signals)
+	// Any program can send a signal straight to this one, past the matches
+	// above. Only the bus itself says truly who has sent it.
+	var owner string
+	bus.BusObject().Call(busName+".GetNameOwner", 0, nmName).Store(&owner) // none while it is not running
 	uuidOf := func(path dbus.ObjectPath) {
 		e.mu.Lock()
 		known := e.uuids[path] != ""
@@ -85,7 +94,14 @@ func (e *nmEnds) listen() error {
 		}
 	}
 	for s := range signals {
-		if len(s.Body) < 2 {
+		if s.Sender == busName && s.Name == busName+".NameOwnerChanged" && len(s.Body) == 3 && s.Body[0] == nmName {
+			owner, _ = s.Body[2].(string)
+			e.mu.Lock()
+			clear(e.uuids) // a new NetworkManager counts from the beginning
+			e.mu.Unlock()
+			continue
+		}
+		if owner == "" || s.Sender != owner || len(s.Body) < 2 {
 			continue
 		}
 		state, ok1 := s.Body[0].(uint32)
@@ -168,20 +184,26 @@ func unitEnd(unit string) End {
 // administrator's password.
 func CanReturn(id string) bool { return strings.HasPrefix(id, "nm:") }
 
+// neverSaved reads NMSettingSecretFlags, a set of bits. A password with 2 in it
+// has to be typed by somebody.
+func neverSaved(flags string) bool {
+	n, err := strconv.ParseUint(strings.TrimSpace(flags), 0, 32)
+	return err == nil && n&2 != 0
+}
+
 // Return turns a connection on again without a question.
 func Return(_, id string) error {
 	m, uuid := split(id)
 	if m != "nm" || !uuidRE.MatchString(uuid) {
 		return ErrAsks
 	}
-	// 2 is a password that is never saved, so somebody has to type it.
 	data, err := system("nmcli", "-g", "vpn.data", "connection", "show", uuid)
 	if err != nil {
 		return err
 	}
 	for f := range strings.SplitSeq(data, ",") {
 		k, v, _ := strings.Cut(f, "=")
-		if strings.HasSuffix(strings.TrimSpace(k), "-flags") && strings.TrimSpace(v) == "2" {
+		if strings.HasSuffix(strings.TrimSpace(k), "-flags") && neverSaved(v) {
 			return ErrAsks
 		}
 	}

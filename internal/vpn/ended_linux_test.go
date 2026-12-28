@@ -34,3 +34,11 @@ func TestEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestNeverSaved(t *testing.T) {
+	for in, want := range map[string]bool{"0": false, "1": false, " 2": true, "3": true, "4": false, "6": true, "": false, "x": false} {
+		if neverSaved(in) != want {
+			t.Errorf("%q: want %v", in, want)
+		}
+	}
+}

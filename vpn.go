@@ -178,6 +178,9 @@ func (w *window) applyMode(id string) error {
 				if v.System && !slices.Contains(m.VPNs, v.ID) && !slices.Contains(m.VPNs, "-"+v.ID) {
 					continue // the mode is older than this switch and says nothing
 				}
+				if !on && !v.On && !v.Fixed && !slices.Contains(m.VPNs, v.ID) {
+					w.leaveVPN(v.ID) // it may be on its way back
+				}
 				if v.Fixed || v.On == on || slices.Contains(m.VPNs, v.ID) != on || errors.Is(failed, elevate.ErrDeclined) {
 					continue
 				}

@@ -79,13 +79,16 @@ func (w *window) returns() map[string]bool {
 }
 
 // byUser runs what the user does with a VPN, so that it does not look like a
-// failure. An empty ID means all of them.
+// failure. An empty ID means all of them but those that are on their way back.
 func (w *window) byUser(id string, on bool, run func() error) error {
 	ids := []string{id}
 	if l := w.vpns.Load(); id == "" && l != nil {
 		ids = nil
+		states := w.care.guard.States()
 		for _, v := range l.VPNs {
-			ids = append(ids, v.ID)
+			if states[v.ID].Lost == nil {
+				ids = append(ids, v.ID)
+			}
 		}
 	}
 	for _, id := range ids {
@@ -97,6 +100,25 @@ func (w *window) byUser(id string, on bool, run func() error) error {
 		}
 	}()
 	return run()
+}
+
+// bringBack turns a VPN on again, unless the user wants it off, which may also
+// happen while up is still at work.
+func (c *care) bringBack(id string, up, down func() error) error {
+	turn, ok := c.guard.Begin(id)
+	if !ok {
+		return nil
+	}
+	err := up()
+	switch {
+	case c.guard.Left(id, turn):
+		if err == nil {
+			return down()
+		}
+	case err != nil:
+		c.guard.Failed(id, errors.Is(err, vpn.ErrAsks))
+	}
+	return err
 }
 
 // look is called with each new list, by one goroutine.
@@ -115,11 +137,10 @@ func (w *window) look(l vpn.List) {
 		c.busy[id] = true
 		go func() {
 			defer func() { c.returning <- id }()
-			err := vpn.Return(w.target.Exe, id)
-			if err != nil {
+			if err := c.bringBack(id, func() error { return vpn.Return(w.target.Exe, id) },
+				func() error { return w.byUser(id, false, func() error { return vpn.Set(w.target.Exe, id, false) }) }); err != nil {
 				log.Printf("turning a VPN on again: %v", err)
 			}
-			c.guard.Failed(id, errors.Is(err, vpn.ErrAsks))
 		}()
 	}
 	if len(news) == 0 {
@@ -150,7 +171,7 @@ func (w *window) newsKey(n watch.News) string {
 	if !n.Whole || n.Kind != "lost" && n.Kind != "stuck" {
 		return key
 	}
-	if k := w.locked.Load(); k != nil && k.On && k.Error == "" {
+	if k := w.locked.Load(); k != nil && k.On && k.Error == "" && k.Open <= time.Now().Unix() {
 		return key + "_closed"
 	}
 	return key + "_open"

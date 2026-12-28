@@ -70,6 +70,8 @@ type one struct {
 	wanted  bool // it was on, and nobody has turned it off since
 	whole   bool
 	busy    bool      // the user is changing it right now
+	turns   int       // the actions of the user so far
+	left    bool      // the last of them was to turn it off
 	touched time.Time // the last action of the user
 	seen    time.Time
 	since   time.Time // on since
@@ -112,7 +114,7 @@ func (g *Guard) Turned(id string, on bool, now time.Time) {
 		o = &one{}
 		g.vpns[id] = o
 	}
-	*o = one{name: o.name, busy: true, touched: now, seen: now, whole: o.whole, wanted: on && o.wanted && o.lost.IsZero()}
+	*o = one{name: o.name, turns: o.turns + 1, left: !on, busy: true, touched: now, seen: now, whole: o.whole, wanted: on && o.wanted && o.lost.IsZero()}
 }
 
 // Done says that what Turned has announced is over, whether it worked or not.
@@ -122,6 +124,27 @@ func (g *Guard) Done(id string, now time.Time) {
 	if o := g.vpns[id]; o != nil {
 		o.busy, o.touched, o.seen = false, now, now
 	}
+}
+
+// Begin reports whether a VPN still has to be turned on again. That takes a
+// while, so Left tells afterwards, with the same turn, whether the user has
+// turned it off in the meantime.
+func (g *Guard) Begin(id string) (turn int, ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	o := g.vpns[id]
+	if o == nil || !o.wanted || o.lost.IsZero() {
+		return 0, false
+	}
+	return o.turns, true
+}
+
+// Left belongs to Begin.
+func (g *Guard) Left(id string, turn int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	o := g.vpns[id]
+	return o != nil && o.turns != turn && o.left
 }
 
 // Failed says that turning a VPN on again did not work.

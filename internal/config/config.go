@@ -185,6 +185,12 @@ type Watch struct {
 	Port uint16 `json:"port,omitempty"`
 }
 
+// maxWatches keeps the program from looking all the time.
+const maxWatches = 100
+
+// target is what has to open, whatever its name.
+func (w Watch) target() Watch { return Watch{Net: w.Net, Host: w.Host, Port: w.Port} }
+
 // normalize takes the address of a site or "host:port" as the host.
 func (w *Watch) normalize() error {
 	raw, name := strings.TrimSpace(w.Host), strings.TrimSpace(w.Name)
@@ -279,6 +285,10 @@ func (c *Config) Merge(from Config, open bool) {
 	merge(&c.Reserves, from.Reserves, func(r Reserve) string { return r.ID })
 	merge(&c.Programs, from.Programs, func(p Program) string { return p.ID })
 	merge(&c.Devices, from.Devices, func(d Device) string { return d.ID })
+	for _, w := range from.Watches {
+		// The same thing may be here under another ID.
+		c.Watches = slices.DeleteFunc(c.Watches, func(o Watch) bool { return o.ID != w.ID && o.target() == w.target() })
+	}
 	merge(&c.Watches, from.Watches, func(w Watch) string { return w.ID })
 	merge(&c.Modes, from.Modes, func(m Mode) string { return m.ID })
 	for k, v := range from.Users {
@@ -939,6 +949,9 @@ func (c *Config) Validate() error {
 			return bad("unknown_network")
 		}
 	}
+	if len(c.Watches) > maxWatches {
+		return bad("watch_many", strconv.Itoa(maxWatches))
+	}
 	seen := map[Watch]bool{}
 	for i := range c.Watches {
 		w := &c.Watches[i]
@@ -948,7 +961,7 @@ func (c *Config) Validate() error {
 		if !c.oneNetwork(w.Net) {
 			return bad("unknown_network")
 		}
-		same := Watch{Net: w.Net, Host: w.Host, Port: w.Port}
+		same := w.target()
 		if seen[same] {
 			return bad("watch_taken", w.Name)
 		}
