@@ -28,7 +28,6 @@ type ztHub struct {
 	secret *ztSecret
 }
 
-
 func (h *ztHub) get() (*zt.Node, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

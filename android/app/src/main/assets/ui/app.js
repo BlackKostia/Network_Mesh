@@ -329,10 +329,11 @@ function linkPage(from) {
 
 function trouble(n) {
   if (!n.on || !state.on || n.state === 'on' || n.state === 'off') return null;
-  const why = n.code ? explain(n.code, n.error) : n.error;
+  const identity = n.code === 'secret_gone' && ['tailscale', 'zerotier'].includes(n.kind);
+  const why = identity ? t('vk_again') : n.code ? explain(n.code, n.error) : n.error;
   const open = n.url && button(n.state === 'login' ? t('sign_in') : t('open'), () => openURL(n.url), 'first');
   const buttons = open ? [open] : [];
-  if (['ovpn_login', 'ovpn_password', 'secret_gone'].includes(n.code)) buttons.push(button(t('edit'), () => editNet(n.id), 'first'));
+  if (['ovpn_login', 'ovpn_password', 'secret_gone'].includes(n.code) && !identity) buttons.push(button(t('edit'), () => editNet(n.id), 'first'));
   if (n.state === 'login') return note('warn', t('st_login'), why || t('login_text'), ...buttons);
   if (n.state === 'approval') return note('warn', t('st_approval'), why, ...buttons);
   if (n.state === 'starting') return note('', t('st_starting'), why, ...buttons);

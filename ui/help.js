@@ -554,7 +554,7 @@ const MANUAL = {
         { names: [
           ["Від чого це захищає", "Файли програми, які хтось скопіював, які потрапили в хмару чи в резервну копію, паролів не видають. На іншому комп'ютері вони не відкриються."],
           ["Від чого не захищає", "Програма, яку ви самі запустили від свого імені, часто може попросити в системи той самий ключ. Тому не запускайте програм, яким не довіряєте."],
-          ["Робота як служба", "Служба починає працювати до вашого входу, тому ключ доступний і тоді. Якщо вкрадуть сам комп'ютер, паролі можна прочитати. Від цього захищає лише шифрування всього диска."],
+          ["Робота як служба", "Служба починає працювати до вашого входу, тому ключ доступний і тоді. Якщо вкрадуть сам комп'ютер, паролі можна прочитати. Від цього захищає лише шифрування всього диска. У Linux і на Mac цей ключ лишається в системі й після вимкнення служби, доки ви не видалите програму (у Debian та Ubuntu командою apt purge)."],
           ["Linux з автоматичним входом", "Якщо система не питає пароль під час входу, сховище паролів часто лишається закритим або не має власного пароля. Тоді воно захищає слабше."],
           ["Немає сховища або воно закрите", "Нових паролів програма відкритим текстом не записує. Вона пам'ятає їх до закриття, каже про це у вікні й пропонує вихід."],
           ["Після попередніх версій", "Версії до 0.30 зберігали ці паролі відкритим текстом. Нова версія шифрує їх і видаляє відкриті файли. Стерти сліди зі старих резервних копій або з SSD вона не може. Якщо диск або копія бували в чужих руках, змініть паролі роутерів."],
@@ -1118,7 +1118,7 @@ const MANUAL = {
         { names: [
           ["What this protects from", "Files of the program that somebody has copied, or that got into a cloud or a backup, do not give the passwords away. They do not open on another computer."],
           ["What it does not protect from", "A program that you have started in your own name can often ask the system for the same key. So don't run programs that you don't trust."],
-          ["Running as a service", "The service starts before you sign in, so the key is available then too. If the computer itself is stolen, the passwords can be read. Only encryption of the whole disk protects from that."],
+          ["Running as a service", "The service starts before you sign in, so the key is available then too. If the computer itself is stolen, the passwords can be read. Only encryption of the whole disk protects from that. On Linux and on a Mac this key stays in the system after the service is turned off too, until you remove the program (on Debian and Ubuntu with apt purge)."],
           ["Linux with automatic sign-in", "If the system asks for no password at sign-in, the password store often stays locked or has no password of its own. It protects less then."],
           ["No store, or a locked one", "The program does not write new passwords in plain text. It remembers them until it closes, says so in the window and offers a way out."],
           ["After earlier versions", "Versions before 0.30 kept these passwords in plain text. The new version encrypts them and deletes the plain files. It can't erase traces from old backups or from an SSD. If the disk or a copy was in other hands, change the passwords of the routers."],

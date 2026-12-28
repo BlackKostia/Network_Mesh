@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+    # The keys of saved passwords that the system held for the service. Without
+    # them the passwords in the users' folders stay closed.
+    for unit in /etc/systemd/system/netmost-key-*.service; do
+        [ -e "$unit" ] || continue
+        systemctl disable --now "$(basename "$unit")" || true
+        rm -f "$unit"
+    done
+    rm -f /etc/credstore.encrypted/netmost-key-*
+    systemctl daemon-reload || true
+fi

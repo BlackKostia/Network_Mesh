@@ -35,7 +35,12 @@ object Vault {
     private fun alias(id: String) = "vault-$id"
 
     /** Takes the key of [dir], or makes one the first time. */
-    fun open(dir: File): Key {
+    @Synchronized
+    fun open(dir: File): Key = find(dir).also { opened = it.key.isNotEmpty() }
+
+    private var opened = false
+
+    private fun find(dir: File): Key {
         if (!file(dir).exists()) return make(dir)
         var why = "locked"
         for (i in 0..2) { // the Keystore of some phones refuses at times
@@ -50,11 +55,21 @@ object Vault {
         return Key(why, ByteArray(0))
     }
 
-    /** Makes another key. The old file stays under another name. */
-    fun renew(dir: File): Key {
+    /**
+     * Makes another key and hands it to [use], which says whether it took it. The old file
+     * stays under another name. While a key is open, nothing happens: a second tap must not
+     * put a key on the disk that the Go part does not work with.
+     */
+    @Synchronized
+    fun renew(dir: File, use: (Key) -> Boolean): Boolean {
+        if (opened) return true
         val old = file(dir)
-        if (old.exists() && !old.renameTo(File(dir, "vault.lost-" + System.currentTimeMillis()))) return Key("locked", ByteArray(0))
-        return make(dir)
+        val kept = File(dir, "vault.lost-" + System.currentTimeMillis())
+        if (old.exists() && !old.renameTo(kept)) return false
+        val key = make(dir)
+        opened = key.key.isNotEmpty() && use(key)
+        if (!opened && kept.exists()) kept.renameTo(old) // nothing has changed
+        return opened
     }
 
     private fun gone(e: Exception) = e is NoKey || e is AEADBadTagException || e is KeyPermanentlyInvalidatedException ||

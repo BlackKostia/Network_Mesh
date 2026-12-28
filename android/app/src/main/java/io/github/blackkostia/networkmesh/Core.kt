@@ -26,7 +26,7 @@ object Core {
         String(start(dir.toByteArray(), zone.toByteArray(), vault.id.toByteArray(), vault.key))
 
     /** Begins with a new key after the user has read what that means. False if there is none. */
-    fun renew(vault: Vault.Key) = vault.key.isNotEmpty() && String(newKey(vault.id.toByteArray(), vault.key)) == ""
+    fun renew(vault: Vault.Key) = String(newKey(vault.id.toByteArray(), vault.key)) == ""
 
     lateinit var app: App
 

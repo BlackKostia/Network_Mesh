@@ -334,6 +334,9 @@ func (m *Manager) call(method string, args []byte) (any, error) {
 			// The page has told the user that they go as usual again.
 			maps.DeleteFunc(c.Apps, func(_, id string) bool { return id == a.ID })
 			m.wipe[a.ID] = true
+			if !slices.ContainsFunc(c.Nets, func(n Net) bool { return n.Kind == KindZeroTier }) {
+				m.dropClosedIdentity()
+			}
 			return nil
 		})
 	case "logout":

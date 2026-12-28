@@ -8,6 +8,8 @@ function secretsState() {
   return s.open > 0 ? "open" : s.unsaved > 0 ? "unsaved" : "";
 }
 
+const damageSeen = new Set();
+
 function showSecrets() {
   go("settings");
   document.getElementById("keys")?.scrollIntoView({ block: "center" });

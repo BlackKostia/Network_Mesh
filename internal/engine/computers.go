@@ -86,7 +86,7 @@ const (
 func (m *Manager) loadComputers() error {
 	// If a file is damaged, the other computers have to be paired again.
 	// Starting matters more.
-	now, old, err := loadBox(m.dir, "computers", m.comp.whole)
+	now, old, err := loadBox(m.dir, "computers", m.comp.whole, m.lostFile("computers"))
 	if err != nil {
 		return err
 	}

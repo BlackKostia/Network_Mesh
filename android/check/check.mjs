@@ -537,10 +537,16 @@ check("nothing was damaged meanwhile", (await ask("state")).secrets.kind === "" 
 sh("am force-stop " + app);
 put("vault.key", JSON.stringify({ id: "0000000000000000", iv: "AAAAAAAAAAAAAAAA", key: "AAAA" }));
 await openApp();
+await Promise.all([ask("phone.newKey"), ask("phone.newKey")]); // also tapped twice
+const made = sh(`run-as ${app} cat ${core}/vault.key`);
 await ask("phone.newKey");
+check("another tap leaves the key alone", sh(`run-as ${app} cat ${core}/vault.key`) === made);
 check("begins with a new key", (await ask("state")).secrets.kind === "", JSON.stringify((await ask("state")).secrets));
 await ask("saveNet", { ...lab.nets.find(n => n.name === "Офіс"), id: id["Офіс"], alias: "ofis" });
 check("and takes the settings again", (await ask("getNet", { id: id["Офіс"] })).conf.includes("PrivateKey") && plain() === "", plain());
+sh("am force-stop " + app);
+await openApp();
+check("they open after the next start", (await ask("getNet", { id: id["Офіс"] })).conf.includes("PrivateKey") && (await ask("state")).secrets.kind === "");
 if (newer) {
   const id = app.replace(".test", "");
   adb("install", newer + "/release.apk");

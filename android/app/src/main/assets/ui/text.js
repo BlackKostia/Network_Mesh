@@ -113,6 +113,7 @@ const TEXT = {
   vk_lost: ['Android втратив ключ до збережених налаштувань, тому мережі не можуть підключитися. Почніть з новим ключем і додайте налаштування ще раз.', 'Android has lost the key to the saved settings, so the networks can\'t connect. Start with a new key and add the settings again.'],
   vk_unsaved: ['Android не дає місця для ключа, тому налаштування мереж не збережено. Програма пам\'ятає їх лише до свого закриття.', 'Android gives no place for the key, so the settings of the networks are not saved. The app remembers them only until it closes.'],
   vk_renew: ['Почати з новим ключем', 'Start with a new key'], vk_renew_text: ['Назви мереж лишаться, але увійти в них або додати їхні файли доведеться ще раз.', 'The names of the networks stay, but you have to sign in to them or add their files again.'],
+  vk_again: ['Збережений вхід у цю мережу більше не відкривається. Видаліть мережу й додайте її ще раз.', 'The saved sign-in to this network does not open any more. Remove the network and add it again.'],
   e_secret_locked: ['Android зараз не дає відкрити збережений ключ. Перезапустіть телефон.', 'Android does not open the saved key now. Restart the phone.'],
   e_secret_gone: ['Збережені налаштування більше не відкриваються. Додайте їх ще раз.', 'The saved settings do not open any more. Add them again.'],
   e_failed: ['Не вдалося: {d}', 'It did not work: {d}'],

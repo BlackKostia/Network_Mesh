@@ -140,6 +140,9 @@ jobs:
       - name: The system's store, with and without the service
         if: runner.os != 'Linux'
         run: NM_SERVICE=1 lab/real.test -test.run '^TestRealSecrets$' -test.v -test.timeout 10m
+      - name: Other accounts of the Mac
+        if: runner.os == 'macOS' && !cancelled()
+        run: VAULT_LAB=pipe NETMOST=$NM_NEW lab/vault.test -test.run '^TestRealPipe$' -test.v
 
   # The other computer of the ZeroTier network. It waits for linux and for
   # windows-2025, which may stand in GitHub's queue long before they start.

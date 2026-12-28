@@ -118,7 +118,7 @@ func (m *Manager) loadRouters() error {
 		}
 		return out, gates
 	}
-	now, old, err := loadBox(m.dir, "routers", wholeRouters(m.secrets.vault))
+	now, old, err := loadBox(m.dir, "routers", wholeRouters(m.secrets.vault), m.lostFile("routers"))
 	if err != nil {
 		return err
 	}

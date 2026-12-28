@@ -76,5 +76,6 @@ check "window beside the service" test "$(pgrep -x network-mesh | wc -l | tr -d 
 check "uninstall" sh "$app/Contents/Resources/uninstall.sh"
 check "nothing runs" until_ok not running
 check "nothing is left" test ! -e "$app" -a ! -e /usr/local/bin/network-mesh -a ! -e /Library/LaunchDaemons/com.blackkostia.networkmesh.service.plist
+check "no key of the system is left" test -z "$(ls /Library/LaunchDaemons | grep networkmesh.key)" -a ! -e /var/db/netmost-key
 check "the data stays" test -d "$data"
 exit $bad

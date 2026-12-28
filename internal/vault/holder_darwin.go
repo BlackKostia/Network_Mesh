@@ -3,6 +3,8 @@ package vault
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,6 +37,7 @@ const (
 	itemName    = "Netmost"
 	systemChain = "/Library/Keychains/System.keychain"
 	pipeDir     = "/var/run/netmost-key"
+	shareDir    = "/var/db/netmost-key" // only root reads it
 )
 
 func systemHolders(service bool) []Holder {
@@ -109,8 +112,10 @@ func parseKey(b []byte) ([]byte, error) {
 }
 
 // pipe is for the service, which starts before anybody signs in. The System
-// Keychain has the key, and a small job of the system hands it to the user
-// through a pipe. So it is never in a file.
+// Keychain has one half of the key and a file of root the other: any account may
+// ask Apple's tool for an entry of the System Keychain that this tool has made.
+// Neither half says anything about the key. A small job of the system hands both
+// to the user through a pipe.
 type pipe struct{}
 
 func (pipe) Name() string { return bootName }
@@ -140,7 +145,7 @@ func (pipe) Get(id string, _ *Meta, _ bool) ([]byte, error) {
 			got = append(got, b[:n]...)
 			// Another process of the user may read at the same time and take a part.
 			if line, _, ok := strings.Cut(string(got), "\n"); ok {
-				if key, err := parseKey([]byte(line)); err == nil {
+				if key, err := joinHalves(line); err == nil {
 					return key, nil
 				}
 				got = nil
@@ -201,6 +206,16 @@ func Helper(args []string, in io.Reader) error {
 	if os.Geteuid() != 0 {
 		return errors.New("must run as root")
 	}
+	if len(args) == 1 && args[0] == "clear" { // the program is being removed
+		l, _ := os.ReadDir(shareDir)
+		var err error
+		for _, e := range l {
+			if idRE.MatchString(e.Name()) {
+				err = errors.Join(err, removeKey(e.Name()))
+			}
+		}
+		return errors.Join(err, os.RemoveAll(shareDir), os.RemoveAll(pipeDir))
+	}
 	if len(args) < 2 || !idRE.MatchString(args[1]) {
 		return errors.New("wrong arguments")
 	}
@@ -232,6 +247,15 @@ func Helper(args []string, in io.Reader) error {
 		if _, err := user.LookupId(uid); err != nil {
 			return err
 		}
+		half := make([]byte, len(key))
+		rand.Read(half) // never fails
+		if err := os.MkdirAll(shareDir, 0o700); err != nil {
+			return err
+		}
+		if err := WriteFile(filepath.Join(shareDir, id), []byte(hex.EncodeToString(half)+"\n")); err != nil {
+			return err
+		}
+		subtle.XORBytes(key, key, half)
 		if _, err := security(false, addCommand(id, key, systemChain), "-i"); err != nil {
 			return err
 		}
@@ -247,12 +271,27 @@ func Helper(args []string, in io.Reader) error {
 		}
 		return errors.New("the job for the key does not start")
 	case "remove":
-		err := launchd.Remove(jobLabel(id))
-		os.Remove(filepath.Join(pipeDir, id))
-		security(false, "", "delete-generic-password", "-s", itemName, "-a", id, systemChain)
-		return err
+		return removeKey(id)
 	}
 	return errors.New("wrong arguments")
+}
+
+func removeKey(id string) error {
+	err := launchd.Remove(jobLabel(id))
+	os.Remove(filepath.Join(pipeDir, id))
+	os.Remove(filepath.Join(shareDir, id))
+	security(false, "", "delete-generic-password", "-s", itemName, "-a", id, systemChain)
+	return err
+}
+
+func joinHalves(line string) ([]byte, error) {
+	b, err := hex.DecodeString(strings.TrimSpace(line))
+	if err != nil || len(b) != 64 {
+		return nil, ErrDamaged
+	}
+	key := make([]byte, 32)
+	subtle.XORBytes(key, b[:32], b[32:])
+	return key, nil
 }
 
 // jobScript has only Apple's tools, so nobody but root can change what runs.
@@ -260,5 +299,5 @@ func Helper(args []string, in io.Reader) error {
 func jobScript(id, uid string) string {
 	p := pipeDir + "/" + id
 	return "umask 077; /bin/mkdir -p " + pipeDir + " && /bin/chmod 711 " + pipeDir + " && /bin/rm -f " + p + " && /usr/bin/mkfifo -m 400 " + p + " && /usr/sbin/chown " + uid + " " + p +
-		" || exit 1; while :; do " + tool + " find-generic-password -s " + itemName + " -a " + id + " -w " + systemChain + " > " + p + "; /bin/sleep 0.2; done"
+		" || exit 1; while :; do printf '%s%s\\n' \"$(" + tool + " find-generic-password -s " + itemName + " -a " + id + " -w " + systemChain + ")\" \"$(/bin/cat " + shareDir + "/" + id + ")\" > " + p + "; /bin/sleep 0.2; done"
 }

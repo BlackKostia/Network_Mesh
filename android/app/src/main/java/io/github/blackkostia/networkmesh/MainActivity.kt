@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
             }
             if (method == "phone.newKey") {
                 pool.execute {
-                    val ok = Core.renew(Vault.renew(filesDir.resolve("core")))
+                    val ok = Vault.renew(filesDir.resolve("core"), Core::renew)
                     answer(id, if (ok) "{\"ok\":true}" else problem("secret_locked").toString())
                 }
                 return

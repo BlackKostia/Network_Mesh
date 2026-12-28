@@ -190,8 +190,8 @@ func (m *Manager) secretsLocked() Secrets {
 func (m *Manager) NewKey(id string, key []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.vault.Ready() {
-		return nil
+	if m.vault.Ready() { // what is sealed now belongs to the key that is open
+		return errors.New("a key is open already")
 	}
 	if err := m.vault.UseKey(id, key); err != nil {
 		return err
@@ -281,6 +281,17 @@ func (h *ztHub) settle() {
 	if s != nil {
 		if b, ok := s.Get(); ok {
 			s.Put(b)
+		}
+	}
+}
+
+// dropClosedIdentity lets ZeroTier begin anew after the last of its networks was
+// removed, if its identity can't be opened any more. Otherwise adding a network
+// again would not help.
+func (m *Manager) dropClosedIdentity() {
+	if f := ztFile(m.vault, m.dir); m.vault.Ready() {
+		if _, _, err := f.Read(); vault.Gone(err) {
+			f.SetAside()
 		}
 	}
 }

@@ -31,6 +31,9 @@ type Secrets struct {
 	// many are only in memory.
 	Open    int `json:"open"`
 	Unsaved int `json:"unsaved"`
+	// Damaged are files that could not be read at the start, so that their
+	// content has to be entered again: routers, computers or invites.
+	Damaged []string `json:"damaged"`
 }
 
 type keeper struct {
@@ -45,6 +48,13 @@ type keeper struct {
 	invites map[string]*vault.Text
 	// held are invitations whose token can't be opened now.
 	held []savedInvite
+	// damaged is written only at the start.
+	damaged []string
+}
+
+// lostFile notes that a file was damaged.
+func (m *Manager) lostFile(name string) func() {
+	return func() { m.secrets.damaged = append(m.secrets.damaged, name) }
 }
 
 // secretError turns an error of package vault into one that the UI explains.
@@ -81,7 +91,7 @@ func sumOf(b []byte) string {
 //
 // After an interrupted move, whole tells whether the new file opens. If its key
 // is gone, for example after a power cut, the plain one counts as well.
-func loadBox[T any](dir, base string, whole func(T) error) (now, old *T, err error) {
+func loadBox[T any](dir, base string, whole func(T) error, lost func()) (now, old *T, err error) {
 	vault.Sweep(dir, base+".json", base+".sealed.json")
 	var x sealedBox[T]
 	b, err := os.ReadFile(sealedFile(dir, base))
@@ -92,6 +102,7 @@ func loadBox[T any](dir, base string, whole func(T) error) (now, old *T, err err
 			return nil, nil, err
 		} else {
 			log.Printf("%s: the file was damaged", base)
+			lost()
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, err
@@ -113,6 +124,7 @@ func loadBox[T any](dir, base string, whole func(T) error) (now, old *T, err err
 	if json.Unmarshal(b, old) != nil {
 		// No copy: the file has passwords.
 		log.Printf("%s: the file was damaged, so it is gone", base)
+		lost()
 		return now, nil, os.Remove(plainFile(dir, base))
 	}
 	return now, old, nil
@@ -267,7 +279,7 @@ func (s *savedInvite) about() string { return "invitation token " + s.ID }
 func (m *Manager) loadInvites() error {
 	x := &m.secrets
 	x.invites = map[string]*vault.Text{}
-	now, _, err := loadBox(m.dir, "invites", func([]savedInvite) error { return nil })
+	now, _, err := loadBox(m.dir, "invites", func([]savedInvite) error { return nil }, m.lostFile("invites"))
 	if err != nil {
 		return err
 	}
@@ -356,7 +368,7 @@ func (m *Manager) settleSecrets() {
 	idle := ready == x.ready && may == x.may && x.swept == may && x.last.Open+x.last.Unsaved == 0 && x.last.By != ""
 	woke := ready && !x.ready
 	x.mu.Unlock()
-	now := Secrets{}
+	now := Secrets{Damaged: x.damaged}
 	if !idle {
 		now.Open, now.Unsaved = m.moveSecrets(woke)
 	}
