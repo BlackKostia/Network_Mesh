@@ -27,6 +27,7 @@
 - The button “Open access” next to devices on the page of a network is now called “Actions”, because its menu has everything: a check, connecting, files, access
 - Switches and question marks are easier to hit, and devices that are off are easier to read in the list
 - Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
+- Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
 
 ## 0.28.0
 
