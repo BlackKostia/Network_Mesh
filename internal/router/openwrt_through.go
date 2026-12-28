@@ -25,7 +25,7 @@ const (
 
 // wrtFiles has what all changes of files need. put writes a whole file or
 // nothing, also when the memory of the router is full. After hold, every end
-// but one after good brings the files back.
+// but one after good brings the files back, and ends the trial if there is one.
 const wrtFiles = `umask 022; t=` + wrtRun + `; mkdir -p $t; chmod 700 $t
 put() {
 	mkdir -p "${2%/*}"
@@ -34,7 +34,7 @@ put() {
 hold() {
 	held="$*"; i=0
 	for o in $held; do i=$((i+1)); rm -f $t/old$i; [ ! -f $o ] || cp $o $t/old$i; done
-	trap 'c=$?; trap - EXIT; set +e; unhold; exit $c' EXIT
+	trap 'c=$?; trap - EXIT; set +e; unhold; [ -z "$trial" ] || rm -f $trial; exit $c' EXIT
 }
 unhold() {
 	i=0
@@ -118,7 +118,7 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 	if err := r.trialOf(wrtTrial, wrtShell, trial); err != nil {
 		return err
 	}
-	_, err = r.run(wrtShell+fmt.Sprintf(`set -e
+	_, err = r.run(wrtShell+fmt.Sprintf(`set -e; trial=`+wrtTrial+`
 [ -f $d ] || : > $d
 hold $f $g $d
 cat > $t/new <<'X'

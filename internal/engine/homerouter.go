@@ -43,9 +43,14 @@ type Sending struct {
 	Set     bool       `json:"set"` // the router does it now
 }
 
-func (s *savedRouter) sending() *Sending {
+// trialOver reports whether a router has gone back by itself, as far as this
+// computer can tell. One that was restarted in that time has not: tendSending
+// and tendVPN ask it.
+func trialOver(end, now time.Time) bool { return !end.IsZero() && now.After(end.Add(5*time.Second)) }
+
+func (s *savedRouter) sending(now time.Time) *Sending {
 	x := s.Sending
-	if x == nil {
+	if x == nil || trialOver(x.Trial, now) {
 		return nil
 	}
 	out := &Sending{All: x.All, Devices: append([]string{}, x.Devices...), Set: x.Last != nil}
@@ -205,6 +210,8 @@ func (m *Manager) SendDevices(ctx context.Context, id string, all bool, devices 
 	defer r.mu.Unlock()
 	if undone == nil {
 		s.Sending = nil
+	} else if kept {
+		x.Last = &router.Through{} // nobody knows, so tendSending sets it again
 	}
 	return errors.Join(routerError(err), m.saveRoutersLocked())
 }
@@ -212,8 +219,16 @@ func (m *Manager) SendDevices(ctx context.Context, id string, all bool, devices 
 // KeepSending ends the trial.
 func (m *Manager) KeepSending(ctx context.Context, id string) error {
 	return m.changeSending(ctx, id, func(ctx context.Context, c router.Gateway, x *sending) (*sending, error) {
-		if err := c.Keep(ctx); err != nil {
-			return nil, &config.Error{Code: "rt_too_late"}
+		if c.Keep(ctx) != nil {
+			// It has gone back, or was restarted, and then the choice stays.
+			switch now, err := c.Sent(ctx); {
+			case err != nil:
+				return nil, routerError(err)
+			case now == nil:
+				return nil, &config.Error{Code: "rt_too_late"}
+			case !sameThrough(now, x.Last): // tendSending will take it back
+				return nil, &config.Error{Code: "rt_through"}
+			}
 		}
 		y := *x
 		y.Trial = time.Time{}
@@ -276,25 +291,22 @@ func (m *Manager) tendSending(ctx context.Context, id string) {
 		return
 	}
 	x := s.Sending
-	if !x.Trial.IsZero() {
-		if r.now().After(x.Trial.Add(5 * time.Second)) {
-			s.Sending = nil // the router has gone back
-			m.saveRoutersLocked()
-		}
+	over := trialOver(x.Trial, r.now())
+	if !x.Trial.IsZero() && !over {
 		r.mu.Unlock()
 		return
 	}
 	off := !r.home().On
 	want := r.throughLocked(s, x)
 	r.mu.Unlock()
-	if !off && (want == nil || sameThrough(want, x.Last)) || !l.busy.TryLock() {
+	if !over && !off && (want == nil || sameThrough(want, x.Last)) || !l.busy.TryLock() {
 		return
 	}
 	defer l.busy.Unlock()
 	r.mu.Lock()
-	asleep := r.asleep
+	idle := r.asleep || s.Sending != x
 	r.mu.Unlock()
-	if asleep {
+	if idle {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, routerTime)
@@ -303,6 +315,11 @@ func (m *Manager) tendSending(ctx context.Context, id string) {
 	if err == nil {
 		defer c.Close()
 		switch {
+		case over:
+			var left *router.Through
+			if left, err = c.Sent(ctx); err != nil || left != nil {
+				err = c.Back(ctx)
+			}
 		case off || !x.All && len(want.Devices) == 0: // all of them are paused
 			err = c.Back(ctx)
 		default:
@@ -324,7 +341,7 @@ func (m *Manager) tendSending(ctx context.Context, id string) {
 		return
 	}
 	x.fails, x.next = 0, time.Time{}
-	if x.Last = want; off {
+	if x.Last = want; off || over {
 		s.Sending = nil
 	}
 	m.saveRoutersLocked()
