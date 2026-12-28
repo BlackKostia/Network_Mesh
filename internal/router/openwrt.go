@@ -200,10 +200,12 @@ func wrtSeen(rules []wrtRule, neigh string) string {
 	var out strings.Builder
 	for _, x := range rules {
 		v4, v6 := wrtNear(neigh, "", func(mac string) bool { return mac == x.mac })
-		for set, has := range map[string][]string{"v4_": v4, "v6_": v6} {
-			for _, a := range has {
-				fmt.Fprintf(&out, "add element %s %s%s { %s }\n", wrtTable, set, strings.ReplaceAll(x.mac, ":", ""), a)
+		for i, a := range slices.Concat(v4, v6) {
+			set := "v4_"
+			if i >= len(v4) {
+				set = "v6_"
 			}
+			fmt.Fprintf(&out, "add element %s %s%s { %s }\n", wrtTable, set, strings.ReplaceAll(x.mac, ":", ""), a)
 		}
 	}
 	return out.String()

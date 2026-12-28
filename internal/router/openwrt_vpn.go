@@ -50,7 +50,7 @@ if ! has; then
 		if command -v apk >/dev/null; then apk add --update-cache wireguard-tools; else opkg update; opkg install wireguard-tools; fi >$t/err 2>&1
 	done
 	[ -f /lib/netifd/proto/wireguard.sh ] || { tail -n3 $t/err >&2; exit 1; }
-	setsid /etc/init.d/network restart >/dev/null 2>&1 </dev/null &
+	later /etc/rc.common /etc/init.d/network restart
 	for i in $(seq 20); do sleep 1; ! has || break; done
 	has || { echo wireguard >&2; exit 1; }
 	sleep 5

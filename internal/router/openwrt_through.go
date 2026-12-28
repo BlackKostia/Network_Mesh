@@ -46,6 +46,9 @@ unhold() {
 	done
 }
 good() { trap - EXIT; set +e; rm -f $t/old*; }
+# later runs a script apart from this connection. OpenWrt before 24.10 has no
+# setsid; the pid file that is never there keeps other shells out of it.
+later() { start-stop-daemon -S -b -q -p $t/none -x /bin/sh -- "$@"; }
 check() { "$@" >/dev/null 2>$t/err || { cat $t/err >&2; return 1; }; }
 # gate loads the table $1 from the file $2, if the firewall takes the file.
 gate() {
@@ -222,7 +225,7 @@ again %s`, names.String(), rules, ask, near, strings.Join(hold, "\n"), wrtEnd, s
 func (r *openwrt) trialOf(file, shell string, d time.Duration) error {
 	id := time.Now().UnixNano()
 	script := shell + fmt.Sprintf("sleep %d; [ \"$(cat %s 2>/dev/null)\" != %d ] || back", int(d/time.Second), file, id)
-	_, err := r.run(wrtFiles+fmt.Sprintf("echo %d > %s; cat > %[2]s.sh; setsid sh %[2]s.sh >/dev/null 2>&1 </dev/null &", id, file), script)
+	_, err := r.run(wrtFiles+fmt.Sprintf("echo %d > %s; cat > %[2]s.sh; later %[2]s.sh", id, file), script)
 	return err
 }
 
