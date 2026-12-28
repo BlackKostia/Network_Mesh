@@ -36,4 +36,4 @@ jobs:
       - name: State
         if: always()
         run: |
-          for f in console keep stream serve; do echo "== $f"; tail -n 30 /tmp/wrt/$f.log || true; done
+          for f in console keep stream serve; do echo "== $f"; sudo tail -n 30 /tmp/wrt/$f.log || true; done

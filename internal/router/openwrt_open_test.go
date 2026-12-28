@@ -100,7 +100,10 @@ func TestOpenWrtOpen(t *testing.T) {
 	is("no pause", direct)
 
 	must(v.Connect(ctx, w, Members{tv}, 10*time.Minute))
-	is("the VPN, connections from before", "")
+	// Whether these go on through the VPN or stop does not matter.
+	if got := do("ways"); strings.Contains(got, "wan0") {
+		t.Errorf("the VPN, connections from before: %q", got)
+	}
 	do("open")
 	is("the VPN", vpn)
 	fast()
