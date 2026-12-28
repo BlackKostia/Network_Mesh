@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"network-mesh/internal/maker"
+	"network-mesh/internal/router"
 )
 
 // The kinds of devices. The window has a word for each.
@@ -96,6 +97,7 @@ func describe(d *Nearby, k *known) {
 		}
 	}
 	mac := net.HardwareAddr(k.mac[:])
+	d.MAC = router.MAC(mac.String())
 	d.Hidden = maker.Hidden(mac)
 	by := maker.Of(mac)
 	if chips.MatchString(by) {

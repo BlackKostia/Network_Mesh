@@ -66,6 +66,7 @@ type Manager struct {
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
 	nearby     nearby
+	cards      map[string]string // hardware addresses of peers, by their ID
 	routers    routers
 	official   officialClient // of Tailscale
 	netbird    officialClient
@@ -886,6 +887,8 @@ type Peer struct {
 	User   string   `json:"user"`
 	Files  bool     `json:"files"`          // takes files directly
 	Idle   bool     `json:"idle,omitempty"` // not connected until something needs it, so nobody knows if it is on
+
+	at netip.Addr // in a network such as Wi-Fi, if it is reached directly there
 }
 
 // ProfileState is a network with its live status.
@@ -964,6 +967,9 @@ type State struct {
 	Files    []Transfer `json:"files"`
 	FilesDir string     `json:"filesDir"`
 	Nearby   []Nearby   `json:"nearby"`
+	// Hardware has the hardware addresses of devices in VPNs, where they can be
+	// known: by the ID of a peer, or by the network and the address in it.
+	Hardware map[string]string `json:"hardware"`
 	// Routers are those that the user has added, to pause the internet of
 	// devices.
 	Routers []RouterState `json:"routers"`
@@ -991,6 +997,7 @@ type State struct {
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
 	system, reserves, nearby, filesDir, routers, watching := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states(), m.watchStates()
+	hardware := m.nearby.virtual()
 	m.tellOfficial(system)
 	for i := range system {
 		system[i].In, system[i].Out = m.stats.speedOf("i:" + system[i].Name)
@@ -1011,6 +1018,7 @@ func (m *Manager) State() State {
 	for _, p := range m.cfg.Profiles {
 		s.Profiles = append(s.Profiles, m.profileStateLocked(p))
 	}
+	s.Hardware = m.hardwareLocked(hardware, &s)
 	for _, b := range m.cfg.Bridges {
 		needs := []string{b.From, b.To}
 		if r, _, ok := reserveIn(&m.cfg, b.To, b.TargetHost); ok && m.anyWayLocked(r, b.From) {
@@ -1168,7 +1176,7 @@ func peerOf(st *ipnstate.Status, ps *ipnstate.PeerStatus) Peer {
 		Name: cmp.Or(name, ps.HostName, ps.TailscaleIPs[0].String()), DNS: dns, OS: ps.OS, Online: ps.Online,
 		Direct: ps.CurAddr != "", ID: string(ps.ID), Exit: ps.ExitNodeOption,
 		User: st.User[ps.UserID].LoginName, IPs: []string{}, Routes: []string{},
-		Files: takesFiles(st, ps),
+		Files: takesFiles(st, ps), at: lanAddr(ps.CurAddr),
 	}
 	for _, ip := range ps.TailscaleIPs {
 		p.IPs = append(p.IPs, ip.String())

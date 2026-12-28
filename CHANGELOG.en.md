@@ -8,6 +8,7 @@
 - Windows and Linux: a VPN that broke off comes back by itself, also after the computer was asleep or the Wi-Fi was gone. What you have turned off yourself stays off. You can turn this off on the page of the network
 - You can see when a VPN is on but its server has stopped answering
 - “What has to open” on the page of a network: add a site or device that matters to you, and the program checks by itself whether it opens, and tells you if it stops
+- The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
 
 ## 0.27.0
 
