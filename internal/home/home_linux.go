@@ -72,6 +72,8 @@ type now struct {
 	open   time.Duration
 	routes bool // the computer passes packets on without us too
 	wifi   bool // lan is a Wi-Fi network of the computer
+	// others are adapters that pass packets on for somebody else.
+	others []string
 }
 
 // deviceRE is stricter than Linux, because the names become part of rules.
@@ -255,6 +257,17 @@ func rules(n now, dns bool) string {
 			default:
 				line(`iifname "%s" ct state new drop`, d)
 			}
+		}
+		if n.wifi {
+			// NetworkManager turns it on for all adapters, also for those that
+			// come later.
+			own := []string{card, netsetup.Device}
+			for _, d := range append([]string{dev, n.out.Iface}, n.others...) {
+				if d != "" && !slices.Contains(own, d) {
+					own = append(own, d)
+				}
+			}
+			line(`iifname != { "%s" } ct state new drop`, strings.Join(own, `", "`))
 		}
 	}
 	line("}")
@@ -850,10 +863,29 @@ func members(set string) (out []string) {
 	return out
 }
 
+// passing lists the adapters of bridges, both ours and those of programs such
+// as Docker.
+func passing() (out []string) {
+	for _, x := range ip("link", "show", "type", "bridge") {
+		if deviceRE.MatchString(x.Name) {
+			out = append(out, x.Name)
+		}
+	}
+	l, _ := net.Interfaces()
+	for _, i := range l {
+		if bridged(i.Name) && deviceRE.MatchString(i.Name) && !slices.Contains(out, i.Name) {
+			out = append(out, i.Name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // keeper holds the rules up to date while adapters come and go.
 type keeper struct {
 	s       saved
 	last    string          // the table in force
+	shut    string          // the same while the Wi-Fi network is off
 	devs    []string        // of the VPN
 	seenAt  time.Time       // when they were asked for
 	ifaces  string          // the adapters at that time
@@ -869,11 +901,17 @@ func (k *keeper) round() State {
 	until := openUntil()
 	if k.s.WiFi {
 		st.WiFi = true
+		n.others = passing()
 		if n.lan, n.ok = made(k.s.LAN.Iface); !n.ok || n.lan.Prefix != k.s.LAN.Prefix {
 			k.stop()
+			n.lan, n.out = k.s.LAN, k.s.LAN
+			if text := rules(n, false); text != k.shut && nft(text) == nil {
+				k.shut = text
+			}
 			st.Status = NoWiFi
 			return st
 		}
+		k.shut = ""
 		if l := lans(); len(l) > 0 {
 			n.out = l[0]
 		}

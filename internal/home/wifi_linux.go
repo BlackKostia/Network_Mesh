@@ -305,7 +305,7 @@ func endWiFi(s saved) error {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	if s.Routed || !netsetup.Routing() || len(ip("link", "show", "type", "bridge")) > 0 { // such as Docker's
+	if s.Routed || !netsetup.Passes() || len(ip("link", "show", "type", "bridge")) > 0 { // such as Docker's
 		return nil
 	}
 	if bus, err := dbus.SystemBus(); err == nil && (nm{bus}).others() {

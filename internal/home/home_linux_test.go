@@ -303,6 +303,8 @@ func TestWiFi(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-pc").Run() })
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-wg1").Run() })
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", "nmw-br-x").Run() })
 	for _, ns := range []string{"nmw-lan", "nmw-vpn", "nmw-tv"} {
 		sh("ip netns add " + ns)
 		t.Cleanup(func() { exec.Command("ip", "netns", "del", ns).Run() })
@@ -396,6 +398,17 @@ ip -n nmw-pc route add default via 10.99.0.1 dev tun0 table 77`
 	sh("ip -n nmw-vpn route add 192.168.7.0/24 via 10.99.0.2; ip -n nmw-lan route add 10.99.0.0/24 via 192.168.7.10")
 	if got, _ := do("nmw-vpn", "tcp 192.168.7.1:80").Output(); string(got) != "no" {
 		t.Errorf("from behind the VPN into the home network: %q", got)
+	}
+	// Another VPN, which comes later, and a bridge of Docker.
+	sh(`ip netns add nmw-wg1; ip netns add nmw-br-x
+ip link add wg1 netns nmw-pc type veth peer name eth0 netns nmw-wg1; ip -n nmw-pc addr add 10.98.0.1/24 dev wg1; ip -n nmw-pc link set wg1 up
+ip -n nmw-pc link add br-x type bridge; ip link add v0 netns nmw-pc type veth peer name eth0 netns nmw-br-x; ip -n nmw-pc link set v0 master br-x up; ip -n nmw-pc addr add 10.97.0.1/24 dev br-x; ip -n nmw-pc link set br-x up
+for n in wg1:98 br-x:97; do d=${n%:*}; a=${n#*:}; ip -n nmw-$d addr add 10.$a.0.2/24 dev eth0; ip -n nmw-$d link set eth0 up; ip -n nmw-$d route add default via 10.$a.0.1; ip -n nmw-lan route add 10.$a.0.0/24 via 192.168.7.10; done`)
+	time.Sleep(3 * time.Second)
+	for ns, want := range map[string]string{"nmw-wg1": "no", "nmw-br-x": "direct 10.97.0.2"} {
+		if got, _ := do(ns, "tcp 192.168.7.1:80").Output(); string(got) != want {
+			t.Errorf("%s into the home network: %q, not %q", ns, got, want)
+		}
 	}
 	sh("ip -n nmw-pc link del tun0")
 	closed("the VPN has just dropped")
