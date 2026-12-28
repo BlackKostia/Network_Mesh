@@ -3,27 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Network_Mesh: all your networks in one window</title>
+<title>APP_NAME: all your networks in one window</title>
 <meta name="description" content="Keep several Tailscale and Headscale networks connected at once, switch WireGuard, OpenVPN, ZeroTier and NetBird, and build bridges between them. Free and open source, for Linux, Windows, macOS and Android.">
-<meta property="og:title" content="Network_Mesh: all your networks in one window">
+<meta property="og:title" content="APP_NAME: all your networks in one window">
 <meta property="og:description" content="Several Tailscale networks at once, WireGuard, OpenVPN, ZeroTier and NetBird, and bridges between them.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://blackkostia.github.io/Network_Mesh/">
-<meta property="og:image" content="https://blackkostia.github.io/Network_Mesh/img/poster.en.jpg">
+<meta property="og:url" content="https://SITE/">
+<meta property="og:image" content="https://SITE/img/poster.en.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://blackkostia.github.io/Network_Mesh/">
-<link rel="alternate" hreflang="uk" href="https://blackkostia.github.io/Network_Mesh/uk/">
-<link rel="alternate" hreflang="en" href="https://blackkostia.github.io/Network_Mesh/">
+<link rel="canonical" href="https://SITE/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/">
+<link rel="alternate" hreflang="en" href="https://SITE/">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "@id": "https://SITE/#app",
+ "name": "APP_NAME",
+ "alternateName": [
+  "Network Mesh",
+  "network-mesh"
+ ],
+ "url": "https://SITE/",
+ "description": "An app that keeps several networks on at the same time: Tailscale and Headscale accounts, WireGuard, OpenVPN, ZeroTier and NetBird, and builds bridges between them.",
+ "applicationCategory": "UtilitiesApplication",
+ "operatingSystem": "Linux, Windows 10, Windows 11, macOS 13, Android 8",
+ "softwareVersion": "VERSION",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+ "inLanguage": [
+  "en",
+  "uk"
+ ],
+ "image": "https://SITE/icon.png",
+ "screenshot": "https://SITE/img/networks.en.webp",
+ "downloadUrl": "https://SITE/#install",
+ "softwareHelp": "https://SITE/manual/",
+ "sameAs": "https://REPO",
+ "author": {
+  "@type": "Person",
+  "name": "Kostiantyn Nedbailo",
+  "url": "https://github.com/BlackKostia"
+ }
+}
+</script>
 </head>
 <body>
 <div class="top"><div class="wrap">
   <header>
-    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Network_Mesh</a>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">APP_NAME</a>
     <a href="#install">Install</a>
     <a href="manual/">Manual</a>
-    <a href="https://github.com/BlackKostia/Network_Mesh">GitHub</a>
+    <a href="https://REPO">GitHub</a>
     <a href="uk/" lang="uk" hreflang="uk">Українською</a>
   </header>
   <h1>All your networks in one window</h1>
@@ -41,7 +79,7 @@
     <div class="show turned">
       <div class="side">
         <h2>One list for every kind of network</h2>
-        <p>Home, work, friends: turn each network on and off with one switch, and keep as many on as you like. It does not matter which program they were made with.</p>
+        <p>Home, work, friends: turn each network on and off with one switch, and keep as many on as you like. It does not matter which program they were made with. For example, you can use <a href="several-tailscale/">several Tailscale accounts at once</a>.</p>
         <ul>
           <li>See which networks work and how fast they are.</li>
           <li>See the devices of each network.</li>
@@ -82,7 +120,7 @@
     <div class="show turned">
       <div class="side">
         <h2>One program through a VPN, the rest as usual</h2>
-        <p>Choose a program and choose a network. For example, the mail for work goes through the VPN at work, a game through another VPN, and everything else on the computer stays as it was.</p>
+        <p>Choose a program and choose a network. For example, the mail for work goes through the VPN at work, a game through another VPN, and everything else on the computer stays as it was. See how to use <a href="several-vpns/">two VPNs at the same time</a>.</p>
         <p>If the VPN drops, the program stays without a connection and does not go directly. That holds on Linux and Windows, except for programs from Microsoft Store and most snaps. On macOS it works for browsers, but not for Safari.</p>
       </div>
       <img src="img/program.en.webp" width="2200" height="1380" loading="lazy" alt="Adding a program: Firefox is chosen, and below it a card for each network says what goes through it">
@@ -90,7 +128,7 @@
     <div class="show">
       <div class="side">
         <h2>No internet without a VPN</h2>
-        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when Network_Mesh is closed.</p>
+        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when APP_NAME is closed.</p>
         <p>The printer and the television at home stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. For Windows and Linux, with WireGuard and OpenVPN.</p>
       </div>
       <img src="img/lock.en.webp" width="2200" height="1380" loading="lazy" alt="The protection is on and the VPN is off: the internet is closed, with buttons to connect the VPN or to open the internet for 10 minutes">
@@ -116,7 +154,7 @@
     <div class="show turned">
       <div class="side">
         <h2>Turn off the children's internet at night</h2>
-        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: Network_Mesh on your computer asks your router to do it.</p>
+        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: APP_NAME on your computer asks your router to do it.</p>
         <ul>
           <li>One device, or the whole group “Children”.</li>
           <li>“Turn off the internet…” is in the menu of every device at home.</li>
@@ -129,7 +167,7 @@
     <div class="how">
       <h3>How a pause works</h3>
       <ol>
-        <li><svg viewBox="0 0 240 120" role="img" aria-label="Network_Mesh on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
+        <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="An arrow from the computer to the router"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>The program tells your router</h4><p>It signs in with the password of the router's settings page.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="The router stops the phone and lets the laptop through"><rect x="20" y="58" width="60" height="24" rx="5"/><path d="M34 58V34M66 58V34M34 70h.1M46 70h.1"/><path class="stop" d="M88 58L150 34M111 38l16 16M127 38l-16 16"/><path class="act" d="M88 76l70 14M150 82l8 8-10 5"/><rect class="stop" x="184" y="6" width="24" height="42" rx="5"/><path class="stop" d="M193 41h6"/><rect x="176" y="70" width="42" height="28" rx="4"/><path d="M168 106h58"/></svg><h4>The router stops that device</h4><p>The others stay online. When the time is up, the internet comes back.</p></li>
       </ol>
@@ -148,7 +186,7 @@
       <div><h3>Spare ways</h3><p>If a network stops answering, connections to a device go through another one, and later return.</p></div>
       <div><h3>Several computers</h3><p>Manage the networks and bridges of your other computers from the same window, if they allow it.</p></div>
       <div><h3>Statistics</h3><p>Speed and traffic for the last 5 minutes to 30 days. The history stays on your computer.</p></div>
-      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard and OpenVPN there too. If a network needs a program that is missing, Network_Mesh offers to install it.</p></div>
+      <div><h3>VPN settings</h3><p>Add WireGuard, OpenVPN, ZeroTier and NetBird networks in the same window on Linux and Windows. The program makes the keys of WireGuard for you. Change all settings of WireGuard and OpenVPN there too. If a network needs a program that is missing, APP_NAME offers to install it.</p></div>
       <div><h3>Updates</h3><p>The program finds new versions and checks that nobody has changed them on the way.</p></div>
     </div>
     <details class="deep">
@@ -160,7 +198,7 @@
         <li>On Linux, a program with its own network lives in a separate network namespace, so nothing of it gets past the rule. On Windows, a virtual adapter and the system's own filters do that. Windows itself looks up the addresses of sites, so your usual provider may see their names.</li>
         <li>“No internet without a VPN” is kept by the system's own firewall: nftables on Linux, the Windows Filtering Platform on Windows. If the server of a VPN changes, you have to allow the new one.</li>
         <li>A command-line version runs on servers and shows the same interface in a browser.</li>
-        <li><a href="https://github.com/BlackKostia/Network_Mesh#how-it-works">How it works</a></li>
+        <li><a href="https://REPO#how-it-works">How it works</a></li>
       </ul>
     </details>
   </section>
@@ -170,32 +208,32 @@
     <div class="install">
       <div id="linux">
         <h3>Linux</h3>
-        <div class="cmd"><code>curl -fsSL https://blackkostia.github.io/Network_Mesh/install.sh | sh</code><button type="button" data-done="Copied">Copy</button></div>
+        <div class="cmd"><code>curl -fsSL https://SITE/install.sh | sh</code><button type="button" data-done="Copied">Copy</button></div>
         <p>For Ubuntu 22.04+, Linux Mint 21+, Debian, Fedora and openSUSE on 64-bit Intel and AMD computers. It adds a signed package repository, so new versions come with the other updates of your system. <a href="install.sh">Read the script</a> first if you like.</p>
       </div>
       <div id="windows">
         <h3>Windows 10 and 11</h3>
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Download for Windows</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-setup-VERSION.exe">Download for Windows</a>
         <p>The installer is not signed yet, so Windows may show a warning.</p>
-        <p>Every change is tested on real Windows Server 2022 and 2025, but few people have used it at home so far. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
+        <p>Every change is tested on real Windows Server 2022 and 2025, but few people have used it at home so far. Please <a href="https://REPO/issues">report problems</a>.</p>
       </div>
       <div id="macos">
         <h3>macOS 13 or later</h3>
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Download for macOS</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-macos.pkg">Download for macOS</a>
         <p>For Apple silicon and Intel. The file is not signed by Apple, so macOS stops it the first time: open System Settings → Privacy &amp; Security and press “Open Anyway”.</p>
-        <p>This version is new. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
+        <p>This version is new. Please <a href="https://REPO/issues">report problems</a>.</p>
       </div>
       <div id="android">
         <h3>Android 8 or later</h3>
         <img class="qr" src="img/android.en.svg" width="132" height="132" alt="QR code that opens this page on a phone">
-        <a class="button" href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Download for Android</a>
+        <a class="button" href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-android-arm64.apk">Download for Android</a>
         <p>Open the file on the phone. The app is not in Google Play, so Android asks whether your browser may install apps. Later the app finds new versions by itself.</p>
-        <p>For most phones. If Android says that the app does not fit, take the <a href="https://github.com/BlackKostia/Network_Mesh/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">file for old phones</a>.</p>
-        <p>This version is new. Please <a href="https://github.com/BlackKostia/Network_Mesh/issues">report problems</a>.</p>
+        <p>For most phones. If Android says that the app does not fit, take the <a href="https://REPO/releases/download/vVERSION/network-mesh-VERSION-android-arm32.apk">file for old phones</a>.</p>
+        <p>This version is new. Please <a href="https://REPO/issues">report problems</a>.</p>
       </div>
       <div>
         <h3>Servers, and Linux on ARM</h3>
-        <p>Take <code>network-mesh-cli-linux</code> from the <a href="https://github.com/BlackKostia/Network_Mesh/releases/latest">latest release</a> and run it with <code>serve</code>. It prints an address that opens the interface in your browser.</p>
+        <p>Take <code>network-mesh-cli-linux</code> from the <a href="https://REPO/releases/latest">latest release</a> and run it with <code>serve</code>. It prints an address that opens the interface in your browser.</p>
       </div>
     </div>
   </section>
@@ -215,9 +253,9 @@
 </main>
 
 <footer><div class="wrap">
-  <p>Made by Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://github.com/BlackKostia/Network_Mesh/issues">Report a problem</a></p>
+  <p>Made by Kostiantyn Nedbailo, <a href="https://github.com/BlackKostia">BlackKostia</a>. <a href="https://REPO/issues">Report a problem</a></p>
   <p>An independent project, not affiliated with Tailscale, WireGuard, OpenVPN, ZeroTier or NetBird. "WireGuard" is a registered trademark of Jason A. Donenfeld. The other names belong to their owners too. Networks in the pictures and the video are invented.</p>
-  <p><small>Programs of Russian origin are not supported: <a href="https://github.com/BlackKostia/Network_Mesh/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
+  <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
 </div></footer>
 <script src="copy.js"></script>
 </body>

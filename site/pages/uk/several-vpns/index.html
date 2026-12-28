@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Два VPN одночасно: WireGuard і OpenVPN разом</title>
+<meta name="description" content="Чому два VPN на одному комп'ютері заважають один одному і як тримати WireGuard, OpenVPN і Tailscale ввімкненими разом у Windows і Linux: одна програма через один VPN, інша через другий, решта напряму.">
+<meta property="og:title" content="Два VPN одночасно: WireGuard і OpenVPN разом">
+<meta property="og:description" content="Чому два VPN заважають один одному і як тримати ввімкненими обидва.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://SITE/uk/several-vpns/">
+<meta property="og:image" content="https://SITE/img/poster.uk.jpg">
+<link rel="canonical" href="https://SITE/uk/several-vpns/">
+<link rel="alternate" hreflang="uk" href="https://SITE/uk/several-vpns/">
+<link rel="alternate" hreflang="en" href="https://SITE/several-vpns/">
+<link rel="icon" href="../../icon.svg">
+<link rel="stylesheet" href="../../style.css">
+<link rel="stylesheet" href="../../manual.css">
+</head>
+<body>
+<div class="top small"><div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../../icon.svg" alt="" width="32" height="32">APP_NAME</a>
+    <a href="../#install">Встановити</a>
+    <a href="../manual/">Посібник</a>
+    <a href="../../try/?lang=uk">Спробувати в браузері</a>
+    <a href="../../several-vpns/" lang="en" hreflang="en">English</a>
+  </header>
+  <h1>Два VPN одночасно</h1>
+  <p class="lead">Робочий VPN і VPN для подорожей можуть бути ввімкнені разом. Тут пояснено, чому вони зазвичай заважають один одному і як дати кожному свою частину: лише його пристрої або лише вибрані вами програми.</p>
+  <ul class="toc">
+    <li><a href="#why">Чому вони заважають один одному</a></li>
+    <li><a href="#own">Кожен VPN відкриває лише свою мережу</a></li>
+    <li><a href="#programs">Кожна програма через свій VPN</a></li>
+    <li><a href="#phone">На телефоні й на Mac</a></li>
+    <li><a href="#questions">Запитання</a></li>
+  </ul>
+</div></div>
+
+<main class="wrap manual">
+<section id="why">
+    <h2>Чому вони заважають один одному</h2>
+    <p>VPN може передавати дві різні речі, і лише одна з них веде до суперечки. Спершу з'ясуйте, які VPN у вас.</p>
+    <table class="facts">
+      <tr><th>Лише свою мережу</th><td>VPN відкриває принтер, файли чи сайти вашого офісу, а звичайні сайти йдуть повз нього. Кілька таких VPN можуть працювати разом.</td></tr>
+      <tr><th>Весь інтернет</th><td>Через VPN іде все, що є на комп'ютері, як у більшості VPN-сервісів. Двом таким потрібне те саме, тому один стоїть без діла або втрачає зв'язок. У Windows WireGuard ще й закриває всі інші шляхи.</td></tr>
+    </table>
+    <p>У APP_NAME відкрийте мережу на сторінці <b>«Мережі»</b>. Поле <b>«Інтернет через неї»</b> показує, яка вона.</p>
+  </section>
+
+  <section id="own">
+    <h2>Кожен VPN відкриває лише свою мережу</h2>
+    <p>Підходить, якщо потрібні пристрої обох мереж, а сайти можуть відкриватися як звичайно.</p>
+    <ol>
+      <li><a href="../#install">Встановіть APP_NAME</a>. У Windows програми WireGuard і OpenVPN не потрібні.</li>
+      <li>На сторінці <b>«Мережі»</b> натисніть <b>«Додати»</b>, виберіть <b>«Файл налаштувань»</b> і вкажіть файл .conf або .ovpn. Мережі, які система вже знає, є у списку самі.</li>
+      <li>Увімкніть обидві мережі.</li>
+      <li>Якщо одна з них забирає весь інтернет, а не повинна, натисніть біля неї <b>«Змінити»</b>. Для OpenVPN вимкніть <b>«Увесь інтернет через VPN»</b>, а для WireGuard <b>«Пускати через нього весь інтернет»</b>.</li>
+    </ol>
+    <p class="result"><b>Що має вийти.</b> Біля обох мереж зелена крапка. Відкриваються пристрої обох і звичайні сайти теж.</p>
+    <img class="whole" src="../../img/networks.uk.webp" width="2200" height="1380" loading="lazy" alt="Список мереж: Tailscale, Headscale, WireGuard і OpenVPN, кожна зі своїм перемикачем">
+    <p>Якщо в обох мережах однакові адреси, наприклад 192.168.1.x, програма це помітить. Кнопка <b>«Вирішити»</b> на сторінці «Огляд» допоможе залишити кожному VPN лише потрібні вам адреси.</p>
+  </section>
+
+  <section id="programs">
+    <h2>Кожна програма через свій VPN</h2>
+    <p>Підходить, якщо обидва VPN ведуть в інтернет. Наприклад, робочий браузер іде через перший, гра через другий, а все інше напряму.</p>
+    <div class="part">
+      <div>
+        <h3>1. Звільніть від VPN решту комп'ютера</h3>
+        <ul>
+          <li><b>Windows.</b> Відкрийте кожну з двох мереж на сторінці «Мережі» й увімкніть <b>«Лише для вибраних програм»</b>.</li>
+          <li><b>Linux, OpenVPN.</b> Натисніть «Змінити» і вимкніть <b>«Увесь інтернет через VPN»</b>.</li>
+          <li><b>Linux, WireGuard.</b> Натисніть «Змінити» і залиште <b>«Пускати через нього весь інтернет»</b> увімкненим. У «Додаткових параметрах» вимкніть <b>«Створювати маршрути до мереж серверів»</b>.</li>
+        </ul>
+        <h3>2. Виберіть програми</h3>
+        <ol>
+          <li>На сторінці <b>«Програми й сайти»</b> натисніть <b>«Додати програму»</b> і виберіть її.</li>
+          <li>Виберіть для неї VPN і натисніть <b>«Зберегти й запустити»</b>.</li>
+          <li>Зробіть те саме для другої програми й другого VPN.</li>
+        </ol>
+        <p class="result"><b>Що має вийти.</b> Відкрийте в обох програмах сайт, який показує вашу адресу. Адреси будуть різні.</p>
+        <p>Якщо VPN обірветься, його програма лишиться без зв'язку, а не піде напряму.</p>
+      </div>
+      <img src="../../img/manual/program.uk.webp" width="1240" height="1428" loading="lazy" alt="Вікно «Додати програму»: вибрано Firefox, нижче мережу «Офіс» із написом, що через неї піде весь трафік програми">
+    </div>
+    <p class="care">Програми з Microsoft Store і більшість snap у Linux не підтримуються. Браузер відкривається з окремим профілем, без ваших закладок і паролів. У Windows адреси сайтів для інших програм шукає сама система, тому назви цих сайтів може бачити ваш звичайний провайдер.</p>
+  </section>
+
+  <section id="phone">
+    <h2>На телефоні й на Mac</h2>
+    <p><b>Android</b> дозволяє лише один VPN за раз. APP_NAME займає це місце і тримає всередині кілька мереж: WireGuard, OpenVPN, Tailscale, Headscale і ZeroTier. Кожна програма на телефоні може йти через свій VPN.</p>
+    <p><b>На Mac</b> мережі WireGuard та OpenVPN додають у їхніх програмах, а APP_NAME вмикає їх і вимикає. Програма через свій VPN надійно працює там лише для браузерів, крім Safari.</p>
+    <p>Версії для iPhone немає.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Запитання</h2>
+    <details><summary>Чи піде один VPN усередині іншого?</summary><p>Ні. Вони працюють поруч, і кожен передає свою частину. Ланцюжка з двох VPN так не вийде.</p></details>
+    <details><summary>А Tailscale разом з іншим VPN?</summary><p>Додайте мережу Tailscale в APP_NAME або залиште програму Tailscale. Якщо інший VPN забирає весь інтернет і його правила блокують Tailscale, залиште цей VPN лише вибраним програмам, як описано вище. Можна мати й <a href="../several-tailscale/">кілька облікових записів Tailscale одночасно</a>.</p></details>
+    <details><summary>Чи працює це з програмою мого VPN-сервісу?</summary><p>Такими програмами APP_NAME не керує. Багато сервісів дають завантажити файл WireGuard або OpenVPN у вашому кабінеті на їхньому сайті. Додайте цей файл сюди, а їхню програму закрийте.</p></details>
+    <details><summary>Чи можна, щоб без VPN інтернету не було зовсім?</summary><p>Так, у Windows і Linux: дивіться <a href="../manual/#lock">Без VPN немає інтернету</a>.</p></details>
+    <details><summary>На яких системах це перевірено?</summary><p>Найкраще програму перевірено в Linux. Кожну зміну перевіряють і на справжніх Windows Server 2022 та 2025, але вдома у Windows програмою поки користувалося мало людей. <a href="https://REPO/issues">Повідомляйте про помилки</a>.</p></details>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>APP_NAME безкоштовна, її код відкритий за ліцензією GNU GPL v3. Незалежної перевірки безпеки ще не було. Мережі та пристрої на знімках вигадані.</p>
+  <p>Розробник: Недбайло Костянтин Геннадійович, <a href="https://github.com/BlackKostia">BlackKostia</a>. Незалежний проєкт, не пов'язаний із Tailscale, WireGuard, OpenVPN, ZeroTier чи NetBird. WireGuard є зареєстрованою торговою маркою Jason A. Donenfeld. Інші назви теж належать їхнім власникам.</p>
+  <p><small>Програми російського походження не підтримуються: <a href="https://REPO/blob/main/ORIGIN.uk.md">список із джерелами</a>.</small></p>
+</div></footer>
+</body>
+</html>

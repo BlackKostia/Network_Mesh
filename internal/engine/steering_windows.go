@@ -36,6 +36,7 @@ type steering struct {
 	told  time.Time
 	// greedy are WireGuard networks that let nothing pass them by.
 	greedy []string
+	home   homeState
 	looked time.Time
 	err    error
 
@@ -137,8 +138,9 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		default:
 		}
 	}
-	programs := have.ProgramsOf(configID(m.dir))
-	if len(programs) == 0 {
+	programs, shared := have.ProgramsOf(configID(m.dir)), have.HomeOf(configID(m.dir)) != nil
+	m.homeLocked(shared)
+	if len(programs) == 0 && !shared {
 		if g.steer != nil {
 			g.steer.Close()
 			g.steer = nil
@@ -169,7 +171,7 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 	}
 	if time.Since(g.looked) > 2*time.Second {
 		g.greedy, g.looked = nil, time.Now()
-		if len(rules) > 0 {
+		if len(rules) > 0 || shared {
 			g.greedy = netsetup.Greedy()
 		}
 	}
@@ -185,7 +187,7 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 	if changed {
 		g.steer.Recheck()
 	}
-	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 || len(g.greedy) > 0}
+	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 && !g.home.link().on() || len(g.greedy) > 0}
 	if time.Since(g.told) > 30*time.Second || o.Idle != g.order.Idle || !slices.Equal(o.Ways, g.order.Ways) || !slices.Equal(o.Programs, g.order.Programs) {
 		if netsetup.OrderPrograms(g.tun, o) {
 			g.order, g.told = o, time.Now()
@@ -198,7 +200,7 @@ func (m *Manager) openSteerLocked() error {
 	if err != nil {
 		return err
 	}
-	s, err := steer.New(tun, netsetup.ProgramsMTU, m.wayOf, pingOutside)
+	s, err := steer.New(tun, netsetup.ProgramsMTU, m.wayOf, m.steering.ping)
 	if err != nil {
 		tun.Close()
 		return err
@@ -233,6 +235,9 @@ func (g *steering) ruleOf(file string) (steerRule, bool) {
 
 // wayOf decides about a new connection of any program.
 func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
+	if w, theirs := m.steering.home.wayOf(network, src, dst); theirs {
+		return w
+	}
 	pid := steer.Owner(network, src, dst)
 	if pid == 0 && network == "udp" && !sharesInternet() {
 		return nil // whose it was cannot be told any more
@@ -328,10 +333,16 @@ func wayThrough(index int) *steer.Way {
 	}
 }
 
-// pingOutside sends a ping the usual way: Windows does not tell which program
-// has asked for it.
-func pingOutside(dst netip.Addr, data []byte, hops uint8) (netip.Addr, bool, error) {
-	i, err := net.InterfaceByIndex(int(netsetup.Usual(dst)))
+// ping sends one the usual way: Windows does not tell which program has asked
+// for it. Those of devices at home go their own way.
+func (g *steering) ping(src, dst netip.Addr, data []byte, hops uint8) (netip.Addr, bool, error) {
+	index := int(netsetup.Usual(dst))
+	if g.home.theirs(src) {
+		if index = 0; g.home.link().has(src) {
+			index = g.home.link().index()
+		}
+	}
+	i, err := net.InterfaceByIndex(index)
 	if err != nil {
 		return netip.Addr{}, false, err
 	}

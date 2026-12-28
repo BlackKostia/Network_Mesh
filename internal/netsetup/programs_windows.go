@@ -111,7 +111,7 @@ func family(p netip.Prefix) winipcfg.AddressFamily {
 	return windows.AF_INET6
 }
 
-func holdPrograms(a applied, stop <-chan struct{}) error {
+func holdPrograms(a applied, fw *forwarder, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(ProgramsDevice, "Network_Mesh", &programsID)
 	if err != nil {
 		return err
@@ -126,6 +126,7 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 			}
 			row.NLMTU, row.UseAutomaticMetric, row.Metric, row.SitePrefixLength = ProgramsMTU, false, 1, 0
 			row.RouterDiscoveryBehavior, row.DadTransmits = winipcfg.RouterDiscoveryDisabled, 0
+			row.ForwardingEnabled = a.Plan.Home != nil && p.Addr().Is4() // the answers for the devices at home
 			return errors.Join(row.Set(), luid.SetIPAddressesForFamily(family(p), []netip.Prefix{p}))
 		})
 		if err != nil && p == programsV4 {
@@ -150,6 +151,10 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 		return err
 	}
 	h := &hub{session: session}
+	if a.Plan.Home != nil {
+		h.allowed = []netip.Prefix{netip.MustParsePrefix(a.Plan.Home.Prefix)}
+		fw.sync()
+	}
 	quit := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() { h.fromSystem(quit) })
@@ -170,6 +175,7 @@ func holdPrograms(a applied, stop <-chan struct{}) error {
 		select {
 		case <-tick.C:
 			g.sync()
+			fw.sync()
 			continue
 		case <-stop:
 			tick.Stop()
@@ -308,7 +314,7 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards) {
 			}
 			continue
 		}
-		if n > ProgramsMTU || !answers(buf[:n]) {
+		if n > ProgramsMTU || !answers(buf[:n], h.allowed) {
 			continue
 		}
 		if p, err := h.session.AllocateSendPacket(n); err == nil {
@@ -325,8 +331,9 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards) {
 }
 
 // answers reports whether a packet of the app is one that may arrive on the
-// adapter: from somewhere outside, to the adapter's own address.
-func answers(b []byte) bool {
+// adapter: from somewhere outside, to the adapter's own address or a device at
+// home.
+func answers(b []byte, home []netip.Prefix) bool {
 	var src, dst netip.Addr
 	switch {
 	case len(b) >= 20 && b[0]>>4 == 4:
@@ -336,7 +343,7 @@ func answers(b []byte) bool {
 	default:
 		return false
 	}
-	return (dst == programsV4.Addr() || dst == programsV6.Addr()) && src.IsGlobalUnicast() && src != dst
+	return (dst == programsV4.Addr() || dst == programsV6.Addr() || slices.ContainsFunc(home, func(p netip.Prefix) bool { return p.Contains(dst) && !p.Contains(src) })) && src.IsGlobalUnicast() && src != dst
 }
 
 type wayRoute struct {

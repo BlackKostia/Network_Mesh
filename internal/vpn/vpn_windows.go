@@ -430,6 +430,12 @@ func Helper(args []string, out io.Writer) error {
 		return endTwin(args[1])
 	case len(args) == 2 && args[0] == "start":
 		return startHelper(args[1])
+	case len(args) == 2 && (args[0] == "share" || args[0] == "unshare"):
+		m, name := split(args[1])
+		if m != "wg" {
+			return errUnknown
+		}
+		return shareHelper(name, args[0])
 	case len(args) == 2 && (args[0] == "only" || args[0] == "whole"):
 		m, name := split(args[1])
 		if m == "ovpn" {
@@ -715,6 +721,11 @@ func removeOther(id string) error {
 func removeWireGuard(name, dir string) error {
 	if there, _ := state(serviceOf(name)); there {
 		if err := stopWireGuard(name); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(registered(sharedValue), name) { // or the next one with this name would inherit it
+		if err := register(sharedValue, name, false); err != nil {
 			return err
 		}
 	}

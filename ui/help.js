@@ -178,6 +178,15 @@ const MANUAL = {
         { warn: "Tailscale, ZeroTier та інші мережі під'єднуватимуться лише через вибраний VPN. Якщо вони так не вміють, то не працюватимуть, доки захист увімкнено." },
         { go: "access" },
       ]],
+      ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
+        "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа. Роутер не змінюється.",
+        ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
+        { list: ["Комп'ютер має працювати й не спати, поки ви користуєтеся пристроєм. Вікно Network_Mesh можна закрити, але не виходьте з програми.", "Якщо VPN обірвався, пристрій залишається без інтернету, а не йде напряму. Коли VPN повернеться, усе запрацює саме.", "Кожному пристрою потрібна своя IP-адреса.", "Щоб повернути звичайний інтернет, виберіть на пристрої **Автоматично**."] },
+        "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
+        "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
+        { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
+        { go: "devices" },
+      ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
         ["Відкрийте **Пристрої** й почніть вводити ім'я, адресу або мережу.", "**Перевірити** показує, чи відповідає пристрій.", "**Під'єднатися** відкриває SSH або віддалений стіл Windows саме через ту мережу, у якій є пристрій. Програма запам'ятає користувача."],
         "Відкриється звичайна програма комп'ютера, і пароль запитає вона. Для віддаленого стола в Linux потрібен freerdp або Remmina, на Mac програма Windows App з App Store.",
@@ -374,7 +383,7 @@ const MANUAL = {
           ["Мости й порти", "Скільки передано в кожен бік."],
           ["Wi-Fi, Ethernet, Docker", "Трафік цього комп'ютера через адаптер, а не всієї мережі: телефон чи телевізор поруч тут не видно. Усі VPN ідуть усередині Wi-Fi або Ethernet, тому ці числа не додаються."]], plain: true },
         "Напряму швидше. Через ретранслятор з'єднання йде тоді, коли два пристрої не можуть побачити один одного, наприклад через суворий брандмауер.",
-        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері, **Очистити** видаляє їх."] },
+        { list: ["Сірі ділянки графіка означають, що програма не працювала. Щоб дані збиралися завжди, увімкніть **Працювати як служба** в **Налаштуваннях**.", "Трафік Tailscale рахується разом зі службовими пакетами, тому він трохи більший за розмір файлів.", "Програма рахує лише обсяг. Адреси сайтів і вміст вона не записує.", "Дані зберігаються тільки на цьому комп'ютері. **Переглянути** внизу сторінки показує все, що збережено, а **Очистити** видаляє це."] },
         { go: "stats" },
       ]],
       ["modes", "Режими: усе одним натисканням", "Наприклад, «Робота» і «Дім»", [
@@ -683,6 +692,15 @@ const MANUAL = {
         { warn: "Tailscale, ZeroTier and other networks will connect only through the chosen VPN. If they cannot do that, they do not work while the protection is on." },
         { go: "access" },
       ]],
+      ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
+        "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once. The router stays as it is.",
+        ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
+        { list: ["The computer has to be on and awake while you use the device. The window of Network_Mesh may be closed, but do not quit the program.", "If the VPN drops, the device has no internet instead of going directly. When the VPN is back, everything works again by itself.", "Each device needs an IP address of its own.", "To go back to the usual internet, choose **Automatic** on the device."] },
+        "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
+        "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
+        { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
+        { go: "devices" },
+      ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [
         ["Open **Devices** and start typing a name, an address or a network.", "**Test** shows whether the device answers.", "**Connect** opens SSH or Windows remote desktop through exactly the network that has the device. The program remembers the user."],
         "An ordinary program of the computer opens and asks for the password. Remote desktop on Linux needs freerdp or Remmina, on a Mac the Windows App from the App Store.",
@@ -879,7 +897,7 @@ const MANUAL = {
           ["Bridges and ports", "How much went each way."],
           ["Wi-Fi, Ethernet, Docker", "Traffic of this computer through the adapter, not of the whole network: a phone or a TV nearby is not here. All VPNs travel inside Wi-Fi or Ethernet, so these numbers don't add up."]], plain: true },
         "Direct is faster. A connection goes through a relay when two devices can't see each other, for example because of a strict firewall.",
-        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer, and **Clear** deletes it."] },
+        { list: ["Grey parts of the chart mean that the program was not running. To collect data all the time, turn on **Run as a service** in **Settings**.", "Tailscale traffic includes service packets, so it is a little more than the size of the files.", "The program counts amounts only. It does not record addresses of sites or any content.", "Data stays on this computer. **View** at the bottom of the page shows everything that is saved, and **Clear** deletes it."] },
         { go: "stats" },
       ]],
       ["modes", "Modes: everything in one click", "For example, “Work” and “Home”", [

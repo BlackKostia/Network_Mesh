@@ -315,17 +315,21 @@ func TestRealLock(t *testing.T) {
 		closed("the VPN is off again")
 	}
 
-	// GitHub gives up on a machine that it does not hear from for too long.
-	if err := lock.Open(exe, true); err != nil {
-		t.Fatal(err)
+	// GitHub takes away a machine that it does not hear from for a minute or two.
+	breathe := func() {
+		t.Helper()
+		if err := lock.Open(exe, true); err != nil {
+			t.Fatal(err)
+		}
+		is("open for a moment", "direct direct")
+		time.Sleep(20 * time.Second)
+		if err := lock.Open(exe, false); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Second)
+		closed("closed after a moment")
 	}
-	is("open for a moment", "direct direct")
-	time.Sleep(15 * time.Second)
-	if err := lock.Open(exe, false); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(2 * time.Second)
-	closed("closed after a moment")
+	breathe()
 
 	// Whatever happens to the service, the rules stay.
 	do("taskkill /F /FI 'SERVICES eq NetworkMeshLock'", "sudo systemctl kill -s KILL network-mesh-lock")
@@ -348,6 +352,7 @@ func TestRealLock(t *testing.T) {
 	do("Start-Service NetworkMeshLock", "sudo systemctl start network-mesh-lock")
 	time.Sleep(2 * time.Second)
 	closed("the service has started")
+	breathe()
 	if onWindows {
 		out := atStart()
 		if n := strings.Count(out, startRule); n < 10 {
@@ -372,6 +377,7 @@ func TestRealLock(t *testing.T) {
 	} else {
 		t.Logf("names came after %v", d)
 	}
+	time.Sleep(15 * time.Second) // as in breathe
 	if s := lock.Get(); !s.On || time.Until(time.Unix(s.Open, 0)) < lock.OpenTime-time.Minute {
 		t.Errorf("open for a while: %+v", s)
 	}

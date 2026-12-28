@@ -516,6 +516,22 @@ type Settings struct {
 	PoolNet string `json:"poolNet,omitempty"`
 }
 
+// Home is a VPN that other devices at home use through this computer. It is
+// never changed, only replaced.
+type Home struct {
+	VPN string `json:"vpn"` // its ID
+	Net string `json:"net"` // its adapter
+	// The home network: the computer's adapter and address in it, and its
+	// router.
+	Iface  string `json:"iface"`
+	Prefix string `json:"prefix"`
+	Router string `json:"router"`
+	MAC    string `json:"mac,omitempty"`
+	// Shared means that the settings of the VPN were changed for this, see
+	// vpn.Share, and have to be changed back.
+	Shared bool `json:"shared,omitempty"`
+}
+
 // Config is the whole file.
 type Config struct {
 	Profiles []Profile `json:"profiles"`
@@ -530,7 +546,9 @@ type Config struct {
 	Modes   []Mode   `json:"modes"`
 	Devices []Device `json:"devices"`
 	Pins    []Pin    `json:"pins"`
-	Watches []Watch  `json:"watches"`
+	// Home shares a VPN with devices at home, on Windows.
+	Home    *Home   `json:"home,omitempty"`
+	Watches []Watch `json:"watches"`
 	// Users remembers the user name for remote access, by "<profile>/<device>".
 	Users    map[string]string `json:"users,omitempty"`
 	Settings Settings          `json:"settings"`
@@ -757,6 +775,15 @@ func validHost(h string) bool {
 // Validate normalizes the configuration and checks it as a whole, so that no
 // two entries claim the same address.
 func (c *Config) Validate() error {
+	if h := c.Home; h != nil {
+		p, err := netip.ParsePrefix(h.Prefix)
+		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || h.Net == "" || h.Iface == "" || h.Net == h.Iface {
+			return bad("home_lan", h.Prefix)
+		}
+		if r, err := netip.ParseAddr(h.Router); err != nil || !r.Is4() || !p.Contains(r) {
+			return bad("home_lan", h.Router)
+		}
+	}
 	aliases := map[string]bool{}
 	ids := map[string]bool{}
 	for i := range c.Profiles {

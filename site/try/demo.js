@@ -140,6 +140,7 @@
     vpn: { vpns, hidden: false, canImport: true }, programs: { full: true, menu: true, shortcuts: ["p1"] }, update: { version: "VERSION", new: null, busy: false },
     watch: {}, returns: { "nm:office": true, "nm:client": true, "nm:trip": true },
     lock: { on: false, vpns: [], whole: ["nm:trip"], open: 0, error: "", changed: [], noNames: false },
+    home: { supported: true, on: false, devices: [] },
   };
   window.demoStart?.({ state, host, vpns, systemNets, device }); // pictures of the manual have other networks, see video/manual.js
   const settingsOf = {
@@ -253,6 +254,13 @@
     state: () => state,
     host: () => host,
     stats: statistics,
+    "stats/saved": () => {
+      const ids = statistics({ period: "hour" }).rows.map((r) => r.id), series = { "": { past: [[], [], []] } };
+      const past = (id) => ["hour", "day", "month"].map((period) => statistics({ period, id }).rows.find((r) => r.id === id).points.map((p) => [p[0] / 1000, p[1], p[2]]));
+      for (const id of ids) series[id] = { name: id.slice(2), vpn: id[0] === "i" ? vpnOf("if:" + id.slice(2))?.name : "", past: past(id) };
+      ["hour", "day", "month"].forEach((_, i) => { series[""].past[i] = series[ids[0]].past[i].map((p) => [p[0], [6e4, 36e5, 324e5][i], 0]); });
+      return { path: "/home/olena/.config/tailscale-many/stats.json", size: JSON.stringify(series).length, series };
+    },
     "stats/clear": sorry,
     settings: (s) => Object.assign(state.settings, s, { allApps: state.settings.allApps }) && {},
     allapps: ({ enabled }) => { state.settings.allApps = enabled; Object.assign(state.allApps, { state: enabled ? "on" : "off" }); },
@@ -313,6 +321,13 @@
     "host/shortcut": ({ id, enabled }) => { host.programs.shortcuts = host.programs.shortcuts.filter((x) => x !== id).concat(enabled ? id : []); },
     "host/forget": () => {},
     "host/lock": async ({ vpns: chosen }) => { await later(500); Object.assign(host.lock, { on: chosen.length > 0, vpns: chosen, open: 0 }); },
+    "host/homelook": async () => { await later(700); return { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20", ip: "192.168.1.230" }; },
+    "host/home": async ({ id }) => {
+      await later(700);
+      host.home = { supported: true, on: !!id, vpn: id, status: "works", numbers: { mask: "255.255.255.0", gateway: "192.168.1.20", dns: "192.168.1.20" }, devices: [] };
+      if (id) setTimeout(() => { if (host.home.on) host.home.devices = [{ ip: "192.168.1.230", works: true }]; }, 6000);
+    },
+    "host/homefree": async ({ enabled }) => { await later(300); Object.assign(host.home, enabled ? { status: "open", open: Math.floor(Date.now() / 1000) + 3600 } : { status: "down", open: 0 }); },
     "host/lockfree": async ({ enabled }) => { await later(300); host.lock.open = enabled ? Math.floor(Date.now() / 1000) + 600 : 0; },
     "invite/save": (v) => {
       const old = find(state.invites, v.id);

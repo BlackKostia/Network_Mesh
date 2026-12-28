@@ -1,9 +1,12 @@
 package engine
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -126,6 +129,18 @@ func TestStatsOfNetworks(t *testing.T) {
 		}
 		return nil
 	})
+
+	// What is shown as saved is the file itself.
+	kept, err := m.SavedStats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var series map[string]*series
+	if file, err := os.ReadFile(kept.Path); err != nil || !bytes.Equal(file, kept.Series) || kept.Size != len(file) {
+		t.Errorf("not the file: %v, %s", err, kept.Series)
+	} else if err := json.Unmarshal(kept.Series, &series); err != nil || series["n:h"] == nil || series["n:h"].Past[byDay][0][1] < 2*size {
+		t.Errorf("%v: %s", err, kept.Series)
+	}
 
 	// It survives turning the network off and on, and a restart of the program.
 	before := row(m.Stats("day", "", nil), "n:h").SumIn
