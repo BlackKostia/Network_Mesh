@@ -9,6 +9,7 @@
 - “What has to open” on the page of a network: add a site or device that matters to you, and the program checks by itself whether it opens, and tells you if it stops
 - Windows and Linux: “VPN for home” on the page “Devices”. A television, console or phone uses the internet through the VPN of your computer, and you install nothing on it. The program shows which four numbers to type into the network settings of the device, and tells you when it has connected. If the VPN drops, the device has no internet instead of going directly
 - Windows and Linux: a VPN that broke off comes back by itself, also after the computer was asleep or the Wi-Fi was gone. What you have turned off yourself stays off. You can turn this off on the page of the network
+- Android: the app no longer asks for the permission to install other apps, to give Google Play Protect less reason for suspicion: it wrongly called the file of version 0.27.0 harmful. The button “Download” in “Updates” opens the file of the new version in the browser, and then Android itself installs it
 
 ## 0.27.0
 

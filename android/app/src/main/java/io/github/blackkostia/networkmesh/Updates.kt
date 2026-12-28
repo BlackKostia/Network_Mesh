@@ -8,35 +8,19 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageInstaller
-import android.os.Build
 import android.util.Log
 import org.json.JSONObject
-import java.io.File
 import kotlin.concurrent.thread
 
-/** New versions from the releases on GitHub. The Go part finds and checks them, Android installs them. */
+/** New versions from the releases on GitHub. The Go part finds them, the browser downloads them and Android installs them. */
 object Updates {
     private const val JOB = 1
     private const val NOTE = 3
     private const val DAY = 24 * 3600 * 1000L
-
-    /** What went wrong with the last installation, as an error of the pages. */
-    @Volatile
-    private var problem: JSONObject? = null
-
-    @Volatile
-    private var busy = false
-
-    /** Whether the app is on the screen. Android lets nobody ask from behind. */
-    @Volatile
-    var visible = false
-    private var question: Intent? = null
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("app", Context.MODE_PRIVATE)
     private fun auto(c: Context) = prefs(c).getBoolean("updates", true)
@@ -58,8 +42,8 @@ object Updates {
 
     fun state(c: Context): JSONObject {
         val found = JSONObject(Core.call("update")).optJSONObject("ok")
-        return JSONObject().put("version", BuildConfig.VERSION_NAME).put("auto", auto(c)).put("busy", busy).put("test", BuildConfig.DEBUG)
-            .put("found", found ?: JSONObject.NULL).put("problem", problem ?: JSONObject.NULL)
+        return JSONObject().put("version", BuildConfig.VERSION_NAME).put("auto", auto(c)).put("test", BuildConfig.DEBUG)
+            .put("found", found ?: JSONObject.NULL)
             .put("from", prefs(c).getString("news", null) ?: JSONObject.NULL)
     }
 
@@ -102,75 +86,6 @@ object Updates {
         m.notify(NOTE, Notification.Builder(c, "update").setSmallIcon(R.drawable.ic_mesh).setContentTitle(title)
             .setContentText(text).setContentIntent(i).setAutoCancel(true).build())
     }
-
-    /** Downloads and hands over to Android, which asks the user and then ends this program. */
-    fun install(c: Context) {
-        if (busy) return
-        busy = true
-        problem = null
-        thread(name = "update") {
-            try {
-                // Android may have restarted this program since the look.
-                if (JSONObject(Core.call("update")).isNull("ok")) look(c)
-                val answer = JSONObject(Core.call("fetchUpdate"))
-                val path = answer.optString("ok")
-                if (path.isEmpty()) problem = answer.optJSONObject("error") else hand(c, File(path))
-            } catch (e: Exception) {
-                Log.e("NetworkMesh", "update", e)
-                fail(e.message ?: e.toString())
-            } finally {
-                prefs(c).edit().remove("install").apply()
-                busy = false
-            }
-        }
-    }
-
-    private fun fail(why: String) {
-        problem = JSONObject().put("code", "update_install").put("detail", why)
-    }
-
-    private fun hand(c: Context, file: File) {
-        val installer = c.packageManager.packageInstaller
-        for (old in installer.mySessions) runCatching { installer.abandonSession(old.sessionId) }
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setSize(file.length())
-        // From the second update on, Android can do without the question.
-        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        val id = installer.createSession(params)
-        installer.openSession(id).use { s ->
-            s.openWrite("app", 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out) }
-                s.fsync(out)
-            }
-            file.delete()
-            // Android fills in the result, so the intent has to be changeable.
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            s.commit(PendingIntent.getBroadcast(c, id, Intent(c, Installed::class.java), flags).intentSender)
-        }
-    }
-
-    /** Shows the question of Android, now or as soon as the app is opened. */
-    fun askNow(c: Context) {
-        if (visible) question?.let { question = null; c.startActivity(it) }
-    }
-
-    fun result(c: Context, i: Intent) {
-        when (val status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                @Suppress("DEPRECATION")
-                val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                question = ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                askNow(c)
-            }
-            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> {} // done, or the user said no
-            else -> fail(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: status.toString())
-        }
-    }
-}
-
-/** Hears from Android how the installation goes. */
-class Installed : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Updates.result(context, intent)
 }
 
 /** The daily look for a new version. */

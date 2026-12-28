@@ -463,21 +463,13 @@ if (newer) {
   await js("openUpdates()");
   await sleep(1000);
   shot("update");
-  await js("void [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t('up_now')).click()");
-  await until("Android wants the user to allow installing", () => (sh("dumpsys activity activities").match(/ResumedActivity.*/g) || []).some(l => l.includes("settings")));
-  shot("allow");
-  // As the switch on that page does it, and then back.
-  sh(`appops set ${app} REQUEST_INSTALL_PACKAGES allow`);
-  sh("input keyevent KEYCODE_BACK");
-  await sleep(3000);
-  if (!front() && !sh("dumpsys activity activities | grep ResumedActivity").includes("packageinstaller")) sh(start);
-  // Since Android 12 an app may update itself without a question.
+  check("does not ask to install packages", !/INSTALL_PACKAGES|UPDATE_PACKAGES/.test(sh(`dumpsys package ${app}`)));
+  await js("void document.querySelector('#main .first').click()");
+  await until("the browser gets the address of the file", () => /android\.intent\.action\.VIEW dat=http:\/\/172\.29\.0\.1:18080/.test(sh("dumpsys activity activities")));
+  shot("browser");
+  // As the user does it with the downloaded file.
   const installed = () => sh(`dumpsys package ${app}`).includes("versionName=999.0.0");
-  await press("Android agrees to the update", "update-question", undefined, () => sdk >= 31 && installed());
-  if (!installed()) {
-    console.log("update:", JSON.stringify(await ask("phone.update", { act: "state" }).catch(e => e.message)));
-    console.log(sh("logcat -d -t 30000").split("\n").filter(l => /NetworkMesh|PackageInstaller|Killing|am_kill|Start proc.*networkmesh/.test(l)).slice(-40).map(l => l.slice(0, 220)).join("\n"));
-  }
+  adb("install", "-r", folder + "/" + name);
   await until("the new version is installed", installed, 120);
   await everything("after the update: ");
   await until("the app says so", () => /Оновлено до версії 999|Updated to version 999/.test(sh("dumpsys notification --noredact")), 20);
