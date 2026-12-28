@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [22.03.7, 23.05.6, 24.10.4, 25.12.7]
-        code: [new]
+        version: [24.10.4]
+        code: [a, b, c]
     name: openwrt ${{ matrix.version }} ${{ matrix.code }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -20,9 +20,7 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 wireguard-tools busybox-static
-      - if: matrix.code == 'before'
-        run: git checkout f497c3b -- internal/router/openwrt_test.go internal/router/openwrt.go internal/router/openwrt_through.go internal/router/openwrt_vpn.go
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 tcpdump wireguard-tools busybox-static
       - name: Set up
         run: sudo bash lab/wrt.sh ${{ matrix.version }}
       - name: Test
@@ -33,6 +31,8 @@ jobs:
         if: always()
         run: |
           for f in console keep stream serve; do echo "== $f"; sudo tail -n 30 /tmp/wrt/$f.log || true; done
+          sudo cat /tmp/wrt/odd.log || true
+          sudo awk '/^MARK/{print n " packets"; print; n=0; next} {n++; if (n<6) print}' /tmp/wrt/wan.txt
   wifi:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
