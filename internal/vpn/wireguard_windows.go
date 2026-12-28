@@ -190,13 +190,16 @@ type starter interface {
 	Query() (svc.Status, error)
 }
 
-// begin starts a tunnel and waits until it is there. Right after a tunnel has
-// ended, its address may still be taken for a moment. Once in many starts a
-// tunnel also ended with "the command length is incorrect", and the next start
-// was fine.
+// notYet are the ends of a tunnel that comes right after another has ended. Its
+// address may still be taken, or Windows is not done with the old adapter: then
+// the service ends with one of the other two, seen in Windows Server 2025 in a
+// few of a hundred starts.
+var notYet = []error{windows.ERROR_OBJECT_ALREADY_EXISTS, windows.ERROR_BAD_LENGTH, windows.ERROR_FILE_NOT_FOUND}
+
+// begin starts a tunnel and waits until it is there.
 func begin(s starter) error {
 	err := beginOnce(s)
-	for try := 0; try < 5 && (errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_BAD_LENGTH)); try++ {
+	for try := 0; try < 5 && slices.ContainsFunc(notYet, func(e error) bool { return errors.Is(err, e) }); try++ {
 		time.Sleep(time.Second)
 		err = beginOnce(s)
 	}
