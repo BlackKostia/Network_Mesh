@@ -247,7 +247,7 @@ function render() {
   useTheme((own || state).settings.theme || "", host);
   const todo = attention().length;
   $("nav").replaceChildren(
-    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), "Netmost"),
+    h("div", { className: "brand row" }, h("img", { src: "icon.png", width: 26, height: 26, alt: "" }), wordmark()),
     computerSelect() || "",
     ...MENU.map((p) => !p ? h("hr") : far && !FAR_PAGES.includes(p) ? "" :
       h("button", { id: "nav-" + p, "aria-current": page === p ? "page" : null, onclick: () => go(p) },
@@ -1419,12 +1419,15 @@ async function showNotices() {
 }
 
 // aboutProgram tells the version, who makes the program and where its code is.
+// wordmark is the name as it is drawn next to the icon. In texts it is plain letters.
+const wordmark = () => h("div", { className: "wordmark", role: "img", ariaLabel: "Netmost" });
+
 function aboutProgram(watch) {
   const link = (text, url) => h("button", { className: "link", title: url, onclick: () => openURL(url) }, text);
   const u = host.update;
   return h("section", { id: "about" }, h("h2", {}, t("i_t")),
     h("div", { className: "row" }, h("img", { src: "icon.png", width: 48, height: 48, alt: "" }),
-      h("div", {}, h("strong", {}, "Netmost"), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
+      h("div", {}, wordmark(), u && h("div", { className: "dim small" }, t("u_title", u.version)))),
     h("dl", { className: "facts" },
       h("dt", {}, t("i_developer")), h("dd", {}, t("i_developer_who")),
       h("dt", {}, t("i_ideas")), h("dd", {}, t("i_ideas_who")),

@@ -278,7 +278,7 @@ func TestSite(t *testing.T) {
 
 // links checks where the links and pictures of a page lead.
 func links(t *testing.T, page string) {
-	made := []string{"icon.svg", "icon.png", "try"} // by site/build.sh
+	made := []string{"icon.svg", "icon.png", "name.svg", "try"} // by site/build.sh
 	for _, m := range regexp.MustCompile(`(?:href|src|poster)="([^"]*)"`).FindAllStringSubmatch(readText(t, page), -1) {
 		to, frag, _ := strings.Cut(html.UnescapeString(m[1]), "#")
 		to, _, _ = strings.Cut(to, "?")
