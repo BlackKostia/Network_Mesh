@@ -10,6 +10,7 @@
 - “Site history”, a new tab on the page “Devices”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
 - “Site history” is off until you turn it on yourself. There is no hidden mode: everybody at home can open a page that says it is on. The list is only on your computer and deletes itself
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
+- Linux: with “For all programs”, device names also work on systems without the service systemd-resolved, such as Debian. Only addresses opened there before. The program does not change the computer's DNS, and takes its entries out when it is closed
 
 ## 0.29.0
 

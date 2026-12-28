@@ -68,7 +68,7 @@ There are three ways for programs to reach the devices:
 
 There is also a SOCKS5 and HTTP proxy on `127.0.0.1:11055`, and `ssh -o ProxyCommand="network-mesh nc %h %p" user@nas`.
 
-“For all programs” carries IPv4 only: TCP, UDP and ping. On Linux, names need systemd-resolved; without it the addresses still work.
+“For all programs” works over IPv4: TCP, UDP and ping. Devices that have only IPv6 in their own network open the same way. On Linux without systemd-resolved, such as Debian, the names of known devices are kept in `/etc/hosts` while the program runs, and the computer's DNS does not change. Without systemd only the addresses work.
 
 A bridge opens a port, a whole device or a subnet, between any kinds of networks: Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier, NetBird, Wi-Fi, Ethernet and Docker. It runs through this computer while the program is running, and works in one direction. In the second network its connections look like connections of this computer, so **everyone whom the first network allows to reach the device `network-mesh` can use it**. Limit that in the access rules of the first network or in the bridge itself, and make sure that the owners of both networks agree.
 

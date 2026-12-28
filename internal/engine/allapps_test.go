@@ -302,3 +302,37 @@ func TestAllApps(t *testing.T) {
 		t.Errorf("left behind:\n%s\nbefore:\n%s", now, rules)
 	}
 }
+
+// A device that has only an IPv6 address in its network gets an IPv4 address of
+// ours like every other, so programs need no IPv6 for it.
+func TestOnlyIPv6(t *testing.T) {
+	l := newLab(t)
+	n := l.home.control.Node(l.home.nodeKey(t, "nas")).Clone()
+	four := func(p netip.Prefix) bool { return p.Addr().Is4() }
+	n.Addresses, n.AllowedIPs = slices.DeleteFunc(n.Addresses, four), slices.DeleteFunc(n.AllowedIPs, four)
+	l.home.control.UpdateNode(n)
+	m := newManager(t, l, t.TempDir())
+	waitOn(t, m, 2, "h")
+	pool := netip.MustParsePrefix("198.18.0.0/16")
+	update(t, m, func(c *config.Config) {
+		c.Settings.AllApps, c.Settings.PoolNet, c.Settings.VirtualNet = true, pool.String(), "10.213.77.0/24"
+	})
+	m.mu.Lock()
+	m.book = openBook(m.dir, pool)
+	b := m.book
+	m.mu.Unlock()
+	code, ip := question(t, m, "nas.home.tsm", dnsmessage.TypeA)
+	addr, err := netip.ParseAddr(ip)
+	if code != 0 || err != nil || !pool.Contains(addr) {
+		t.Fatalf("%v %q", code, ip)
+	}
+	w, _ := b.lookup(addr)
+	c, real, err := m.locate(t.Context(), w)
+	if err != nil || !real.Is6() {
+		t.Fatalf("%v %v", real, err)
+	}
+	expect(t, "device", "home-nas hi", func() (string, error) { return ask(m.dialTarget(t.Context(), "tcp", w, 80)) })
+	if res, err := c.ping(t.Context(), real); err != nil || res.Err != "" {
+		t.Errorf("ping: %v %+v", err, res)
+	}
+}
