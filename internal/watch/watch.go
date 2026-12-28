@@ -213,11 +213,22 @@ func (o *one) rest(v Seen) {
 	o.lost, o.owed, o.told, o.refused, o.stuck, o.tried = time.Time{}, false, false, false, false, false
 }
 
+func (o *one) lose(now time.Time) {
+	o.lost, o.counted = now, now
+	o.next = now.Add(pauses[min(o.tries, len(pauses)-1)])
+}
+
 // starting is neither on nor off. What is known about a lost VPN stays, because
 // it may fail again.
 func (o *one) starting(now time.Time, online bool, say func(string)) {
+	if !o.wanted {
+		return
+	}
+	if o.lost.IsZero() { // it starts anew by itself
+		o.lose(now)
+	}
 	switch {
-	case !o.wanted || o.lost.IsZero() || o.told:
+	case o.told:
 	case !online:
 		o.counted = now
 	case now.Sub(o.counted) >= grace:
@@ -274,8 +285,7 @@ func (g *Guard) off(o *one, v Seen, now time.Time, online, woke bool, say func(s
 		return false
 	}
 	if o.lost.IsZero() {
-		o.lost, o.counted = now, now
-		o.next = now.Add(pauses[min(o.tries, len(pauses)-1)])
+		o.lose(now)
 	}
 	if !online || woke {
 		// Without a network nothing can work, and it is no news either. Once it

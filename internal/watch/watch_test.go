@@ -322,3 +322,18 @@ func TestFailedStart(t *testing.T) {
 	d.run(30)
 	d.want("3 up", "16 lost")
 }
+
+// A service that starts anew by itself may never be seen off.
+func TestStartsAnew(t *testing.T) {
+	d := newDesk(t)
+	d.v.Starting = true
+	d.run(5)
+	d.v.Starting = false
+	d.run(100)
+	d.want()
+	d.v.Starting = true
+	d.run(30)
+	d.v.Starting = false
+	d.run(1)
+	d.want("121 lost", "136 back")
+}
