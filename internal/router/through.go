@@ -15,6 +15,9 @@ type Through struct {
 	// Devices are hardware addresses. Without any, all devices at home go that
 	// way.
 	Devices []string
+	// Except are devices that keep the way of the router. It cannot hold back
+	// those that go through the computer.
+	Except []string `json:",omitempty"`
 }
 
 // Gateway is a Router that can tell devices at home to use this computer as
@@ -36,6 +39,6 @@ type Gateway interface {
 var errThrough = &Error{Code: "rt_through"}
 
 func (t Through) ok() bool {
-	return t.MAC != "" && MAC(t.MAC) == t.MAC && t.IP.Is4() && t.DNS.Is4() && len(t.Devices) < 200 &&
-		!slices.ContainsFunc(t.Devices, func(m string) bool { return m == "" || MAC(m) != m || m == t.MAC })
+	return t.MAC != "" && MAC(t.MAC) == t.MAC && t.IP.Is4() && t.DNS.Is4() && len(t.Devices)+len(t.Except) < 200 &&
+		!slices.ContainsFunc(slices.Concat(t.Devices, t.Except), func(m string) bool { return m == "" || MAC(m) != m || m == t.MAC })
 }

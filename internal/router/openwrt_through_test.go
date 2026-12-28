@@ -97,6 +97,15 @@ func TestOpenWrtThrough(t *testing.T) {
 	is("all", "", ours)
 	is("all", "other", ours)
 	is("all", "pc", pc+" "+usual)
+	th.Except = []string{MAC(os.Getenv("OPENWRT_CLIENT"))}
+	if err := r.Send(ctx, th, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	is("all but one", "", usual)
+	is("all but one", "other", ours)
+	if !online() {
+		t.Error("the one without the VPN is offline")
+	}
 	bad := th
 	bad.Devices = []string{"02:00:00:00:00:0a\nx"}
 	if err := r.Send(ctx, bad, time.Second); err != errThrough {

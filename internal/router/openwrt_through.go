@@ -59,7 +59,9 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 	}
 	var names, rules strings.Builder
 	fmt.Fprintf(&names, "%s for %s\n# %s\n", wrtBegin, strings.Join(append([]string{t.MAC}, t.Devices...), " "), base64.StdEncoding.EncodeToString(note))
-	fmt.Fprintf(&names, "dhcp-mac=set:nm-own,%s\n", t.MAC)
+	for _, m := range append([]string{t.MAC}, t.Except...) {
+		names.WriteString("dhcp-mac=set:nm-own," + m + "\n")
+	}
 	if len(t.Devices) == 0 {
 		names.WriteString("dhcp-mac=set:nm-home,*:*:*:*:*:*\n")
 	}
@@ -68,14 +70,22 @@ func (r *openwrt) Send(_ context.Context, t Through, trial time.Duration) error 
 	}
 	fmt.Fprintf(&names, "dhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:router,%s\ndhcp-option-force=tag:lan,tag:nm-home,tag:!nm-own,option:dns-server,%s\n", t.IP, t.DNS)
 	rules.WriteString("# Network_Mesh: these devices have internet only through the VPN of a computer.\n")
-	who := "!= " + t.MAC
+	who := "!= { " + strings.Join(append([]string{t.MAC}, t.Except...), ", ") + " }"
 	if len(t.Devices) > 0 {
 		who = "{ " + strings.Join(t.Devices, ", ") + " }"
 	}
 	fmt.Fprintf(&rules, "iifname \"%s\" oifname != \"%s\" ether saddr %s counter drop\n", lan, lan, who)
-	// The computer keeps its address, or the devices would lose it. A second
-	// entry for the same address would stop dnsmasq.
-	hold := fmt.Sprintf("dhcp-host=%s,%s", t.MAC, t.IP)
+	// The devices ask again every few minutes, so that also those on a cable
+	// soon learn of a change. The computer keeps its address, or they would lose
+	// it. Entries of the user come first, and a second one for the same address
+	// would stop dnsmasq.
+	hold := []string{fmt.Sprintf("%s|,%s(,|$) dhcp-host=%s,%s", t.MAC, strings.ReplaceAll(t.IP.String(), ".", `\.`), t.MAC, t.IP)}
+	for _, m := range t.Devices {
+		hold = append(hold, m+" dhcp-host="+m+",5m")
+	}
+	if len(t.Devices) == 0 {
+		hold = append(hold, "nobody dhcp-host=*:*:*:*:*:*,5m")
+	}
 	_, err = r.run(wrtShell+fmt.Sprintf(`set -e
 umask 022; mkdir -p "${f%%/*}"; [ -f $d ] || : > $d
 cp $d /tmp/network-mesh.names; rm -f /tmp/network-mesh.rules; [ ! -f $f ] || cp $f /tmp/network-mesh.rules
@@ -90,14 +100,18 @@ cat > /tmp/network-mesh.new.names <<'X'
 %sX
 cat > $f <<'X'
 %sX
-if ! grep -qiE '^dhcp-host=.*(%s|,%s(,|$))' $d /var/etc/dnsmasq.conf* 2>/dev/null; then echo '%s' >> /tmp/network-mesh.new.names; fi
+while read -r who line; do
+	grep -qiE "^dhcp-host=.*($who)" $d /var/etc/dnsmasq.conf* 2>/dev/null || echo "$line" >> /tmp/network-mesh.new.names
+done <<'X'
+%s
+X
 echo '%s' >> /tmp/network-mesh.new.names
 cat /tmp/network-mesh.new.names >> $d; rm -f /tmp/network-mesh.new.names
 fw4 check >/dev/null 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
 dnsmasq --test -C $d 2>/tmp/network-mesh.err || undo "$(cat /tmp/network-mesh.err)"
 /etc/init.d/dnsmasq restart; fw4 -q reload
 rm -f /tmp/network-mesh.names /tmp/network-mesh.rules
-again %s`, names.String(), rules.String(), t.MAC, strings.ReplaceAll(t.IP.String(), ".", `\.`), hold, wrtEnd, strings.Join(append([]string{t.MAC}, t.Devices...), " ")), "")
+again %s`, names.String(), rules.String(), strings.Join(hold, "\n"), wrtEnd, strings.Join(append([]string{t.MAC}, t.Devices...), " ")), "")
 	if err != nil {
 		return err
 	}
