@@ -14,6 +14,11 @@
 - The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - If the clock of the computer was ahead and has been put right since, a WireGuard server may not answer for a long time. The program now notices that and says when the link comes back and how to avoid the wait
+- Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
+- Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
+- Linux Mint: the icon by the clock does not become empty after the size of the panel changes
+- Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
+- The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
 
 ## 0.28.0
 
