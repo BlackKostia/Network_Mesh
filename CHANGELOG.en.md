@@ -15,6 +15,7 @@
 - Windows: you can see when a WireGuard network is connected but nothing has come from it yet
 - Windows: "Only for chosen programs" no longer takes away the way to the devices of a WireGuard network
 - Windows: a WireGuard network that was added in the program comes on more reliably right after it was turned off or changed, also on computers with ARM
+- Windows: a way around one more error in the driver of WireGuard, which could sometimes stop the computer with a blue screen when the last WireGuard network was turned off. The driver now stays loaded until Windows shuts down
 - Windows: when you change the server or other lines of an OpenVPN network, the saved password is forgotten, and the program asks for it again
 - Linux: the corners of the window are slightly round on all sides, and the title bar has the colors of the program. The quick window by the clock is round as well
 - Linux: the program recognises the dark theme of the system also where it stayed light before, for example in Linux Mint with colored themes

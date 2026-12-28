@@ -185,6 +185,8 @@ func asSystem(name, how string) error {
 // RunService is that service, or the one of a session.
 func RunService(args []string) error {
 	switch {
+	case len(args) == 1 && args[0] == "driver":
+		return svc.Run(holdService, holder{})
 	case len(args) == 2:
 		return svc.Run(systemService, rewriter{args[0], args[1]})
 	case len(args) == 3 && (args[0] == "edit" || args[0] == "editall" || args[0] == "keys") && nameRE.MatchString(args[1]) && pipeRE.MatchString(args[2]):

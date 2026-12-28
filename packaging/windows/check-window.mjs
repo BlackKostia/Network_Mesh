@@ -275,7 +275,7 @@ await call("host/mini", { full: true });
 await until("the window is maximised after the quick one", big);
 await call("quit", {}).catch(() => {});
 await browser.close().catch(() => {});
-await until("the program ends", () => !ps("(Get-Process network-mesh -ErrorAction SilentlyContinue).Id"));
+await until("the program ends", () => !ps("(Get-CimInstance Win32_Process -Filter \"Name='network-mesh.exe'\" | Where-Object CommandLine -notlike '*vpnservice*').ProcessId")); // the service that keeps the driver stays
 ps(exe);
 await connect();
 await page.waitForSelector("nav button");

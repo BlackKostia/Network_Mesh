@@ -325,6 +325,7 @@ func restartTunnels() error {
 		on = append(on, name)
 		return switchService(name, false)
 	})
+	err = errors.Join(err, releaseDriver()) // the first tunnel takes it again
 	for _, name := range on {
 		err = errors.Join(err, beginService(name))
 	}
@@ -352,6 +353,7 @@ func RunTunnel(name string) error {
 	}
 	conf.PresetRootDirectory(ownDir())
 	removeLeftovers(name)
+	go keepDriverOf(ownService + name)
 	return tunnel.Run(wireguardFile(name))
 }
 
@@ -375,7 +377,7 @@ func eachService(prefix string, do func(name string) error) error {
 func pauseTunnels() error {
 	stop := func(name string) error { return switchService(name, false) }
 	end := func(name string) error { return endEditing(name, svc.Stop) } // first: it may start a tunnel
-	return errors.Join(eachService(editService, end), eachService(ownService, stop))
+	return errors.Join(eachService(editService, end), eachService(ownService, stop), releaseDriver())
 }
 
 // resumeTunnels starts them again. A new version of this program may need
@@ -406,7 +408,7 @@ func resumeTunnels() error {
 }
 
 func clearTunnels() error {
-	return errors.Join(pauseTunnels(), eachService(ownService, deleteService))
+	return errors.Join(pauseTunnels(), eachService(ownService, deleteService), deleteService(holdService))
 }
 
 // The rest needs the system's own account, for which the files are encrypted.

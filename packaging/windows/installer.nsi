@@ -104,6 +104,8 @@ FunctionEnd
     nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn pause'
     Pop $0
   ${EndIf}
+  nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshDriver'
+  Pop $0
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop TailscaleMany'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshNet'

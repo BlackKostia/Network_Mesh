@@ -352,6 +352,9 @@ func Set(exe, id string, on bool) error {
 
 // switchService starts or stops a service and waits until it has done so.
 func switchService(name string, on bool) error {
+	if !on && strings.HasPrefix(name, wgService) {
+		keepDriver() // ours do it while they run
+	}
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
