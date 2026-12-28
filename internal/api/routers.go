@@ -45,6 +45,15 @@ func routers(mux *http.ServeMux, m *engine.Manager) {
 	}) (any, error) {
 		return nil, m.SetRouterGroup(r.Context(), in.ID, in.Group)
 	})
+	post(mux, "router/send", func(r *http.Request, in struct {
+		ID      string
+		All     bool
+		Devices []string
+	}) (any, error) {
+		return nil, m.SendDevices(r.Context(), in.ID, in.All, in.Devices)
+	})
+	post(mux, "router/keep", func(r *http.Request, in idInput) (any, error) { return nil, m.KeepSending(r.Context(), in.ID) })
+	post(mux, "router/back", func(r *http.Request, in idInput) (any, error) { return nil, m.EndSending(r.Context(), in.ID) })
 	post(mux, "router/device", func(r *http.Request, in engine.RouterDevice) (any, error) {
 		return nil, m.SetRouterDevice(r.Context(), in)
 	})
