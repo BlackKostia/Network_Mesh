@@ -77,6 +77,9 @@ func TestRealHome(t *testing.T) {
 	} else {
 		t.Logf("the network of this machine: %+v", n)
 	}
+	// GitHub takes away a machine that it does not hear from for a minute or two,
+	// so this VPN, which closes the internet, is never on for long.
+	set(id, false)
 
 	l := realLab(t)
 	a := newApp(t, l)
@@ -114,7 +117,15 @@ func TestRealHome(t *testing.T) {
 		})
 		return s
 	}
+	breathe := func() {
+		t.Helper()
+		set(id, false)
+		never("the VPN is off for a while")
+		time.Sleep(20 * time.Second)
+		set(id, true)
+	}
 	never("at first")
+	set(id, true)
 
 	share := config.Home{VPN: id, Net: "if:nm-home", Iface: "nm-tv", Prefix: "10.74.0.1/24", Router: "10.74.0.2"}
 	a.must("home/set", map[string]any{"home": share}, nil)
@@ -123,6 +134,7 @@ func TestRealHome(t *testing.T) {
 	a.run("permit")
 	state("a VPN that closes everything else", home.Greedy)
 	never("a VPN that closes everything else")
+	breathe()
 	if err := vpn.Share(exe, id, true); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +149,7 @@ func TestRealHome(t *testing.T) {
 	set(id, false)
 	never("the VPN is off")
 	state("the VPN is off", home.Down)
+	time.Sleep(20 * time.Second)
 	set(id, true)
 	is("the VPN is back", "nm-home nm-home")
 
@@ -149,6 +162,8 @@ func TestRealHome(t *testing.T) {
 	never("another network")
 	a.must("home/set", map[string]any{"home": share}, nil)
 	is("at home again", "nm-home nm-home")
+	breathe()
+	is("on again", "nm-home nm-home")
 
 	a.kill()
 	never("without the app")
@@ -163,6 +178,8 @@ func TestRealHome(t *testing.T) {
 		}
 	}
 	is("the service is back", "nm-home nm-home")
+	breathe()
+	is("still after a break", "nm-home nm-home")
 
 	a.must("home/set", map[string]any{"home": nil}, nil)
 	is("turned off", "nothing nothing")

@@ -1021,10 +1021,14 @@ func TestRealZeroTier(t *testing.T) {
 				line = `& 'C:\ProgramData\ZeroTier\One\zerotier-one_x64.exe' -q peers`
 			}
 			t.Logf("%s waits for the other computer\n%s", what, shell(line))
-			if i == 4 && what == "the network" && !onWindows {
+			if i == 4 && what == "the network" {
 				// Between GitHub's machines ZeroTier sometimes keeps a way on which
 				// nothing comes back. The program has not done anything yet.
-				t.Log("ZeroTier looks for another way", shell("sudo systemctl restart zerotier-one"))
+				again := "sudo systemctl restart zerotier-one"
+				if onWindows {
+					again = "Restart-Service ZeroTierOneService"
+				}
+				t.Log("ZeroTier looks for another way", shell(again))
 			}
 			time.Sleep(8 * time.Second)
 		}
