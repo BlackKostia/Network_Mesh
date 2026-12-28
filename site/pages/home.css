@@ -119,7 +119,7 @@
   .hero { padding-top: 20px; } .lead { font-size: 18px; }
   .nets { padding: 18px 14px; } .net { grid-template-columns: 122px minmax(12px, 1fr) minmax(0, 172px); } .net label { padding: 8px 10px; column-gap: 4px; } .net label small { font-size: 13px; } .net li button { padding: 6px 2px; font-size: 13px; }
   .net .switch { width: 38px; } .net .switch:checked::before { translate: 12px 0; }
-  .choose { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; } .choose button { font-size: 15px; padding: 8px; gap: 9px; }
+  .choose { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; } .choose button { font-size: 15px; padding: 8px; gap: 9px; } .choose button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .live .task { padding: 20px 14px 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::before { transition: none; } }

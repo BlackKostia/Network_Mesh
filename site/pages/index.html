@@ -16,6 +16,7 @@
 <link rel="alternate" hreflang="en" href="https://SITE/">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -57,6 +58,7 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-pc" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M5 5h14v10H5zM2 19h20"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 2.5h10v19H7zM11 18.5h2"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15.5 9h.1"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2.5h8l4 4v15H6zM14 2.5v4h4M9 12h6M9 16h6"/></symbol><symbol id="i-game" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.5 7l-1 2.5a2.2 2.2 0 0 1-3.8.5L15 15H9l-1.700 2a2.2 2.2 0 0 1-3.800-.5L2.500 14A5 5 0 0 1 7 7zM8 9.500v3M6.500 11h3M16 11h.1"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 7l9 6 9-6"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 12l2 2 4-4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500L21 21"/></symbol><symbol id="i-router" viewBox="0 0 24 24"><path d="M3 13h18v6H3zM7 13V5M17 13V5M7 16h.1M10.500 16h.1"/></symbol><symbol id="i-person" viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0"/></symbol><symbol id="i-net" viewBox="0 0 24 24"><path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-5 8M13 8l5 8M7 18h10"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="M3 6h18v11H3zM8 21h8M8 2l4 4 4-4"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6"/></symbol></svg>
 <div class="top"><div class="wrap">
   <header>
     <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32"><img src="name.svg" alt="APP_NAME" width="126" height="23"></a>
@@ -65,108 +67,114 @@
     <a href="https://REPO">GitHub</a>
     <a href="uk/" lang="uk" hreflang="uk">Українською</a>
   </header>
-  <h1>All your networks in one window</h1>
-  <p class="lead">Stay connected to home, work and friends at the same time. Open your devices, send files and share what you choose. Works with Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird.</p>
-  <div class="start">
-    <a class="button" href="#install">Install</a>
-    <a class="button plain" href="try/?lang=en">Try it in your browser</a>
+  <div class="hero">
+    <div>
+      <h1>All your networks in one window</h1>
+      <p class="lead">Stay connected to home, work and friends at the same time. Open your devices, send files and share what you choose. Works with Tailscale, Headscale, WireGuard, OpenVPN, ZeroTier and NetBird.</p>
+      <div class="start">
+        <a class="button" id="get" href="#install">Install</a>
+        <a class="button plain" href="#try">Try it in your browser</a>
+      </div>
+      <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
+    </div>
+    <div class="nets">
+      <h2>Turn on networks and press a device</h2>
+      <div class="heads"><span>Your computer</span><span>Devices in the networks</span></div>
+      <div class="net home">
+        <label><b>Home</b><small>WireGuard</small><input class="switch" type="checkbox" role="switch" id="net-home" autocomplete="off" checked></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-photo"/></svg><span>Photos</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pc"/></svg><span>Home PC</span></button></li></ul>
+      </div>
+      <div class="net work">
+        <label><b>Work</b><small>OpenVPN</small><input class="switch" type="checkbox" role="switch" id="net-work" autocomplete="off" checked></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span>Printer</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg><span>Documents</span></button></li></ul>
+      </div>
+      <div class="net friends">
+        <label><b>Friends</b><small>Tailscale</small><input class="switch" type="checkbox" role="switch" id="net-friends" autocomplete="off"></label>
+        <div class="wire"><i></i></div>
+        <ul><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-game"/></svg><span>Game</span></button></li><li><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-film"/></svg><span>Films</span></button></li></ul>
+      </div>
+      <p class="say" aria-live="polite">Two networks work at the same time. Turn on the third: the first two stay on.</p>
+    </div>
   </div>
-  <p class="systems"><a href="#linux">Linux</a> <a href="#windows">Windows</a> <a href="#macos">macOS</a> <a href="#android">Android</a></p>
-  <video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 80 seconds, no sound"></video>
 </div></div>
 
 <main class="wrap">
-  <section>
-    <div class="show turned">
-      <div class="side">
-        <h2>One list for every kind of network</h2>
-        <p>Home, work, friends: turn each network on and off with one switch, and keep as many on as you like. It does not matter which program they were made with. For example, you can use <a href="several-tailscale/">several Tailscale accounts at once</a>.</p>
-        <ul>
-          <li>See which networks work and how fast they are.</li>
-          <li>See the devices of each network.</li>
-          <li>See which ones come back by themselves after a restart.</li>
-          <li>See what goes through it: bridges, sites and programs.</li>
-        </ul>
-      </div>
-      <img src="img/networks.en.webp" width="2200" height="1380" loading="lazy" alt="List of networks of five kinds, and the details of the WireGuard network Office">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>All your devices in one place</h2>
-        <p>The computer at home, the printer at work, your friends' game server: every device stands in one list, and you open it by its name.</p>
-        <p>“Find nearby” looks for phones, televisions, printers and cameras in your Wi-Fi, and says what each of them is.</p>
-      </div>
-      <img src="img/devices.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices from several networks with their addresses and connection state">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>Send a file without a cloud</h2>
-        <p>Send photos or a film from your computer straight to your phone or another computer in your Tailscale or Headscale network.</p>
-        <p>For everybody else, make a link or a QR code. The file comes from your computer and does not lie on anybody's server.</p>
-      </div>
-      <img src="img/files.en.webp" width="2200" height="1380" loading="lazy" alt="Files: a video on its way to a phone, photos sent to the home computer, and a recipe received from the phone">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Share one thing, not your whole network</h2>
-        <p>A bridge lets people in one network use something in another one, through your computer. For example, friends can open the films at your home, and nothing else.</p>
-        <ul>
+  <section id="tasks">
+    <h2>What do you want to do?</h2>
+    <p class="hint">Choose a task and try it on the drawing. The devices here are invented, and nothing real is turned on.</p>
+    <div class="tasks">
+      <article class="task" id="files" data-short="Send photos" data-icon="photo">
+        <h3>Send a file without a cloud</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Send photos or a film from your computer straight to your phone or another computer in your Tailscale or Headscale network.</p>
+          <p>For a guest in your Wi-Fi, or for other networks, make a link or a QR code. The file comes from your computer and does not lie on anybody's server.</p>
+          <button class="goto" type="button" data-page="devices">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/files.en.webp" width="2200" height="1380" loading="lazy" alt="Files: a video on its way to a phone, photos sent to the home computer, and a recipe received from the phone">
+      </article>
+      <article class="task" id="bridge" data-short="Share with friends" data-icon="film">
+        <h3>Share one thing, not your whole network</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>A bridge lets people in one network use something in another one, through your computer. For example, friends can open the films at your home, and nothing else.</p>
+          <ul>
           <li>You choose what to open and for whom.</li>
           <li>You can open it for a few hours only.</li>
           <li>You see who came in, and who was refused.</li>
-        </ul>
-      </div>
-      <img src="img/map.en.webp" width="2600" height="1660" loading="lazy" alt="Map of bridges: nine networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>One program through a VPN, the rest as usual</h2>
-        <p>Choose a program and choose a network. For example, the mail for work goes through the VPN at work, a game through another VPN, and everything else on the computer stays as it was. See how to use <a href="several-vpns/">two VPNs at the same time</a>.</p>
-        <p>If the VPN drops, the program stays without a connection and does not go directly. That holds on Linux and Windows, except for programs from Microsoft Store and most snaps. On macOS it works for browsers, but not for Safari.</p>
-      </div>
-      <img src="img/program.en.webp" width="2200" height="1380" loading="lazy" alt="Adding a program: Firefox is chosen, and below it a card for each network says what goes through it">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>No internet without a VPN</h2>
-        <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when APP_NAME is closed.</p>
-        <p>The printer and the television at home stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. For Windows and Linux, with WireGuard and OpenVPN.</p>
-      </div>
-      <img src="img/lock.en.webp" width="2200" height="1380" loading="lazy" alt="The protection is on and the VPN is off: the internet is closed, with buttons to connect the VPN or to open the internet for 10 minutes">
-    </div>
-    <div class="show turned">
-      <div class="side">
-        <h2>Something does not open? Ask why</h2>
-        <p>Write what does not open: a site, a device or an address. The program goes the whole way step by step, names the cause, and offers a button that helps, if there is one.</p>
-      </div>
-      <img src="img/why.en.webp" width="2200" height="1380" loading="lazy" alt="The answer to why a laptop does not open: the network works, the device was found, but it is turned off">
-    </div>
-    <div class="show">
-      <div class="side">
-        <h2>Your usual Tailscale, in the same list</h2>
-        <p>If Tailscale's own app runs on this computer too, its network and devices appear here, marked “System”. One switch turns it on and off for the whole computer.</p>
-        <p>The account and the settings stay in Tailscale's own app.</p>
-      </div>
-      <img src="img/official.en.webp" width="2200" height="1380" loading="lazy" alt="The network of Tailscale's own app, marked System, next to networks of other kinds">
-    </div>
-  </section>
-
-  <section id="pause">
-    <div class="show turned">
-      <div class="side">
-        <h2>Turn off the children's internet at night</h2>
-        <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: APP_NAME on your computer asks your router to do it.</p>
-        <ul>
+          </ul>
+          <button class="goto" type="button" data-page="bridges">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/map.en.webp" width="2600" height="1660" loading="lazy" alt="Map of bridges: nine networks of different kinds above, this computer with two bridges in the middle, Docker and Wi-Fi below">
+      </article>
+      <article class="task" id="programs" data-short="Give a program its own VPN" data-icon="mail">
+        <h3>Every program through its own VPN</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Choose a program and a network, and everything else on the computer stays as it was. See how to use <a href="several-vpns/">two VPNs at the same time</a>.</p>
+          <p>If the VPN drops, the program stays without a connection and does not go directly. That holds on Linux and Windows, except for programs from Microsoft Store and most snaps. On macOS it works for browsers, but not for Safari.</p>
+          <button class="goto" type="button" data-page="access">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/program.en.webp" width="2200" height="1380" loading="lazy" alt="Adding a program: Firefox is chosen, and below it a card for each network says what goes through it">
+      </article>
+      <article class="task" id="tv" data-short="A VPN for the television" data-icon="tv">
+        <h3>A VPN for the television or console</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>A television or console without a VPN app can use the VPN of your Windows or Linux computer. Nothing is installed on the television, and the computer has to be on.</p>
+          <p>This is new: it was checked with other computers in the place of a television, but not on a real television yet. <a href="vpn-for-tv/">How to do it, step by step</a>.</p>
+          <button class="goto" type="button" data-page="devices">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/manual/home.en.webp" width="2200" height="1280" loading="lazy" alt="The tab “VPN for home”: a device reaches the internet through the VPN of the computer">
+      </article>
+      <article class="task" id="lock" data-short="Never be without the VPN" data-icon="shield">
+        <h3>No internet without a VPN</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>When a VPN drops, a computer usually goes on without it and says nothing. Turn this protection on, and the internet works only through the VPN that you choose. It holds after a restart too, and when APP_NAME is closed.</p>
+          <p>The printer and the television at home stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. For Windows and Linux, with WireGuard and OpenVPN.</p>
+          <button class="goto" type="button" data-page="access">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/lock.en.webp" width="2200" height="1380" loading="lazy" alt="The protection is on and the VPN is off: the internet is closed, with buttons to connect the VPN or to open the internet for 10 minutes">
+      </article>
+      <article class="task" id="pause" data-short="Turn off the children's internet" data-icon="moon">
+        <h3>Turn off the children's internet at night</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Give a phone, a console or a television a break for an hour, until morning, or every school night by a timetable. Nothing is installed on those devices: APP_NAME on your computer asks your router to do it.</p>
+          <ul>
           <li>One device, or the whole group “Children”.</li>
           <li>“Turn off the internet…” is in the menu of every device at home.</li>
           <li>The list shows who has internet and who has not.</li>
           <li>The router's password is kept only on your computer.</li>
-        </ul>
-      </div>
-      <img src="img/pause.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices in the home Wi-Fi: two of them have no internet, one until 07:00">
-    </div>
+          </ul>
+          <button class="goto" type="button" data-page="devices">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/pause.en.webp" width="2200" height="1380" loading="lazy" alt="List of devices in the home Wi-Fi: two of them have no internet, one until 07:00">
+        <details><summary>How a pause works, and which routers fit</summary>
     <div class="how">
-      <h3>How a pause works</h3>
       <ol>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="APP_NAME on a computer, with a button that is pressed"><rect x="58" y="16" width="124" height="80" rx="7"/><path d="M44 110h152"/><rect class="soft" x="74" y="32" width="92" height="20" rx="5"/><path class="soft" d="M82 42h34"/><rect class="act" x="130" y="36" width="30" height="12" rx="6"/><path class="soft" d="M74 66h60M74 80h44"/></svg><h4>You choose a device and a time</h4><p>In “Devices”, press “Pause…” next to it, or set a timetable for the group.</p></li>
         <li><svg viewBox="0 0 240 120" role="img" aria-label="An arrow from the computer to the router"><rect x="14" y="34" width="66" height="44" rx="5"/><path d="M6 90h82"/><rect x="166" y="58" width="60" height="24" rx="5"/><path d="M180 58V34M212 58V34M180 70h.1M192 70h.1"/><path class="act" d="M98 62h52M142 54l8 8-8 8"/></svg><h4>The program tells your router</h4><p>It signs in with the password of the router's settings page.</p></li>
@@ -175,11 +183,35 @@
       <p><strong>Which routers.</strong> TP-Link and Mercusys, Xiaomi, MikroTik, ASUS, Keenetic, OpenWrt, Netgear, FRITZ!Box, Linksys and UniFi. So far OpenWrt has been checked on the real system, and older TP-Link models on their real firmware in a virtual router. The others were tried on imitations, so the program marks them “Trial support”. Most routers that internet providers hand out do not work with it yet.</p>
       <p><strong>What to expect.</strong> Only OpenWrt and MikroTik end a pause by themselves. With the others, the computer must be on when a pause begins and ends. A router can't turn off mobile internet, and some routers cut off the home network as well, such as the printer. With MikroTik, ASUS, Netgear and Linksys, turn on HTTPS in the router first, or its password crosses your home network unencrypted. Many older TP-Link models can't encrypt it at all.</p>
     </div>
+        </details>
+      </article>
+      <article class="task" id="why" data-short="Find out why it fails" data-icon="search">
+        <h3>Something does not open? Ask why</h3>
+        <div class="try"></div>
+        <div class="text">
+          <p>Write what does not open: a site, a device or an address. The program goes the whole way step by step, names the cause, and offers a button that helps, if there is one.</p>
+          <button class="goto" type="button" data-page="check">Open this in the program</button>
+        </div>
+        <img class="shot" src="img/why.en.webp" width="2200" height="1380" loading="lazy" alt="The answer to why a laptop does not open: the network works, the device was found, but it is turned off">
+      </article>
+    </div>
+  </section>
+
+  <section id="try">
+    <h2>Try the program itself</h2>
+    <p>This is the real window of APP_NAME with invented networks. Press anything: nothing changes on your computer.</p>
+    <div class="window">
+      <div class="screen"><img src="img/networks.en.webp" width="2200" height="1380" loading="lazy" alt="List of networks of five kinds, and the details of the WireGuard network Office"><a class="button" href="try/?lang=en">Start</a></div>
+    </div>
+    <details class="film"><summary>Or watch the video, 80 seconds without sound</summary><video controls muted playsinline preload="none" poster="img/poster.en.jpg" width="1920" height="1080" src="img/demo.en.mp4" aria-label="Demonstration, 80 seconds, no sound"></video></details>
   </section>
 
   <section>
     <h2>The rest of what it does</h2>
     <div class="more">
+      <div><h3>One list for every kind of network</h3><p>See which networks work, how fast they are, what goes through them and which come back by themselves after a restart. You can also use <a href="several-tailscale/">several Tailscale accounts at once</a>.</p></div>
+      <div><h3>All devices by name</h3><p>The computer at home, the printer at work and your friends' game server stand in one list. “Find nearby” looks for phones, televisions, printers and cameras in your Wi-Fi.</p></div>
+      <div><h3>Your usual Tailscale</h3><p>The network and devices of Tailscale's own app are in the list too, marked “System”. The account stays in Tailscale's own app.</p></div>
       <div><h3>Quick window</h3><p>A click on the icon near the clock shows your networks and the devices you use most.</p></div>
       <div><h3>Invitations</h3><p>A link or QR code opens one site or service to a guest for a few hours or days. The guest installs nothing.</p></div>
       <div><h3>Modes</h3><p>One click turns on the networks and bridges you need now, and turns off the others.</p></div>
@@ -260,5 +292,6 @@
   <p><small>Programs of Russian origin are not supported: <a href="https://REPO/blob/main/ORIGIN.md">the list with sources</a>.</small></p>
 </div></footer>
 <script src="copy.js"></script>
+<script src="home.js"></script>
 </body>
 </html>

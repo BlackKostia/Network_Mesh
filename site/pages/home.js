@@ -5,35 +5,72 @@
 (() => {
   const TEXTS = {
     uk: {
-      install: (os) => `Встановити для ${os}`, start: "Запустити",
+      install: (os) => `Встановити для ${os}`,
       nets: ["Усі мережі вимкнено. Увімкніть хоча б одну.", "Працює одна мережа. Увімкніть ще одну: ця не вимкнеться.", "Працюють дві мережі одночасно. Увімкніть третю: перші дві не вимкнуться.", "Працюють усі три мережі одночасно. Натисніть будь-який пристрій."],
       opens: (d, n, k) => `<b>${d}: відкрито.</b> З'єднання йде через мережу «${n}» (${k}), решта мереж працює далі.`,
       closed: (d, n) => `<b>${d}: не відкривається.</b> Мережу «${n}» вимкнено. Увімкніть її перемикачем.`,
-      pages: { home: "Огляд", networks: "Мережі", devices: "Пристрої", bridges: "Мости", access: "Програми й сайти", check: "Чому не працює?" }, window: "Програма Netmost з вигаданими мережами",
+      pages: { home: "Огляд", networks: "Мережі", devices: "Пристрої", bridges: "Мости", access: "Програми й сайти", check: "Чому не працює?" }, window: "Програма APP_NAME з вигаданими мережами",
 back: "Назад", hold: "Пауза", play: "Грати", again: "Спочатку", next: "Далі",
-      pc: "Ваш комп'ютер", app: "Netmost", internet: "Інтернет", ask: "запит", answer: "відповідь", photo: "Фото", films: "Фільми", docs: "Документи",
+      pc: "Ваш комп'ютер", app: "APP_NAME", internet: "Інтернет", ask: "запит", answer: "відповідь", photo: "Фото", films: "Фільми", docs: "Документи",
       files: { phone: "Ваш телефон", inNet: "у вашій мережі Tailscale", guest: "Телефон гостя", noApp: "у вашому Wi-Fi", way: "ваша мережа Tailscale", wifi: "ваш Wi-Fi", got: "фото прийшло", link: "QR-код", toPhone: "На свій телефон", toGuest: "Гостю вдома",
-        own: ["Ви вибираєте фото на комп'ютері й телефон, на який його надіслати.", "Netmost надсилає фото вашою мережею Tailscale. Інші його не бачать.", "Фото на телефоні. У хмару його не завантажували."],
-        other: ["Netmost робить QR-код. Гість наводить на нього камеру телефона.", "Телефон гостя просить фото у вашого комп'ютера через ваш Wi-Fi.", "Комп'ютер віддає фото. Встановлювати гостеві нічого не треба."] },
+        own: ["Ви вибираєте фото на комп'ютері й телефон, на який його надіслати.", "APP_NAME надсилає фото вашою мережею Tailscale. Інші його не бачать.", "Фото на телефоні. У хмару його не завантажували."],
+        other: ["APP_NAME робить QR-код. Гість наводить на нього камеру телефона.", "Телефон гостя просить фото у вашого комп'ютера через ваш Wi-Fi.", "Комп'ютер віддає фото. Встановлювати гостеві нічого не треба."] },
       bridge: { share: "Ви відкрили друзям:", wants: "Друг просить:", friend: "Комп'ютер друга", only: "лише мережа «Друзі»", friends: "Мережа «Друзі»", home: "Мережа «Дім»", bridge: "міст", yes: "відкрито", no: "закрито", got: "отримав", nothing: "нічого не отримав", stopped: "зупинив",
         say: (x, open) => [`Друг просить ${x}. Запит іде мережею «Друзі» і приходить на ваш комп'ютер.`, ...open
-          ? ["Ваш комп'ютер є в обох мережах. Netmost бачить, що ви це відкрили, і передає запит у мережу «Дім».", "Відповідь повертається тим самим шляхом. Решти вашого дому друг не бачить."]
-          : ["Netmost бачить, що ви цього не відкривали, і зупиняє запит.", "Друг нічого не отримує. Щоб дозволити, увімкніть перемикач угорі."]] },
+          ? ["Ваш комп'ютер є в обох мережах. APP_NAME бачить, що ви це відкрили, і передає запит у мережу «Дім».", "Відповідь повертається тим самим шляхом. Решти вашого дому друг не бачить."]
+          : ["APP_NAME бачить, що ви цього не відкривали, і зупиняє запит.", "Друг нічого не отримує. Щоб дозволити, увімкніть перемикач угорі."]] },
       programs: { mail: "Пошта", game: "Гра", web: "Браузер", ways: ["VPN «Робота»", "VPN «Ігри»", "Без VPN"], direct: "напряму", short: ["VPN «Робота»", "VPN «Ігри»", "без VPN"],
         say: (x, way) => way < 2 ? `${x} іде в інтернет через VPN «${way ? "Ігри" : "Робота"}».` : `${x} іде в інтернет напряму, без VPN.`,
         both: "Обидва VPN увімкнено одночасно, і вони не заважають один одному.", one: "Усі програми працюють разом. Змініть шлях будь-якої вгорі." },
+      tv: { cases: ["VPN працює", "VPN обірвався"], tv: "Телевізор", console: "Приставка", noApp: "без програми VPN", vpn: "Сервер VPN", tunnel: "тунель VPN", film: "фільм", works: "працює", broken: "обірвався", no: "без інтернету", stopped: "зупинив",
+        say: [["Ви один раз вписуєте в телевізорі чотири числа, які показує APP_NAME. Тепер його запити приходять на ваш комп'ютер.", "APP_NAME передає запит у тунель VPN, а сервер VPN далі в інтернет.", "Фільм повертається тим самим шляхом. Програми VPN на телевізорі немає."],
+          ["Телевізор просить фільм, але VPN обірвався. APP_NAME зупиняє запит.", "Телевізор лишається без інтернету, а не йде напряму.", "Коли VPN повернеться, усе запрацює саме."]] },
       lock: { web: "Браузер", vpn: "Сервер VPN", direct: "Напряму", without: "без VPN", site: "Сайт", tunnel: "тунель VPN", guard: "Захист «Без VPN немає інтернету»", cut: "Обірвати VPN", back: "Повернути VPN", on: "захист увімкнено", off: "захист вимкнено", works: "працює", broken: "обірвався", closed: "закрито", sees: "бачить адресу VPN", seesYou: "бачить вашу адресу",
         works3: ["Запит іде тунелем VPN на його сервер.", "Сервер VPN передає запит сайту. Сайт бачить адресу VPN, а не вашу.", "Відповідь повертається тим самим тунелем."],
         leak: ["VPN обірвався, тунелю більше немає.", "Комп'ютер мовчки йде іншим шляхом, напряму. Сайт бачить вашу справжню адресу.", "Сторінка відкрилася, тож ви нічого не помітили. Увімкніть захист і порівняйте."],
-        held: ["VPN обірвався, тунелю більше немає.", "Комп'ютер пробує піти напряму, але Netmost це зупиняє.", "Інтернету немає, доки VPN не повернеться. Сайт вашої адреси не побачив."] },
+        held: ["VPN обірвався, тунелю більше немає.", "Комп'ютер пробує піти напряму, але APP_NAME це зупиняє.", "Інтернету немає, доки VPN не повернеться. Сайт вашої адреси не побачив."] },
       pause: { ask: "Котра година:", times: ["Вечір, 20:00", "Ніч, 23:00", "Ранок, 08:00"], phone: "Телефон дитини", console: "Приставка", kids: "група «Діти»", router: "Роутер", stop: "пауза", go: "кінець паузи", yes: "є інтернет", no: "без інтернету",
-        say: [["Увечері всі пристрої виходять в інтернет через роутер.", "У Netmost ви задали розклад: група «Діти» без інтернету з 22:00 до 07:00."],
-          ["О 22:00 Netmost із вашого комп'ютера каже роутеру: пауза для групи «Діти».", "Роутер більше не пускає телефон і приставку в інтернет.", "Ваш комп'ютер працює як завжди."],
-          ["О 07:00 Netmost каже роутеру закінчити паузу.", "Телефон і приставка знову виходять в інтернет."]] },
+        say: [["Увечері всі пристрої виходять в інтернет через роутер.", "У APP_NAME ви задали розклад: група «Діти» без інтернету з 22:00 до 07:00."],
+          ["О 22:00 APP_NAME із вашого комп'ютера каже роутеру: пауза для групи «Діти».", "Роутер більше не пускає телефон і приставку в інтернет.", "Ваш комп'ютер працює як завжди."],
+          ["О 07:00 APP_NAME каже роутеру закінчити паузу.", "Телефон і приставка знову виходять в інтернет."]] },
       why: { ask: "Що сталося:", cases: ["Ноутбук вимкнено", "Мережу вимкнено", "Усе гаразд"], net: "VPN «Дім»", laptop: "Ноутбук удома", check: "перевірка", yes: "працює", no: "вимкнено",
-        say: [["Netmost перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він не відповідає.", "Причину знайдено: ноутбук вимкнений або не має зв'язку. Увімкніть його."],
-          ["Netmost перевіряє VPN «Дім»: його вимкнено.", "Причину знайдено, далі можна не шукати. Програма запропонує ввімкнути VPN."],
-          ["Netmost перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він відповідає.", "Увесь шлях працює, ноутбук відкривається."]] },
+        say: [["APP_NAME перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він не відповідає.", "Причину знайдено: ноутбук вимкнений або не має зв'язку. Увімкніть його."],
+          ["APP_NAME перевіряє VPN «Дім»: його вимкнено.", "Причину знайдено, далі можна не шукати. Програма запропонує ввімкнути VPN."],
+          ["APP_NAME перевіряє VPN «Дім»: він працює.", "Далі перевіряє ноутбук: він відповідає.", "Увесь шлях працює, ноутбук відкривається."]] },
+    },
+    en: {
+      install: (os) => `Install for ${os}`,
+      nets: ["All networks are off. Turn on at least one.", "One network works. Turn on another: this one stays on.", "Two networks work at the same time. Turn on the third: the first two stay on.", "All three networks work at the same time. Press any device."],
+      opens: (d, n, k) => `<b>${d}: open.</b> The connection goes through the network “${n}” (${k}), and the other networks keep working.`,
+      closed: (d, n) => `<b>${d}: does not open.</b> The network “${n}” is off. Turn it on with the switch.`,
+      pages: { home: "Overview", networks: "Networks", devices: "Devices", bridges: "Bridges", access: "Programs and sites", check: "Why doesn't it work?" }, window: "The program APP_NAME with invented networks",
+      back: "Back", hold: "Pause", play: "Play", again: "Again", next: "Next",
+      pc: "Your computer", app: "APP_NAME", internet: "Internet", ask: "request", answer: "answer", photo: "Photo", films: "Films", docs: "Documents",
+      files: { phone: "Your phone", inNet: "in your Tailscale network", guest: "Guest's phone", noApp: "in your Wi-Fi", way: "your Tailscale network", wifi: "your Wi-Fi", got: "photo arrived", link: "QR code", toPhone: "To my own phone", toGuest: "To a guest at home",
+        own: ["You choose a photo on the computer and the phone to send it to.", "APP_NAME sends the photo through your Tailscale network. Nobody else sees it.", "The photo is on the phone. It was never uploaded to a cloud."],
+        other: ["APP_NAME makes a QR code. The guest points the phone's camera at it.", "The guest's phone asks your computer for the photo through your Wi-Fi.", "The computer hands over the photo. The guest installs nothing."] },
+      bridge: { share: "You opened to friends:", wants: "A friend asks for:", friend: "Friend's computer", only: "only the network “Friends”", friends: "Network “Friends”", home: "Network “Home”", bridge: "bridge", yes: "open", no: "closed", got: "got it", nothing: "got nothing", stopped: "stopped it",
+        say: (x, open) => [`A friend asks for ${x}. The request goes through the network “Friends” and comes to your computer.`, ...open
+          ? ["Your computer is in both networks. APP_NAME sees that you opened this and passes the request into the network “Home”.", "The answer returns the same way. Your friend does not see the rest of your home."]
+          : ["APP_NAME sees that you have not opened this and stops the request.", "Your friend gets nothing. To allow it, turn on the switch above."]] },
+      programs: { mail: "Mail", game: "Game", web: "Browser", ways: ["VPN “Work”", "VPN “Games”", "No VPN"], direct: "directly", short: ["VPN “Work”", "VPN “Games”", "no VPN"],
+        say: (x, way) => way < 2 ? `${x}: to the internet through the VPN “${way ? "Games" : "Work"}”.` : `${x}: to the internet directly, without a VPN.`,
+        both: "Both VPNs are on at the same time and do not disturb each other.", one: "All the programs work together. Change the way of any of them above." },
+      tv: { cases: ["The VPN works", "The VPN dropped"], tv: "Television", console: "Console", noApp: "no VPN app", vpn: "VPN server", tunnel: "VPN tunnel", film: "film", works: "works", broken: "dropped", no: "no internet", stopped: "stopped it",
+        say: [["You type four numbers that APP_NAME shows into the television, once. Now its requests come to your computer.", "APP_NAME passes the request into the VPN tunnel, and the VPN server passes it on to the internet.", "The film returns the same way. There is no VPN app on the television."],
+          ["The television asks for a film, but the VPN has dropped. APP_NAME stops the request.", "The television stays without internet and does not go directly.", "When the VPN is back, everything works again by itself."]] },
+      lock: { web: "Browser", vpn: "VPN server", direct: "Directly", without: "without a VPN", site: "Site", tunnel: "VPN tunnel", guard: "Protection “No internet without a VPN”", cut: "Break the VPN", back: "Bring the VPN back", on: "protection on", off: "protection off", works: "works", broken: "dropped", closed: "closed", sees: "sees the VPN's address", seesYou: "sees your address",
+        works3: ["The request goes through the VPN tunnel to its server.", "The VPN server passes the request to the site. The site sees the address of the VPN, not yours.", "The answer returns through the same tunnel."],
+        leak: ["The VPN has dropped, and the tunnel is gone.", "The computer silently takes another way, directly. The site sees your real address.", "The page has opened, so you noticed nothing. Turn on the protection and compare."],
+        held: ["The VPN has dropped, and the tunnel is gone.", "The computer tries to go directly, but APP_NAME stops it.", "There is no internet until the VPN is back. The site has not seen your address."] },
+      pause: { ask: "The time is:", times: ["Evening, 20:00", "Night, 23:00", "Morning, 08:00"], phone: "Child's phone", console: "Console", kids: "group “Children”", router: "Router", stop: "pause", go: "end of pause", yes: "has internet", no: "no internet",
+        say: [["In the evening all devices reach the internet through the router.", "In APP_NAME you set a timetable: the group “Children” has no internet from 22:00 to 07:00."],
+          ["At 22:00 APP_NAME on your computer tells the router: a pause for the group “Children”.", "The router does not let the phone and the console into the internet any more.", "Your computer works as usual."],
+          ["At 07:00 APP_NAME tells the router to end the pause.", "The phone and the console are on the internet again."]] },
+      why: { ask: "What happened:", cases: ["The laptop is off", "The network is off", "All is well"], net: "VPN “Home”", laptop: "Laptop at home", check: "check", yes: "works", no: "off",
+        say: [["APP_NAME checks the VPN “Home”: it works.", "Then it checks the laptop: no answer.", "The cause is found: the laptop is off or has no connection. Turn it on."],
+          ["APP_NAME checks the VPN “Home”: it is off.", "The cause is found, there is no need to look further. The program offers to turn on the VPN."],
+          ["APP_NAME checks the VPN “Home”: it works.", "Then it checks the laptop: it answers.", "The whole way works, and the laptop opens."]] },
     },
   };
   const t = TEXTS[document.documentElement.lang];
@@ -210,6 +247,21 @@ back: "Назад", hold: "Пауза", play: "Грати", again: "Спочат
           return [...list.map(([id], i) => ({ say: w.say(w[id], way[i]), ways, marks, go: [id, "w" + way[i], "net"], word: w[id] })), { say: used.has(0) && used.has(1) ? w.both : w.one, ways, marks }];
         });
       for (const [id] of list) $("#way-" + id).onchange = T.start;
+      return T;
+    },
+    tv(root) {
+      const w = t.tv;
+      let broken = 0;
+      const T = task(root, buttons("tv", w.cases, 0),
+        [[["tv", "tv", w.tv, w.noApp], ["console", "game", w.console, w.noApp]], [{ name: t.pc, items: [APP()] }], [["vpn", "shield", w.vpn, "", "blue"]], [["net", "globe", t.internet]]], () => {
+          const say = w.say[broken], off = ["no", w.no];
+          const ways = [["tv", "app", "green", "thin"], ["console", "app", "green", "thin"], ["app", "vpn", "blue", broken ? "cut" : "pipe"], ["vpn", "net", "blue", broken ? "idle" : "thin"]];
+          const marks = { vpn: broken ? ["no", w.broken] : ["", w.works] };
+          if (broken) return [{ say: say[0], ways, marks, go: ["tv", "app"], word: t.ask, stop: true, then: { app: ["no", w.stopped] } }, { say: say[1], ways, marks: { ...marks, tv: off, console: off } },
+            { say: say[2], ways: [ways[0], ways[1], ["app", "vpn", "blue", "pipe"], ["vpn", "net", "blue", "thin"]], marks: { vpn: ["yes", w.works] }, go: ["tv", "app", "vpn", "net"], word: t.ask }];
+          return [{ say: say[0], ways, marks, go: ["tv", "app"], word: t.ask }, { say: say[1], ways, marks, go: ["app", "vpn", "net"], word: t.ask }, { say: say[2], ways, marks, go: ["net", "vpn", "app", "tv"], word: w.film, then: { tv: ["yes", w.film] } }];
+        });
+      choice(root, "tv", (i) => { broken = i; T.start(); });
       return T;
     },
     lock(root) {
