@@ -25,7 +25,7 @@ func TestOpenWrt(t *testing.T) {
 		t.Skip("OPENWRT_LAB is not set")
 	}
 	online := func() bool { return exec.Command("sh", "-c", os.Getenv("OPENWRT_PROBE")).Run() == nil }
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	if _, err := Open(ctx, &Login{Kind: "openwrt", Host: host, Password: "wrong"}); err != ErrPassword {
@@ -104,6 +104,25 @@ func TestOpenWrt(t *testing.T) {
 	}
 	step("after a wrong rule", nil, true)
 	step("nothing left", r.Unblock(ctx, c, ""), true)
+
+	// Nor may one stay if a later step fails, or the pause would begin by itself.
+	for _, broken := range []string{"/usr/sbin/nft", "/sbin/fw4"} {
+		fail := `case "$1" in -f|reload) exit 1;; esac; exec ` + broken + `.real "$@"`
+		if _, err := w.run("mv "+broken+" "+broken+".real; cat > "+broken+"; chmod +x "+broken, "#!/bin/sh\n"+fail+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = r.Block(ctx, c, time.Time{})
+		if _, err := w.run("mv "+broken+".real "+broken, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err == nil {
+			t.Fatalf("no error without %s", broken)
+		}
+		step("after a failure of "+broken, nil, true)
+		if s, _ := w.run("ls "+wrtFile+" 2>/dev/null; nft list tables; true", ""); strings.Contains(s, "network") {
+			t.Fatalf("%s failed and this stayed: %s", broken, s)
+		}
+	}
 
 	// A pause set by 0.28 or earlier.
 	_, err = w.run("mkdir -p "+path.Dir(wrtOld)+"; echo 'ether saddr "+mac+" counter drop' > "+wrtOld+"; fw4 reload", "")
