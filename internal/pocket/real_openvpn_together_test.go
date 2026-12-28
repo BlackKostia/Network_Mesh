@@ -5,6 +5,7 @@ package pocket
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"network-mesh/internal/config"
 	"network-mesh/internal/vpn"
 )
 
@@ -138,6 +140,17 @@ func TestRealOpenVPNTogether(t *testing.T) {
 	}
 	if err := vpn.SetOnly(exe, ids["nm-two"], true); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		// The address can be there only once, and OpenVPN has no cell.
+		var e *config.Error
+		if err := vpn.Set(exe, ids["nm-two"], true); !errors.As(err, &e) || e.Code != "vpn_same_address" {
+			t.Errorf("the second one: %v", err)
+		}
+		if s, err := talkTo("198.18.7.7:80"); err != nil || strings.TrimSpace(s) != "nm-one hi" {
+			t.Errorf("the first one goes on: %q, %v", s, err)
+		}
+		return
 	}
 	if !up("nm-two") {
 		t.Fatalf("the second one is not on (%s)", runtime.GOOS)

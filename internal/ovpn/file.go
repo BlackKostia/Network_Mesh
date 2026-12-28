@@ -477,6 +477,11 @@ func TooOld(log string) bool {
 	return strings.Contains(log, "failed to negotiate cipher with server") || strings.Contains(log, "Data channel cipher negotiation failed")
 }
 
+// SameAddress reports whether another adapter in Windows has the address that
+// the server gives. The engine calls that connected, but nothing goes there, and
+// its routes lead into the other adapter.
+func SameAddress(log string) bool { return strings.Contains(log, "[status=5010 ") }
+
 // NoDriver reports whether an engine has ended because it found no adapter or
 // no driver for one.
 func NoDriver(why string) bool {
