@@ -103,6 +103,9 @@ func TestRealOpenVPNTogether(t *testing.T) {
 		t.Helper()
 		for _, addr := range []string{"10.8.0.1:80", "198.18.7.7:80"} {
 			for _, name := range append([]string{""}, names...) {
+				if name == "" && addr == "10.8.0.1:80" {
+					continue // both lead there, and the window asks which one is meant
+				}
 				var got string
 				for range 8 {
 					if name != "" {

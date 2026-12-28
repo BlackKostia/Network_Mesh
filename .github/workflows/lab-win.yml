@@ -43,10 +43,24 @@ jobs:
         run: |
           $env:LAB_IP = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress
           & 'C:\Program Files\Network_Mesh\ovpn.test.exe' '-test.run=^TestRealOpenVPNTogether$' '-test.v' '-test.timeout=6m'
+      - name: Give the machine its internet back
+        if: always()
+        run: |
+          & $env:NM_REAL_EXE helper lock set
+          Get-Service 'NetworkMeshWireGuard*' | ForEach-Object { sc.exe stop $_.Name; sc.exe delete $_.Name }
+          Get-Process openvpn, real.test, ovpn.test -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0
       - if: always()
         env:
           NM_REAL_UNINSTALL: 1
         run: ./real.test.exe '-test.run=^TestRealTogether$' '-test.v' '-test.timeout=8m'
+      - name: Give the machine its internet back
+        if: always()
+        run: |
+          & $env:NM_REAL_EXE helper lock set
+          Get-Service 'NetworkMeshWireGuard*' | ForEach-Object { sc.exe stop $_.Name; sc.exe delete $_.Name }
+          Get-Process openvpn, real.test, ovpn.test -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0
       - name: What the services said
         if: always()
         run: Get-ChildItem 'C:\Program Files\Network_Mesh' -Recurse | Format-Table Name,Length

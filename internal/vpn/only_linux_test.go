@@ -162,3 +162,20 @@ func TestMarkWith(t *testing.T) {
 		}
 	}
 }
+
+func TestNameTunnel(t *testing.T) {
+	for _, tt := range []struct{ dev, kind, want string }{{"", "", "tun-01234abcd"}, {"tun", "", "tun-01234abcd"}, {"", "tap", "tap-01234abcd"}, {"work", "tun", "work"}} {
+		p := profile{}
+		p.set("connection", "type", "vpn")
+		p.set("connection", "uuid", "1234abcd-2222-3333-4444-555555555555")
+		p.set("vpn", "service-type", "org.freedesktop.NetworkManager.openvpn")
+		p.set("vpn", "data", map[string]string{"dev": tt.dev, "dev-type": tt.kind, "remote": "vpn.example.net"})
+		q := p.clone()
+		if q.setOnly(true); q.tunnel() != tt.want || get[map[string]string](q, "vpn", "data")["remote"] == "" {
+			t.Errorf("%+v: %q", tt, q.tunnel())
+		}
+		if get[map[string]string](p, "vpn", "data")["dev"] != tt.dev {
+			t.Error("the settings from before are changed, too")
+		}
+	}
+}
