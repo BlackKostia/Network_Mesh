@@ -1,0 +1,16 @@
+#!/bin/bash
+# Runs a command as root with a network and a NetworkManager of its own, so that
+# VPNs that take the whole internet do not cut this machine off.
+set -e
+systemctl stop NetworkManager 2>/dev/null || true
+ip netns add nmbox
+ip -n nmbox link set lo up
+exec ip netns exec nmbox unshare -m bash -c '
+mount -t tmpfs none /run
+mkdir -p /run/dbus /run/NetworkManager /run/netplan
+printf "[main]\ndns=none\n[keyfile]\nunmanaged-devices=interface-name:lab*;interface-name:nmlab*;interface-name:veth*;interface-name:eth*\n" > /tmp/nm.conf
+rm -f /etc/NetworkManager/conf.d/* /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf
+dbus-daemon --system --fork
+NetworkManager --config=/tmp/nm.conf; sleep 3
+nmcli general status
+"$@"' box "$@"

@@ -1,9 +1,6 @@
 #!/bin/bash
 # Experiment: two WireGuard networks with the same settings in NetworkManager.
 cd "$(mktemp -d)"
-# Ubuntu Server leaves all adapters to networkd. A desktop does not.
-printf '[keyfile]\nunmanaged-devices=interface-name:e*;interface-name:lab*;interface-name:docker*;interface-name:br*\n' > /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
-systemctl restart NetworkManager; sleep 3
 nmcli general status; nmcli --version; uname -r
 for k in c s1 s2; do (umask 077; wg genkey > $k); wg pubkey < $k > $k.pub; done
 for i in 1 2; do n=s$i
@@ -28,8 +25,7 @@ Endpoint = 198.51.10$2.2:51820
 C
 }
 get(){ curl -s -m 3 "$@" || echo "FAIL($?)"; }
-look(){ for d in 10.8.0.1 192.0.2.9; do echo "  $d plain: $(get http://$d/) | a: $(get --interface nma http://$d/) | b: $(get --interface nmb http://$d/)"; done
- echo "  github: $(curl -s -m 5 -o /dev/null -w '%{http_code}' https://api.github.com/zen)"; }
+look(){ for d in 10.8.0.1 192.0.2.9; do echo "  $d plain: $(get http://$d/) | a: $(get --interface nma http://$d/) | b: $(get --interface nmb http://$d/)"; done }
 both(){ echo "=== $1"; conf nma 1 "$2" "$3" "$6"; conf nmb 2 "$4" "$5" "$6"
  for x in nma nmb; do nmcli connection import type wireguard file $x.conf | tail -1; nmcli connection modify $x connection.autoconnect no; nmcli connection down $x >/dev/null 2>&1
   [ -n "$7" ] && nmcli connection modify $x $7; done

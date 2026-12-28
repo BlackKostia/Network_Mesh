@@ -20,6 +20,7 @@ jobs:
       - run: |
           sudo apt-get update -q
           sudo apt-get install -y -q network-manager wireguard-tools >/dev/null
-          sudo bash lab/nm.sh 2>&1
           go test -c -tags headless -o real.test ./internal/engine
-          sudo NM_REAL_TOGETHER=1 ./real.test -test.run '^TestRealTogether$' -test.v -test.timeout 5m
+          sudo bash lab/box.sh timeout 200 bash lab/nm.sh 2>&1 || true
+          sudo ip netns del nmbox || true
+          sudo NM_REAL_TOGETHER=1 bash lab/box.sh ./real.test -test.run '^TestRealTogether$' -test.v -test.timeout 4m
