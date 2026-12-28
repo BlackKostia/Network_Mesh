@@ -433,6 +433,34 @@ for (let i = 0; i < 8; i++) { // off and on, also quickly
   else await everything("after quick presses: ");
   if (failed > before) await why();
 }
+
+// Nothing secret may lie in the files as it is, also after an older version that
+// wrote it so.
+const core = "files/core", put = (name, text) => {
+  writeFileSync(folder + "/put", text);
+  adb("push", folder + "/put", "/data/local/tmp/put");
+  sh("chmod 644 /data/local/tmp/put");
+  sh(`run-as ${app} cp /data/local/tmp/put ${core}/${name}`);
+};
+const keys = lab.nets.flatMap(n => [n.conf?.match(/PrivateKey\s*=\s*(\S+)/)?.[1], n.conf?.match(/BEGIN (?:EC )?PRIVATE KEY-+\s+(\S+)/)?.[1], n.password]).filter(Boolean);
+check("there are secrets to look for", keys.length >= 3, keys.length);
+const plain = () => [...keys, "_machinekey"].map(k => sh(`run-as ${app} grep -rlF -e '${k}' files`)).join(" ").trim();
+check("no secret is in a file", plain() === "", plain());
+check("the identity of ZeroTier is sealed", /v1:/.test(sh(`run-as ${app} cat ${core}/zerotier/identity.secret.sealed`)) && /No such file/.test(sh(`run-as ${app} ls ${core}/zerotier/identity.secret`)));
+{
+  const nets = await Promise.all(Object.values(id).map(x => ask("getNet", { id: x })));
+  const old = JSON.parse(sh(`run-as ${app} cat ${core}/config.json`));
+  for (const n of old.nets) { delete n.secret; Object.assign(n, nets.find(x => x.id === n.id)); }
+  sh("am force-stop " + app);
+  put("config.json", JSON.stringify(old));
+  check("as an older version left it", plain() !== "");
+  await openApp();
+  await until("the VPN is on again", async () => (await ask("state")).vpn === true || (await js("void turn(true)"), false), 60);
+  await everything("with secrets of an older version: ");
+  check("they are sealed now", plain() === "", plain());
+  check("the app has nothing to complain about", (await ask("state")).secrets.kind === "" && (await ask("state")).secrets.unsaved === 0);
+}
+
 // A new version, with the VPN on.
 if (newer) {
   const name = "network-mesh-999.0.0-android-amd64.apk";
@@ -492,6 +520,27 @@ await js("turn(false)");
 await until("off", async () => { const s = await ask("state"); return s.on === false && s.vpn === false; });
 await until("no networks after that", () => { const s = say("10.60.0.5"); return s === "" || s.includes("Permission denied") || s; });
 if (sdk !== 35) await reach("the phone works as before", outHost, outPort, "outside");
+
+// The files of another phone: the Keystore here does not have their key.
+sh("am force-stop " + app);
+const right = sh(`run-as ${app} cat ${core}/vault.key`);
+put("vault.key", JSON.stringify({ id: "0000000000000000", iv: "AAAAAAAAAAAAAAAA", key: "AAAA" }));
+await openApp();
+check("says that the key is lost", await js("JSON.stringify([state.secrets.kind, state.secrets.used])") === '["lost",true]', await js("JSON.stringify(state.secrets)"));
+await js("tab = 'networks'; draw()");
+await sleep(500);
+shot("key-lost");
+sh("am force-stop " + app);
+put("vault.key", right);
+await openApp();
+check("nothing was damaged meanwhile", (await ask("state")).secrets.kind === "" && (await ask("getNet", { id: id["Офіс"] })).conf.includes("PrivateKey"));
+sh("am force-stop " + app);
+put("vault.key", JSON.stringify({ id: "0000000000000000", iv: "AAAAAAAAAAAAAAAA", key: "AAAA" }));
+await openApp();
+await ask("phone.newKey");
+check("begins with a new key", (await ask("state")).secrets.kind === "", JSON.stringify((await ask("state")).secrets));
+await ask("saveNet", { ...lab.nets.find(n => n.name === "Офіс"), id: id["Офіс"], alias: "ofis" });
+check("and takes the settings again", (await ask("getNet", { id: id["Офіс"] })).conf.includes("PrivateKey") && plain() === "", plain());
 if (newer) {
   const id = app.replace(".test", "");
   adb("install", newer + "/release.apk");
