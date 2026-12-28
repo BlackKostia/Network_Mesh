@@ -20,7 +20,8 @@ const ICONS = {
 };
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
-function home({ state, vpns, systemNets, device }) { // runs in the page
+function home({ state, vpns, systemNets, device, homeRouter }) { // runs in the page
+  window.manualRouter = homeRouter;
   const [mine, other] = state.profiles;
   mine.peers = [device("home", "home-pc", "windows", "100.64.1.10", { files: true }), device("home", "olha-pc", "windows", "100.64.1.11"), device("home", "photos", "linux", "100.64.1.12"),
     device("home", "my-phone", "android", "100.64.1.13", { files: true }), device("home", "tv", "android", "100.64.1.14", { online: false, direct: false })];
@@ -165,13 +166,19 @@ function phone() { // runs in the page
     await dialog("timetable");
     await close();
 
-    // A VPN for the television.
+    // A VPN for the television, later with another router.
+    await page.evaluate(() => { Object.assign(manualRouter, { kind: "openwrt", model: "OpenWrt" }); manualRouter.traits.send = manualRouter.traits.vpn = true; });
+    await wait(2500);
     await page.evaluate(() => api("host/vpn", { id: "nm:trip", enabled: true }));
     await wait(4000);
     await page.evaluate(() => refresh(true));
     await page.locator("main .choices button", { hasText: await says("dt_home") }).click();
     await page.locator("button", { hasText: await says("hv_start") }).click();
     await page.locator("#dialog label", { hasText: N("VPN for trips", "VPN для подорожей") }).click();
+    await page.click("#dialog .actions .primary");
+    await wait(300);
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await dialog("home-ways");
     await page.click("#dialog .actions .primary");
     for (let i = 0; i < 20 && !await page.locator("#dialog .typein").count(); i++) await wait(500);
     await page.setViewportSize({ width: 1000, height: 1000 });
@@ -182,8 +189,44 @@ function phone() { // runs in the page
     await wait(1700);
     await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
     await page.screenshot(file("home"));
-    await page.evaluate(async () => { await setSharing(""); await api("host/vpn", { id: "nm:trip", enabled: false }); });
+    await page.evaluate(() => setSharing(""));
+    await wait(2000);
+    await page.locator("button", { hasText: await says("hv_start") }).click();
+    await save();
+    await page.locator("#dialog label", { hasText: await says("hv_w_router") }).click();
+    await page.click("#dialog .actions .primary");
+    await wait(300);
+    await page.locator("#dialog .who label", { hasText: N("Living room TV", "Телевізор у вітальні") }).click();
+    await dialog("home-who");
+    await page.click("#dialog .actions .primary");
+    for (let i = 0; i < 20 && !await page.locator("#dialog .note").count(); i++) await wait(500);
+    await wait(9000);
+    await dialog("home-trial");
+    await save();
+    await wait(1700);
+    await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
+    await page.screenshot(file("home-router"));
+    await page.evaluate(async () => { await api("router/back", {}); await setSharing(""); await refresh(true); });
+    await wait(1500);
+    await page.evaluate(() => routerVPNForm(state.routers[0]));
+    await page.locator("#dialog .who label", { hasText: N("Living room TV", "Телевізор у вітальні") }).click();
+    await page.setInputFiles("#dialog input[type=file]", { name: N("Trips.conf", "Подорожі.conf"), mimeType: "text/plain", buffer: Buffer.from("[Interface]") });
+    await page.setViewportSize({ width: 1000, height: 1100 });
+    await dialog("home-file");
+    await page.click("#dialog .actions .primary");
+    for (let i = 0; i < 20 && !await page.locator("#dialog .note.good").count(); i++) await wait(500);
+    await save();
+    await page.setViewportSize({ width: 1100, height: 640 });
+    await wait(1700);
+    await page.evaluate(() => { document.querySelector("main .page").scrollTop = 0; });
+    await page.screenshot(file("home-held"));
+    await page.evaluate(async () => { await api("router/vpnend", {}); await api("host/vpn", { id: "nm:trip", enabled: false }); });
     await wait(4000);
+
+    await page.evaluate(async () => { host.os = "linux"; wifiForm("nm:trip", await api("host/homewifi", {})); });
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await dialog("home-wifi");
+    await close();
 
     await page.click("#nav-access");
     await page.setViewportSize({ width: 1000, height: 900 });

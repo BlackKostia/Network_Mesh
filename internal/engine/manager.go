@@ -125,6 +125,7 @@ func New(dir string) (*Manager, error) {
 	go m.servePrograms()
 	go m.watchVPNs()
 	go m.watchRouters()
+	go m.watchSleep()
 	return m, nil
 }
 
@@ -171,6 +172,11 @@ func (m *Manager) loop() {
 }
 
 func (m *Manager) shutdown() {
+	if m.sendsDevices() && homeEnds() {
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		m.releaseDevices(ctx)
+		cancel()
+	}
 	m.mu.Lock()
 	for _, l := range m.links {
 		l.stop()

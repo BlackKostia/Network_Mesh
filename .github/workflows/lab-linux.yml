@@ -1,0 +1,47 @@
+# Experiment only, will be removed.
+name: Lab
+on:
+  push:
+    branches: [claude/project-thread-7fgu7r]
+permissions:
+  contents: read
+jobs:
+  openwrt:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [24.10.4, 25.12.7]
+    name: openwrt ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 wireguard-tools busybox-static
+      - name: Set up
+        run: sudo bash lab/wrt.sh ${{ matrix.version }}
+      - name: Test
+        run: |
+          go test -c -o /tmp/router.test ./internal/router
+          sudo env OPENWRT_LAB=192.168.1.1 OPENWRT_PASSWORD=test OPENWRT_CLIENT=02:00:00:00:00:01 OPENWRT_PC=02:00:00:00:00:03 OPENWRT_LEASE="sh $PWD/lab/lease.sh" OPENWRT_PROBE='ip netns exec tv ping -c1 -W2 198.51.100.1' OPENWRT_VPN=/tmp/wrt/client.conf OPENWRT_SEEN="sh $PWD/lab/seen.sh" /tmp/router.test -test.run 'OpenWrt' -test.v
+      - name: State
+        if: always()
+        run: |
+          tail -30 /tmp/wrt/console.log || true
+          ip netns exec tv ip a || sudo ip netns exec tv ip a
+  wifi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update -q && sudo apt-get install -yq network-manager dnsmasq-base wpasupplicant iw busybox-static xxd "linux-modules-extra-$(uname -r)"
+      - run: sudo bash lab/wifi.sh
+      - name: Test
+        run: |
+          go test -c -o /tmp/home.test ./internal/home
+          sudo env NM_WIFI_LAB="bash $PWD/lab/join.sh" /tmp/home.test -test.run 'WiFi|Devices' -test.v
+      - if: always()
+        run: sudo journalctl -u NetworkManager --no-pager | tail -60

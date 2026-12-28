@@ -52,11 +52,14 @@ type saved struct {
 	// DNS is what is typed into the devices: this computer, or a public server
 	// if another program answers questions here.
 	DNS netip.Addr `json:"dns"`
+	// WiFi means that LAN is a Wi-Fi network that this computer makes itself.
+	WiFi bool `json:"wifi,omitempty"`
 }
 
 // now is the network as it is at the moment.
 type now struct {
 	lan    lan
+	out    lan    // where the way without the VPN leads, the same as lan if a router is there
 	ok     bool   // the computer is at home
 	dev    string // the adapter of the VPN, empty while it is off
 	via    string // the other end of dev, if it needs one
@@ -209,7 +212,9 @@ func rules(n now, dns bool) string {
 	line("chain names {\ntype nat hook prerouting priority dstnat - 5;")
 	server := n.dns
 	if dev == "" {
-		server = n.lan.Router // open without the VPN, or closed below
+		if server = n.out.Router; !server.IsValid() { // open without the VPN, or closed below
+			server = PublicDNS
+		}
 	}
 	if dns {
 		line(`iifname "%s" ip saddr %s ip daddr %s meta l4proto { tcp, udp } th dport 53 dnat to %s`, card, home, n.lan.Prefix.Addr(), server)
@@ -229,9 +234,9 @@ func rules(n now, dns bool) string {
 	}
 	if !n.routes {
 		// Passing packets on is new here, so nothing else may use it but bridges.
-		for _, d := range []string{card, dev} {
+		for i, d := range []string{card, dev, n.out.Iface} {
 			switch {
-			case d == "":
+			case d == "" || i == 2 && d == card:
 			case bridged(d):
 				line(`iifname "%s" oifname != "%s" ct state new drop`, d, netsetup.Device)
 			default:
@@ -251,7 +256,9 @@ func rules(n now, dns bool) string {
 		line(`oifname "%s" tcp flags syn tcp option maxseg size set rt mtu`, dev)
 		line(`oifname "%s" accept`, dev)
 	}
-	line(`oifname "%s" meta l4proto @open accept`, card)
+	if n.out.Iface != "" {
+		line(`oifname "%s" meta l4proto @open accept`, n.out.Iface)
+	}
 	if n.routes {
 		// The other networks of the computer stay as they are, but names must
 		// not get past the VPN.
@@ -271,7 +278,9 @@ func rules(n now, dns bool) string {
 		line(`ip saddr %s oifname "%s" masquerade`, home, dev)
 	}
 	// Answers have to come back this way too.
-	line(`ip saddr %s ip saddr != %s oifname "%s" ct state new meta l4proto @open masquerade`, home, n.lan.Prefix.Addr(), card)
+	if n.out.Iface != "" {
+		line(`ip saddr %s ip saddr != %s oifname "%s" ct state new meta l4proto @open masquerade`, home, n.lan.Prefix.Addr(), n.out.Iface)
+	}
 	line("}\n}")
 	return b.String()
 }
@@ -309,8 +318,8 @@ func lead(n now) error {
 			want["1"] = "via " + n.via + " dev " + n.dev + " onlink"
 		}
 	}
-	if n.open > 0 {
-		want["100"] = fmt.Sprintf("via %s dev %s", n.lan.Router, card)
+	if n.open > 0 && n.out.Iface != "" {
+		want["100"] = fmt.Sprintf("via %s dev %s", n.out.Router, n.out.Iface)
 	}
 	for _, metric := range []string{"1", "100"} {
 		if way := want[metric]; way != "" {
@@ -406,8 +415,8 @@ func sysctl(dev, key, value string) error {
 func permits(n now) (out []string) {
 	home, card := n.lan.Prefix.Masked(), n.lan.Iface
 	tail := "-m comment --comment " + table + " -j ACCEPT"
-	for _, d := range []string{n.dev, card} {
-		if d == "" || d == card && n.open <= 0 {
+	for _, d := range []string{n.dev, n.out.Iface} {
+		if d == "" || d == n.out.Iface && n.open <= 0 {
 			continue
 		}
 		out = append(out, fmt.Sprintf("FORWARD -i %s -o %s -s %s %s", card, d, home, tail),
@@ -633,11 +642,26 @@ func store(s saved) error {
 	if err != nil {
 		return err
 	}
-	closed := rules(now{lan: s.LAN, dns: PublicDNS, routes: netsetup.Routing()}, false)
+	closed := rules(now{lan: s.LAN, out: s.LAN, dns: PublicDNS, routes: netsetup.Routing()}, false)
 	return errors.Join(write(bootFile, []byte(closed), 0o600), write(savedFile, b, 0o644))
 }
 
-func install(id string) error {
+// made finds the network that this computer makes itself on an adapter.
+func made(iface string) (lan, bool) {
+	for _, a := range ip("-4", "addr", "show", "up", "dev", iface) {
+		for _, x := range a.Addrs {
+			own, err := netip.ParseAddr(x.Local)
+			if p := netip.PrefixFrom(own, x.Bits); err == nil && usable(p) {
+				return lan{Iface: iface, Prefix: p}, true
+			}
+		}
+	}
+	return lan{}, false
+}
+
+// install shares a VPN with the home network, or with the Wi-Fi network that
+// this computer makes on an adapter.
+func install(id, wifi string) error {
 	if err := prepare(); err != nil {
 		return err
 	}
@@ -658,11 +682,23 @@ func install(id string) error {
 	if !slices.ContainsFunc(adapters(id), up) {
 		return ErrOff
 	}
-	l := lans()
-	if len(l) == 0 {
-		return ErrNoLAN
+	s := saved{VPN: id, WiFi: wifi != ""}
+	if s.WiFi {
+		if !deviceRE.MatchString(wifi) || tunnel(wifi) {
+			return ErrNoWiFi
+		}
+		var ok bool
+		if s.LAN, ok = made(wifi); !ok || slices.ContainsFunc(lans(), func(l lan) bool { return l.Iface == wifi }) {
+			return ErrNoWiFi
+		}
+		s.DNS = s.LAN.Prefix.Addr() // its DHCP server names it
+	} else {
+		l := lans()
+		if len(l) == 0 {
+			return ErrNoLAN
+		}
+		s.LAN, s.DNS = l[0], dnsFor(l[0])
 	}
-	s := saved{VPN: id, LAN: l[0], DNS: dnsFor(l[0])}
 	was, had := load()
 	os.Remove(openFile)
 	if err := errors.Join(store(s), write(unitFile, []byte(unit(exe, tool)), 0o644)); err != nil {
@@ -787,13 +823,25 @@ func (k *keeper) round() State {
 	st := State{Supported: true, On: true, VPN: k.s.VPN, Devices: []Device{}}
 	n := now{routes: netsetup.Routing()}
 	until := openUntil()
-	if n.lan, n.ok = atHome(k.s.LAN, lans()); !n.ok {
+	if k.s.WiFi {
+		st.WiFi = true
+		if n.lan, n.ok = made(k.s.LAN.Iface); !n.ok || n.lan.Prefix != k.s.LAN.Prefix {
+			k.stop()
+			st.Status = NoWiFi
+			return st
+		}
+		if l := lans(); len(l) > 0 {
+			n.out = l[0]
+		}
+	} else if n.lan, n.ok = atHome(k.s.LAN, lans()); !n.ok {
 		// Nobody there may use the VPN.
 		k.stop()
 		st.Status = Away
 		return st
+	} else {
+		n.out = n.lan
 	}
-	if k.s.LAN.MAC == "" && n.lan.MAC != "" { // it was not known at once
+	if !k.s.WiFi && k.s.LAN.MAC == "" && n.lan.MAC != "" { // it was not known at once
 		k.s.LAN.MAC = n.lan.MAC
 		store(k.s)
 	}
@@ -826,8 +874,8 @@ func (k *keeper) round() State {
 		err = lead(n)
 	}
 	if err == nil {
-		for _, d := range []string{n.lan.Iface, n.dev} {
-			if d != "" {
+		for _, d := range []string{n.lan.Iface, n.dev, n.out.Iface} {
+			if d != "" && (d != n.out.Iface || d == n.lan.Iface || n.open > 0) {
 				k.touched[d] = true
 				err = errors.Join(err, sysctl(d, "forwarding", "1"))
 			}
@@ -840,11 +888,13 @@ func (k *keeper) round() State {
 		permit(want, k.permits)
 		k.permAt = time.Now()
 	}
-	st.Numbers = n.lan.Numbers(k.s.DNS)
-	if dns {
-		st.Numbers.DNS = st.Numbers.Gateway
+	if !k.s.WiFi {
+		st.Numbers = n.lan.Numbers(k.s.DNS)
+		if dns {
+			st.Numbers.DNS = st.Numbers.Gateway
+		}
+		st.Numbers.V6 = sixth(n.lan.Iface)
 	}
-	st.Numbers.V6 = sixth(n.lan.Iface)
 	if own := n.lan.Prefix.Addr(); own != k.s.LAN.Prefix.Addr() {
 		st.Moved, st.Was = true, k.s.LAN.Prefix.Addr().String()
 	}
