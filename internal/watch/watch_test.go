@@ -264,3 +264,26 @@ func TestFixed(t *testing.T) {
 	d.run(100)
 	d.want()
 }
+
+// Windows: the service of a connection goes when it is turned off, and also when
+// it does not start.
+func TestServiceIsGone(t *testing.T) {
+	d := newDesk(t)
+	d.v.On, d.end = false, vpn.EndGone
+	d.run(100)
+	d.want()
+
+	d = newDesk(t)
+	d.v.On = false
+	d.run(4)
+	d.end = vpn.EndUnknown // starting
+	d.run(2)
+	d.end = vpn.EndGone
+	d.run(20)
+	d.want("3 up", "8 up", "16 lost", "23 up")
+	d.v.On = true
+	d.run(100)
+	d.v.On = false // turned off in WireGuard's own window
+	d.run(100)
+	d.want("27 back")
+}

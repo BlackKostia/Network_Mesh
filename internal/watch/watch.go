@@ -79,6 +79,7 @@ type one struct {
 	counted time.Time // away since, without the time when the computer had no network
 	next    time.Time
 	tries   int
+	tried   bool // since it broke off
 	told    bool // the user knows that it is away
 	owed    bool // the user knows of its silence before that
 	refused bool // it cannot come back without a question
@@ -205,7 +206,7 @@ func (g *Guard) Look(now time.Time, list []Seen, online bool) (news []News, agai
 // rest forgets the measurements, which begin anew.
 func (o *one) rest(v Seen) {
 	o.in, o.out, o.asked, o.silent = v.In, v.Out, time.Time{}, false
-	o.lost, o.owed, o.told, o.refused, o.stuck = time.Time{}, false, false, false, false
+	o.lost, o.owed, o.told, o.refused, o.stuck, o.tried = time.Time{}, false, false, false, false, false
 }
 
 func (o *one) on(v Seen, now time.Time, online, woke bool, say func(string)) {
@@ -244,6 +245,12 @@ func (g *Guard) off(o *one, v Seen, now time.Time, online, woke bool, say func(s
 		return false
 	}
 	end := g.Ended(v.ID)
+	switch {
+	case o.tried && (end == vpn.EndGone || end == vpn.EndUnknown):
+		end = vpn.EndFault // that comes from the try, under way or failed
+	case end == vpn.EndGone:
+		end = vpn.EndUser
+	}
 	if end == vpn.EndUser && v.Wait == "" && v.Asks == nil && !v.Login {
 		o.rest(v)
 		o.wanted, o.tries = false, 0
@@ -280,7 +287,7 @@ func (g *Guard) off(o *one, v Seen, now time.Time, online, woke bool, say func(s
 	case !now.Before(o.next):
 		o.tries++
 		o.next = now.Add(pauses[min(o.tries, len(pauses)-1)])
-		again = true
+		o.tried, again = true, true
 	}
 	if !o.told && now.Sub(o.counted) >= grace {
 		o.told = true

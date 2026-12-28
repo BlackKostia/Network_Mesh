@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"errors"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -47,7 +48,8 @@ func Ended(id string) End {
 }
 
 // serviceEnd is EndUser if somebody has stopped a service, and EndFault if it
-// has ended by itself with an error.
+// has ended by itself with an error. WireGuard and this program remove the
+// service of a connection to turn it off, but also if it does not start.
 func serviceEnd(name string) End {
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
@@ -55,6 +57,9 @@ func serviceEnd(name string) End {
 	}
 	defer windows.CloseServiceHandle(m)
 	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(name), windows.SERVICE_QUERY_STATUS)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return EndGone
+	}
 	if err != nil {
 		return EndUnknown
 	}

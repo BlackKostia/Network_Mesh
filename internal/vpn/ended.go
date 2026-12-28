@@ -10,6 +10,7 @@ const (
 	EndUser        // somebody turned it off, here or in another program
 	EndFault       // it broke off
 	EndLogin       // the server does not take the login, or somebody has to type it
+	EndGone        // its service is not there: turned off, or it could not start
 )
 
 // ErrAsks means that a connection cannot come back without a question to the

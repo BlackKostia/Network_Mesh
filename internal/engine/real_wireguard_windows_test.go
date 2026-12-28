@@ -127,10 +127,8 @@ func TestRealOwnWireGuard(t *testing.T) {
 
 	// Breaking off is something else than being turned off.
 	set(false)
-	// The service counts as off while it is still stopping, and only a stopped
-	// one says why.
 	eventually(t, "the reason of a connection turned off", func() error {
-		if end := vpn.Ended(id); end != vpn.EndUser {
+		if end := vpn.Ended(id); end != vpn.EndGone {
 			return fmt.Errorf("Ended says %v", end)
 		}
 		return nil
