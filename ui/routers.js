@@ -186,11 +186,13 @@ function pauseForm(d) {
   const form = dialog(t("rt_pause_t"), [h("p", {}, d.name), h("div", { className: "times" }), h("div", { className: "own" }),
     c.group && group.length > 1 && check("group", false, t("rt_whole_group"), group.map((x) => clientLooks(r, x).name).join(", ")),
     c.also?.length || d.near?.through ? h("div", { className: "note warn" }, t("rt_shared")) : kindOf(d)[0] === "router" && h("div", { className: "note warn" }, t("rt_point")),
+    r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
+    r.traits.holds && h("p", { className: "dim small" }, t("rt_holds")),
     h("p", { className: "dim small ends" })], async (f) => {
     if (pick === "own" && !own) throw new Error(t("e_rt_time"));
     const until = picks[pick]();
     await api("router/pause", { id: r.id, macs: f.get("group") ? group.map((x) => x.mac) : [c.mac], ...until && { until: until.toISOString() } });
-    toast(t("rt_done"));
+    toast(t(r.traits.holds ? "rt_done_holds" : "rt_done"));
   });
   const words = () => {
     const until = pick === "own" && !own ? null : picks[pick]();
@@ -225,7 +227,8 @@ function groupForm(r) {
     h("div", { className: "field" }, h("span", {}, t("rt_who")), list.length ? h("div", { className: "who" }, list.map((c) => h("label", {},
       h("input", { type: "checkbox", name: "device", value: c.mac, checked: !!c.group }), h("span", { className: "cut", title: c.mac }, c.name), h("span", { className: "dim small mono" }, c.ip || c.mac)))) : h("p", { className: "dim small" }, t("rt_who_none"))),
     check("new", g.new, t("rt_new_too"), t("rt_new_too_h")),
-    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net")),
+    h("p", { className: "dim small" }, t(r.traits.timer ? "rt_pc_from" : "rt_pc_both"), " ", t(r.traits.whole ? "rt_whole" : "rt_only_net"), r.traits.holds && " " + t("rt_holds")),
+    r.ipv6 && h("div", { className: "note warn" }, t("rt_ipv6")),
   ], async (f) => {
     const devices = f.getAll("device");
     if (f.get("on") && !devices.length && !f.get("new")) throw new Error(t("rt_who_need"));

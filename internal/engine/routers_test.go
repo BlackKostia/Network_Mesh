@@ -386,3 +386,14 @@ func TestRouterInternet(t *testing.T) {
 		t.Errorf("%q is about another router", got)
 	}
 }
+
+func TestHasIPv6(t *testing.T) {
+	for addr, want := range map[string]bool{"192.168.1.5/24": false, "fd00::5/64": false, "2001:db8::5/64": true} {
+		if got := hasIPv6([]sysAddr{{"wlan0", netip.MustParsePrefix(addr)}}, "wlan0"); got != want {
+			t.Errorf("%s: %v", addr, got)
+		}
+	}
+	if hasIPv6([]sysAddr{{"wg0", netip.MustParsePrefix("2001:db8::5/64")}}, "wlan0") {
+		t.Error("IPv6 of another network")
+	}
+}

@@ -883,6 +883,8 @@ type RouterState struct {
 	InWindow bool           `json:"inWindow"` // the timetable holds now
 	// Internet is whether the router itself has it: yes, no or unknown (empty).
 	Internet string `json:"internet,omitempty"`
+	// IPv6 is set if the network has it and the router's pauses don't cover it.
+	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // RouterClient is a device as the window shows it.
@@ -903,6 +905,15 @@ type RouterClient struct {
 	Paused  bool       `json:"paused,omitempty"`
 	Until   *time.Time `json:"until,omitempty"` // no time: until the user ends it
 	Blocked bool       `json:"blocked,omitempty"`
+}
+
+// hasIPv6 reports whether the computer can use IPv6 on the internet through an
+// adapter, and with it probably every device in that network.
+func hasIPv6(addrs []sysAddr, iface string) bool {
+	return slices.ContainsFunc(addrs, func(a sysAddr) bool {
+		ip := a.prefix.Addr()
+		return a.iface == iface && ip.Is6() && ip.IsGlobalUnicast() && !ip.IsPrivate()
+	})
 }
 
 // addressesOf returns where the neighbours in a network with a hardware address
@@ -944,6 +955,7 @@ func (r *routers) states() []RouterState {
 		if ip, _ := hostIP(s.Login.Host); s.MAC != "" {
 			if n, ok := near[ip]; ok && n.hardware() == s.MAC {
 				x.Net, x.Internet = config.SystemPrefix+n.iface, l.internet
+				x.IPv6 = x.Traits.IPv4 && hasIPv6(systemAddrs(), n.iface)
 			}
 		}
 		want := s.want(l.clients, own, now)

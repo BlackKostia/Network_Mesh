@@ -66,6 +66,8 @@ type Traits struct {
 	Timer bool `json:"timer"` // the router ends a pause itself
 	Whole bool `json:"whole"` // a blocked device loses the home network too
 	User  bool `json:"user"`  // signing in needs a user name
+	Holds bool `json:"holds"` // connections that are open outlive the start of a pause
+	IPv4  bool `json:"ipv4"`  // a pause does not cover IPv6
 }
 
 type kind struct {
@@ -77,7 +79,7 @@ type kind struct {
 
 var kinds = map[string]kind{
 	"tplink":   {Traits{Whole: true}, "admin", detectTPLink, openTPLink},
-	"tpcgi":    {Traits{}, "admin", detectTPCGI, openTPCGI},
+	"tpcgi":    {Traits{Holds: true, IPv4: true}, "admin", detectTPCGI, openTPCGI},
 	"tprpm":    {Traits{User: true}, "admin", detectTPRpm, openTPRpm},
 	"unifi":    {Traits{Whole: true, User: true}, "", detectUniFi, openUniFi},
 	"linksys":  {Traits{}, "admin", detectLinksys, openLinksys},
