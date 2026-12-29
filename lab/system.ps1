@@ -12,7 +12,9 @@ function Check($what, $want) {
   if ($got -ne $want) { Fail "$what, filters: $(Left)" }
 }
 function Left {
-  $n = @(netsh wfp show filters file=- | Select-String 'Network_Mesh').Count
+  $all = @(netsh wfp show filters file=- | Select-String 'Network_Mesh')
+  $n = @($all | Select-String 'Network_Mesh protection').Count
+  Say "names: $(($all | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique) -join '; ')"
   netsh wfp show boottimepolicy file=C:\OEM\boot.xml | Out-Null
   $b = @(Select-String -Path C:\OEM\boot.xml -Pattern '3c103' ).Count
   "$n now, $b at the start, services: $((Get-Service NetworkMeshLock, NetworkMeshNet -ErrorAction SilentlyContinue).Name -join ' ')"
