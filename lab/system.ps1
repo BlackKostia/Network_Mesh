@@ -27,6 +27,13 @@ function Protect {
 }
 function Break-It { Stop-Process -Name network-mesh -Force -ErrorAction SilentlyContinue; Start-Sleep 1; 'broken' | Set-Content $exe }
 Say "step $step, last start $((Get-CimInstance Win32_OperatingSystem).LastBootUpTime)"
+# Many plain restarts, with the protection on or without it: does Windows always come back?
+$mode = (Get-Content C:\OEM\mode.txt).Trim()
+if ($mode -ne 'steps') {
+  if ($step -eq 0 -and $mode -eq 'on') { Protect; Check 'the protection is on' $false }
+  if ($step -ge 30) { Say (Left); Say ok done; exit }
+  Start-Sleep 10; Again ($step + 1)
+}
 switch ($step) {
   0 { Check 'at first' $true; Protect; Check 'the protection is on' $false; Say (Left); Again 1 }
   1 { Check 'after a restart' $false

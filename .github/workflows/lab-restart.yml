@@ -30,7 +30,11 @@ jobs:
         run: packaging/deb/check-reboot.sh nm.deb vm
   windows:
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [steps, 'on', 'on ', 'off', 'off ']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -45,6 +49,7 @@ jobs:
           PATH="$PATH:$(go env GOPATH)/bin" ./build.sh
           mkdir -p oem shared
           cp dist/network-mesh-setup-*.exe lab/* oem/
+          echo '${{ matrix.mode }}' > oem/mode.txt
           chmod 777 shared
           wait
       - name: Windows
@@ -59,10 +64,16 @@ jobs:
             sudo cat "/mnt/vm/${2:-s.ppm}" | pnmscale 0.6 | pnmtojpeg -quality 60 > s.jpg || true
             echo "::group::$1.jpg"; base64 -w 0 s.jpg; echo; echo "::endgroup::"
           }
-          seen=0
-          for i in $(seq 420); do
-            n=$(wc -c < shared/log.txt)
-            [ "$n" = "$seen" ] || { tail -c +$((seen + 1)) shared/log.txt; seen=$n; }
+          seen=0; quiet=0; hangs=0
+          for i in $(seq 600); do
+            n=$(wc -c < shared/log.txt); quiet=$((quiet + 1))
+            [ "$n" = "$seen" ] || { tail -c +$((seen + 1)) shared/log.txt; seen=$n; quiet=0; }
+            # Nothing for 6 minutes after the installation: what do the processors do?
+            if [ "$quiet" -ge 36 ] && grep -q ' step ' shared/log.txt; then
+              hangs=$((hangs + 1)); quiet=0; echo "HANG $hangs"; date
+              for k in 1 2 3; do sudo python3 lab/qmp.py cpus || true; sleep 2; done
+              picture "hang-$hangs"; sudo python3 lab/qmp.py reset || true
+            fi
             [ -f shared/done.txt ] && break
             [ $((i % 30)) = 0 ] && { date; docker logs --tail 1 win; }
             [ "$i" = 200 ] && ! grep -q ' prepare: ' shared/log.txt && break
@@ -71,4 +82,5 @@ jobs:
           picture end
           for q in ask windows result; do for y in False True; do [ ! -f "/mnt/vm/$q-$y.ppm" ] || picture "$q-$y" "$q-$y.ppm"; done; done
           docker logs --tail 20 win || true
+          echo "hangs: $hangs, restarts: $(grep -c ' step [0-9]*, last' shared/log.txt)"
           cat shared/done.txt; grep -q ok shared/done.txt; ! grep -q failed shared/done.txt
