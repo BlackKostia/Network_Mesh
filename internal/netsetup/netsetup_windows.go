@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -590,6 +591,7 @@ type forwarder struct {
 	home *Home
 
 	mu      sync.Mutex
+	how     string // the devices at home go on: HomeApp, HomeRouter or nothing
 	filter  *wf.Session
 	changed map[winipcfg.LUID]forwarding
 }
@@ -644,6 +646,12 @@ func (f *forwarder) sync() {
 		}
 		home := f.home != nil && f.home.Iface == n
 		old, ours := f.changed[luid]
+		if home && f.how == "" && len(to) == 1 { // only for them
+			if ours && row.ForwardingEnabled {
+				setForwarding(luid, false)
+			}
+			continue
+		}
 		if !ours && row.ForwardingEnabled && !home {
 			continue // the computer already routes for this network
 		}
@@ -656,6 +664,9 @@ func (f *forwarder) sync() {
 					programs = i
 				}
 			}
+		}
+		if home && f.how == HomeRouter {
+			ends = append(ends, index)
 		}
 		if ways := fmt.Sprint(ends); !ours || old.ways != ways {
 			// What the computer lets through without us stays as it is.
@@ -674,6 +685,39 @@ func (f *forwarder) sync() {
 			setForwarding(luid, true) // if this fails, the next sync tries again
 		}
 	}
+}
+
+// lead says how the devices at home go on from now.
+func (f *forwarder) lead(how string) {
+	f.mu.Lock()
+	changed := f.how != how
+	f.how = how
+	f.mu.Unlock()
+	if changed {
+		f.sync()
+	}
+}
+
+// atHome is the route to an address through the router at home.
+func (f *forwarder) atHome(a netip.Addr) (wayRoute, bool) {
+	if f.home == nil {
+		return wayRoute{}, false
+	}
+	luid, index, ok := adapter(f.home.Iface)
+	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
+	if !ok || err != nil {
+		return wayRoute{}, false
+	}
+	var router netip.Addr
+	best := uint32(math.MaxUint32)
+	for i := range table {
+		r := &table[i]
+		p, next := r.DestinationPrefix.Prefix(), r.NextHop.Addr()
+		if r.InterfaceIndex == index && p.IsValid() && p.Bits() <= 1 && p.Contains(a) && !next.IsUnspecified() && r.Metric < best {
+			router, best = next, r.Metric
+		}
+	}
+	return wayRoute{luid, netip.PrefixFrom(a, 32), router}, router.IsValid()
 }
 
 // allow lets packets from an adapter go to some of ours, and refuses all others
@@ -695,7 +739,7 @@ func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, home, on
 	from := same(wf.FieldSourceInterfaceIndex, index)
 	way := func(to uint32) []*wf.Match {
 		m := []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, to)}
-		if home && to == programs {
+		if home && (to == programs || to == index) {
 			m = append(m, same(wf.FieldIPSourceAddress, netip.MustParsePrefix(f.home.Prefix)))
 		}
 		return m

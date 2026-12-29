@@ -187,8 +187,9 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 	if changed {
 		g.steer.Recheck()
 	}
-	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 && !g.home.link().on() || len(g.greedy) > 0}
-	if time.Since(g.told) > 30*time.Second || o.Idle != g.order.Idle || !slices.Equal(o.Ways, g.order.Ways) || !slices.Equal(o.Programs, g.order.Programs) {
+	l, out := g.home.leaving()
+	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 && l.vpn == 0 || len(g.greedy) > 0, Home: l.how(), Out: out}
+	if time.Since(g.told) > 30*time.Second || o.Idle != g.order.Idle || o.Home != g.order.Home || !slices.Equal(o.Out, g.order.Out) || !slices.Equal(o.Ways, g.order.Ways) || !slices.Equal(o.Programs, g.order.Programs) {
 		if netsetup.OrderPrograms(g.tun, o) {
 			g.order, g.told = o, time.Now()
 		}
@@ -239,6 +240,9 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		return w
 	}
 	pid := steer.Owner(network, src, dst)
+	if w, special := m.steering.home.ofOurs(pid, src.Addr(), dst.Addr(), 0); special {
+		return w
+	}
 	if pid == 0 && network == "udp" && !sharesInternet() {
 		return nil // whose it was cannot be told any more
 	}
@@ -253,6 +257,9 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		index := netsetup.Usual(dst.Addr())
 		if index == 0 {
 			return nil
+		}
+		if w, special := m.steering.home.ofOurs(pid, src.Addr(), dst.Addr(), int(index)); special {
+			return w
 		}
 		w := wayThrough(int(index))
 		w.Valid = func() bool {

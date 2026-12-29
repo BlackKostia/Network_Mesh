@@ -109,4 +109,5 @@ jobs:
       - name: Direct
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 2
-          ./real.test.exe '-test.run=^TestRealCard$' '-test.v' '-test.timeout=5m'
+          choco install openvpn -y --no-progress | Select-Object -Last 2
+          ./real.test.exe '-test.run=^TestRealHomeCard$' '-test.v' '-test.timeout=8m'

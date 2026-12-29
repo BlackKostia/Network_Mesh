@@ -155,6 +155,10 @@ func (h *wireHost) DialUDPAddrPort(from, to netip.AddrPort) (*gonet.UDPConn, err
 	return gonet.DialUDP(h.stack, l, r, ipv4.ProtocolNumber)
 }
 
+func (h *wireHost) DialContext(ctx context.Context, _, addr string) (net.Conn, error) {
+	return h.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort(addr))
+}
+
 type dialer4 interface {
 	DialContextTCPAddrPort(context.Context, netip.AddrPort) (*gonet.TCPConn, error)
 	DialUDPAddrPort(from, to netip.AddrPort) (*gonet.UDPConn, error)

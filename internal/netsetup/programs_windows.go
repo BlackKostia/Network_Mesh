@@ -75,7 +75,21 @@ type ProgramsOrder struct {
 	Programs []Program `json:"programs"`
 	// Idle leaves everything on its usual way.
 	Idle bool `json:"idle"`
+	// Home is how the devices at home go on: HomeApp, HomeRouter or nothing.
+	Home string `json:"home,omitempty"`
+	// Out are addresses that this computer reaches through the router at home,
+	// whatever else goes to the adapter.
+	Out []netip.Addr `json:"out,omitempty"`
 }
+
+const (
+	// HomeApp brings their packets to the app.
+	HomeApp = "app"
+	// HomeRouter has Windows itself pass them on to the router.
+	HomeRouter = "router"
+	// maxOut is how many addresses go through the router.
+	maxOut = 512
+)
 
 // OrderPrograms passes an order to the service.
 func OrderPrograms(adapter io.Writer, o ProgramsOrder) bool {
@@ -168,7 +182,7 @@ func holdPrograms(a applied, fw *forwarder, stop <-chan struct{}) error {
 				c.Close()
 				continue
 			}
-			h.servePrograms(c, luid, g)
+			h.servePrograms(c, luid, g, fw)
 		}
 	})
 	for tick := time.NewTicker(3 * time.Second); ; {
@@ -293,14 +307,14 @@ func (g *guards) close() {
 
 // servePrograms handles the app until it goes away. The routes exist only
 // meanwhile, so that everything else goes the usual way without the app.
-func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards) {
+func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwarder) {
 	f := newFrames(c)
 	h.mu.Lock()
 	h.client = f
 	h.mu.Unlock()
 	orders := make(chan []byte, 4)
 	var obeyed sync.WaitGroup
-	obeyed.Go(func() { leadPrograms(orders, luid, g) })
+	obeyed.Go(func() { leadPrograms(orders, luid, g, fw) })
 	buf := make([]byte, 0xffff)
 	for {
 		n, err := f.Read(buf)
@@ -365,7 +379,7 @@ const settling = 3 * time.Second
 
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
-func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
+func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder) {
 	on := map[netip.Prefix]bool{}
 	lead := func(want bool, l []netip.Prefix) {
 		for _, p := range l {
@@ -378,8 +392,25 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 	}
+	out := map[wayRoute]bool{}
+	direct := func(want []wayRoute) {
+		for r := range out {
+			if !slices.Contains(want, r) {
+				r.luid.DeleteRoute(r.dst, r.next)
+				delete(out, r)
+			}
+		}
+		for _, r := range want {
+			// One that is there already belongs to somebody else and does the same.
+			if !out[r] && r.luid.AddRoute(r.dst, r.next, 0) == nil {
+				out[r] = true
+			}
+		}
+	}
 	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
+		fw.lead("")
+		direct(nil)
 		lead(false, wholeV4)
 		lead(false, wholeV6)
 		for r := range added {
@@ -393,7 +424,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		select {
 		case <-tick.C:
 			if time.Since(heard) > silence {
-				o.Idle = true
+				o = ProgramsOrder{Idle: true}
 			}
 		case b, ok := <-orders:
 			if !ok {
@@ -431,10 +462,31 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 		added, since = want, seen
+		// Before anything goes to the adapter, or the VPNs would break off.
+		direct(waysOut(o, fw))
+		fw.lead(o.Home)
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
 	}
+}
+
+// waysOut are the routes of what must not go to the adapter, because it could not
+// leave from there: Windows does not care which adapter a socket is bound to, once
+// that one passes on packets of others.
+func waysOut(o ProgramsOrder, fw *forwarder) (out []wayRoute) {
+	if o.Idle || o.Home == "" {
+		return nil
+	}
+	for _, a := range o.Out[:min(len(o.Out), maxOut)] {
+		if !a.Is4() || !a.IsGlobalUnicast() {
+			continue
+		}
+		if r, ok := fw.atHome(a); ok {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func hasV6() bool {
