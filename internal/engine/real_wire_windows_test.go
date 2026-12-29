@@ -89,12 +89,36 @@ func plugIn(t *testing.T, w *wire, name string, addr netip.Prefix) {
 		wg.Wait()
 		windows.CloseHandle(h)
 	})
+	// Windows can keep a frame until a program has read what is in it, and the write
+	// ends only then. A real card goes on with the next ones, or the program could
+	// wait for a frame that never gets in.
+	type write struct {
+		o windows.Overlapped
+		b []byte
+	}
+	writes := make([]write, 4096)
+	busy := func(w *write) bool { return atomic.LoadUintptr(&w.o.Internal) == uintptr(windows.STATUS_PENDING) }
 	wg.Go(func() {
+		at := 0
 		for {
 			select {
 			case b := <-frames:
-				io(func(o *windows.Overlapped) error { return windows.WriteFile(h, b, nil, o) })
+				for i := 0; i < len(writes) && busy(&writes[at]); i++ {
+					at = (at + 1) % len(writes)
+				}
+				w := &writes[at]
+				if busy(w) {
+					continue // no memory is left
+				}
+				w.o, w.b = windows.Overlapped{}, b
+				if err := windows.WriteFile(h, b, nil, &w.o); err != nil && err != windows.ERROR_IO_PENDING {
+					atomic.StoreUintptr(&w.o.Internal, 0)
+				}
+				at = (at + 1) % len(writes)
 			case <-done:
+				for i := 0; i < 300 && slices.ContainsFunc(writes, func(w write) bool { return busy(&w) }); i++ {
+					time.Sleep(10 * time.Millisecond)
+				}
 				return
 			}
 		}
