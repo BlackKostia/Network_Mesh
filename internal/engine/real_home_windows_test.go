@@ -57,9 +57,62 @@ func asDevice(tv *netstack.Net) string {
 	return one + " " + ask(u, nil, dnsQuery)
 }
 
+// homeOff makes sure that a computer that shared a VPN with an earlier version
+// has its internet, with its real network card as the one of the home.
+func homeOff(t *testing.T) {
+	lan, err := home.Find()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(t, realLab(t))
+	defer a.kill()
+	is := func(when string) {
+		t.Helper()
+		eventually(t, when, func() error {
+			if got := asProgram("tcp", "1.1.1.1:80") + " " + asProgram("udp", "1.1.1.1:53"); got != "direct direct" {
+				return errors.New(got)
+			}
+			return nil
+		})
+	}
+	is("at first")
+	a.must("home/set", map[string]any{"home": config.Home{VPN: "wg:nm-home", Net: "if:nm-home", Iface: lan.Iface, Prefix: lan.Prefix.String(), Router: lan.Router.String()}}, nil)
+	a.run("permit")
+	var s home.State
+	if err := a.call("home", nil, &s); err != nil || s.Supported || s.On {
+		t.Errorf("%+v, %v", s, err)
+	}
+	for range 5 {
+		is("after it was turned on")
+		time.Sleep(2 * time.Second)
+	}
+	name := strings.ReplaceAll(lan.Iface, "'", "''")
+	if got := shell("(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias '" + name + "').Forwarding"); got != "Disabled" {
+		t.Errorf("forwarding is %s", got)
+	}
+	// The rest of the program still gets its adapter while the home is in the plan.
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	eventually(t, "all programs reach the networks", func() error {
+		if s := a.state().AllApps; s.State != "on" {
+			return fmt.Errorf("%+v", s)
+		}
+		return nil
+	})
+	is("with the networks for all programs")
+	a.must("allapps", map[string]bool{"Enabled": false}, nil)
+	a.must("home/set", map[string]any{"home": nil}, nil)
+	a.run("permit")
+	is("at the end")
+}
+
 // TestRealHome shares a VPN with a device. A tunnel stands for the network at
 // home: what comes out of it are the packets of a television.
 func TestRealHome(t *testing.T) {
+	if !netsetup.HomeWorks {
+		homeOff(t)
+		return
+	}
 	exe := realExe(t)
 	const id = "wg:nm-home"
 	tv := wireguard(t, "nm-tv", "10.74.0")

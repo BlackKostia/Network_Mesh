@@ -176,7 +176,11 @@ func HelperArg(arg string) error {
 		return err
 	}
 	resetForwarding() // if the service could not
-	if err := guardHome(a.Plan.Home); err != nil {
+	closed := a.Plan.Home
+	if !HomeWorks {
+		closed = nil
+	}
+	if err := guardHome(closed); err != nil {
 		return err
 	}
 	setHosts(nil)
@@ -411,6 +415,10 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
+	earlier := !HomeWorks && a.Plan.Home != nil
+	if earlier {
+		a.Plan.Home = nil
+	}
 	to := map[string][]string{}
 	for _, f := range a.Plan.Forward {
 		to[f] = []string{Device}
@@ -426,6 +434,9 @@ func hold(stop <-chan struct{}) error {
 		return err
 	}
 	defer fw.close()
+	if earlier { // now that the forwarding of an earlier version is off
+		go retry(func() error { return guardHome(nil) })
+	}
 	var parts []func(applied, *forwarder, <-chan struct{}) error
 	if a.Plan.Addr != "" {
 		parts = append(parts, holdNetworks)
@@ -454,7 +465,7 @@ func hold(stop <-chan struct{}) error {
 }
 
 // steers reports whether the plan needs the adapter for programs.
-func (p Plan) steers() bool { return len(p.Programs) > 0 || p.Home != nil }
+func (p Plan) steers() bool { return len(p.Programs) > 0 || HomeWorks && p.Home != nil }
 
 func holdNetworks(a applied, fw *forwarder, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(Device, "Network_Mesh", &adapterID)
