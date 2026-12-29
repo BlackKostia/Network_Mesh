@@ -234,9 +234,9 @@ type starter interface {
 
 // notYet are the ends of a tunnel that comes right after another has ended. Its
 // address may still be taken, or Windows is not done with the old adapter: then
-// the service ends with one of the other two, seen in Windows Server 2025 in a
-// few of a hundred starts.
-var notYet = []error{windows.ERROR_OBJECT_ALREADY_EXISTS, windows.ERROR_BAD_LENGTH, windows.ERROR_FILE_NOT_FOUND}
+// the service ends with one of the others, seen in Windows Server 2022 and 2025
+// in a few of a hundred starts.
+var notYet = []error{windows.ERROR_OBJECT_ALREADY_EXISTS, windows.ERROR_BAD_LENGTH, windows.ERROR_FILE_NOT_FOUND, windows.ERROR_NOT_FOUND}
 
 // begin starts a tunnel and waits until it is there.
 func begin(s starter) error {
