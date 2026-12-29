@@ -14,7 +14,9 @@ import (
 // way changed. The router of the lab has flow offloading on. OPENWRT_STREAM is
 // a command: "open" opens connections from the device, "quiet" one that is
 // silent until "poke", "ways" prints where
-// their packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN).
+// their packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN),
+// but for resets: the router itself sends one to a server that goes on with a
+// connection which the router has forgotten.
 // "six" tries every kind of new packet with IPv6 and prints "out" if one came
 // to the internet, "shut" if not, and "slow" if the device had to wait for the
 // refusal.

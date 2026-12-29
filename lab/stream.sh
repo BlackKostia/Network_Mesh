@@ -7,7 +7,7 @@ serve) : > /tmp/wrt/wan.txt; setsid tcpdump -l -n -i wan0 'dst port 9000 and dst
 	setsid python3 "$d/stream.py" serve >/tmp/wrt/stream.log 2>&1 </dev/null &
 	nft -f - <<X
 table inet lab { chain c { type filter hook prerouting priority -300;
-$(for i in wan0 wg0; do echo "iifname $i ip daddr 198.51.100.1 tcp dport 9000 counter comment \"$i tcp\""; echo "iifname $i ip daddr 198.51.100.1 udp dport 9000 counter comment \"$i udp\""; echo "iifname $i ip6 daddr 2001:db8:ffff::1 tcp dport 9000 counter comment \"$i tcp6\""; done)
+$(for i in wan0 wg0; do echo "iifname $i ip daddr 198.51.100.1 tcp dport 9000 tcp flags & rst == 0 counter comment \"$i tcp\""; echo "iifname $i ip daddr 198.51.100.1 udp dport 9000 counter comment \"$i udp\""; echo "iifname $i ip6 daddr 2001:db8:ffff::1 tcp dport 9000 counter comment \"$i tcp6\""; done)
 iifname wan0 tcp dport 9000 return
 iifname wan0 ip6 saddr 2001:db8:2::/48 ip6 daddr 2001:db8:ffff::/64 counter comment "six"
 iifname wan0 ip daddr 198.51.100.1 tcp dport 9001 counter comment "quiet"
