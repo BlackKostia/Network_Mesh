@@ -190,13 +190,22 @@ func AllowService(dir, name string) error {
 	}
 	// The key comes before the service starts, if this is the user and not
 	// another administrator. A folder that belongs to the group of administrators
-	// does not tell. Then a key that is there is opened, which only its own user
-	// can, and a new one is left to the service.
-	if t, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && t.User.Sid.Equals(user) {
-		if m, err := (&Vault{dir: dir}).readMeta(); owner || err == nil && m != nil {
-			Open(dir, false)
+	// does not tell. Then only who can open the user's copy of the key is the
+	// user: Open would replace the copy of somebody else, since an administrator
+	// can also read the one of the service. A new key is left to the service.
+	if t, err := windows.GetCurrentProcessToken().GetTokenUser(); err != nil || !t.User.Sid.Equals(user) {
+		return nil
+	}
+	if !owner {
+		m, err := (&Vault{dir: dir}).readMeta()
+		if err != nil || m == nil {
+			return nil
+		}
+		if key, err := (account{}).Get(m.ID, m, false); err != nil || !fits(m, key) {
+			return nil
 		}
 	}
+	Open(dir, false)
 	return nil
 }
 
