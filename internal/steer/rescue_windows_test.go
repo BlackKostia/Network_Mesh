@@ -50,20 +50,37 @@ func TestRescueFrees(t *testing.T) {
 	if ours() == 0 {
 		t.Fatal("no rules")
 	}
-	// A rule for names that leads to a service which is not there.
-	path := rescue.RulesLocal + `\` + rescue.SiteNames + "00}"
-	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE)
-	if err != nil {
-		t.Fatal(err)
+	// Rules for names that lead to a service which is not there.
+	has := func(path string) bool {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
+		if err != nil {
+			return false
+		}
+		k.Close()
+		return true
 	}
-	k.Close()
-	defer registry.DeleteKey(registry.LOCAL_MACHINE, path)
+	hadPolicy := has(rescue.RulesPolicy)
+	var paths []string
+	for _, base := range []string{rescue.RulesLocal, rescue.RulesPolicy} {
+		path := base + `\` + rescue.SiteNames + "00}"
+		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.Close()
+		defer registry.DeleteKey(registry.LOCAL_MACHINE, path)
+		paths = append(paths, path)
+	}
 	if found, err := rescue.Free(); !found || err != nil {
 		t.Errorf("found %v, %v", found, err)
 	}
-	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE); err == nil {
-		k.Close()
-		t.Error("the rule for names is left")
+	for _, path := range paths {
+		if has(path) {
+			t.Errorf("%s is left", path)
+		}
+	}
+	if !hadPolicy && has(rescue.RulesPolicy) {
+		t.Error("an empty key for policies is left")
 	}
 	if n := ours(); n > 0 {
 		t.Errorf("%d rules are left", n)

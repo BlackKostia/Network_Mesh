@@ -129,10 +129,26 @@ func names(prefix string) (out []string) {
 // dropNames deletes these rules, once their service is gone, and tells the DNS
 // client.
 func dropNames() (errs error) {
+	policy := false
 	for _, path := range slices.Concat(names(SiteNames), names(DeviceNames)) {
+		policy = policy || strings.HasPrefix(path, RulesPolicy)
 		if err := registry.DeleteKey(registry.LOCAL_MACHINE, path); err != nil && !errors.Is(err, registry.ErrNotExist) {
 			errs = errors.Join(errs, err)
 		}
+	}
+	if policy {
+		// An empty key there would make Windows ignore the rules of others.
+		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, RulesPolicy, registry.READ); err == nil {
+			i, err := k.Stat()
+			k.Close()
+			if err == nil && i.SubKeyCount == 0 && i.ValueCount == 0 {
+				registry.DeleteKey(registry.LOCAL_MACHINE, RulesPolicy)
+			}
+		}
+		// Windows reads policies again only when told to. The function that
+		// netsetup has for that works only for the system itself.
+		const machine, force = 1, 1
+		windows.NewLazySystemDLL("userenv.dll").NewProc("RefreshPolicyEx").Call(machine, force)
 	}
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
