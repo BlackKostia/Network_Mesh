@@ -38,6 +38,7 @@ func TestBegin(t *testing.T) {
 	}{
 		{"stays", [][]svc.Status{{{State: svc.StartPending}, up}}, nil, 1},
 		{"falls right after it was up", [][]svc.Status{{up, ending, ended(windows.ERROR_OBJECT_ALREADY_EXISTS)}, {up}}, nil, 2},
+		{"gets an adapter without routes", [][]svc.Status{{{State: svc.StartPending}, ended(windows.ERROR_NOT_FOUND)}, {up}}, nil, 2},
 		{"does not start twice", [][]svc.Status{{{State: svc.StartPending}, ended(windows.ERROR_BAD_LENGTH)}, {ended(windows.ERROR_FILE_NOT_FOUND)}, {up}}, nil, 3},
 		{"falls for another reason", [][]svc.Status{{up, ended(windows.ERROR_ACCESS_DENIED)}, {up}}, windows.ERROR_ACCESS_DENIED, 1},
 	} {

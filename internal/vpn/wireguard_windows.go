@@ -235,13 +235,15 @@ type starter interface {
 // notYet are the ends of a tunnel that comes right after another has ended. Its
 // address may still be taken, or Windows is not done with the old adapter: then
 // the service ends with one of the other two, seen in Windows Server 2025 in a
-// few of a hundred starts.
-var notYet = []error{windows.ERROR_OBJECT_ALREADY_EXISTS, windows.ERROR_BAD_LENGTH, windows.ERROR_FILE_NOT_FOUND}
+// few of a hundred starts. Without the driver (see cell) it can get an adapter
+// that never takes routes, seen once: another one is needed.
+var notYet = []error{windows.ERROR_OBJECT_ALREADY_EXISTS, windows.ERROR_BAD_LENGTH, windows.ERROR_FILE_NOT_FOUND, windows.ERROR_NOT_FOUND}
 
 // begin starts a tunnel and waits until it is there.
 func begin(s starter) error {
+	start := time.Now()
 	err := beginOnce(s)
-	for try := 0; try < 5 && slices.ContainsFunc(notYet, func(e error) bool { return errors.Is(err, e) }); try++ {
+	for try := 0; try < 5 && time.Since(start) < 40*time.Second && slices.ContainsFunc(notYet, func(e error) bool { return errors.Is(err, e) }); try++ {
 		time.Sleep(time.Second)
 		err = beginOnce(s)
 	}

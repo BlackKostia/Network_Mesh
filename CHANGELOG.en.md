@@ -1,6 +1,6 @@
 # Changes
 
-## Next version
+## 0.31.0
 
 - A new arrangement, with every function still here. After the update the program shows what is where now. Pauses of the internet, “VPN for home” and “Site history” are together on the new page “At home”. “Bridges” are now “Access for others”, “Diagnostics” is now “Why doesn't it work?”, and “For all programs” is now “Open devices by name”
 - The more difficult settings are folded under “For experienced users”. “Advanced mode” in “Settings” keeps them all open, and shows the full form of a bridge and MAC addresses in lists at once
@@ -11,6 +11,7 @@
 - Windows: “VPN for home” works again. We found and repaired the fault that could take the internet away from the computer while it shared a VPN. While you share a VPN, the computer itself uses the internet through it too
 - Windows: if a single program has a VPN of its own, and another WireGuard takes the whole internet as two halves, that one no longer stops
 - Windows: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”. “Site history” through this computer now works on Windows as well, with a VPN or without it
+- Windows: a WireGuard network that shares addresses with another VPN sometimes did not turn on at the first try. Now the program tries again by itself
 
 ## 0.30.0
 
