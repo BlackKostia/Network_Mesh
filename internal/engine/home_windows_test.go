@@ -116,8 +116,20 @@ func TestHomeOwnWay(t *testing.T) {
 		{other, at(self, 5000), at(web, 53), 0, false},    // it may have a rule
 	} {
 		w, special := s.ofOurs("udp", x.pid, x.from, x.to, x.index)
-		if special != x.special || special && (w == nil || w == steer.Later) || len(s.out) > 0 {
+		if special != x.special || special && (w == nil || w == steer.Later) || len(s.out)+len(s.servers) > 0 {
 			t.Errorf("%+v: %v, %v, past the VPN: %v", x, w, special, s.out)
 		}
+	}
+	// A private address may belong to another VPN, and many others must not push
+	// out the server of a VPN.
+	if s.pastUs(netip.MustParseAddr("10.8.0.5"), true) != nil || len(s.servers) > 0 {
+		t.Error("a route of our own to a private address")
+	}
+	s.servers = []netip.Addr{web}
+	for i := range homeOut + 5 {
+		s.pastUs(netip.AddrFrom4([4]byte{198, 51, byte(i >> 8), byte(i)}), false)
+	}
+	if _, l, _ := s.leaving(); len(l) > homeOut+homeServers || len(l) == 0 || l[0] != web {
+		t.Errorf("%d addresses, the first is %v", len(l), l[0])
 	}
 }

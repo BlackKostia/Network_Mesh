@@ -94,3 +94,12 @@ func TestApart(t *testing.T) {
 		t.Error(devices, packets)
 	}
 }
+
+func TestOutside(t *testing.T) {
+	for a, want := range map[string]bool{"1.1.1.1": true, "198.51.100.9": true, "10.8.0.5": false, "172.16.0.1": false, "192.168.1.1": false,
+		"100.64.0.5": false, "169.254.1.1": false, "224.0.0.1": false, "127.0.0.1": false, "2001:db8::1": false} {
+		if got := Outside(netip.MustParseAddr(a)); got != want {
+			t.Errorf("%s: %v", a, got)
+		}
+	}
+}

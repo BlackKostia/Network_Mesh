@@ -139,8 +139,8 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		}
 	}
 	programs, shared := have.ProgramsOf(configID(m.dir)), have.HomeOf(configID(m.dir)) != nil && netsetup.HomeWorks
-	m.homeLocked(shared)
 	if len(programs) == 0 && !shared {
+		m.homeLocked(false, false)
 		if g.steer != nil {
 			g.steer.Close()
 			g.steer = nil
@@ -169,6 +169,7 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		}
 		rules = append(rules, r)
 	}
+	m.homeLocked(shared, len(rules) > 0)
 	if time.Since(g.looked) > 2*time.Second {
 		g.greedy, g.looked = nil, time.Now()
 		if len(rules) > 0 || shared {
@@ -353,7 +354,6 @@ func (g *steering) ping(src, dst netip.Addr, data []byte, hops uint8) (netip.Add
 		index = l.vpn // as in ofOurs
 	}
 	if l := g.home.link(); l.how() != "" && index == l.card {
-		g.home.pastUs(dst) // the next one does not come here
 		return netip.Addr{}, false, ErrOffline
 	}
 	i, err := net.InterfaceByIndex(index)

@@ -8,8 +8,8 @@ import (
 )
 
 // Devices that Windows itself passes on to the router never come to the app. So the
-// service tells it which ones there are, and gives it copies of the few packets
-// that name a site, for as long as the app asks for them.
+// service tells it which ones there are, and gives it copies of the packets
+// that can name a site (ports 53 and 443), for as long as the app asks for them.
 
 // copyMark starts what is no packet of the adapter. Such a one starts with the
 // version of IP, 4 or 6.
@@ -53,6 +53,14 @@ func deviceMessage(ip netip.Addr, answered bool) []byte {
 		return append(b, 1)
 	}
 	return append(b, 0)
+}
+
+var carriers = netip.MustParsePrefix("100.64.0.0/10")
+
+// Outside reports whether an address can only be in the internet. Others may
+// belong to a VPN, and a route of ours would take them away from it.
+func Outside(a netip.Addr) bool {
+	return a.Is4() && a.IsGlobalUnicast() && !a.IsPrivate() && !carriers.Contains(a)
 }
 
 // passing looks at a packet of IPv4 that the card has got. src is invalid unless a

@@ -82,7 +82,7 @@ type ProgramsOrder struct {
 	// whatever else goes to the adapter.
 	Out []netip.Addr `json:"out,omitempty"`
 	// Copies are devices whose packets the app wants to see, although Windows
-	// itself passes them on. Only those that name a site are copied.
+	// itself passes them on. Only those for the ports of DNS and HTTPS are copied.
 	Copies []netip.Addr `json:"copies,omitempty"`
 }
 
@@ -496,7 +496,7 @@ func waysOut(o ProgramsOrder, home *Home) (out []wayRoute) {
 		card, _, _ = adapter(home.Iface)
 	}
 	for _, a := range o.Out[:min(len(o.Out), maxOut)] {
-		if !a.Is4() || !a.IsGlobalUnicast() {
+		if !Outside(a) {
 			continue
 		}
 		if r, ok := byCard(a, card); ok {
@@ -538,15 +538,22 @@ func byCard(a netip.Addr, home winipcfg.LUID) (way wayRoute, ok bool) {
 
 var cards = []winipcfg.IfType{winipcfg.IfTypeEthernetCSMACD, winipcfg.IfTypeIEEE80211, winipcfg.IfTypeWwanpp, winipcfg.IfTypeWwanpp2}
 
-// Leaves reports whether an address can be reached past the adapter for programs.
-// home is the index of the card of the home network, or 0.
-func Leaves(a netip.Addr, home int) bool {
+// CardTo is the index of the card by which an address can be reached past all VPNs,
+// or 0. home is the index of the card of the home network, or 0.
+func CardTo(a netip.Addr, home int) uint32 {
 	luid, err := winipcfg.LUIDFromIndex(uint32(home))
 	if err != nil {
 		luid = 0
 	}
-	_, ok := byCard(a, luid)
-	return ok
+	way, ok := byCard(a, luid)
+	if !ok {
+		return 0
+	}
+	i, err := way.luid.Interface()
+	if err != nil {
+		return 0
+	}
+	return i.InterfaceIndex
 }
 
 func hasV6() bool {

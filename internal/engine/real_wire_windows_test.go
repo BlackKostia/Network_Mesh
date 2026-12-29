@@ -249,6 +249,17 @@ func TestRealHomeCard(t *testing.T) {
 	is("the VPN is off", "nothing", "router")
 	a.must("home/free", map[string]bool{"enabled": true}, nil)
 	is("free for a while", "router", "router")
+	// Somebody else may have the card pass packets on, such as Hyper-V.
+	a.must("home/free", map[string]bool{"enabled": false}, nil)
+	forward := "Set-NetIPInterface -AddressFamily IPv4 -InterfaceAlias " + card + " -Forwarding "
+	is("no longer free", "nothing", "router")
+	shell(forward + "Enabled")
+	time.Sleep(4 * time.Second)
+	is("no longer free, and the card passes packets on", "nothing", "router")
+	if got := shell("(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias " + card + ").Forwarding"); got != "Enabled" {
+		t.Errorf("forwarding of somebody else is %s now", got)
+	}
+	shell(forward + "Disabled")
 	on(true)
 	is("the VPN is back", "nm-home", "nm-home")
 	a.kill()
@@ -296,9 +307,14 @@ func TestRealHomeCard(t *testing.T) {
 	a.run("permit")
 	is("without a VPN, but one is on for the computer", "nothing", "nm-home")
 	on(false)
-	is("only a rule for a program", "router", "router")
+	is("without a VPN, but a program has a rule", "nothing", "router")
+	var s home.State
+	if err := a.call("home", nil, &s); err != nil || s.Status != home.Rules {
+		t.Errorf("%+v, %v", s, err)
+	}
 	a.must("program/remove", map[string]string{"id": rule.ID}, nil)
 	a.run("permit")
+	is("the rule is gone", "router", "router")
 	measure(t, "the computer itself", new(net.Dialer).DialContext)
 	measure(t, "a device, through the computer without a VPN", tv.DialContext)
 	a.must("home/set", map[string]any{"home": nil}, nil)

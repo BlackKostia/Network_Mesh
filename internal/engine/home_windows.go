@@ -71,7 +71,8 @@ type homeState struct {
 	missed int // how often it has not answered since
 	visits *visits
 
-	out     []netip.Addr // what goes past the app
+	servers []netip.Addr // of VPNs, which go past the app,
+	out     []netip.Addr // and so does what the app itself sends by the card
 	changed func()
 	copies  []netip.Addr // of devices whose packets the service copies
 }
@@ -90,7 +91,7 @@ func (s *homeState) link() homeLink {
 func (s *homeState) leaving() (l homeLink, out, copies []netip.Addr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.now, s.out, s.copies
+	return s.now, slices.Concat(s.servers, s.out), s.copies
 }
 
 func (s *homeState) mark(ip netip.Addr, answered bool) {
@@ -177,7 +178,7 @@ func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.W
 		return nil, true
 	}
 	if index == l.card {
-		return s.pastUs(dst.Addr()), true
+		return nil, true // Windows itself passes it on, only not at this moment
 	}
 	w := wayThrough(index)
 	w.Valid = func() bool { n := s.link(); return n.has(src.Addr()) && n.index() == index }
@@ -225,22 +226,31 @@ func (p *homePackets) ReadFrom(b []byte) (int, net.Addr, error) {
 // home network while devices use it. The service gives such addresses a route of
 // their own instead, and the next packet does not come here.
 
-// homeOut is how many addresses have such a route.
-const homeOut = 512
+// homeOut and homeServers are how many addresses have such a route.
+const homeOut, homeServers = 448, 64
 
-// pastUs asks for that route.
-func (s *homeState) pastUs(dst netip.Addr) *steer.Way {
-	if !dst.Is4() || !dst.IsGlobalUnicast() || !netsetup.Leaves(dst, s.link().card) {
+// pastUs asks for that route. Nobody but programs that carry a VPN can have one,
+// because it is there for the whole computer.
+func (s *homeState) pastUs(dst netip.Addr, server bool) *steer.Way {
+	if !netsetup.Outside(dst) || netsetup.CardTo(dst, s.link().card) == 0 {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !slices.Contains(s.out, dst) {
-		// A new list, because the last order has the old one.
-		s.out = append(slices.Clone(s.out[max(0, len(s.out)-homeOut+1):]), dst)
-		if s.changed != nil {
-			s.changed()
-		}
+	if slices.Contains(s.servers, dst) || slices.Contains(s.out, dst) && !server {
+		return steer.Later
+	}
+	// A new list, because the last order has the old one.
+	add := func(l []netip.Addr, most int) []netip.Addr {
+		return append(slices.Clone(l[max(0, len(l)-most+1):]), dst)
+	}
+	if server {
+		s.servers = add(s.servers, homeServers)
+	} else {
+		s.out = add(s.out, homeOut)
+	}
+	if s.changed != nil {
+		s.changed()
 	}
 	return steer.Later
 }
@@ -273,26 +283,37 @@ func (s *homeState) ofOurs(network string, pid uint32, from, to netip.AddrPort, 
 	src, dst := from.Addr(), to.Addr()
 	// WireGuard itself. Its own VPN is the usual way of everything once it takes
 	// the whole internet, so its packets would come back to it.
-	if network == "udp" && isWireGuard(pid) && !(pid == systemPID && slices.Contains(ofWindows, from.Port())) {
-		w := s.pastUs(dst)
-		return w, w != nil
-	}
 	l := s.link()
+	if network == "udp" && isWireGuard(pid) && !(pid == systemPID && slices.Contains(ofWindows, from.Port())) {
+		if w := s.pastUs(dst, true); w != nil {
+			return w, true
+		}
+		// A server in a private network. Another VPN may lead there.
+		usual := netsetup.Usual(dst)
+		if usual == netsetup.UsualOut() && (l.how() != "" || usual != netsetup.CardTo(dst, l.card)) {
+			return nil, true // it would come back here
+		}
+		return nil, false
+	}
 	if l.how() == "" || !src.Is4() {
 		return nil, false
 	}
-	switch {
-	case src != l.self && index != l.card: // neither bound to the card nor on its way there
+	if src != l.self && index != l.card { // neither bound to the card nor on its way there
 		return nil, false
-	case l.vpn == 0, int(pid) == os.Getpid(), slices.Contains(vpnPrograms, strings.ToLower(filepath.Base(steer.Path(pid)))):
-	case index == 0: // it may have a rule
-		return nil, false
-	default:
+	}
+	name := strings.ToLower(filepath.Base(steer.Path(pid)))
+	if int(pid) != os.Getpid() && !slices.Contains(vpnPrograms, name) {
+		if index == 0 { // it may have a rule
+			return nil, false
+		}
+		if l.vpn == 0 {
+			return nil, true // Windows itself passes it on, only not at this moment
+		}
 		// The device may want the same address, and it must not get past the VPN.
 		// So the computer uses the VPN too, for as long as it is shared.
 		return wayThrough(l.vpn), true
 	}
-	w := s.pastUs(dst)
+	w := s.pastUs(dst, name == "openvpn.exe")
 	if network == "tcp" {
 		// It has the address of the adapter for programs and keeps it, so only a new
 		// one can work. The program learns that at once.
@@ -313,8 +334,10 @@ func homeNet(c config.Config) *netsetup.Home {
 }
 
 // homeLocked looks where the devices can go now. agreed means that the
-// administrator has set Windows up for that.
-func (m *Manager) homeLocked(agreed bool) {
+// administrator has set Windows up for that. rules means that programs have ways
+// of their own: then everything goes to the app, and nothing that comes there can
+// leave by the card.
+func (m *Manager) homeLocked(agreed, rules bool) {
 	h, s := m.cfg.Home, &m.steering.home
 	if !netsetup.HomeWorks {
 		h = nil
@@ -377,6 +400,8 @@ func (m *Manager) homeLocked(agreed bool) {
 		s.status = home.Greedy
 	case l.direct && whole:
 		s.status = home.Greedy
+	case rules && (l.direct || l.vpn == 0 && time.Now().Before(s.open)):
+		s.status = home.Rules
 	case m.steering.err != nil:
 		s.status = home.Failed
 	case l.vpn != 0 || l.direct:
@@ -386,11 +411,11 @@ func (m *Manager) homeLocked(agreed bool) {
 	default:
 		s.status = home.Down
 	}
-	if s.status == home.Greedy || s.status == home.Failed {
+	if s.status == home.Greedy || s.status == home.Failed || s.status == home.Rules {
 		l.vpn, l.lan = 0, 0 // the card passes nothing on then
 	}
 	if s.changed = m.poke; l.how() != before.how() || l.card != before.card {
-		s.out = nil // the routes may be others now
+		s.servers, s.out = nil, nil // the routes may be others now
 	}
 	s.now = l
 }
