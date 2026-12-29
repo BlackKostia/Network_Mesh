@@ -247,7 +247,8 @@ jobs:
           $closed = 0
           while ($true) {
             Start-Sleep 10
-            if ((curl.exe -s -o NUL -m 5 -w '%{http_code}' http://1.1.1.1/) -ne '000') { $closed = 0; continue }
+            curl.exe -s -o NUL -m 5 --http0.9 http://1.1.1.1/ # a server of a test says only its name
+            if ($LASTEXITCODE -eq 0) { $closed = 0; continue }
             if (++$closed -lt 36) { continue } # at least 6 minutes, longer than any test needs
             $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
             "$(Get-Date) no internet for 6 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log

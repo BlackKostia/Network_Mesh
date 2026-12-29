@@ -23,7 +23,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf16"
 
@@ -786,23 +785,6 @@ func resetForwarding() {
 	k.DeleteValue(forwardValue)
 }
 
-var tmpIn, tmpInDone, tmpOut, tmpFull atomic.Int64
-
-func init() {
-	go func() {
-		for {
-			time.Sleep(3 * time.Second)
-			if tmpIn.Load()+tmpOut.Load() == 0 {
-				continue
-			}
-			if f, err := os.OpenFile(`C:\Windows\Temp\nm-hub.log`, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o666); err == nil {
-				fmt.Fprintf(f, "%s in %d done %d, out %d full %d\n", time.Now().Format("05.000"), tmpIn.Load(), tmpInDone.Load(), tmpOut.Load(), tmpFull.Load())
-				f.Close()
-			}
-		}
-	}()
-}
-
 // hub passes packets between the adapter and the app.
 type hub struct {
 	session wintun.Session
@@ -839,10 +821,8 @@ func (h *hub) fromSystem(quit <-chan struct{}) {
 		h.mu.Lock()
 		c := h.client
 		h.mu.Unlock()
-		tmpIn.Add(1)
 		if c != nil {
 			c.Write(p)
-			tmpInDone.Add(1)
 		}
 		h.session.ReleaseReceivePacket(p)
 	}

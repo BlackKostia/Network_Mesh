@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -276,7 +275,6 @@ func (s *homeState) ofOurs(network string, pid uint32, from, to netip.AddrPort, 
 	// the whole internet, so its packets would come back to it.
 	if network == "udp" && isWireGuard(pid) && !(pid == systemPID && slices.Contains(ofWindows, from.Port())) {
 		w := s.pastUs(dst)
-		log.Printf("temporary: WireGuard (%d) sends %s to %s, %v", pid, src, dst, w != nil)
 		return w, w != nil
 	}
 	l := s.link()

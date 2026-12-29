@@ -172,25 +172,9 @@ func TestRealHomeCard(t *testing.T) {
 	w := &wire{}
 	// Windows must not tell the television about a shorter way.
 	var redirects, out, in atomic.Int32
-	var tvIn, tvOut, tvLarge atomic.Int32
-	var lastMu sync.Mutex
-	var last []string
 	w.join(&wirePort{in: func(b []byte) {
-		if len(b) > 42 && b[12] == 8 && b[13] == 0 && (b[23] == 17 && (b[36] == 51820>>8 && b[37] == 51820&255 || b[34] == 51820>>8 && b[35] == 51820&255) || b[23] == 1) {
-			lastMu.Lock()
-			last = append(last[max(0, len(last)-24):], fmt.Sprintf("%s %v>%v proto %d ports % x kind %d size %d", time.Now().Format("05.000"), net.IP(b[26:30]).String(), net.IP(b[30:34]).String(), b[23], b[34:38], b[42], len(b)))
-			lastMu.Unlock()
-		}
 		if len(b) > 34 && b[12] == 8 && b[13] == 0 && b[23] == 1 && b[34] == 5 {
 			redirects.Add(1)
-		}
-		if b[5] == 2 && b[0] == 2 {
-			if tvIn.Add(1); len(b) > 1000 {
-				tvLarge.Add(1)
-			}
-		}
-		if b[11] == 2 && b[6] == 2 {
-			tvOut.Add(1)
 		}
 		if len(b) > 38 && b[12] == 8 && b[13] == 0 && b[23] == 17 {
 			switch at := [2]byte{51820 >> 8, 51820 & 255}; at {
@@ -235,18 +219,6 @@ func TestRealHomeCard(t *testing.T) {
 			told = true
 			t.Logf("packets of WireGuard on the card: %d out, %d in", out.Load(), in.Load())
 			t.Log(shell("route print -4; Get-NetIPInterface -AddressFamily IPv4 | Format-Table ifIndex,InterfaceAlias,InterfaceMetric,Forwarding,ConnectionState | Out-String -Width 200"))
-			for range 3 {
-				t.Log(time.Now().Format("05.000"), relayed(), "to the television", tvIn.Load(), "large", tvLarge.Load(), "from it", tvOut.Load())
-				time.Sleep(3 * time.Second)
-			}
-			b, _ := os.ReadFile(`C:\Windows\Temp\nm-hub.log`)
-			t.Logf("the service:\n%s", b[max(0, len(b)-1500):])
-			lastMu.Lock()
-			t.Logf("%s now, the last ones:\n%s", time.Now().Format("05.000"), strings.Join(last, "\n"))
-			lastMu.Unlock()
-			var s home.State
-			a.call("home", nil, &s)
-			t.Logf("%+v", s)
 		}
 	}
 	a = newApp(t, realLab(t))
@@ -271,23 +243,7 @@ func TestRealHomeCard(t *testing.T) {
 	is("shared", "nm-home", "nm-home")
 	measure(t, "the computer, while it shares the VPN", new(net.Dialer).DialContext)
 	is("shared, after some traffic of the computer", "nm-home", "nm-home")
-	stats := "netstat -s -p ip; netstat -s -p tcp; netstat -s -p udp; Get-NetAdapterStatistics -IncludeHidden | Where-Object Name -match 'nm-|tsmany' | Format-List Name,Received*,Sent*,Outbound*"
-	before := shell(stats)
-	shell("pktmon stop; pktmon filter remove; Remove-Item C:\\w.* -ErrorAction SilentlyContinue; pktmon start --capture --comp all --pkt-size 100 --file-name C:\\w.etl")
 	measure(t, "a device, through the app and the VPN", tv.DialContext)
-	shell("pktmon stop")
-	after := strings.Split(shell(stats), "\n")
-	for i, l := range strings.Split(before, "\n") {
-		if i < len(after) && after[i] != l {
-			t.Logf("%s | %s", strings.TrimSpace(l), strings.TrimSpace(after[i]))
-		}
-	}
-	t.Log(shell("pktmon etl2txt C:\\w.etl --out C:\\w.txt | Out-Null; $l = Select-String -Path C:\\w.txt -Pattern 'drop' ; @($l).Count; $l | ForEach-Object { if ($_.Line -match 'dropReason[^,]*, *\\S+') { $matches[0] } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 8 Count,Name | Format-Table | Out-String -Width 200; $l | Select-Object -First 2 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(330, $_.Line.Length)) }; $all = Get-Content C:\\w.txt; $n = 0; for ($i = 0; $i -lt $all.Count -and $n -lt 24; $i++) { if ($all[$i] -match 'Address resolution') { $n++; $all[$i].Substring(0, [Math]::Min(300, $all[$i].Length)); $all[$i+1] } }; '=== flow'; $n = 0; for ($i = 1; $i -lt $all.Count -and $n -lt 260; $i++) { if ($all[$i] -match '1.1.1.1.5001' -and $all[$i] -match '10.74.0.2') { $n++; ($all[$i-1] -replace '^.*::2026-12-29 ','' -replace 'PktGroupId \\d+, ','' -replace 'Microsoft-Windows-','') ; $all[$i] } }; 'sizes'; $all | Where-Object { $_ -match '1.1.1.1.5001 > 10.74.0.2' -and $_ -match 'length (\\d+)$' } | ForEach-Object { $matches[1] } | Group-Object | Sort-Object Count -Descending | Select-Object -First 12 Count,Name | Format-Table | Out-String; Get-NetNeighbor -InterfaceAlias nm-home | Format-Table | Out-String; pktmon list -a | Select-Object -First 60"))
-	if asDevice(tv) != "nm-home nm-home" {
-		shell("Set-NetIPInterface -InterfaceAlias tsmany1 -AddressFamily IPv4 -NlMtuBytes 1500")
-		is("with a small MTU", "nm-home", "nm-home")
-		measure(t, "a device with a small MTU", tv.DialContext)
-	}
 	is("still shared after some traffic", "nm-home", "nm-home")
 	on(false)
 	is("the VPN is off", "nothing", "router")

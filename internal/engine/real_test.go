@@ -225,7 +225,7 @@ func newApp(t *testing.T, l *lab) *app {
 		a.kill()
 		if t.Failed() {
 			b, _ := os.ReadFile(filepath.Join(a.dir, "test.log"))
-			t.Logf("log of the app:\n%s", b[max(0, len(b)-30000):])
+			t.Logf("log of the app:\n%s", b[max(0, len(b)-6000):])
 			t.Log(shell(map[bool]string{
 				true:  "ipconfig /all; route print -4; Get-DnsClientNrptRule; Get-Service *Mesh*,Tailscale*,WireGuard*; Get-WinEvent -LogName System -MaxEvents 15 | Format-List TimeCreated,ProviderName,Message",
 				false: "ip addr; ip rule; ip route show table all; resolvectl status; systemctl --no-pager status tailscale-many-net; sudo iptables -S; sudo journalctl --no-pager -n 60",

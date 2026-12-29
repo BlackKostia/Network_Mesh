@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -221,10 +220,6 @@ func (h *wireHost) relay(t *testing.T, at netip.AddrPort, from, to string) {
 	out.SetReadBuffer(8 << 20)
 	out.SetWriteBuffer(8 << 20)
 	var client atomic.Pointer[net.Addr]
-	var a, b2, c, d, bad atomic.Int64
-	relayed = func() string {
-		return fmt.Sprintf("to the program %d of %d, back %d of %d, errors %d", b2.Load(), a.Load(), d.Load(), c.Load(), bad.Load())
-	}
 	go func() {
 		b := make([]byte, 2000)
 		for {
@@ -233,10 +228,7 @@ func (h *wireHost) relay(t *testing.T, at netip.AddrPort, from, to string) {
 				return
 			}
 			client.Store(&from)
-			a.Add(1)
-			if _, err := out.Write(b[:n]); err == nil {
-				b2.Add(1)
-			}
+			out.Write(b[:n])
 		}
 	}()
 	go func() {
@@ -246,20 +238,12 @@ func (h *wireHost) relay(t *testing.T, at netip.AddrPort, from, to string) {
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
-			if err != nil {
-				bad.Add(1)
-			}
 			if to := client.Load(); err == nil && to != nil {
-				c.Add(1)
-				if _, err := in.WriteTo(b[:n], *to); err == nil {
-					d.Add(1)
-				}
+				in.WriteTo(b[:n], *to)
 			}
 		}
 	}()
 }
-
-var relayed = func() string { return "" }
 
 // TestWire makes sure that this network itself works.
 func TestWire(t *testing.T) {

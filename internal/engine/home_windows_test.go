@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"network-mesh/internal/steer"
 )
 
 // TestHomeNames reads the names of sites in what a device sends through the
@@ -93,5 +95,29 @@ func TestHomeNames(t *testing.T) {
 	})
 	if got := lab.sites(tab); got != nil {
 		t.Errorf("written down for another device: %q", got)
+	}
+}
+
+// TestHomeOwnWay: what this computer sends must not close an address to the
+// devices, which would happen with a route of its own past the VPN.
+func TestHomeOwnWay(t *testing.T) {
+	self, web := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("1.1.1.1")
+	s := homeState{set: true, now: homeLink{net: netip.MustParsePrefix("192.0.2.0/24"), self: self, vpn: 7, card: 5}}
+	at := func(a netip.Addr, port uint16) netip.AddrPort { return netip.AddrPortFrom(a, port) }
+	other := uint32(os.Getppid())
+	for _, x := range []struct {
+		pid      uint32
+		from, to netip.AddrPort
+		index    int
+		special  bool
+	}{
+		{systemPID, at(self, 137), at(web, 137), 5, true}, // Windows wants the name of a site
+		{other, at(self, 5000), at(web, 53), 5, true},     // a program bound to the card
+		{other, at(self, 5000), at(web, 53), 0, false},    // it may have a rule
+	} {
+		w, special := s.ofOurs("udp", x.pid, x.from, x.to, x.index)
+		if special != x.special || special && (w == nil || w == steer.Later) || len(s.out) > 0 {
+			t.Errorf("%+v: %v, %v, past the VPN: %v", x, w, special, s.out)
+		}
 	}
 }
