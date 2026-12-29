@@ -14,6 +14,8 @@
 - Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
 - Linux: with “For all programs”, device names also work on systems without the service systemd-resolved, such as Debian. Only addresses opened there before. The program does not change the computer's DNS, and takes its entries out when it is closed
 - Android: sign-ins to networks and keys are now stored encrypted, and the phone itself holds the key to them. The app encrypts what was saved before by itself
+- Windows: “VPN for home” works again. We found and repaired the fault that could take the internet away from the computer while it shared a VPN. While you share a VPN, the computer itself uses the internet through it too
+- Windows: if a single program has a VPN of its own, and another WireGuard takes the whole internet as two halves, that one no longer stops
 
 ## 0.29.0
 

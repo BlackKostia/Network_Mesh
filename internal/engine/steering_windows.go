@@ -349,6 +349,12 @@ func (g *steering) ping(src, dst netip.Addr, data []byte, hops uint8) (netip.Add
 		if index = 0; g.home.link().has(src) {
 			index = g.home.link().index()
 		}
+	} else if l := g.home.link(); l.vpn != 0 && index == l.card {
+		index = l.vpn // as in ofOurs
+	}
+	if l := g.home.link(); l.how() != "" && index == l.card {
+		g.home.pastUs(dst) // the next one does not come here
+		return netip.Addr{}, false, ErrOffline
 	}
 	i, err := net.InterfaceByIndex(index)
 	if err != nil {

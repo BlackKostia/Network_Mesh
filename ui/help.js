@@ -197,7 +197,6 @@ const MANUAL = {
       ]],
       ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
         "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа.",
-        { warn: "Працює в Linux. У Windows тимчасово вимкнено, доки ми не виправимо помилку: інтернет комп'ютера міг зникнути. Якщо числа вже вписано в пристрій, виберіть на ньому «Автоматично»." },
         ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN, потім **Вписати в самому пристрої**, і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
         "**Чи можна автоматично?** На сторінці **Пристрої** відкрийте меню **⋯** біля пристрою й виберіть **Через цей комп'ютер…**. Програма скаже, чи впорається роутер сам, а якщо ні, то чому і які є інші способи.",
         "**Який роутер що вміє**",
@@ -793,7 +792,6 @@ const MANUAL = {
       ]],
       ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
         "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once.",
-        { warn: "It works on Linux. On Windows it is turned off for now, until we repair a fault: the internet of the computer could stop. If the numbers are already typed into a device, choose “Automatic” on it." },
         ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN, then **Type it into the device**, and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
         "**Can it be automatic?** On the page **Devices** open the menu **⋯** next to the device and choose **Through this computer…**. The program says whether the router can do it by itself, and if not, why and which other ways there are.",
         "**What each router can do**",
