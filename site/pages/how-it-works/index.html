@@ -130,7 +130,7 @@
     <h2>The internet of the devices at home</h2>
     <h3>A VPN for the television</h3>
     <table class="facts">
-      <tr><th>Numbers in the device</th><td>The computer is the gateway and the DNS server. Linux: the nftables table <code>ip network_mesh_home</code> and the routing table 5205, which ends in <code>unreachable</code>. Windows: the packets go through <code>tsmany1</code> and the engine.</td></tr>
+      <tr><th>Numbers in the device</th><td>The computer is the gateway and the DNS server. Linux: the nftables table <code>ip network_mesh_home</code> and the routing table 5205, which ends in <code>unreachable</code>. Windows: the packets go through <code>tsmany1</code> and the engine, and without a VPN Windows itself passes them on. While a VPN is shared, the computer uses it too.</td></tr>
       <tr><th>Through a router with OpenWrt</th><td>dnsmasq gives the chosen devices the computer as gateway and DNS. A table before the firewall drops what they send past it, also when flow offloading is on.</td></tr>
       <tr><th>VPN in a router with OpenWrt</th><td>The interface <code>nmvpn</code>, a mark on the packets of the chosen devices, and the routing table 5206 with <code>unreachable</code> at the end.</td></tr>
       <tr><th>Wi-Fi from the computer (Linux)</th><td>NetworkManager makes the network with the method “shared”; the same table leads its devices to the VPN.</td></tr>
@@ -139,7 +139,7 @@
     <h3>Pauses and rules</h3>
     <p>The program signs in to the router and uses its own block list. The router blocks by MAC. OpenWrt and MikroTik end a pause themselves; with the others the program has to be running. A rule by IP follows the address: the program looks which device has it, every five minutes in the first hour after a change or a start, then once an hour. A rule stays in the router when the computer is off. What each make does with connections that are already open is in the <a href="../routers/#open">list of routers</a>.</p>
     <h3>Site history</h3>
-    <p>Nothing is decrypted. The names come from three open places: DNS questions, the server name (SNI) at the beginning of TLS, and the same name in the first packets of QUIC. On Linux the service reads copies of packets, on Windows the engine sees the connections that it carries on. Or the journal of the router gives the names. Encrypted DNS, ECH or a VPN on the device hides them. The list is written only while the page for the family is up.</p>
+    <p>Nothing is decrypted. The names come from three open places: DNS questions, the server name (SNI) at the beginning of TLS, and the same name in the first packets of QUIC. On Linux the service reads copies of packets, on Windows the engine sees the connections that it carries on through a VPN. Without a VPN, Windows itself passes the packets on, and the service gives the engine copies of those to the ports 53 and 443. Or the journal of the router gives the names. Encrypted DNS, ECH or a VPN on the device hides them. The list is written only while the page for the family is up.</p>
   </section>
 
   <section id="access">
