@@ -46,7 +46,9 @@ func (a *askedNames) get() string {
 func (a *askedNames) list(apart []string) []netsetup.Server {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if time.Since(a.at) > 2*time.Second {
+	// A page asks for dozens of names at once, but a VPN that has just come up
+	// must be asked too: Windows remembers that there is no such name.
+	if time.Since(a.at) > 200*time.Millisecond {
 		a.servers, a.at = netsetup.ServersInOrder(), time.Now()
 	}
 	return slices.DeleteFunc(slices.Clone(a.servers), func(s netsetup.Server) bool { return slices.Contains(apart, s.Name) })

@@ -323,7 +323,9 @@ func TestRealAsking(t *testing.T) {
 	a.must("program/remove", map[string]string{"id": first}, nil)
 	a.must("program/remove", map[string]string{"id": second}, nil)
 	a.run("permit")
-	is("all rules are gone", one, fresh("end"), "direct")
+	if got := run(one, "name/"+fresh("end")); !back(got) {
+		t.Errorf("all rules are gone: %q", got)
+	}
 	if r := rules(); r != "0" {
 		t.Errorf("%s rules are left", r)
 	}
