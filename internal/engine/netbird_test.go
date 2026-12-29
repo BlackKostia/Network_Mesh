@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -99,9 +100,13 @@ func TestRealNetBird(t *testing.T) {
 		}
 		return vpn.VPN{}
 	}
-	if v := find(); v.On || !v.Login || !v.System {
-		t.Fatalf("before the sign-in: %+v", v)
-	}
+	// A service that has just started says for a moment that it is connecting.
+	eventually(t, "before the sign-in", func() error {
+		if v := find(); v.On || !v.Login || !v.System {
+			return fmt.Errorf("%+v", v)
+		}
+		return nil
+	})
 	if server == "login" {
 		return
 	}
