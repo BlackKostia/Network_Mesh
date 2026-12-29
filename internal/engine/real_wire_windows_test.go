@@ -4,13 +4,13 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -59,8 +59,21 @@ func plugIn(t *testing.T, w *wire, name string, addr netip.Prefix) {
 	if err := windows.GetOverlappedResult(h, &o, &n, true); err != nil {
 		t.Fatal(err)
 	}
-	f := os.NewFile(uintptr(h), name)
-	t.Cleanup(func() { f.Close() })
+	// os.File would not write while it waits for something to read.
+	io := func(do func(o *windows.Overlapped) error) (int, error) {
+		ev, err := windows.CreateEvent(nil, 1, 0, nil)
+		if err != nil {
+			return 0, err
+		}
+		defer windows.CloseHandle(ev)
+		o, n := windows.Overlapped{HEvent: ev}, uint32(0)
+		if err := do(&o); err != nil && err != windows.ERROR_IO_PENDING {
+			return 0, err
+		}
+		err = windows.GetOverlappedResult(h, &o, &n, true)
+		return int(n), err
+	}
+	var wg sync.WaitGroup
 	frames := make(chan []byte, 4096)
 	me := &wirePort{in: func(b []byte) {
 		select {
@@ -70,30 +83,38 @@ func plugIn(t *testing.T, w *wire, name string, addr netip.Prefix) {
 	}}
 	w.join(me)
 	done := make(chan struct{})
-	t.Cleanup(func() { close(done) })
-	go func() {
+	t.Cleanup(func() {
+		close(done)
+		windows.CancelIoEx(h, nil)
+		wg.Wait()
+		windows.CloseHandle(h)
+	})
+	wg.Go(func() {
 		for {
 			select {
 			case b := <-frames:
-				f.Write(b)
+				io(func(o *windows.Overlapped) error { return windows.WriteFile(h, b, nil, o) })
 			case <-done:
 				return
 			}
 		}
-	}()
-	go func() {
+	})
+	wg.Go(func() {
 		b := make([]byte, 1<<16)
 		for {
-			n, err := f.Read(b)
+			n, err := io(func(o *windows.Overlapped) error { return windows.ReadFile(h, b, nil, o) })
+			select {
+			case <-done:
+				return
+			default:
+			}
 			if err != nil {
-				if err != io.EOF {
-					return
-				}
+				time.Sleep(50 * time.Millisecond)
 				continue
 			}
 			w.send(me, slices.Clone(b[:n]))
 		}
-	}()
+	})
 	if out := shell(fmt.Sprintf("$ErrorActionPreference = 'Stop'; Set-NetIPInterface -InterfaceAlias '%[1]s' -AddressFamily IPv4 -Dhcp Disabled -DadTransmits 0; New-NetIPAddress -InterfaceAlias '%[1]s' -IPAddress %s -PrefixLength %d -PolicyStore ActiveStore | Out-Null", name, addr.Addr(), addr.Bits())); out != "" {
 		t.Fatal(out)
 	}
@@ -126,10 +147,18 @@ func TestRealHomeCard(t *testing.T) {
 	const card, id, server = "nm-card", "wg:nm-home", "198.51.100.9:51820"
 	w := &wire{}
 	// Windows must not tell the television about a shorter way.
-	var redirects atomic.Int32
+	var redirects, out, in atomic.Int32
 	w.join(&wirePort{in: func(b []byte) {
 		if len(b) > 34 && b[12] == 8 && b[13] == 0 && b[23] == 1 && b[34] == 5 {
 			redirects.Add(1)
+		}
+		if len(b) > 38 && b[12] == 8 && b[13] == 0 && b[23] == 17 {
+			switch at := [2]byte{51820 >> 8, 51820 & 255}; at {
+			case [2]byte(b[36:38]):
+				out.Add(1)
+			case [2]byte(b[34:36]):
+				in.Add(1)
+			}
 		}
 	}})
 	internet := netip.MustParseAddr("1.1.1.1")
@@ -149,6 +178,8 @@ func TestRealHomeCard(t *testing.T) {
 		}
 	}
 	defer vpn.Set(exe, id, false)
+	var a *app
+	told := false
 	is := func(when, device, computer string) {
 		t.Helper()
 		var got string
@@ -160,8 +191,16 @@ func TestRealHomeCard(t *testing.T) {
 			}
 		}
 		t.Errorf("%s: %s, want %s, %s", when, got, device, computer)
+		if !told {
+			told = true
+			t.Logf("packets of WireGuard on the card: %d out, %d in", out.Load(), in.Load())
+			t.Log(shell("route print -4; Get-NetIPInterface -AddressFamily IPv4 | Format-Table ifIndex,InterfaceAlias,InterfaceMetric,Forwarding,ConnectionState | Out-String -Width 200"))
+			var s home.State
+			a.call("home", nil, &s)
+			t.Logf("%+v", s)
+		}
 	}
-	a := newApp(t, realLab(t))
+	a = newApp(t, realLab(t))
 	defer a.kill()
 	is("at first", "nothing", "direct")
 	a.must("home/set", map[string]any{"home": config.Home{VPN: id, Net: "if:nm-home", Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)

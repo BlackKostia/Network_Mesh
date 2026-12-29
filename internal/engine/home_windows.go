@@ -273,7 +273,13 @@ func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, inde
 		// So the computer uses the VPN too, for as long as it is shared.
 		return wayThrough(l.vpn), true
 	}
-	return s.pastUs(dst), true
+	w := s.pastUs(dst)
+	if network == "tcp" {
+		// It has the address of the adapter for programs and keeps it, so only a new
+		// one can work. The program learns that at once.
+		return nil, true
+	}
+	return w, true
 }
 
 func homeNet(c config.Config) *netsetup.Home {
