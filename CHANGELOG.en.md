@@ -14,8 +14,6 @@
 - The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
 - If the clock of the computer was ahead and has been put right since, a WireGuard server may not answer for a long time. The program now notices that and says when the link comes back and how to avoid the wait
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
-- “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
-- Windows: “VPN for home” is turned off for now. While the program shared a VPN, the VPN itself or the internet of the computer could stop working. After the update everything works as usual, and “VPN for home” comes back once we have repaired it. On Linux it works
 - The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
 - “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
 - “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
@@ -24,6 +22,8 @@
 - Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
 - “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
 - The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
+- Linux: “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
+- Windows: “VPN for home” is turned off for now. While the program shared a VPN, the VPN itself or the internet of the computer could stop working. After the update the internet of the computer works as usual. On a television or console into which you typed the numbers, choose “Automatic”, or it has no internet. “VPN for home” comes back once we have repaired it. On Linux it works
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
