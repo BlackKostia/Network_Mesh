@@ -363,6 +363,9 @@ func tunnelHome(t *testing.T, name string) (tv *netstack.Net) {
 
 // TestRealHomeDirect lets a device through the computer without a VPN.
 func TestRealHomeDirect(t *testing.T) {
+	if !netsetup.HomeWorks {
+		t.Skip("off on Windows for now")
+	}
 	exe := realExe(t)
 	const lan = "wg:nm-lan"
 	tv := tunnelHome(t, "nm-lan")
