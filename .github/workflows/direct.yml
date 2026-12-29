@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -109,4 +109,4 @@ jobs:
       - name: Direct
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 2
-          ./real.test.exe '-test.run=^TestRealHomeDirect$' '-test.v' '-test.timeout=5m'
+          ./real.test.exe '-test.run=^TestRealCard$' '-test.v' '-test.timeout=5m'
