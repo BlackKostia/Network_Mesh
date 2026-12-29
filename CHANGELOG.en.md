@@ -2,7 +2,8 @@
 
 ## Next version
 
-- Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain, the password store of Linux, or Android. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
+- Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain on a Mac, or the password store of Linux. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
+- Android: sign-ins to networks and keys are now stored encrypted, and the phone itself holds the key to them. The app encrypts what was saved before by itself
 
 ## 0.29.0
 
