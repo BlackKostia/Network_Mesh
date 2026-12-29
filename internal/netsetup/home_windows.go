@@ -50,7 +50,7 @@ func guardHome(home *Home) error {
 	}
 	const closed, open, shortcut = 16, 17, 32 // the first rule of each kind
 	if home == nil {
-		err := errors.Join(drop(closed), drop(shortcut))
+		err := errors.Join(drop(closed), drop(shortcut), drop(shortcut+1))
 		for i := range homePrivate {
 			err = errors.Join(err, drop(open+uint32(i)))
 		}
@@ -76,15 +76,19 @@ func guardHome(home *Home) error {
 	// Windows sees that the router is in the same network, and would tell the
 	// devices to go there by themselves. They could keep to that when they have to
 	// use the VPN again.
-	if err := drop(shortcut); err != nil {
-		return err
-	}
-	if err := s.AddRule(&wf.Rule{ID: wf.RuleID(homeID(shortcut)), Name: "Network_Mesh: devices at home keep their gateway", Layer: wf.LayerOutboundICMPErrorV4,
-		Sublayer: homeLayer, Provider: homeProvider, Persistent: true, Weight: 1, Action: wf.ActionBlock, Conditions: []*wf.Match{
-			same(wf.FieldIPLocalPort, uint16(5)), // the kind of message
-			same(wf.FieldIPRemoteAddress, netip.MustParsePrefix(home.Prefix)),
-		}}); err != nil {
-		return err
+	kind := same(wf.FieldIPLocalPort, uint16(5))
+	for i, r := range []wf.Rule{
+		{Layer: wf.LayerOutboundICMPErrorV4, Conditions: []*wf.Match{kind}},
+		{Layer: wf.LayerOutboundTransportV4, Conditions: []*wf.Match{kind, same(wf.FieldIPProtocol, wf.IPProtoICMP)}},
+	} {
+		id := shortcut + uint32(i)
+		if err := drop(id); err != nil {
+			return err
+		}
+		r.ID, r.Name, r.Sublayer, r.Provider, r.Persistent, r.Weight, r.Action = wf.RuleID(homeID(id)), "Network_Mesh: devices at home keep their gateway", homeLayer, homeProvider, true, 1, wf.ActionBlock
+		if err := s.AddRule(&r); err != nil {
+			return err
+		}
 	}
 	routed := routedBefore(home.Iface)
 	for i, p := range homePrivate {

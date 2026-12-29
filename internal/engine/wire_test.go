@@ -216,6 +216,9 @@ func (h *wireHost) relay(t *testing.T, at netip.AddrPort, from, to string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { out.Close() })
+	// Or most of a download gets lost here.
+	out.SetReadBuffer(8 << 20)
+	out.SetWriteBuffer(8 << 20)
 	var client atomic.Pointer[net.Addr]
 	go func() {
 		b := make([]byte, 2000)
