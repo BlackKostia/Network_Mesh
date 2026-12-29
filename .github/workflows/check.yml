@@ -56,7 +56,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: old
-          key: old-0.7.3-0.27.0
+          key: old-0.7.3-0.27.0-0.28.0
       - name: Old versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,12 +64,16 @@ jobs:
           [ -d old ] || {
             gh release download v0.7.3 -p '*setup*.exe' -D old
             gh release download v0.27.0 -p '*setup*.exe' -p '*amd64.deb' -D old
+            gh release download v0.28.0 -p '*setup*.exe' -p '*-macos.pkg' -p network-mesh-cli-linux-amd64 -D old
           }
           cd old
           sha256sum --strict -c <<'X'
           87b19bbdc93dfeae9e505d1d052d3c9624a0060554e7fc1615c34f499fd6488e  network-mesh-setup-0.7.3.exe
           f5ad4acd0d7f7359c685fc4ac27460ee7be9e262721f2db7cea29d0f9e8db209  network-mesh-setup-0.27.0.exe
           1d5ecca5c3337d627233043f7a328478576783faba10848f678ddd2993550531  network-mesh_0.27.0_amd64.deb
+          3fc63daea18b78d5df0da8f5e1e8666e3d0c04ae94cfb38e6e61024666d1d622  network-mesh-setup-0.28.0.exe
+          576fa82972f2055823857cc5b1b8e779b1345786a1e379bbc322cce5a5c2ca41  network-mesh-0.28.0-macos.pkg
+          179ab1ba788508b68346e4489a7b16e8e8c072a16a85b600abdbcff2bb612295  network-mesh-cli-linux-amd64
           X
       - uses: actions/upload-artifact@v7
         with:
@@ -101,6 +105,7 @@ jobs:
   # Saved passwords and keys: an update of a released version that wrote them in
   # plain text, with the real store of each system for the key.
   secrets:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -110,10 +115,12 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -132,13 +139,12 @@ jobs:
       - name: The released version
         run: |
           case $RUNNER_OS in
-            Linux) gh release download v0.28.0 -p network-mesh-cli-linux-amd64 -O "$NM_OLD"; chmod +x "$NM_OLD" ;;
+            Linux) cp old/network-mesh-cli-linux-amd64 "$NM_OLD"; chmod +x "$NM_OLD" ;;
             macOS)
-              gh release download v0.28.0 -p '*-macos.pkg' -O old.pkg
-              pkgutil --expand-full old.pkg old
-              cp "$(find old -type f -name network-mesh -path '*/MacOS/*' | head -1)" "$NM_OLD" ;;
+              pkgutil --expand-full old/*-macos.pkg expanded
+              cp "$(find expanded -type f -name network-mesh -path '*/MacOS/*' | head -1)" "$NM_OLD" ;;
             Windows)
-              gh release download v0.28.0 -p '*setup*.exe' -O old-setup.exe
+              mv old/*-0.28.0.exe old-setup.exe
               powershell -Command "Start-Process -Wait .\\old-setup.exe /S"
               cp "/c/Program Files/Network_Mesh/network-mesh.exe" "$NM_OLD" ;;
           esac

@@ -505,6 +505,9 @@ const NOTICES = {
    "version": "v0.0.0-20260522210424-ecfc5a8d5446",
    "license": "MIT",
    "on": [
+    "linux",
+    "windows",
+    "darwin",
     "android"
    ],
    "texts": [
