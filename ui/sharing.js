@@ -101,7 +101,7 @@ function sharingView() {
     host.lock?.on && !host.lock.vpns.includes(x.vpn) && h("div", { className: "note bad" }, t("hv_locked", name), h("div", { className: "row" }, h("button", { onclick: () => go("access") }, t("t_show")))),
     shareChain(["down", "greedy", "stopped", "failed", "nowifi"].includes(s), x.wifi ? "wifi" : !!r),
     r && h("p", {}, t("hv_sends", sentNames(r)), " ", h("button", { className: "link", onclick: () => sendForm(r) }, t("hv_choose"))),
-    x.numbers?.v6 && (r && !x.devices.some((d) => !isSent(r, d.ip)) ? h("p", { className: "dim small" }, t("hv_v6_shut")) : h("div", { className: "note warn" }, t("hv_v6"))),
+    x.numbers?.v6 && (r?.sending.set && !x.devices.some((d) => !isSent(r, d.ip)) ? h("p", { className: "dim small" }, t("hv_v6_shut")) : h("div", { className: "note warn" }, t("hv_v6"))),
     h("h2", {}, t("hv_who")),
     devices.length ? h("table", { className: "devices shared" },
       h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("hv_internet")))),
