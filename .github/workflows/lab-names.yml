@@ -1,0 +1,25 @@
+name: Lab names
+on:
+  push:
+    branches: [claude/project-thread-1z8zzq]
+permissions:
+  contents: read
+concurrency:
+  group: lab-names
+  cancel-in-progress: true
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -tags headless -c -o steer.test.exe ./internal/steer
+      - run: ./steer.test.exe '-test.run=^TestLabAsked$' '-test.v' '-test.timeout=10m'
+        env: { NM_LAB: 1 }
