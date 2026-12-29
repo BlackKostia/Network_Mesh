@@ -10,6 +10,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// HomeWorks is false as long as devices at home cannot use this computer as their
+// gateway. With forwarding on, Windows ignores which adapter a socket is bound
+// to, so what has to leave by the network card of the home, such as the packets
+// of the VPN itself, came back to the app instead.
+const HomeWorks = false
+
 // Devices at home that use this computer as their gateway arrive on the adapter
 // for programs, and the app carries them on through the VPN. Without the app or
 // the service they must not go past it, so this rule stays in Windows whatever
