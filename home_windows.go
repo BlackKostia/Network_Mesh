@@ -28,7 +28,13 @@ func (w *window) homeState() *home.State {
 func (w *window) setHome(id string) error {
 	var next *config.Home
 	greedy := false
-	if id != "" {
+	if id == home.Direct {
+		l, err := home.Find()
+		if err != nil {
+			return err
+		}
+		next = &config.Home{VPN: id, Iface: l.Iface, Prefix: netip.PrefixFrom(l.Prefix.Addr(), l.Prefix.Bits()).String(), Router: l.Router.String(), MAC: l.MAC}
+	} else if id != "" {
 		dev := func() string {
 			w.findVPNs()
 			for _, v := range w.vpns.Load().VPNs {

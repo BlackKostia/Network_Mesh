@@ -12,6 +12,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/home"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/sites"
 	"network-mesh/internal/steer"
 )
 
@@ -24,6 +25,8 @@ type homeLink struct {
 	self netip.Addr
 	vpn  int // index of the VPN's adapter, 0 while it is off
 	lan  int // of the home network, 0 unless they may go without the VPN
+	// direct means that they always go without one.
+	direct bool
 }
 
 func (l homeLink) on() bool { return l.net.IsValid() }
@@ -50,6 +53,7 @@ type homeState struct {
 	mac    string // of the router
 	macAt  time.Time
 	missed int // how often it has not answered since
+	visits *visits
 }
 
 type homeDevice struct{ asked, answered time.Time }
@@ -124,17 +128,30 @@ func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.W
 	w := wayThrough(index)
 	w.Valid = func() bool { n := s.link(); return n.has(src.Addr()) && n.index() == index }
 	dial, listen := w.Dial, w.Listen
+	found := s.visits.listener(src.Addr())
 	w.Dial = func(ctx context.Context, dst netip.AddrPort) (net.Conn, error) {
 		c, err := dial(ctx, dst)
-		if err == nil && index == l.vpn {
+		if err != nil {
+			return nil, err
+		}
+		if index == l.vpn || l.direct {
 			s.mark(src.Addr(), true)
 		}
-		return c, err
+		if found != nil && dst.Port() == 443 {
+			c = sites.Conn(c, found)
+		}
+		return c, nil
 	}
 	w.Listen = func(dst netip.AddrPort) (net.PacketConn, error) {
 		c, err := listen(dst)
-		if err != nil || index != l.vpn {
-			return c, err
+		if err != nil {
+			return nil, err
+		}
+		if found != nil {
+			c = sites.PacketConn(c, found)
+		}
+		if index != l.vpn && !l.direct {
+			return c, nil
 		}
 		return &homePackets{PacketConn: c, answered: func() { s.mark(src.Addr(), true) }}, nil
 	}
@@ -211,7 +228,11 @@ func (m *Manager) homeLocked(agreed bool) {
 	}
 	s.moved = systemAddrs()[i].prefix
 	l := homeLink{net: was.Masked(), self: s.moved.Addr()}
-	if iface, _ := config.SystemInterface(h.Net); iface != "" {
+	if l.direct = h.VPN == home.Direct; l.direct {
+		if x, err := net.InterfaceByName(h.Iface); err == nil {
+			l.lan = x.Index
+		}
+	} else if iface, _ := config.SystemInterface(h.Net); iface != "" {
 		if x, err := net.InterfaceByName(iface); err == nil && x.Flags&net.FlagUp != 0 {
 			l.vpn = x.Index
 		}
@@ -219,9 +240,11 @@ func (m *Manager) homeLocked(agreed bool) {
 	switch s.status = home.Works; {
 	case l.vpn != 0 && slices.ContainsFunc(m.steering.greedy, func(g string) bool { return config.SystemPrefix+g == h.Net }):
 		s.status = home.Greedy
+	case l.direct && len(m.steering.greedy) > 0: // a VPN that is on lets nothing past it
+		s.status = home.Greedy
 	case m.steering.err != nil:
 		s.status = home.Failed
-	case l.vpn != 0:
+	case l.vpn != 0 || l.direct:
 	case time.Now().Before(s.open):
 		s.status = home.Open
 		if x, err := net.InterfaceByName(h.Iface); err == nil {
@@ -292,3 +315,22 @@ func (m *Manager) sharedHome() home.State { return m.Home() }
 
 // homeEnds: the program itself carries the devices on.
 func homeEnds() bool { return true }
+
+// hear has the names of sites reported to the list.
+func (m *Manager) hear() {
+	s := &m.steering.home
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.visits = &m.visits
+}
+
+// homeListens: they are read here.
+func homeListens() {}
+
+// homeNames: on Windows they come as soon as they are read.
+func homeNames() []home.Name { return nil }
+
+// hearing reports whether everything is set up for the devices.
+func hearing(home.State, []VisitDevice) bool { return true }
+
+func hardwareOf(ip netip.Addr, _ map[netip.Addr]neighbor) string { return home.MACOf(ip) }

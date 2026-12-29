@@ -37,6 +37,7 @@ import (
 	"network-mesh/internal/programs"
 	"network-mesh/internal/sysproxy"
 	"network-mesh/internal/update"
+	"network-mesh/internal/vault"
 	"network-mesh/internal/vpn"
 )
 
@@ -144,7 +145,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		Desktop:    w.desktopHost(),
 		VPN: &api.VPNHost{
 			Set: w.setVPN, Return: w.returnVPN, Leave: w.leaveVPN, Only: w.onlyVPN, Alone: w.aloneVPN, Answer: w.answerVPN, Forget: w.forgetVPN, Lock: w.lockVPNs, Free: w.freeInternet, Scan: w.scanVPNs, Import: func(name, text, key string) (string, error) { return w.importVPN(dir, name, text, key) },
-			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
+			NewKey: func(fresh bool) (string, error) { return vpn.NewKey(vault.Open(dir, false), dir, fresh) }, Remove: w.removeVPN, Log: vpn.Log, Mode: w.applyMode,
 			Get: getVPN, Secrets: vpnSecrets, Save: w.saveVPN, Confirm: w.confirmVPN, Open: vpn.Open, ZeroTier: w.zeroTier, NetBird: w.netBird,
 			Provide: w.provideVPN, Again: func() (string, error) { return w.importFile(w.waitingFile()) },
 		},
@@ -160,6 +161,7 @@ func runGUI(dir string, ui fs.FS, hidden bool) error {
 		CheckUpdate:   w.checkUpdate,
 		InstallUpdate: w.installUpdate,
 		Permit:        w.permit,
+		Vault:         w.askVault,
 	})
 	nameWindows()
 	roundCorners(size.Dark)
@@ -276,6 +278,9 @@ func (w *window) connect(serviceLate bool) error {
 		outdated := autostart.ServiceExists(w.target) && !autostart.ServiceInstalled(w.target)
 		if r.Version == version && (!outdated || w.updated) {
 			w.backend.Store(remoteBackend(r))
+			// The key goes where only the user has it, or a service of Windows
+			// that made it would take it along when it is removed.
+			go vault.Open(w.target.Dir, false)
 			return nil
 		}
 		if w.updated || !autostart.ServiceExists(w.target) {
@@ -313,6 +318,9 @@ func (w *window) setService(on bool) error {
 		}
 		w.backend.Store(nil)
 		return w.connect(true)
+	}
+	if err := protectService(w.target.Dir); err != nil {
+		return err
 	}
 	w.drop()
 	err := autostart.InstallService(w.target)

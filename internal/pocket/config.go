@@ -8,14 +8,10 @@ package pocket
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"io/fs"
 	"maps"
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -58,6 +54,10 @@ type Net struct {
 
 	// NetworkID is ZeroTier's.
 	NetworkID string `json:"networkID,omitempty"`
+
+	// closed says why Conf, User and Password could not be read: a code of
+	// secretError.
+	closed string
 }
 
 // Device is one that the user has added by its address. Most kinds of networks
@@ -232,10 +232,16 @@ func (c *Config) check() error {
 				return bad("bad_hostname", n.Hostname)
 			}
 		case KindWireGuard:
+			if n.closed != "" {
+				break
+			}
 			if _, err := parseWireGuard(n.Conf); err != nil {
 				return err
 			}
 		case KindOpenVPN:
+			if n.closed != "" {
+				break
+			}
 			if _, err := parseOpenVPN(n.Conf); err != nil {
 				return err
 			}
@@ -295,27 +301,6 @@ func (c *Config) check() error {
 		}
 	}
 	return nil
-}
-
-func load(dir string) (c Config, err error) {
-	text, err := os.ReadFile(filepath.Join(dir, "config.json"))
-	if err == nil {
-		err = json.Unmarshal(text, &c)
-	} else if errors.Is(err, fs.ErrNotExist) {
-		err = nil
-	}
-	if err != nil {
-		return c, err
-	}
-	return c, c.check()
-}
-
-func save(dir string, c Config) error {
-	text, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFile(filepath.Join(dir, "config.json"), text)
 }
 
 // writeFile replaces a file as a whole, also if the phone turns off meanwhile.

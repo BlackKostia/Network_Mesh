@@ -53,6 +53,9 @@ func trayMenu(w *window) {
 	text := trayText[lang.System()] // until the engine answers
 	open := systray.AddMenuItem(text["open"], "")
 	mini := systray.AddMenuItem(text["mini"], "")
+	sites := systray.AddMenuItem(text["sites"], "") // only says so
+	sites.Disable()
+	sites.Hide()
 	systray.AddSeparator()
 	// systray drops a click that nobody waits for, so each entry has somebody
 	// who does, also while the menu is being changed.
@@ -119,7 +122,7 @@ func trayMenu(w *window) {
 				}
 			}
 		}
-		key += fmt.Sprint(list, on, fixed, todo)
+		key += fmt.Sprint(list, on, fixed, todo, s.Visits.From != "")
 		for _, m := range s.Modes {
 			key += "|" + m.ID + " " + m.Name
 		}
@@ -131,6 +134,12 @@ func trayMenu(w *window) {
 		mini.SetTitle(text["mini"])
 		quit.SetTitle(text["quit"])
 		tip := "Netmost. " + fmt.Sprintf(text["status"], on, len(list)+fixed)
+		if sites.SetTitle(text["sites"]); s.Visits.From != "" {
+			sites.Show()
+			tip += ". " + text["sites"]
+		} else {
+			sites.Hide()
+		}
 		if todo != "" {
 			// Some panels read the text as HTML.
 			tip += ". " + fmt.Sprintf(text["todo"], strings.NewReplacer("&", "+", "<", "(", ">", ")").Replace(todo))

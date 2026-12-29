@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"network-mesh/internal/elevate"
+	"network-mesh/internal/vault"
 )
 
 const (
@@ -161,7 +162,11 @@ func UpdateService(exe string) error {
 // rights if needed.
 func InstallService(t Target) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return runElevated(t, "install")
+		err := runElevated(t, "install")
+		if err == nil {
+			vault.Open(t.Dir, false) // brings the key of the user to the service
+		}
+		return err
 	}
 	if err := RemoveService(t); err != nil {
 		return err
@@ -185,6 +190,9 @@ func InstallService(t Target) error {
 	err = func() error {
 		// The account exists only once the service does.
 		if err := icacls(t.Dir, "/grant", serviceUser+":(OI)(CI)M", "/T", "/C"); err != nil {
+			return err
+		}
+		if err := vault.AllowService(t.Dir, serviceUser); err != nil {
 			return err
 		}
 		if err := icacls(t.Exe, "/grant", serviceUser+":RX"); err != nil {

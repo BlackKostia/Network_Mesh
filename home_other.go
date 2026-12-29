@@ -26,6 +26,7 @@ func wifiHost(w *window, h *api.HomeHost) {
 	if runtime.GOOS != "linux" {
 		return
 	}
+	h.Names = func(macs []string) error { return homeError(home.SetNames(w.target.Exe, macs)) }
 	h.WiFi = home.LookWiFi
 	h.SetWiFi = func(ctx context.Context, vpn, name, password string) error {
 		iface, err := home.PrepareWiFi(ctx, name, password)

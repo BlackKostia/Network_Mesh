@@ -36,6 +36,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"network-mesh/internal/vault"
 	"tailscale.com/net/netns"
 	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
@@ -251,8 +252,10 @@ func call(t *testing.T, m *Manager, method string, args any) json.RawMessage {
 	return out.OK
 }
 
+var testID, testKey = "0123456789abcdef", bytes.Repeat([]byte{7}, 32)
+
 func newManager(t *testing.T, dir string) *Manager {
-	m, err := New(dir)
+	m, err := New(dir, vault.With(dir, testID, testKey, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

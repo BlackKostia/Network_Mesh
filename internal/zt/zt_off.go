@@ -13,8 +13,14 @@ const Supported = false
 // Node is not there in this build.
 type Node struct{}
 
+// Secret keeps the private identity of the node.
+type Secret interface {
+	Get() ([]byte, bool)
+	Put([]byte)
+}
+
 // New always fails.
-func New(string, func(string, ...any)) (*Node, error) {
+func New(string, Secret, func(string, ...any)) (*Node, error) {
 	return nil, errors.New("this build has no ZeroTier")
 }
 

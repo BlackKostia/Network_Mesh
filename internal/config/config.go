@@ -28,6 +28,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"network-mesh/internal/lang"
+	"network-mesh/internal/vault"
 	"tailscale.com/net/tsaddr"
 )
 
@@ -519,8 +520,8 @@ type Settings struct {
 // Home is a VPN that other devices at home use through this computer. It is
 // never changed, only replaced.
 type Home struct {
-	VPN string `json:"vpn"` // its ID
-	Net string `json:"net"` // its adapter
+	VPN string `json:"vpn"`           // its ID, or HomeDirect
+	Net string `json:"net,omitempty"` // its adapter
 	// The home network: the computer's adapter and address in it, and its
 	// router.
 	Iface  string `json:"iface"`
@@ -531,6 +532,9 @@ type Home struct {
 	// vpn.Share, and have to be changed back.
 	Shared bool `json:"shared,omitempty"`
 }
+
+// HomeDirect in the place of a VPN means that the devices go on without one.
+const HomeDirect = "direct"
 
 // Config is the whole file.
 type Config struct {
@@ -719,24 +723,7 @@ func Save(dir string, c Config) error {
 
 // WriteFile replaces a file as a whole, so that it is never half written. Only
 // the user can read it.
-func WriteFile(name string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+"-*.tmp") // created with mode 0600
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(b)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), name)
-}
+func WriteFile(name string, b []byte) error { return vault.WriteFile(name, b) }
 
 // Error is a validation error with a stable code that the UI translates.
 type Error struct{ Code, Detail string }
@@ -777,7 +764,7 @@ func validHost(h string) bool {
 func (c *Config) Validate() error {
 	if h := c.Home; h != nil {
 		p, err := netip.ParsePrefix(h.Prefix)
-		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || h.Net == "" || h.Iface == "" || h.Net == h.Iface {
+		if err != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || h.VPN == "" || (h.Net == "") != (h.VPN == HomeDirect) || h.Iface == "" || h.Net == h.Iface {
 			return bad("home_lan", h.Prefix)
 		}
 		if r, err := netip.ParseAddr(h.Router); err != nil || !r.Is4() || !p.Contains(r) {

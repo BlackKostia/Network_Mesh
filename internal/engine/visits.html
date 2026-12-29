@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.T.title}}</title>
+<style>
+:root { color-scheme: light dark; --bg: #f4f5f3; --panel: #fff; --ink: #16211b; --dim: #5d6a62; --line: #d9ded9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #141a17; --panel: #1c2420; --ink: #e8eeea; --dim: #a3b0a8; --line: #33403a; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, "Segoe UI", Ubuntu, sans-serif; }
+main { padding: 28px 22px; margin: 0 auto; max-width: 480px; box-sizing: border-box; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 14px; }
+p { margin: 0 0 14px; }
+ul { list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 0 0 16px; font-weight: 600; overflow-wrap: anywhere; }
+.dim { color: var(--dim); }
+</style>
+<main>
+<h1>{{.T.title}}</h1>
+<p>{{.T.which}}</p>
+<ul>{{range .Devices}}<li>{{.}}</li>{{end}}</ul>
+<p><strong>{{.T.seen}}</strong> {{.T.seen_t}}</p>
+<p><strong>{{.T.unseen}}</strong> {{.T.unseen_t}}</p>
+{{if .Router}}<p>{{.T.router}}</p>
+{{end}}<p class="dim">{{.Where}} {{.T.since}} <time data-ms="{{.Since}}"></time>.</p>
+<p class="dim">{{.T.ask}}</p>
+<footer class="dim">Netmost</footer>
+</main>
+<script>for (const t of document.querySelectorAll("time")) t.textContent = new Date(+t.dataset.ms).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });</script>
+</html>

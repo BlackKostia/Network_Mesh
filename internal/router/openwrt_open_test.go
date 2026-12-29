@@ -12,9 +12,15 @@ import (
 
 // TestOpenWrtOpen looks where connections go that a device had open before the
 // way changed. The router of the lab has flow offloading on. OPENWRT_STREAM is
-// a command: "open" opens connections from the device, "quiet" one that is
-// silent until "poke", "ways" prints where
-// their packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN).
+// a command:
+//   - "open" opens connections from the device, "ways" prints where their
+//     packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN). It
+//     leaves out empty resets with the router's own TTL: the router sends one to
+//     a server that goes on with a connection which the router has forgotten.
+//   - "quiet" opens one that is silent until "poke".
+//   - "six" tries every kind of new packet with IPv6 and prints "out" if one
+//     came to the internet, "shut" if not, and "slow" if the device had to wait
+//     for the refusal.
 func TestOpenWrtOpen(t *testing.T) {
 	host, stream, file := os.Getenv("OPENWRT_LAB"), os.Getenv("OPENWRT_STREAM"), os.Getenv("OPENWRT_VPN")
 	if host == "" || stream == "" || file == "" {
@@ -56,6 +62,14 @@ func TestOpenWrtOpen(t *testing.T) {
 		}
 		t.Logf("%s: %q", when, want)
 	}
+	six := func(when, want string) {
+		t.Helper()
+		if got := do("six"); got != want {
+			t.Errorf("IPv6, %s: %q, want %q", when, got, want)
+		} else {
+			t.Logf("IPv6, %s: %q", when, got)
+		}
+	}
 	// quiet has a connection that both sides leave silent for longer than an
 	// address is known, and then the server sends something: "out" means that the
 	// device answered past the VPN.
@@ -88,15 +102,18 @@ func TestOpenWrtOpen(t *testing.T) {
 
 	do("open")
 	is("at first", direct)
+	six("at first", "out")
 	fast()
 	must(g.Send(ctx, th, time.Minute))
 	is("through the computer", "")
 	_, err = x.(*openwrt).run("fw4 -q reload", "")
 	must(err)
 	is("the firewall is loaded again", "")
+	six("through the computer", "shut")
 	must(g.Back(ctx))
 	do("open")
 	is("back", direct)
+	six("back", "out")
 	th.Devices = nil
 	must(g.Send(ctx, th, time.Minute))
 	is("all through the computer", "")
@@ -129,6 +146,7 @@ func TestOpenWrtOpen(t *testing.T) {
 	_, err = x.(*openwrt).run("fw4 -q reload", "")
 	must(err)
 	is("the VPN, the firewall is loaded again", vpn)
+	six("the VPN", "shut")
 	pause()
 	is("the VPN, a pause", "")
 	do("open")
@@ -152,6 +170,7 @@ func TestOpenWrtOpen(t *testing.T) {
 	resume()
 	do("open")
 	is("at the end", direct)
+	six("at the end", "out")
 	do("close")
 	// The first shows that the test sees a leak.
 	send, connect := func() { th.Except, th.Devices = nil, []string{tv}; must(g.Send(ctx, th, time.Minute)) }, func() { must(v.Connect(ctx, w, Members{tv}, 10*time.Minute)) }

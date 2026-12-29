@@ -24,5 +24,5 @@ func openTUN() (io.ReadWriteCloser, error) {
 		return nil, err
 	}
 	// Only now: the poller must see the device, not the empty file.
-	return os.NewFile(uintptr(fd), "/dev/net/tun"), nil
+	return &netsetup.Tunnel{File: os.NewFile(uintptr(fd), "/dev/net/tun")}, nil
 }

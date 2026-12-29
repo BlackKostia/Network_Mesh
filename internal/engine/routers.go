@@ -3,14 +3,11 @@ package engine
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"maps"
 	"net"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +17,7 @@ import (
 	"network-mesh/internal/config"
 	"network-mesh/internal/home"
 	"network-mesh/internal/router"
+	"network-mesh/internal/vault"
 )
 
 // RouterGroup is the devices, such as those of children, that are without
@@ -44,7 +42,9 @@ type savedRouter struct {
 	MAC   string       `json:"mac,omitempty"` // of the router; without it, nothing signs in
 	Model string       `json:"model,omitempty"`
 	Login router.Login `json:"login"`
-	Group RouterGroup  `json:"group"`
+	// Secret is the password as it is in the file, see secrets.go.
+	Secret vault.Text  `json:"secret,omitzero"`
+	Group  RouterGroup `json:"group"`
 
 	Known map[string]string `json:"known"` // devices that are not new, with the user's names
 	// Pauses are those that the user has made. A zero time has no end.
@@ -55,6 +55,12 @@ type savedRouter struct {
 	Applied map[string]applied `json:"applied"`
 	Sending *sending           `json:"sending,omitempty"`
 	VPN     *routerVPN         `json:"vpn,omitempty"`
+	// Journal is there while the router keeps a journal of sites for this
+	// program, and says how it was before.
+	Journal *string `json:"journal,omitempty"`
+	// JournalOn means that the router has said that it does. Without that, it
+	// may or may not.
+	JournalOn bool `json:"journalOn,omitempty"`
 }
 
 type applied struct {
@@ -96,6 +102,7 @@ type liveRouter struct {
 	asked    time.Time
 	vpn      *router.VPNState // what the router last said at vpnAt
 	vpnAt    time.Time
+	journal  time.Time // when to read the journal again
 }
 
 const (
@@ -104,8 +111,6 @@ const (
 	outageEvery     = 20 * time.Second
 	routerTime      = 50 * time.Second
 )
-
-func routersFile(dir string) string { return filepath.Join(dir, "routers.json") }
 
 func (m *Manager) loadRouters() error {
 	r := &m.routers
@@ -120,17 +125,15 @@ func (m *Manager) loadRouters() error {
 		}
 		return out, gates
 	}
-	b, err := os.ReadFile(routersFile(m.dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	now, old, err := loadBox(m.dir, "routers", wholeRouters(m.secrets.vault), m.lostFile("routers"))
+	if err != nil {
 		return err
 	}
-	if json.Unmarshal(b, &r.saved) != nil || slices.Contains(r.saved, nil) {
-		// No copy: the file has passwords.
-		r.saved = nil
-		log.Print("router: the list was damaged, so it is gone")
-		return os.Remove(routersFile(m.dir))
+	if now != nil {
+		r.saved = slices.DeleteFunc(*now, func(s *savedRouter) bool { return s == nil })
+	}
+	if old != nil {
+		r.takeOld(m.secrets.vault, *old)
 	}
 	for _, s := range r.saved {
 		s.fill()
@@ -155,11 +158,9 @@ func (s *savedRouter) fill() {
 }
 
 func (m *Manager) saveRoutersLocked() error {
-	b, err := json.MarshalIndent(m.routers.saved, "", "  ")
-	if err != nil {
-		return err
-	}
-	return config.WriteFile(routersFile(m.dir), b)
+	v := m.secrets.vault
+	list, plain := packRouters(v, m.routers.saved)
+	return saveBox(m.dir, "routers", list, plain, wholeRouters(v))
 }
 
 func (r *routers) getLocked(id string) (*savedRouter, *liveRouter, error) {
@@ -367,6 +368,10 @@ func (m *Manager) SaveRouter(ctx context.Context, in RouterInput) (string, error
 				r.mu.Unlock()
 				return "", &config.Error{Code: "rt_away"}
 			}
+			if err := s.openLocked(m.secrets.vault); err != nil {
+				r.mu.Unlock()
+				return "", err
+			}
 			login.Password, login.HostKey, login.Base = s.Login.Password, s.Login.HostKey, s.Login.Base
 		}
 		if s.Login.Kind == in.Kind {
@@ -411,6 +416,7 @@ func (m *Manager) SaveRouter(ctx context.Context, in RouterInput) (string, error
 		return "", err
 	}
 	s.Name, s.Login, s.Model = cmp.Or(in.Name, model, in.Host), login, model
+	s.Secret = vault.NewText(login.Password)
 	s.MAC, s.Net = x.hardware(), config.SystemPrefix+x.iface
 	live.clients, live.seen, live.state, live.err, live.detail = clients, r.now(), "on", "", ""
 	live.fails, live.next, live.stopped = 0, time.Time{}, false
@@ -434,7 +440,18 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 	clear(s.Pauses)
 	left := len(s.Applied)
 	sends, vpn := s.Sending != nil && s.Sending.Last != nil, s.VPN != nil
+	journal := s.Journal != nil || m.visits.of(id) != nil
 	r.mu.Unlock()
+	// The router stays if it cannot be reached, with all that was wanted of it.
+	stays := func(err error) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		s.Group.On, s.Pauses = old, pauses
+		if e := m.saveRoutersLocked(); e != nil {
+			log.Printf("router: %v", e)
+		}
+		return &config.Error{Code: "rt_left", Detail: err.Error()}
+	}
 	if sends || vpn {
 		if sends {
 			err = m.EndSending(ctx, id)
@@ -443,19 +460,19 @@ func (m *Manager) RemoveRouter(ctx context.Context, id string, force bool) error
 			err = errors.Join(err, m.EndRouterVPN(ctx, id))
 		}
 		if err != nil && !force {
-			r.mu.Lock()
-			s.Group.On, s.Pauses = old, pauses
-			r.mu.Unlock()
-			return &config.Error{Code: "rt_left", Detail: err.Error()}
+			return stays(err)
+		}
+	}
+	if journal {
+		m.visits.leave(id)
+		m.familyPage()
+		if err := m.tendJournal(ctx, id, true); err != nil && !force {
+			return stays(err)
 		}
 	}
 	if left > 0 {
 		if err := m.tend(ctx, id, true, false); err != nil && !force {
-			r.mu.Lock()
-			s.Group.On, s.Pauses = old, pauses
-			m.saveRoutersLocked()
-			r.mu.Unlock()
-			return &config.Error{Code: "rt_left", Detail: err.Error()}
+			return stays(err)
 		}
 	}
 	r.mu.Lock()
@@ -700,6 +717,7 @@ func (m *Manager) watchRouters() {
 				m.tend(m.ctx, id, false, false)
 				m.tendSending(m.ctx, id)
 				m.tendVPN(m.ctx, id)
+				m.tendJournal(m.ctx, id, false)
 			}()
 		}
 		select {
@@ -714,8 +732,12 @@ func (m *Manager) watchRouters() {
 func (m *Manager) signIn(ctx context.Context, s *savedRouter) (router.Router, error) {
 	r := &m.routers
 	r.mu.Lock()
+	err := s.openLocked(m.secrets.vault)
 	login, mac := s.Login, s.MAC
 	r.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	if x, ok := r.here(login.Host); !ok || mac == "" || x.hardware() != mac {
 		return nil, &config.Error{Code: "rt_away"}
 	}
@@ -811,7 +833,7 @@ func (m *Manager) tend(ctx context.Context, id string, by, look bool) (err error
 		if l.state = "error"; l.err == "rt_away" {
 			l.state = "away"
 		}
-		l.stopped = l.err == router.ErrPassword.Code || l.err == "rt_changed"
+		l.stopped = l.err == router.ErrPassword.Code || l.err == "rt_changed" || l.err == "secret_gone"
 		l.fails++
 		l.next = r.now().Add(min(15*time.Second<<min(l.fails-1, 5), 5*time.Minute))
 		if !by && l.state == "error" && l.fails == 1 {

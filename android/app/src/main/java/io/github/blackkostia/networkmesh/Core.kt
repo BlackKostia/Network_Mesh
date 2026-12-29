@@ -13,14 +13,20 @@ object Core {
         System.loadLibrary("mesh")
     }
 
-    private external fun start(dir: ByteArray, zone: ByteArray): ByteArray
+    private external fun start(dir: ByteArray, zone: ByteArray, id: ByteArray, key: ByteArray): ByteArray
+    private external fun newKey(id: ByteArray, key: ByteArray): ByteArray
     private external fun call(method: ByteArray, args: ByteArray): ByteArray
     private external fun plan(gen: Int): ByteArray
 
     /** Gives the descriptor of the VPN away, or -1 when there is none. */
     external fun tun(fd: Int)
 
-    fun start(dir: String, zone: String) = String(start(dir.toByteArray(), zone.toByteArray()))
+    /** [vault] is the key of the saved secrets, or says why there is none. */
+    fun start(dir: String, zone: String, vault: Vault.Key) =
+        String(start(dir.toByteArray(), zone.toByteArray(), vault.id.toByteArray(), vault.key))
+
+    /** Begins with a new key after the user has read what that means. False if there is none. */
+    fun renew(vault: Vault.Key) = String(newKey(vault.id.toByteArray(), vault.key)) == ""
 
     lateinit var app: App
 

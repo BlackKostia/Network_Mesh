@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -629,15 +630,19 @@ func hexKey(b [32]byte) string { return hex.EncodeToString(b[:]) }
 func b64(b [32]byte) string    { return base64.StdEncoding.EncodeToString(b[:]) }
 
 // freeUDPPort asks for UDP itself: Windows reserves other ports for it than for
-// TCP.
+// TCP. The port is below those that systems hand out by themselves, or another
+// program may get it before the VPN starts.
 func freeUDPPort(t *testing.T) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", ":0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		port := 20000 + rand.IntN(10000)
+		if c, err := net.ListenPacket("udp", fmt.Sprintf(":%d", port)); err == nil {
+			c.Close()
+			return port
+		}
 	}
-	defer c.Close()
-	return c.LocalAddr().(*net.UDPAddr).Port
+	t.Fatal("no free UDP port")
+	return 0
 }
 
 // wireguard gives the system's own WireGuard a configuration: this computer is

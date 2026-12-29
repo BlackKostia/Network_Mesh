@@ -66,6 +66,58 @@ func asProgram(network, addr string) string {
 	return who
 }
 
+// peerAnswers has a peer answer for an address with its name. On port 5001 it sends
+// as fast as it can, on port 5002 every byte comes back.
+func peerAnswers(t *testing.T, stack *netstack.Net, ip netip.Addr, name string) {
+	t.Helper()
+	serve := func(port uint16, do func(net.Conn)) {
+		t.Helper()
+		ln, err := stack.ListenTCPAddrPort(netip.AddrPortFrom(ip, port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func() {
+					defer c.Close()
+					do(c)
+				}()
+			}
+		}()
+	}
+	serve(80, func(c net.Conn) {
+		c.Read(make([]byte, 1000))
+		io.WriteString(c, name)
+	})
+	serve(5001, func(c net.Conn) {
+		b := make([]byte, 64<<10)
+		for {
+			if _, err := c.Write(b); err != nil {
+				return
+			}
+		}
+	})
+	serve(5002, func(c net.Conn) { io.Copy(c, c) })
+	pc, err := stack.ListenUDPAddrPort(netip.AddrPortFrom(ip, 53))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		b := make([]byte, 2000)
+		for {
+			_, from, err := pc.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			pc.WriteTo([]byte(name), from)
+		}
+	}()
+}
+
 // wholeVPN is a WireGuard connection as providers hand it out: it takes the
 // whole internet. Its other end answers for 1.1.1.1 with its name. more goes to
 // the end of its configuration.
@@ -87,37 +139,7 @@ func wholeVPN(t *testing.T, name, network, more string) {
 	if err := dev.Up(); err != nil {
 		t.Fatal(err)
 	}
-	ln, err := stack.ListenTCPAddrPort(netip.AddrPortFrom(ip, 80))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer c.Close()
-				c.Read(make([]byte, 1000))
-				io.WriteString(c, name)
-			}()
-		}
-	}()
-	pc, err := stack.ListenUDPAddrPort(netip.AddrPortFrom(ip, 53))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		b := make([]byte, 2000)
-		for {
-			_, from, err := pc.ReadFrom(b)
-			if err != nil {
-				return
-			}
-			pc.WriteTo([]byte(name), from)
-		}
-	}()
+	peerAnswers(t, stack, ip, name)
 	file := filepath.Join(t.TempDir(), name+".conf")
 	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n%s",
 		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), port, more)

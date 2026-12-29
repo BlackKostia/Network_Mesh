@@ -444,7 +444,7 @@ func Helper(args []string, out io.Writer) error {
 		return netbird.Down()
 	case m == "wg" && nameRE.MatchString(name):
 		if !up {
-			return stopWireGuard(name)
+			return errors.Join(stopWireGuard(name), closeAgain())
 		}
 		return startWireGuard(name)
 	}
@@ -703,9 +703,11 @@ func removeWireGuard(name, dir string) error {
 			return err
 		}
 	}
-	if slices.Contains(registered(sharedValue), name) { // or the next one with this name would inherit it
-		if err := register(sharedValue, name, false); err != nil {
-			return err
+	for _, value := range []string{sharedValue, openedValue} { // or the next one with this name would inherit it
+		if slices.Contains(registered(value), name) {
+			if err := register(value, name, false); err != nil {
+				return err
+			}
 		}
 	}
 	for _, suffix := range append([]string{onlyMark}, wireguardSuffixes...) {
@@ -713,7 +715,7 @@ func removeWireGuard(name, dir string) error {
 			return err
 		}
 	}
-	return nil
+	return closeAgain()
 }
 
 // Import takes a file of WireGuard or OpenVPN.

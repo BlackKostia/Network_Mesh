@@ -23,6 +23,7 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/netsetup"
+	"network-mesh/internal/vault"
 )
 
 func init() {
@@ -62,12 +63,14 @@ type Manager struct {
 	programs   programs
 	steering   steering
 	comp       computers
+	secrets    keeper
 	conflicts  []Conflict
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
 	nearby     nearby
 	cards      map[string]string // hardware addresses of peers, by their ID
 	routers    routers
+	visits     visits
 	official   officialClient // of Tailscale
 	netbird    officialClient
 	stats      *stats
@@ -112,11 +115,22 @@ func New(dir string) (*Manager, error) {
 		authKeys: map[string]string{}, links: map[string]*link{}, gates: map[string]*gate{},
 		official: officialClient{from: askTailscale}, netbird: officialClient{from: askNetBird}, stats: loadStats(dir), measured: make(chan struct{}), recovery: recovery, news: news,
 	}
+	m.secrets.vault = vault.Open(dir, InService)
+	m.comp.vault = m.secrets.vault
+	if err := m.loadInvites(); err != nil {
+		cancel()
+		return nil, err
+	}
 	if err := m.loadComputers(); err != nil {
 		cancel()
 		return nil, err
 	}
 	if err := m.loadRouters(); err != nil {
+		cancel()
+		return nil, err
+	}
+	m.settleSecrets() // before the networks start
+	if err := m.loadVisits(); err != nil {
 		cancel()
 		return nil, err
 	}
@@ -127,6 +141,7 @@ func New(dir string) (*Manager, error) {
 	go m.servePrograms()
 	go m.watchVPNs()
 	go m.watchRouters()
+	go m.watchVisits()
 	go m.watchSleep()
 	go m.watchThings()
 	return m, nil
@@ -157,6 +172,7 @@ func (m *Manager) loop() {
 	defer tick.Stop()
 	var looked time.Time
 	for {
+		m.settleSecrets()
 		m.reconcile()
 		m.testWays()
 		if time.Since(looked) > 15*time.Second {
@@ -175,6 +191,7 @@ func (m *Manager) loop() {
 }
 
 func (m *Manager) shutdown() {
+	m.visits.close()
 	if m.sendsDevices() && homeEnds() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		m.releaseDevices(ctx)
@@ -265,7 +282,7 @@ func (m *Manager) reconcile() {
 		c := m.conns[p.ID]
 		if c == nil {
 			if p.Enabled && m.closing[p.ID] == nil && !m.wipe[p.ID] {
-				m.conns[p.ID] = startConn(m.dir, *p, m.authKeys[p.ID], m.routesLocked(p.ID), m.poke)
+				m.conns[p.ID] = startConn(m.secrets.vault, m.dir, *p, m.authKeys[p.ID], m.routesLocked(p.ID), m.poke)
 			}
 			continue
 		}
@@ -285,7 +302,7 @@ func (m *Manager) reconcile() {
 	}
 	saved = m.learnWaysLocked() || saved
 	if saved {
-		config.Save(m.dir, m.cfg)
+		m.saveConfigLocked(m.cfg)
 	}
 	m.reconcileLinksLocked()
 	m.reconcileProxyLocked()
@@ -619,7 +636,7 @@ func (m *Manager) Update(f func(c *config.Config) error) error {
 	if err := assignVirtual(&next, m.cfg); err != nil {
 		return err
 	}
-	if err := config.Save(m.dir, next); err != nil {
+	if err := m.saveConfigLocked(next); err != nil {
 		return err
 	}
 	for i := range next.Profiles {
@@ -962,6 +979,7 @@ type State struct {
 	Conflicts []Conflict     `json:"conflicts"`
 	Programs  []ProgramState `json:"programs"`
 	Invites   []InviteState  `json:"invites"`
+	Secrets   Secrets        `json:"secrets"`
 	Computers ComputersState `json:"computers"`
 	// Devices are those that the user has added, and Nearby those that the
 	// computer has seen in its own networks.
@@ -979,6 +997,8 @@ type State struct {
 	// Routers are those that the user has added, to pause the internet of
 	// devices.
 	Routers []RouterState `json:"routers"`
+	// Visits tells about the list of sites that devices at home open.
+	Visits VisitsState `json:"visits"`
 	// VPNNames are the names of VPNs that the settings mention, by ID.
 	VPNNames map[string]string `json:"vpnNames"`
 	// Users are the remembered names for remote access.
@@ -1003,6 +1023,7 @@ type State struct {
 func (m *Manager) State() State {
 	exe, _ := os.Executable()
 	system, reserves, nearby, filesDir, routers, watching := systemNets(), m.Reserves(), m.nearby.list(), m.FilesDir(), m.routers.states(), m.watchStates()
+	seen := m.visitsState()
 	hardware := m.nearby.virtual()
 	m.tellOfficial(system)
 	for i := range system {
@@ -1015,8 +1036,8 @@ func (m *Manager) State() State {
 		Exe: exe, Version: Version, System: system,
 		Profiles: []ProfileState{}, Bridges: []BridgeState{}, Forwards: []ForwardState{},
 		Sites: cfg.Sites, Modes: cfg.Modes, Reserves: reserves, Conflicts: m.conflictsLocked(), Programs: m.programsLocked(), Invites: m.invitesLocked(), Computers: m.computersLocked(), Users: cfg.Users, PAC: m.pacVersionLocked(),
-		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, VPNNames: m.vpnNames,
-		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news,
+		Devices: cfg.Devices, Pins: cfg.Pins, Watches: watching, Files: m.files.all(), FilesDir: filesDir, Nearby: nearby, Routers: routers, Visits: seen, VPNNames: m.vpnNames,
+		Settings: m.cfg.Settings, ProxyErr: m.proxyErr, DataDir: m.dir, Recovery: m.recovery, UpdatedFrom: m.news, Secrets: m.secretsState(),
 	}
 	have, want := netsetup.Applied(), Plan(m.dir, m.cfg)
 	s.AllApps = m.allAppsStateLocked(have)

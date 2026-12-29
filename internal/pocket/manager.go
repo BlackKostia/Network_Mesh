@@ -17,6 +17,9 @@ import (
 
 	"go4.org/netipx"
 	"tailscale.com/net/tsaddr"
+
+	"network-mesh/internal/vault"
+	"network-mesh/internal/vault/tsstate"
 )
 
 // linkOnly are addresses that lead only to what is next to the phone.
@@ -57,6 +60,8 @@ type Manager struct {
 	udp      *sharedUDP
 	apps     map[string]*life // of the connections of each program, see way.app
 	owner    OwnerFunc
+	vault    *vault.Vault
+	secrets  map[string]*vault.Text // of the networks, as the file has them
 }
 
 type running struct {
@@ -88,11 +93,12 @@ type Plan struct {
 }
 
 // New loads the settings from dir. Nothing runs until the VPN is turned on.
-func New(dir string) (*Manager, error) {
+// v has the key of the saved secrets, or says why there is none.
+func New(dir string, v *vault.Vault) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	cfg, err := load(dir)
+	cfg, secrets, err := load(dir, v)
 	if err != nil {
 		return nil, err
 	}
@@ -100,17 +106,23 @@ func New(dir string) (*Manager, error) {
 	for _, e := range saved { // left behind if the app was stopped too early
 		if cfg.net(e.Name()) == nil {
 			os.RemoveAll(netDir(dir, e.Name()))
+		} else {
+			tsstate.Move(v, netDir(dir, e.Name()), e.Name())
 		}
 	}
 	m := &Manager{
 		dir: dir, cfg: cfg, kick: make(chan struct{}, 1), done: make(chan struct{}), book: openBook(dir, pool),
-		hub: &ztHub{dir: dir}, system: &phone, running: map[string]*running{}, failed: map[string]*failure{}, closing: map[string]chan struct{}{},
+		vault: v, secrets: secrets,
+		hub: &ztHub{dir: dir, vault: v}, system: &phone, running: map[string]*running{}, failed: map[string]*failure{}, closing: map[string]chan struct{}{},
 		wipe: map[string]bool{}, keys: map[string]string{}, totals: map[string]*traffic{}, kept: map[string][]netip.Prefix{}, planned: make(chan struct{}),
 		udp: &sharedUDP{socks: map[netip.AddrPort]*sharedSocket{}}, apps: map[string]*life{},
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.direct, m.drop = context.WithCancel(m.ctx)
 	m.totals[""] = &traffic{}
+	if err := m.moveSecrets(); err != nil {
+		return nil, err
+	}
 	if m.gate, err = newGateway(m); err != nil {
 		return nil, err
 	}
@@ -287,7 +299,7 @@ func (m *Manager) reconcile() time.Duration {
 		}
 	}
 	if changed {
-		save(m.dir, m.cfg)
+		m.saveLocked(m.cfg)
 	}
 	var ids []string
 	for _, n := range m.cfg.Nets {
@@ -317,9 +329,12 @@ func (m *Manager) failLocked(id, sig string, err error) {
 }
 
 func (m *Manager) start(n Net, key string) (network, error) {
+	if n.closed != "" {
+		return nil, bad(n.closed)
+	}
 	switch n.Kind {
 	case KindTailscale:
-		return wrap(startTailscale(m.dir, n, key, m.system.hostname(), m.poke))
+		return wrap(startTailscale(m.vault, m.dir, n, key, m.system.hostname(), m.poke))
 	case KindWireGuard:
 		return wrap(startWireGuard(n, m.poke))
 	case KindOpenVPN:
@@ -437,7 +452,7 @@ func (m *Manager) Update(f func(c *Config) error) error {
 	if err := next.check(); err != nil {
 		return err
 	}
-	if err := save(m.dir, next); err != nil {
+	if err := m.saveLocked(next); err != nil {
 		return err
 	}
 	for i := range next.Nets {
