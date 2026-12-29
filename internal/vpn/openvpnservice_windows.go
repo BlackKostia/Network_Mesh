@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -123,7 +124,11 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 			}
 		case a.Status.Question != nil && a.Status.Question.Wrong:
 			return &config.Error{Code: "vpn_login"}
-		case a.Status.On || a.Status.Question != nil:
+		case a.Status.On:
+			if text, _ := os.ReadFile(o.log()); !addressElsewhere(string(text)) { // or the service is about to end it
+				return nil
+			}
+		case a.Status.Question != nil:
 			return nil
 		case why != "" && ovpn.NoDriver(why) && repair != nil:
 			o.end(svc.Stop)
@@ -131,11 +136,41 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 				return err
 			}
 			repair = nil
+		case why == sameAddress:
+			return coded(errSameAddress)
 		case why != "":
 			return &config.Error{Code: "vpn_failed", Detail: why}
 		}
 	}
 	return nil
+}
+
+// addressElsewhere reports whether the engine did not get its address because
+// another adapter has it. The engine calls itself connected then, but nothing
+// goes there, and its routes lead into the other adapter. If its own adapter
+// still has the address, as after a crash, all is well.
+func addressElsewhere(log string) bool {
+	taken := ovpn.Taken(log)
+	if len(taken) == 0 {
+		return false
+	}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return true // nobody knows whose it is
+	}
+	for _, i := range ifs {
+		addrs, err := i.Addrs()
+		if err != nil {
+			return true
+		}
+		for _, a := range addrs {
+			p, ok := a.(*net.IPNet)
+			if ok && slices.ContainsFunc(taken, func(t ovpn.Address) bool { return i.Index != t.Index && p.IP.Equal(net.ParseIP(t.IP)) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ForgetLogin drops the login that a connection remembers.
@@ -313,6 +348,9 @@ func (l *leader) lead() {
 			os.WriteFile(l.state("old"), nil, 0o600)
 			continue
 		}
+		if errors.Is(err, errSameAddress) && try == 0 && l.pause(2*time.Second) {
+			continue // it may have been its own from before
+		}
 		if l.session.WrongKey() {
 			continue // which asks again
 		}
@@ -433,7 +471,7 @@ func (l *leader) once(old bool) error {
 			failed = strings.Join(strings.Split(s, "\n")[1:], " ")
 		}
 	}()
-	talked, fallback := make(chan struct{}), false
+	talked, fallback, same := make(chan struct{}), false, false
 	go func() { // the way out, whatever the engine is doing
 		select {
 		case <-ended:
@@ -476,11 +514,23 @@ func (l *leader) once(old bool) error {
 				endEngine(uint32(pid))
 				<-talked
 			}
+			if same {
+				return errSameAddress
+			}
 			if text, _ := os.ReadFile(l.own.log()); len(text) == 0 && failed != "" {
 				return errors.New(failed)
 			}
 			return nil
 		case <-time.After(250 * time.Millisecond):
+			if !same && !l.was && l.session.Status().On {
+				if text, _ := os.ReadFile(l.own.log()); addressElsewhere(string(text)) {
+					same = true
+					l.session.Stop()
+				}
+			}
+			if same {
+				continue
+			}
 			if l.was = l.was || l.session.Status().On; l.was || old || fallback {
 				continue
 			}

@@ -220,6 +220,9 @@ jobs:
       - name: No internet without a VPN
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealLock$' '-test.v' '-test.timeout=9m'
+      - name: Two VPNs with the same settings
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealTogether$' '-test.v' '-test.timeout=8m'
       - name: A VPN for devices at home
         if: ${{ !cancelled() }}
         run: |

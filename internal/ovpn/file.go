@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -475,6 +476,32 @@ func Device(log string) string {
 // see Old.
 func TooOld(log string) bool {
 	return strings.Contains(log, "failed to negotiate cipher with server") || strings.Contains(log, "Data channel cipher negotiation failed")
+}
+
+// Address is one that Windows did not give to the adapter with this index,
+// because it is there already.
+type Address struct {
+	IP    string
+	Index int
+}
+
+var takenRE = regexp.MustCompile(`\[status=5010 if_index=(\d+)\]`)
+
+// Taken finds such addresses, of IPv4 and IPv6. The log holds earlier engines
+// too, and only what the last one says counts.
+func Taken(log string) (out []Address) {
+	if all := openedRE.FindAllStringIndex(log, -1); len(all) > 0 {
+		log = log[all[len(all)-1][1]:]
+	}
+	// Each part begins with the address and holds what became of it.
+	for _, part := range strings.Split(log, " address service: add ")[1:] {
+		ip, _, _ := strings.Cut(part, "/")
+		if m := takenRE.FindStringSubmatch(part); m != nil {
+			index, _ := strconv.Atoi(m[1])
+			out = append(out, Address{ip, index})
+		}
+	}
+	return out
 }
 
 // NoDriver reports whether an engine has ended because it found no adapter or
