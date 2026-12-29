@@ -83,7 +83,7 @@
     <h3>Windows: one adapter and filters</h3>
     <ol class="path"><li>Any program</li><li><code>tsmany1</code></li><li>Whose connection is it?</li><li>With a rule: the chosen network</li></ol>
     <p>Windows has one routing table for all programs. So all traffic goes to <code>tsmany1</code>, the engine asks Windows for the owner of each connection, and carries it on. Connections without a rule go on the usual way. Persistent filters of the Windows Filtering Platform allow a program with a rule only this adapter, also when the engine is not running.</p>
-    <p class="care">Names on Windows are looked up by a service of the system, not by the program. So your usual provider may see which names a program with a rule asks for. Browsers are an exception: they get a profile and a proxy of their own, and look names up through the chosen network.</p>
+    <p class="care">Names on Windows are looked up by a service of the system, not by the program. Netmost finds out which program a question comes from and sends it through that program's network. Your provider may still see names that Windows itself looks up, for example when it checks a certificate, and those that the program looks for while Netmost is closed. If an organization or another program is in charge of names on the computer, the window says so. Browsers get a profile and a proxy of their own.</p>
     <p><b>macOS.</b> Programs only get a proxy: browsers in a profile of their own, others through <code>HTTP_PROXY</code> and <code>HTTPS_PROXY</code>. A program that ignores the proxy goes past the rule.</p>
   </section>
 

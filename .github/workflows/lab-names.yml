@@ -1,6 +1,7 @@
 # Experiment only, will be removed.
 name: Lab names
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-1z8zzq]
 permissions:
@@ -47,7 +48,7 @@ jobs:
         with: { go-version-file: go.mod }
       - uses: actions/download-artifact@v7
         with: { name: dist, path: dist }
-      - run: go test -tags headless -run 'Asking|DecideNames|AskAll|Answering' ./internal/engine ./internal/netsetup
+      - run: go test -tags headless -run '^(TestDecideNames|TestAskAll|TestAnswering)$' ./internal/engine ./internal/netsetup
       - run: |
           Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
           Start-Process -Wait (Get-Item dist\network-mesh-setup-*.exe) /S

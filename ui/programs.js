@@ -17,8 +17,20 @@ function programsSection(more) {
         !isSystem(p.net) && h("span", {}, t(exitOf(p.net) ? "g_is_exit" : p.direct ? "g_is_direct" : "g_is_closed")),
         host.programs?.shortcuts.includes(p.id) && h("span", {}, t("g_in_menu")),
         p.steered && p.state === "on" && h("span", {}, t("g_always")),
+        p.names === "on" && h("span", {}, t("g_names_on")),
         p.lastErr && h("span", { className: "cut", title: p.lastErr }, t("g_last", p.lastErr))),
-      programTrouble(p)))), more);
+      programTrouble(p), namesTrouble(p)))),
+    state.programs.some((p) => p.names) && h("details", { open: seesOpen, ontoggle: (e) => { if (e.target.isConnected) seesOpen = e.target.open; } }, h("summary", {}, t("g_sees")),
+      h("ul", { className: "small dim" }, ["vpn", "windows", "closed", "others"].map((x) => h("li", {}, t("g_sees_" + x))))), more);
+}
+
+let seesOpen = false;
+
+// namesTrouble says why the provider may see the names of sites after all.
+function namesTrouble(p) {
+  if (p.state !== "on" || !p.names || p.names === "on") return null;
+  const known = ["encrypted", "policy", "others"].includes(p.names);
+  return h("div", { className: "note" + (p.names === "encrypted" ? "" : " warn"), style: "margin:10px 0 0", title: known ? "" : p.names }, t("g_names_" + (known ? p.names : "error")));
 }
 
 // programTrouble says why a rule does not work and offers the way out.
