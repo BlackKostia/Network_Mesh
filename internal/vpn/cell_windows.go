@@ -236,7 +236,7 @@ func makeWay(name string) (err error) {
 // back, once no other needs a way beside them.
 func closeAgain() (err error) {
 	for _, name := range registered(openedValue) {
-		if _, on := state(serviceOf(name)); on && isOwned(name) && !besideOnly(name) {
+		if _, on := state(serviceOf(name)); on && isOwned(name) && !isOnly(name) && !besideOnly(name) {
 			err = errors.Join(err, again(name))
 		}
 	}
