@@ -73,6 +73,7 @@ type homeState struct {
 
 	out     []netip.Addr // what goes past the app
 	changed func()
+	copies  []netip.Addr // of devices whose packets the service copies
 }
 
 type homeDevice struct{ asked, answered time.Time }
@@ -86,10 +87,10 @@ func (s *homeState) link() homeLink {
 	return s.now
 }
 
-func (s *homeState) leaving() (homeLink, []netip.Addr) {
+func (s *homeState) leaving() (l homeLink, out, copies []netip.Addr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.now, s.out
+	return s.now, s.out, s.copies
 }
 
 func (s *homeState) mark(ip netip.Addr, answered bool) {
@@ -108,6 +109,31 @@ func (s *homeState) mark(ip netip.Addr, answered bool) {
 	}
 	if d.asked = time.Now(); answered {
 		d.answered = d.asked
+	}
+}
+
+// passed is told about the devices that Windows passes on by itself.
+func (s *homeState) passed() netsetup.Seen {
+	var tap sites.Tap
+	return netsetup.Seen{
+		Device: func(ip netip.Addr, answered bool) {
+			if l := s.link(); l.has(ip) && l.how() == netsetup.HomeRouter {
+				s.mark(ip, answered && l.direct)
+			}
+		},
+		Packet: func(b []byte) {
+			site := tap.Packet(b, time.Now())
+			if site == "" {
+				return
+			}
+			src := netip.AddrFrom4([4]byte(b[12:16]))
+			if l := s.link(); !l.has(src) || l.how() != netsetup.HomeRouter {
+				return
+			}
+			if found := s.visits.listener(src); found != nil {
+				found(site)
+			}
+		},
 	}
 }
 
@@ -162,9 +188,7 @@ func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.W
 		if err != nil {
 			return nil, err
 		}
-		if index == l.vpn || l.direct {
-			s.mark(src.Addr(), true)
-		}
+		s.mark(src.Addr(), true)
 		if found != nil && dst.Port() == 443 {
 			c = sites.Conn(c, found)
 		}
@@ -177,9 +201,6 @@ func (s *homeState) wayOf(network string, src, dst netip.AddrPort) (way *steer.W
 		}
 		if found != nil {
 			c = sites.PacketConn(c, found)
-		}
-		if index != l.vpn && !l.direct {
-			return c, nil
 		}
 		return &homePackets{PacketConn: c, answered: func() { s.mark(src.Addr(), true) }}, nil
 	}
@@ -323,15 +344,18 @@ func (m *Manager) homeLocked(agreed bool) {
 			l.vpn = x.Index
 		}
 	}
+	// Windows passes the devices on by its own routes, so a VPN that takes the whole
+	// internet of the computer would get them as well.
+	whole := len(m.steering.greedy) > 0 || int(netsetup.UsualOut()) != l.card
 	switch s.status = home.Works; {
 	case l.vpn != 0 && slices.ContainsFunc(m.steering.greedy, func(g string) bool { return config.SystemPrefix+g == h.Net }):
 		s.status = home.Greedy
-	case l.direct && len(m.steering.greedy) > 0: // a VPN that is on lets nothing past it
+	case l.direct && whole:
 		s.status = home.Greedy
 	case m.steering.err != nil:
 		s.status = home.Failed
 	case l.vpn != 0 || l.direct:
-	case time.Now().Before(s.open):
+	case time.Now().Before(s.open) && !whole:
 		s.status = home.Open
 		l.lan = l.card
 	default:
@@ -414,7 +438,19 @@ func (m *Manager) hear() {
 	s.visits = &m.visits
 }
 
-// homeListens: they are read here.
+// copyFrom says whose packets are wanted now. On Windows they are read here.
+func (m *Manager) copyFrom(ips []netip.Addr) {
+	s := &m.steering.home
+	slices.SortFunc(ips, netip.Addr.Compare)
+	s.mu.Lock()
+	same := slices.Equal(s.copies, ips)
+	s.copies = ips
+	s.mu.Unlock()
+	if !same {
+		m.poke()
+	}
+}
+
 func homeListens() {}
 
 // homeNames: on Windows they come as soon as they are read.

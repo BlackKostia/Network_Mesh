@@ -8,12 +8,13 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
 // TestHomeNames reads the names of sites in what a device sends through the
-// computer without a VPN.
+// computer and its VPN.
 func TestHomeNames(t *testing.T) {
 	lo := 0
 	l, _ := net.Interfaces()
@@ -46,7 +47,7 @@ func TestHomeNames(t *testing.T) {
 	if err := lab.m.familyPage(); err != nil {
 		t.Fatal(err)
 	}
-	s := homeState{set: true, visits: v, now: homeLink{net: netip.MustParsePrefix("192.0.2.0/24"), lan: lo, direct: true}}
+	s := homeState{set: true, visits: v, now: homeLink{net: netip.MustParsePrefix("192.0.2.0/24"), vpn: lo}}
 	open := func(from netip.Addr, site string) {
 		t.Helper()
 		web := netip.MustParseAddrPort("127.0.0.1:443")
@@ -60,6 +61,14 @@ func TestHomeNames(t *testing.T) {
 		}
 		defer c.Close()
 		tls.Client(c, &tls.Config{ServerName: site}).Handshake()
+	}
+	// Windows itself passes them on, and the service sends copies.
+	direct := homeState{set: true, visits: v, now: homeLink{net: s.now.net, lan: lo, card: lo, direct: true}}
+	hello := []byte{0x45, 0, 0, 28 + 29, 0, 0, 0, 0, 64, 17, 0, 0, 192, 0, 2, 5, 1, 1, 1, 1, 20, 0, 0, 53, 0, 0, 0, 0}
+	direct.passed().Packet(append(hello, strings.Replace(dnsQuery, "example", "another", 1)...))
+	direct.passed().Device(tv, true)
+	if d := direct.seen[tv]; d == nil || d.answered.IsZero() {
+		t.Error("the device without a VPN does not count as connected")
 	}
 	open(tv, "films.example")
 	open(other, "other.example")
@@ -77,7 +86,7 @@ func TestHomeNames(t *testing.T) {
 	eventually(t, "the names", func() error {
 		got := lab.sites(kid)
 		slices.Sort(got)
-		if !slices.Equal(got, []string{"example.com", "films.example"}) {
+		if !slices.Equal(got, []string{"another.com", "example.com", "films.example"}) {
 			return fmt.Errorf("%q", got)
 		}
 		return nil

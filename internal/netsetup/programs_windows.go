@@ -81,6 +81,9 @@ type ProgramsOrder struct {
 	// Out are addresses that this computer reaches by its cable or Wi-Fi,
 	// whatever else goes to the adapter.
 	Out []netip.Addr `json:"out,omitempty"`
+	// Copies are devices whose packets the app wants to see, although Windows
+	// itself passes them on. Only those that name a site are copied.
+	Copies []netip.Addr `json:"copies,omitempty"`
 }
 
 const (
@@ -232,6 +235,12 @@ type guards struct {
 	done  bool
 }
 
+func (g *guards) home() *Home {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.plan.Plan.Home
+}
+
 // keep takes rules away that the user has removed.
 func (g *guards) keep(wanted []Program) {
 	g.mu.Lock()
@@ -315,7 +324,8 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwa
 	h.mu.Unlock()
 	orders := make(chan []byte, 4)
 	var obeyed sync.WaitGroup
-	obeyed.Go(func() { leadPrograms(orders, luid, g, fw) })
+	cp := &copier{home: g.home(), send: func(b []byte) { f.Write(b) }}
+	obeyed.Go(func() { leadPrograms(orders, luid, g, fw, cp) })
 	buf := make([]byte, 0xffff)
 	for {
 		n, err := f.Read(buf)
@@ -380,7 +390,7 @@ const settling = 3 * time.Second
 
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
-func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder) {
+func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder, cp *copier) {
 	on := map[netip.Prefix]bool{}
 	lead := func(want bool, l []netip.Prefix) {
 		for _, p := range l {
@@ -410,6 +420,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 	}
 	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
+		cp.lead(false, nil)
 		fw.lead("")
 		direct(nil)
 		lead(false, wholeV4)
@@ -466,6 +477,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 		// Before anything goes to the adapter, or the VPNs would break off.
 		direct(waysOut(o))
 		fw.lead(o.Home)
+		cp.lead(o.Home == HomeRouter, o.Copies)
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
@@ -611,6 +623,15 @@ func Usual(dst netip.Addr) uint32 { return UsualBut(dst) }
 
 // UsualBut does so as if some more adapters did not exist.
 func UsualBut(dst netip.Addr, but ...uint32) uint32 {
+	return usualWay(func(r usualRoute) bool { return !slices.Contains(but, r.index) && r.dst.Contains(dst) })
+}
+
+// UsualOut returns the index of the adapter that leads to the whole internet.
+func UsualOut() uint32 {
+	return usualWay(func(r usualRoute) bool { return r.dst.Addr().Is4() && r.dst.Bits() <= 1 })
+}
+
+func usualWay(fits func(usualRoute) bool) uint32 {
 	usual.Lock()
 	defer usual.Unlock()
 	if time.Since(usual.at) > time.Second {
@@ -646,7 +667,7 @@ func UsualBut(dst netip.Addr, but ...uint32) uint32 {
 		})
 	}
 	for _, r := range usual.routes {
-		if !slices.Contains(but, r.index) && r.dst.Contains(dst) {
+		if fits(r) {
 			return r.index
 		}
 	}

@@ -93,6 +93,10 @@ func peerAnswers(t *testing.T, stack listener4, ip netip.Addr, name string) {
 		c.Read(make([]byte, 1000))
 		io.WriteString(c, name)
 	})
+	serve(443, func(c net.Conn) { // takes what a browser says first
+		c.SetReadDeadline(time.Now().Add(time.Second))
+		c.Read(make([]byte, 4000))
+	})
 	serve(5001, func(c net.Conn) {
 		b := make([]byte, 64<<10)
 		for {

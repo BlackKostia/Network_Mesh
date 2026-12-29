@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -9,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -122,6 +125,13 @@ func TestRealHomeCard(t *testing.T) {
 	exe := realExe(t)
 	const card, id, server = "nm-card", "wg:nm-home", "198.51.100.9:51820"
 	w := &wire{}
+	// Windows must not tell the television about a shorter way.
+	var redirects atomic.Int32
+	w.join(&wirePort{in: func(b []byte) {
+		if len(b) > 34 && b[12] == 8 && b[13] == 0 && b[23] == 1 && b[34] == 5 {
+			redirects.Add(1)
+		}
+	}})
 	internet := netip.MustParseAddr("1.1.1.1")
 	router := newWireHost(t, w, "02:00:00:00:00:fe", "", "10.74.0.254/24", "1.1.1.1/32", "198.51.100.9/32")
 	peerAnswers(t, router, internet, "router")
@@ -179,6 +189,45 @@ func TestRealHomeCard(t *testing.T) {
 	on(false)
 	a.must("home/set", map[string]any{"home": config.Home{VPN: home.Direct, Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)
 	is("without a VPN", "router", "router")
+	eventually(t, "the television is in the list", func() error {
+		var s home.State
+		if err := a.call("home", nil, &s); err != nil || len(s.Devices) != 1 || s.Devices[0] != (home.Device{IP: "10.74.0.2", Works: true}) {
+			return fmt.Errorf("%+v, %v", s, err)
+		}
+		return nil
+	})
+	const mac = "02:00:00:00:00:02"
+	a.must("visits/set", VisitsInput{From: VisitsHome, Devices: []VisitDevice{{MAC: mac, Name: "TV"}}, Days: 1, Agreed: true}, nil)
+	eventually(t, "names of sites", func() error {
+		if c, err := tv.DialContextTCPAddrPort(t.Context(), netip.MustParseAddrPort("1.1.1.1:443")); err == nil {
+			c.SetDeadline(time.Now().Add(2 * time.Second))
+			tls.Client(c, &tls.Config{ServerName: "films.example"}).Handshake()
+			c.Close()
+		}
+		asDevice(tv)
+		var l VisitList
+		a.must("visits/list", map[string]string{"MAC": mac}, &l)
+		got := fmt.Sprintf("%+v", l)
+		if !strings.Contains(got, "films.example") || !strings.Contains(got, "example.com") {
+			return errors.New(got)
+		}
+		return nil
+	})
+	measure(t, "a device, without a VPN, with names", tv.DialContext)
+	a.must("visits/off", struct{}{}, nil)
+	if n := redirects.Load(); n != 0 {
+		t.Errorf("Windows told the television %d times to go to the router by itself", n)
+	}
+	// A program with a way of its own, whose VPN has the whole internet too.
+	on(true)
+	var rule config.Program
+	a.must("program/save", config.Program{Name: "curl.exe", Command: `C:\Windows\System32\curl.exe x`, Net: "if:nm-home"}, &rule)
+	a.run("permit")
+	is("without a VPN, but one is on for the computer", "nothing", "nm-home")
+	on(false)
+	is("only a rule for a program", "router", "router")
+	a.must("program/remove", map[string]string{"id": rule.ID}, nil)
+	a.run("permit")
 	measure(t, "the computer itself", new(net.Dialer).DialContext)
 	measure(t, "a device, through the computer without a VPN", tv.DialContext)
 	a.must("home/set", map[string]any{"home": nil}, nil)
