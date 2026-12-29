@@ -127,8 +127,8 @@ func wholeVPN(t *testing.T, name, network, more string) {
 }
 
 // wholeVPNAt has its server at another address, from where something has to pass
-// the packets on to the one that is returned.
-func wholeVPNAt(t *testing.T, name, network, more, server string) string {
+// the packets on to peer. They have to come from the address from.
+func wholeVPNAt(t *testing.T, name, network, more, server string) (from, peer string) {
 	t.Helper()
 	mine, theirs := key.NewNode(), key.NewNode()
 	ip := netip.MustParseAddr("1.1.1.1")
@@ -139,15 +139,14 @@ func wholeVPNAt(t *testing.T, name, network, more, server string) string {
 	myPort, port := freeUDPPort(t), freeUDPPort(t)
 	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, name+" peer: "))
 	t.Cleanup(dev.Close)
-	peer := fmt.Sprintf("127.0.0.1:%d", port)
-	at := fmt.Sprintf("endpoint=127.0.0.1:%d\n", myPort)
+	from, peer = fmt.Sprintf("127.0.0.1:%d", myPort), fmt.Sprintf("127.0.0.1:%d", port)
 	if server == "" {
 		server = peer
 	} else {
-		at = "" // it answers where the packets come from
+		from = fmt.Sprintf("127.0.0.1:%d", freeUDPPort(t))
 	}
-	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\n%s",
-		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), at)); err != nil {
+	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=%s\n",
+		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), from)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.Up(); err != nil {
@@ -164,7 +163,7 @@ func wholeVPNAt(t *testing.T, name, network, more, server string) string {
 		if out := shell("sudo install -m 600 " + file + " /etc/wireguard/"); out != "" {
 			t.Fatal(out)
 		}
-		return peer
+		return from, peer
 	}
 	helper := func(args ...string) {
 		t.Helper()
@@ -175,7 +174,7 @@ func wholeVPNAt(t *testing.T, name, network, more, server string) string {
 	}
 	helper("add", file)
 	t.Cleanup(func() { helper("remove", "wg:"+name) })
-	return peer
+	return from, peer
 }
 
 // TestRealLock closes the internet of the computer without a VPN and tries to

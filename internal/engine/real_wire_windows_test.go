@@ -127,7 +127,8 @@ func TestRealHomeCard(t *testing.T) {
 	peerAnswers(t, router, internet, "router")
 	tv := newWireHost(t, w, "02:00:00:00:00:02", "10.74.0.1", "10.74.0.2/24")
 	plugIn(t, w, card, netip.MustParsePrefix("10.74.0.1/24"))
-	router.relay(t, netip.MustParseAddrPort(server), wholeVPNAt(t, "nm-home", "10.75.0", "", server))
+	from, peer := wholeVPNAt(t, "nm-home", "10.75.0", "", server)
+	router.relay(t, netip.MustParseAddrPort(server), from, peer)
 	if _, err := vpn.Scan(exe); err != nil {
 		t.Fatal(err)
 	}
@@ -152,15 +153,15 @@ func TestRealHomeCard(t *testing.T) {
 	}
 	a := newApp(t, realLab(t))
 	defer a.kill()
+	is("at first", "nothing", "direct")
+	a.must("home/set", map[string]any{"home": config.Home{VPN: id, Net: "if:nm-home", Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)
+	a.run("permit") // it may have to download a driver
 	onlyWay(t, card, "10.74.0.254")
-	is("at first", "nothing", "router")
+	is("the VPN is not on yet", "nothing", "router")
 	on(true)
 	if err := vpn.Share(exe, id, true); err != nil {
 		t.Fatal(err)
 	}
-	is("the VPN", "nothing", "nm-home")
-	a.must("home/set", map[string]any{"home": config.Home{VPN: id, Net: "if:nm-home", Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)
-	a.run("permit")
 	is("shared", "nm-home", "nm-home")
 	measure(t, "a device, through the app and the VPN", tv.DialContext)
 	is("still shared after some traffic", "nm-home", "nm-home")

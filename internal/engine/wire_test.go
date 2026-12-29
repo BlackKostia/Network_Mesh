@@ -2,11 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,17 +202,21 @@ func asDevice(tv dialer4) string {
 	return one + " " + ask(u, nil, dnsQuery)
 }
 
-// relay passes UDP packets for one address on to a program of this machine, such
-// as the other end of a VPN.
-func (h *wireHost) relay(t *testing.T, at netip.AddrPort, to string) {
+// relay passes the UDP packets of one computer on to a program of this machine,
+// such as the other end of a VPN. There they come from the address from.
+func (h *wireHost) relay(t *testing.T, at netip.AddrPort, from, to string) {
 	t.Helper()
 	in, err := h.ListenUDPAddrPort(at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { in.Close() })
-	var mu sync.Mutex
-	out := map[string]net.Conn{}
+	out, err := net.DialUDP("udp4", net.UDPAddrFromAddrPort(netip.MustParseAddrPort(from)), net.UDPAddrFromAddrPort(netip.MustParseAddrPort(to)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { out.Close() })
+	var client atomic.Pointer[net.Addr]
 	go func() {
 		b := make([]byte, 2000)
 		for {
@@ -218,31 +224,20 @@ func (h *wireHost) relay(t *testing.T, at netip.AddrPort, to string) {
 			if err != nil {
 				return
 			}
-			mu.Lock()
-			c := out[from.String()]
-			mu.Unlock()
-			if c == nil {
-				if c, err = net.Dial("udp", to); err != nil {
-					continue
-				}
-				t.Cleanup(func() { c.Close() })
-				mu.Lock()
-				out[from.String()] = c
-				mu.Unlock()
-				go func() {
-					b := make([]byte, 2000)
-					for {
-						n, err := c.Read(b)
-						if err != nil && c.SetReadDeadline(time.Time{}) != nil {
-							return
-						}
-						if n > 0 {
-							in.WriteTo(b[:n], from)
-						}
-					}
-				}()
+			client.Store(&from)
+			out.Write(b[:n])
+		}
+	}()
+	go func() {
+		b := make([]byte, 2000)
+		for {
+			n, err := out.Read(b)
+			if errors.Is(err, net.ErrClosed) {
+				return
 			}
-			c.Write(b[:n])
+			if to := client.Load(); err == nil && to != nil {
+				in.WriteTo(b[:n], *to)
+			}
 		}
 	}()
 }
@@ -271,7 +266,7 @@ func TestWire(t *testing.T) {
 			pc.WriteTo(append(b[:n:n], " back"...), from)
 		}
 	}()
-	router.relay(t, netip.MustParseAddrPort("1.1.1.1:51820"), pc.LocalAddr().String())
+	router.relay(t, netip.MustParseAddrPort("1.1.1.1:51820"), "127.0.0.1:0", pc.LocalAddr().String())
 	c, err := tv.DialUDPAddrPort(netip.AddrPort{}, netip.MustParseAddrPort("1.1.1.1:51820"))
 	if err != nil {
 		t.Fatal(err)
