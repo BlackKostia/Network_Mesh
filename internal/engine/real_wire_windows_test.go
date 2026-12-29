@@ -148,7 +148,14 @@ func TestRealHomeCard(t *testing.T) {
 	w := &wire{}
 	// Windows must not tell the television about a shorter way.
 	var redirects, out, in atomic.Int32
+	var lastMu sync.Mutex
+	var last []string
 	w.join(&wirePort{in: func(b []byte) {
+		if len(b) > 42 && b[12] == 8 && b[13] == 0 && (b[23] == 17 && (b[36] == 51820>>8 && b[37] == 51820&255 || b[34] == 51820>>8 && b[35] == 51820&255) || b[23] == 1) {
+			lastMu.Lock()
+			last = append(last[max(0, len(last)-24):], fmt.Sprintf("%s %v>%v proto %d ports % x kind %d size %d", time.Now().Format("05.000"), net.IP(b[26:30]).String(), net.IP(b[30:34]).String(), b[23], b[34:38], b[42], len(b)))
+			lastMu.Unlock()
+		}
 		if len(b) > 34 && b[12] == 8 && b[13] == 0 && b[23] == 1 && b[34] == 5 {
 			redirects.Add(1)
 		}
@@ -195,6 +202,10 @@ func TestRealHomeCard(t *testing.T) {
 			told = true
 			t.Logf("packets of WireGuard on the card: %d out, %d in", out.Load(), in.Load())
 			t.Log(shell("route print -4; Get-NetIPInterface -AddressFamily IPv4 | Format-Table ifIndex,InterfaceAlias,InterfaceMetric,Forwarding,ConnectionState | Out-String -Width 200"))
+			time.Sleep(8 * time.Second)
+			lastMu.Lock()
+			t.Logf("%s now, the last ones:\n%s", time.Now().Format("05.000"), strings.Join(last, "\n"))
+			lastMu.Unlock()
 			var s home.State
 			a.call("home", nil, &s)
 			t.Logf("%+v", s)
@@ -246,7 +257,7 @@ func TestRealHomeCard(t *testing.T) {
 		}
 		asDevice(tv)
 		var l VisitList
-		a.must("visits/list", map[string]string{"MAC": mac}, &l)
+		a.must("visits/list", map[string]string{"MAC": mac, "Day": time.Now().Format("2006-01-02")}, &l)
 		got := fmt.Sprintf("%+v", l)
 		if !strings.Contains(got, "films.example") || !strings.Contains(got, "example.com") {
 			return errors.New(got)

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -257,6 +258,7 @@ func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, inde
 	// takes the whole internet, so its packets would come back to it.
 	if pid == systemPID && network == "udp" {
 		w := s.pastUs(dst)
+		log.Printf("temporary: the driver sends %s to %s, %v", src, dst, w != nil)
 		return w, w != nil
 	}
 	l := s.link()
