@@ -18,10 +18,10 @@ func TestLabNames(t *testing.T) {
 	read := func() string { b, _ := os.ReadFile("/etc/hosts"); return string(b) }
 	a.must("allapps", map[string]bool{"Enabled": true}, nil)
 	a.run("permit")
-	shell(`sudo mkdir -p /etc/systemd/system/network-mesh-names.service.d; printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=no\n' | sudo tee /etc/systemd/system/network-mesh-names.service.d/x.conf; sudo systemctl daemon-reload; sudo systemctl log-level debug`)
+	shell(`sudo mkdir -p /etc/systemd/system/network-mesh-names.service.d; printf '[Unit]\nStartLimitIntervalSec=0\n' | sudo tee /etc/systemd/system/network-mesh-names.service.d/x.conf; sudo systemctl daemon-reload; sudo systemctl log-level debug`)
 	bad := 0
 	n := 0
-	for end := time.Now().Add(9 * time.Minute); time.Now().Before(end) && bad < 3; n++ {
+	for end := time.Now().Add(8 * time.Minute); time.Now().Before(end) && bad < 3; n++ {
 		if n%3 == 0 { // as in the real test: right after a new start of the app
 			a.kill()
 			time.Sleep(4 * time.Second)
@@ -53,4 +53,5 @@ func TestLabNames(t *testing.T) {
 		}
 	}
 	t.Logf("RESULT rounds %d bad %d", n, bad)
+	t.Log("CLEANERS KILLED ", shell("sudo journalctl --no-pager | grep -c 'names.service: Control process exited, code=killed'"))
 }

@@ -129,13 +129,28 @@ func TestRealNamesFile(t *testing.T) {
 	a.ready()
 	works("after a new start")
 
-	t.Log(shell("sudo systemctl kill -s KILL network-mesh-names.service"))
-	clean("after a crash of the service")
-	eventuallyLong(t, 2*time.Minute, "the names come back", func() error {
-		_, err := net.LookupHost("nas.home.tsm")
-		return err
-	})
-	works("after a crash of the service")
+	crash := func(when string) {
+		t.Helper()
+		t.Log(shell("sudo systemctl kill -s KILL network-mesh-names.service"))
+		clean(when)
+		eventuallyLong(t, 2*time.Minute, "the names come back", func() error {
+			_, err := net.LookupHost("nas.home.tsm")
+			return err
+		})
+		works(when)
+	}
+	crash("after a crash of the service")
+	// Such a kill sometimes takes the cleaning that follows along with it. Then the
+	// service cleans when systemd starts it again.
+	const drop = "/run/systemd/system/network-mesh-names.service.d"
+	undo := "sudo rm -rf " + drop + "; sudo systemctl daemon-reload"
+	t.Cleanup(func() { shell(undo) })
+	t.Log(shell("sudo mkdir -p " + drop + " && printf '[Service]\\nExecStopPost=\\n' | sudo tee " + drop + "/test.conf && sudo systemctl daemon-reload"))
+	if out := shell("systemctl show -p ExecStopPost network-mesh-names.service"); strings.Contains(out, "clean") {
+		t.Errorf("still cleans at the end: %s", out)
+	}
+	crash("after a crash without the cleaning")
+	t.Log(shell(undo))
 
 	a.must("allapps", map[string]bool{"Enabled": false}, nil)
 	clean("turned off")
