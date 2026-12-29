@@ -691,11 +691,11 @@ func (f *forwarder) sync() {
 			}
 			f.drop(old.rules)
 			f.changed[luid] = forwarding{n, index, ways, rules}
-			if !row.ForwardingEnabled {
-				f.remember(n)
-			}
 		}
 		if !row.ForwardingEnabled {
+			if !f.on[n] {
+				f.remember(n)
+			}
 			setForwarding(luid, true) // if this fails, the next sync tries again
 		}
 	}
