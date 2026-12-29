@@ -220,7 +220,8 @@ const MANUAL = {
         "**Без VPN.** Якщо у вікні вибрати **Без VPN**, пристрої йдуть через цей комп'ютер звичайним інтернетом. Це потрібно для **Спостереження**.",
         "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
         "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
-        { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
+        "**IPv6 повз VPN.** Через роутер з OpenWrt і у Wi-Fi від комп'ютера IPv6 для вибраних пристроїв закрито, решти дому це не стосується. Якщо ж числа вписано в самому пристрої, роутер далі дає йому IPv6, і частина сайтів може відкриватися повз VPN.",
+        ["Відкрийте на пристрої **ipv6.google.com**. Не відкривається? Усе гаразд.", "Якщо відкрилася, вимкніть IPv6 у налаштуваннях мережі пристрою. На телефонах цього налаштування зазвичай немає.", "Не вдається? Виберіть окремий Wi-Fi від комп'ютера з Linux або шлях через роутер з OpenWrt. Можна вимкнути IPv6 і в роутері, але тоді його не буде в усьому домі."],
         { go: "devices" },
       ]],
       ["watching", "Побачити, які сайти відкривають пристрої", "Спостереження у вашій домашній мережі", [
@@ -814,7 +815,8 @@ const MANUAL = {
         "**Without a VPN.** If you choose **Without the VPN** in the window, the devices go through this computer over the usual internet. **Site history** needs this.",
         "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
         "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
-        { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
+        "**IPv6 past the VPN.** Through a router with OpenWrt and on the Wi-Fi of the computer IPv6 is closed for the chosen devices, and the rest of the home is not affected. But if the numbers are typed into the device itself, the router still gives it IPv6, and some sites can open past the VPN.",
+        ["Open **ipv6.google.com** on the device. It does not open? All is well.", "If it does, turn IPv6 off in the network settings of the device. Phones usually have no such setting.", "It can't be done? Choose the separate Wi-Fi of a computer with Linux, or the way through a router with OpenWrt. You can also turn IPv6 off in the router, but then the whole home is without it."],
         { go: "devices" },
       ]],
       ["watching", "See which sites the devices open", "Site history in your home network", [
