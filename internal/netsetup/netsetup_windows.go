@@ -172,6 +172,7 @@ func HelperArg(arg string) error {
 	if err := removeService(m); err != nil {
 		if arg == "remove" { // nobody would come back to free the programs
 			err = errors.Join(err, steer.Guard(nil), guardHome(nil))
+			freeNaming()
 		}
 		return err
 	}

@@ -3,6 +3,8 @@ package netsetup
 import (
 	"encoding/json"
 	"io"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // In Windows one service of the system asks for the names of sites, for all
@@ -74,11 +76,34 @@ func (a *answering) Read(b []byte) (int, error) {
 		}
 		go func() {
 			defer func() { <-a.busy }()
-			if b := (askingMessage{Asking: Asking{ID: m.ID}, Answer: a.answer(m.Asking)}).pack(); b != nil {
+			b := (askingMessage{Asking: Asking{ID: m.ID}, Answer: a.answer(m.Asking)}).pack()
+			if b == nil { // too long, and silence would look like an app that hangs
+				b = (askingMessage{Asking: Asking{ID: m.ID}, Answer: Refuse(m.Query)}).pack()
+			}
+			if b != nil {
 				a.ReadWriteCloser.Write(b)
 			}
 		}()
 	}
+}
+
+// Refuse answers that the name cannot be found out now. It is nil if that was no
+// question.
+func Refuse(query []byte) []byte {
+	var p dnsmessage.Parser
+	head, err := p.Start(query)
+	if err != nil {
+		return nil
+	}
+	q, err := p.Question()
+	if err != nil {
+		return nil
+	}
+	b, _ := (&dnsmessage.Message{
+		Header:    dnsmessage.Header{ID: head.ID, Response: true, OpCode: head.OpCode, RecursionDesired: head.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeServerFailure},
+		Questions: []dnsmessage.Question{q},
+	}).Pack()
+	return b
 }
 
 func (m askingMessage) pack() []byte {

@@ -1,6 +1,7 @@
 package netsetup
 
 import (
+	"context"
 	_ "embed"
 	"encoding/binary"
 	"encoding/json"
@@ -13,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -40,6 +43,9 @@ const (
 	// stuck is when an app that answers nothing counts as one that hangs.
 	stuck = 7 * time.Second
 	pause = time.Minute // after something has failed
+	// blind is after how many questions in a row whose origin Windows did not tell
+	// the reading of its notes counts as broken.
+	blind = 5
 	// dohAlways is set for a server with "autoupgrade=yes" in netsh.
 	dohAlways = 8
 )
@@ -112,7 +118,8 @@ func whyNot(others []string) string {
 			return NamesPolicy // Windows ignores ours then
 		}
 	}
-	if slices.Contains(others, ".") {
+	// A rule for one of the endings would let its names go past us as well.
+	if slices.Contains(others, ".") || len(freeNames(strings.Fields(endings), others)) < len(strings.Fields(endings)) {
 		return NamesOthers
 	}
 	if encryptedNames() {
@@ -171,6 +178,7 @@ func encryptedNames() bool {
 // naming is the part of the service that passes questions on.
 type naming struct {
 	send func([]byte)
+	news chan []byte // the last state, for the app
 
 	// Only lead uses these.
 	udp    net.PacketConn
@@ -181,11 +189,17 @@ type naming struct {
 	toldAt time.Time
 	failed time.Time
 
+	unknown atomic.Int32 // questions in a row of unknown origin
+
 	mu      sync.Mutex
 	next    uint32
 	pending map[uint32]pendingName
 	heard   time.Time // the last answer
 }
+
+// origin tells which programs have asked for a name. It is false if that could
+// not be found out.
+type origin func(name string) ([]steer.Question, bool)
 
 type pendingName struct {
 	at time.Time
@@ -193,13 +207,28 @@ type pendingName struct {
 }
 
 func newNaming(send func([]byte)) *naming {
-	return &naming{send: send, pending: map[uint32]pendingName{}}
+	n := &naming{send: send, news: make(chan []byte, 1), pending: map[uint32]pendingName{}}
+	go func() {
+		for b := range n.news {
+			send(b)
+		}
+	}()
+	return n
 }
 
+// close comes after the last lead.
+func (n *naming) close() { close(n.news) }
+
+// tell never waits for the app: lead also looks after the routes, and an app that
+// hangs may take nothing any more.
 func (n *naming) tell(state string) {
 	if state != n.told || time.Since(n.toldAt) > 30*time.Second {
 		n.told, n.toldAt = state, time.Now()
-		n.send(askingMessage{State: state}.pack())
+		select {
+		case <-n.news: // out of date
+		default:
+		}
+		n.news <- askingMessage{State: state}.pack()
 	}
 }
 
@@ -235,6 +264,10 @@ func (n *naming) lead(on bool) {
 		fail(errors.New("the app does not answer"))
 		return
 	}
+	if n.asked != nil && n.unknown.Load() >= blind {
+		fail(errors.New("Windows does not tell who asks for names"))
+		return
+	}
 	if n.asked == nil {
 		if err := n.start(); err != nil {
 			fail(err)
@@ -256,17 +289,28 @@ func (n *naming) lead(on bool) {
 }
 
 func (n *naming) start() (err error) {
-	if n.udp, err = net.ListenPacket("udp4", namingAddr+":53"); err != nil {
+	// Nobody else may take the same address beside us.
+	alone := net.ListenConfig{Control: func(_, _ string, rc syscall.RawConn) (err error) {
+		const exclusive = ^4 // SO_EXCLUSIVEADDRUSE
+		cerr := rc.Control(func(fd uintptr) {
+			err = windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, exclusive, 1)
+		})
+		return errors.Join(cerr, err)
+	}}
+	if n.udp, err = alone.ListenPacket(context.Background(), "udp4", namingAddr+":53"); err != nil {
 		return err
 	}
-	if n.tcp, err = net.Listen("tcp4", namingAddr+":53"); err != nil {
+	if n.tcp, err = alone.Listen(context.Background(), "tcp4", namingAddr+":53"); err != nil {
 		return err
 	}
+	n.unknown.Store(0)
 	if n.asked, err = steer.Ask(); err != nil {
 		return err
 	}
-	go n.serveUDP(n.udp, n.asked)
-	go n.serveTCP(n.tcp, n.asked)
+	a := n.asked
+	who := func(name string) ([]steer.Question, bool) { return a.Who(name, justNow, 300*time.Millisecond) }
+	go n.serveUDP(n.udp, who)
+	go n.serveTCP(n.tcp, who)
 	return nil
 }
 
@@ -300,7 +344,7 @@ func (n *naming) hangs() bool {
 	return false
 }
 
-func (n *naming) serveUDP(c net.PacketConn, a *steer.Asked) {
+func (n *naming) serveUDP(c net.PacketConn, who origin) {
 	busy := make(chan struct{}, maxAsking)
 	b := make([]byte, 1<<16)
 	for {
@@ -319,14 +363,14 @@ func (n *naming) serveUDP(c net.PacketConn, a *steer.Asked) {
 		}
 		go func() {
 			defer func() { <-busy }()
-			if out := n.ask(q, false, a); out != nil {
+			if out := n.ask(q, false, who); out != nil {
 				c.WriteTo(out, from)
 			}
 		}()
 	}
 }
 
-func (n *naming) serveTCP(l net.Listener, a *steer.Asked) {
+func (n *naming) serveTCP(l net.Listener, who origin) {
 	busy := make(chan struct{}, 32)
 	for {
 		c, err := l.Accept()
@@ -346,7 +390,7 @@ func (n *naming) serveTCP(l net.Listener, a *steer.Asked) {
 				if _, err := io.ReadFull(c, q); err != nil {
 					return
 				}
-				out := n.ask(q, true, a)
+				out := n.ask(q, true, who)
 				if out == nil {
 					return
 				}
@@ -359,7 +403,7 @@ func (n *naming) serveTCP(l net.Listener, a *steer.Asked) {
 }
 
 // ask passes one question to the app and waits for the answer.
-func (n *naming) ask(q []byte, tcp bool, a *steer.Asked) []byte {
+func (n *naming) ask(q []byte, tcp bool, origin origin) []byte {
 	var p dnsmessage.Parser
 	if head, err := p.Start(q); err != nil || head.Response {
 		return nil
@@ -368,7 +412,13 @@ func (n *naming) ask(q []byte, tcp bool, a *steer.Asked) []byte {
 	if err != nil {
 		return nil
 	}
-	who, _ := a.Who(first.Name.String(), justNow, 300*time.Millisecond)
+	who, ok := origin(first.Name.String())
+	if !ok {
+		// It may be of a program with a rule. Windows asks again.
+		n.unknown.Add(1)
+		return nil
+	}
+	n.unknown.Store(0)
 	x := pendingName{time.Now(), make(chan []byte, 1)}
 	n.mu.Lock()
 	n.next++

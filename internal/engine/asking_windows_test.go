@@ -33,6 +33,7 @@ func TestDecideNames(t *testing.T) {
 		{"a.com", nil, "", true}, // chrome wanted it too
 		{"c.com", []string{"", "game"}, "1", false},
 		{"c.com", []string{""}, "1", false},
+		{"d.com", []string{""}, "", false}, // by a program that is gone
 	} {
 		if id, usual := a.decide(x.name, x.who, rules); id != x.id || usual != x.usual {
 			t.Errorf("%d: %q %v", i, id, usual)

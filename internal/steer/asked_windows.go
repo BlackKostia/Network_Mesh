@@ -232,7 +232,7 @@ func (a *Asked) Done() <-chan struct{} { return a.gone }
 func (a *Asked) event(r *eventRecord) {
 	b := unsafe.Slice((*byte)(r.data), int(r.length))
 	switch {
-	case r.provider == askedMarks && len(b) >= 4:
+	case r.provider == askedMarks && r.process == windows.GetCurrentProcessId() && len(b) >= 4: // others could write one too
 		a.mu.Lock()
 		if n := binary.NativeEndian.Uint32(b); int32(n-a.seen) > 0 {
 			a.seen = n

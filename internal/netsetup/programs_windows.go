@@ -358,6 +358,7 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwa
 	close(orders)
 	obeyed.Wait()
 	f.Close()
+	nm.close()
 	h.mu.Lock()
 	h.client = nil
 	h.mu.Unlock()

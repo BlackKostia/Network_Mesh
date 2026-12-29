@@ -27,7 +27,12 @@ type askedNames struct {
 	at      time.Time
 }
 
-const maxWhose = 4096
+const (
+	maxWhose = 4096
+	// askingTimeout is for both ways together, and less than the service allows
+	// before it takes the app for one that hangs.
+	askingTimeout = 5 * time.Second
+)
 
 func (a *askedNames) set(state string) {
 	a.mu.Lock()
@@ -56,7 +61,8 @@ func (a *askedNames) list(apart []string) []netsetup.Server {
 
 // decide tells whose way a question goes, by the ID of the rule, and whether it may
 // go the usual way too. That is so if a program without a rule wants to know the
-// same.
+// same. A name whose program is unknown goes nowhere, unless nobody has noted it at
+// all, as with services of Windows.
 func (a *askedNames) decide(name string, who []string, ruleOf func(string) (string, bool)) (id string, usual bool) {
 	for _, file := range who {
 		if x, ok := ruleOf(file); ok {
@@ -77,7 +83,7 @@ func (a *askedNames) decide(name string, who []string, ruleOf func(string) (stri
 		delete(a.whose, name)
 	case id == "":
 		id = a.whose[name]
-		usual = id == ""
+		usual = id == "" && len(who) == 0
 	}
 	return id, usual
 }
@@ -85,14 +91,15 @@ func (a *askedNames) decide(name string, who []string, ruleOf func(string) (stri
 // answerAsking answers a question that a service of Windows asks for a program.
 func (m *Manager) answerAsking(q netsetup.Asking) []byte {
 	var p dnsmessage.Parser
-	head, err := p.Start(q.Query)
-	if err != nil {
+	if _, err := p.Start(q.Query); err != nil {
 		return nil
 	}
 	first, err := p.Question()
 	if err != nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(m.ctx, askingTimeout)
+	defer cancel()
 	g := &m.steering
 	id, usual := g.names.decide(steer.Plain(first.Name.String()), q.Who, func(file string) (string, bool) {
 		r, ok := g.ruleOf(file)
@@ -103,19 +110,16 @@ func (m *Manager) answerAsking(q netsetup.Asking) []byte {
 		if _, ok := m.program(id); !ok { // the rule is gone
 			usual = true
 		} else {
-			out = m.answerProgram(m.ctx, id, q.Query, q.TCP)
+			out = m.answerProgram(ctx, id, q.Query, q.TCP)
 		}
 	}
 	if usual && !answered(out) {
-		ctx, cancel := context.WithTimeout(m.ctx, dnsTimeout)
-		defer cancel()
 		if x := askAll(ctx, g.names.list(m.apart()), q.Query, q.TCP, exchangeBy); x != nil {
 			out = x
 		}
 	}
 	if out == nil {
-		head.Response, head.RecursionAvailable, head.RCode = true, true, dnsmessage.RCodeServerFailure
-		return pack(head, first, nil, false)
+		return netsetup.Refuse(q.Query)
 	}
 	return out
 }
