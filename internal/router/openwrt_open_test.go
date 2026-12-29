@@ -12,14 +12,15 @@ import (
 
 // TestOpenWrtOpen looks where connections go that a device had open before the
 // way changed. The router of the lab has flow offloading on. OPENWRT_STREAM is
-// a command: "open" opens connections from the device, "quiet" one that is
-// silent until "poke", "ways" prints where
-// their packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN),
-// but for empty resets of the router itself: it sends one to a server that goes on with a
-// connection which the router has forgotten.
-// "six" tries every kind of new packet with IPv6 and prints "out" if one came
-// to the internet, "shut" if not, and "slow" if the device had to wait for the
-// refusal.
+// a command:
+//   - "open" opens connections from the device, "ways" prints where their
+//     packets come out now, such as "wan0:tcp wg0:udp" (wg0 is the VPN). It
+//     leaves out empty resets with the router's own TTL: the router sends one to
+//     a server that goes on with a connection which the router has forgotten.
+//   - "quiet" opens one that is silent until "poke".
+//   - "six" tries every kind of new packet with IPv6 and prints "out" if one
+//     came to the internet, "shut" if not, and "slow" if the device had to wait
+//     for the refusal.
 func TestOpenWrtOpen(t *testing.T) {
 	host, stream, file := os.Getenv("OPENWRT_LAB"), os.Getenv("OPENWRT_STREAM"), os.Getenv("OPENWRT_VPN")
 	if host == "" || stream == "" || file == "" {
