@@ -180,3 +180,26 @@ func FuzzPrepare(f *testing.F) {
 		}
 	})
 }
+
+func TestTaken(t *testing.T) {
+	const opened = "2026-12-28 16:44:58 ovpn-dco device [OpenVPN Data Channel Offload] opened\r\n"
+	const v4, v6 = "2026-12-28 16:44:58 INET address service: add 10.8.0.2/24\r\n", "2026-12-28 16:44:58 INET6 address service: add fd00:8::2/64\r\n"
+	const failed = "2026-12-28 16:44:58 TUN: adding address failed using service: The object already exists.   [status=5010 if_index=23]\r\n"
+	const rest = "2026-12-28 16:44:58 IPv4 MTU set to 1500 on interface 23 using service\r\n"
+	a4, a6 := Address{"10.8.0.2", 23}, Address{"fd00:8::2", 23}
+	for name, tt := range map[string]struct {
+		log  string
+		want []Address
+	}{
+		"none":              {opened + v4 + rest + v6 + rest, nil},
+		"IPv4":              {opened + v4 + failed + rest + v6 + rest, []Address{a4}},
+		"IPv6":              {opened + v4 + rest + v6 + failed + rest, []Address{a6}},
+		"both":              {opened + v4 + failed + rest + v6 + failed + rest, []Address{a4, a6}},
+		"an earlier engine": {opened + v4 + failed + rest + opened + v4 + rest, nil},
+		"only the last one": {opened + v4 + rest + opened + v4 + failed + rest, []Address{a4}},
+	} {
+		if got := Taken(tt.log); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
