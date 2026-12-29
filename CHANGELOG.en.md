@@ -30,6 +30,8 @@
 - Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
 - “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
 - The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
+- Linux: “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
+- Windows: “VPN for home” is turned off for now. While the program shared a VPN, the VPN itself or the internet of the computer could stop working. After the update the internet of the computer works as usual. On a television or console into which you typed the numbers, choose “Automatic”, or it has no internet. “VPN for home” comes back once we have repaired it. On Linux it works
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
