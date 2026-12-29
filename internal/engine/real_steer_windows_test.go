@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -152,25 +153,24 @@ func TestRealSteer(t *testing.T) {
 		time.Sleep(5 * time.Second)
 		is("when a VPN takes everything again", other, internet, "nm-one nm-one")
 	}
+	var both *config.Error
+	if err := vpn.Set(exe, "wg:nm-two", true); !errors.As(err, &both) || both.Code != "vpn_both" || both.Detail != "wg:nm-one" {
+		t.Fatalf("a second VPN that takes everything: %v", err)
+	}
+	is("after the refusal", other, internet, "nm-one nm-one")
+	if err := vpn.SetOnly(exe, "wg:nm-two", true); err != nil {
+		t.Fatal(err)
+	}
 	set("wg:nm-two", true)
 	defer vpn.Set(exe, "wg:nm-two", false) // may be off already
-	eventually(t, "the app sees two that want everything", func() error {
-		c := a.state().Conflicts
-		if !slices.ContainsFunc(c, func(c Conflict) bool { return c.Kind == "default" }) {
-			return fmt.Errorf("%+v", c)
-		}
-		return nil
-	})
-	t.Log("two that take everything:", run(other, internet))
-	for _, id := range []string{"wg:nm-one", "wg:nm-two"} {
-		start := time.Now()
-		if err := vpn.SetOnly(exe, id, true); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("%s only for chosen programs after %v", id, time.Since(start))
-		if v := vpn.Find(nil).VPNs; !slices.ContainsFunc(v, func(v vpn.VPN) bool { return v.ID == id && v.On && v.Only }) {
-			t.Errorf("%+v", v)
-		}
+	const id = "wg:nm-one"
+	start := time.Now()
+	if err := vpn.SetOnly(exe, id, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s only for chosen programs after %v", id, time.Since(start))
+	if v := vpn.Find(nil).VPNs; !slices.ContainsFunc(v, func(v vpn.VPN) bool { return v.ID == id && v.On && v.Only }) {
+		t.Errorf("%+v", v)
 	}
 	state("with two VPNs", first, "on")
 	all := func(when string) {

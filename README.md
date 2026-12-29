@@ -17,7 +17,7 @@ The networks in the picture are invented.
 - **Invitations.** A link or QR code opens one site or service to a guest for an hour, a day or up to a month. The guest installs nothing.
 - **One program through a VPN, the rest as usual.** A program for work goes through one VPN, a game through another, and the rest of the computer directly. On Linux and Windows the connections of that program do not get past the rule, also when the VPN drops. (Windows itself looks up the names of sites, so your usual provider may see those.) On macOS it works through a proxy, which some programs ignore.
 - **No internet without a VPN.** Choose the VPNs (WireGuard or OpenVPN) through which the computer may reach the internet, and everything else is closed. If the VPN drops, nothing goes out directly, also after a restart and when Netmost is closed. Devices at home stay within reach, and for the Wi-Fi of a hotel you can open the internet for 10 minutes. For Windows and Linux.
-- **A VPN for the television and console.** Devices at home that have no VPN app use the VPN of your computer: you type four numbers into them once. If the VPN drops, they stay without internet instead of going directly. With a router that runs OpenWrt there is nothing to type, and a Linux computer can make a Wi-Fi network of its own for them. For Windows and Linux. [How to do it](https://netmost.github.io/manual/#home-vpn).
+- **A VPN for the television and console.** Devices at home that have no VPN app use the VPN of your computer: you type four numbers into them once. If the VPN drops, they stay without internet instead of going directly. With a router that runs OpenWrt there is nothing to type, and a Linux computer can make a Wi-Fi network of its own for them. For Linux; on Windows it is turned off for now, until we repair it. [How to do it](https://netmost.github.io/manual/#home-vpn).
 - **VPNs that come back.** If a VPN breaks off, the program tells you and, on Windows and Linux, turns it on again. It can also watch whether a site or device that matters to you still opens.
 - **Pauses of the internet.** Take the internet from a child's phone or console for an hour, until morning or by a timetable, through [your router](#pauses-of-the-internet).
 - **“Why doesn't it work?”** Write what does not open. The program checks the whole way, names the cause and often offers a button that helps.
@@ -117,7 +117,7 @@ If the program ends the pause, the computer must be on then, or the program does
 
 ## Your data
 
-Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords of routers that you add are there too (`routers.json`), but not in a backup. Do not copy this folder to another computer. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
+Settings and node keys are in `~/.config/network-mesh`, `%AppData%\network-mesh` or `~/Library/Application Support/network-mesh`. Passwords and keys in it are encrypted, and the system of your computer holds the key, so a copy of the folder does not open elsewhere. For another computer, use the backup in the settings; it has no passwords. Auth keys (`tskey-…`) are never written to disk, and statistics hold only amounts of traffic.
 
 Netmost has no account and collects nothing. It asks GitHub for new versions; you can turn that off. Tailscale nodes send diagnostic logs to Tailscale, as the usual client does; the environment variable `TS_NO_LOGS_NO_SUPPORT=true` stops that.
 

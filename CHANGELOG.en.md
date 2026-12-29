@@ -1,5 +1,20 @@
 # Changes
 
+## Next version
+
+- Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain on a Mac, or the password store of Linux. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
+- “Site history”, a new tab on the page “Devices”: which sites chosen devices in your home network open, such as a child's phone. The program shows by itself where this is possible. It works through this computer with any router, or through the router itself: OpenWrt, and ASUS and MikroTik with trial support. Only the names of sites and the time are visible, not pages, messages or passwords
+- “Site history” is off until you turn it on yourself. There is no hidden mode: everybody at home can open a page that says it is on. The list is only on your computer and deletes itself
+- “VPN for home” through a router with OpenWrt: sites that have IPv6 open on the chosen devices without a wait. IPv6 stays closed for them, so that nothing gets past the VPN, and the rest of the home is not affected
+- “VPN for home”: if the numbers are typed into the device itself, the program says exactly how to check whether it gets past the VPN with IPv6, and what to do. Devices that the router leads no longer have this warning
+- Linux and Windows: two VPNs with the same settings but different servers work together (in Windows only WireGuard so far). In the window “What goes through which VPN” you choose which programs use each of them and where the rest of the internet goes. Before, two WireGuard networks that take the whole internet could stop it completely, and in Windows a second one with the same address did not turn on
+- Linux and Windows: two such VPNs were tried on Ubuntu 22.04 and 24.04 and on Windows Server 2022 and 2025 in GitHub's machines. Not checked yet: real sleep and restart of a computer, Windows 10 and 11 at home, computers with ARM, internet through PPPoE, networks with IPv6. If something goes wrong, turn one of the two VPNs off and write to us
+- Linux: when a VPN from a `wg-quick` file takes the whole internet, a second one like that does not turn on and leave you without a connection. The program says how to use both
+- Windows: when the server of a second VPN gives OpenVPN the address that another VPN already has, the program says so and does not turn it on. Before, it looked connected but did not work
+- Windows and Linux: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”
+- Linux: with “For all programs”, device names also work on systems without the service systemd-resolved, such as Debian. Only addresses opened there before. The program does not change the computer's DNS, and takes its entries out when it is closed
+- Android: sign-ins to networks and keys are now stored encrypted, and the phone itself holds the key to them. The app encrypts what was saved before by itself
+
 ## 0.29.0
 
 - "Devices": next to your router you can see whether it has internet. If the router itself has no connection, the program says so instead of "Has internet" next to every device
@@ -14,7 +29,6 @@
 - The MAC address of a device: the page “Devices”, the menu “⋯”, with a button to copy it. It is there for devices of your Wi-Fi or cable network and in ZeroTier. For Tailscale and NetBird it appears if the device was in the same home network as the computer. You can also search by a MAC address
 - If the clock of the computer was ahead and has been put right since, a WireGuard server may not answer for a long time. The program now notices that and says when the link comes back and how to avoid the wait
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
-- “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
 - The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
 - “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
 - “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
@@ -23,6 +37,8 @@
 - Help: each VPN in short, in plain words: what it is, whom it suits and what you need to connect
 - “Devices”, the menu “⋯” next to a device, “Through this computer…”: the program says whether it can lead this device through your computer and VPN automatically, and if not, why and what to do instead. All the ways, the routers and what happens while the computer is off are in the help and the manual
 - The window of a pause warns if the device reaches the internet through the computer: then the router does not see it, and the pause does not act on it
+- Linux: “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
+- Windows: “VPN for home” is turned off for now. While the program shared a VPN, the VPN itself or the internet of the computer could stop working. After the update the internet of the computer works as usual. On a television or console into which you typed the numbers, choose “Automatic”, or it has no internet. “VPN for home” comes back once we have repaired it. On Linux it works
 - Linux and Mac: if nothing has come from a WireGuard network yet, the program no longer says “Connected”. It says that there is no link, and what to check. On Windows “Connected” is gone in that case too
 - Linux: the quick window by the clock appears in its place at once. The first time after a start it used to show up in the middle of the screen for a moment
 - Linux: the grey icon by the clock, when all networks are off, is no longer spoiled by specks
@@ -30,7 +46,6 @@
 - Linux: the icon by the clock comes back by itself if the panel was not ready to take it while you were logging in. It could stay away until the program was started again
 - Linux: “VPN for home” can make a separate Wi-Fi network for a television, console or phone. The program checks by itself whether the Wi-Fi adapter can do that
 - Android: in the window of a device the buttons “Check the connection” and “Open in the browser” are now above the addresses
-- Linux: with “For all programs”, device names also work on systems without the service systemd-resolved, such as Debian. Only addresses opened there before. The program does not change the computer's DNS, and takes its entries out when it is closed
 
 ## 0.28.0
 

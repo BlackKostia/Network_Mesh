@@ -51,6 +51,35 @@ jobs:
           GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
           GOOS=windows go test -c -tags headless -o dist/steer.test.exe ./internal/steer
           GOOS=windows go test -c -tags headless -o dist/ovpn.test.exe ./internal/pocket
+      # Released versions, for the tests of updates. They are kept, because every
+      # download counts on GitHub as if a person had taken the program.
+      - uses: actions/cache@v4
+        with:
+          path: old
+          key: old-0.7.3-0.27.0-0.28.0
+      - name: Old versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d old ] || {
+            gh release download v0.7.3 -p '*setup*.exe' -D old
+            gh release download v0.27.0 -p '*setup*.exe' -p '*amd64.deb' -D old
+            gh release download v0.28.0 -p '*setup*.exe' -p '*-macos.pkg' -p network-mesh-cli-linux-amd64 -D old
+          }
+          cd old
+          sha256sum --strict -c <<'X'
+          87b19bbdc93dfeae9e505d1d052d3c9624a0060554e7fc1615c34f499fd6488e  network-mesh-setup-0.7.3.exe
+          f5ad4acd0d7f7359c685fc4ac27460ee7be9e262721f2db7cea29d0f9e8db209  network-mesh-setup-0.27.0.exe
+          1d5ecca5c3337d627233043f7a328478576783faba10848f678ddd2993550531  network-mesh_0.27.0_amd64.deb
+          3fc63daea18b78d5df0da8f5e1e8666e3d0c04ae94cfb38e6e61024666d1d622  network-mesh-setup-0.28.0.exe
+          576fa82972f2055823857cc5b1b8e779b1345786a1e379bbc322cce5a5c2ca41  network-mesh-0.28.0-macos.pkg
+          179ab1ba788508b68346e4489a7b16e8e8c072a16a85b600abdbcff2bb612295  network-mesh-cli-linux-amd64
+          X
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old
+          path: old
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -72,6 +101,82 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags headless ./...
       - run: go test . # and the window
+
+  # Saved passwords and keys: an update of a released version that wrote them in
+  # plain text, with the real store of each system for the key.
+  secrets:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, windows-2022, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          x=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          mkdir -p lab/new lab/next lab/old
+          go build -tags headless -o lab/new/network-mesh$x .
+          # Another build, because a store could tie the key to one program.
+          go build -tags headless -ldflags "-X main.version=999.0.0" -o lab/next/network-mesh$x .
+          go test -c -tags headless -o lab/real.test$x .
+          go test -c -o lab/vault.test$x ./internal/vault
+          echo "NM_NEW=$PWD/lab/new/network-mesh$x" >> "$GITHUB_ENV"
+          echo "NM_NEXT=$PWD/lab/next/network-mesh$x" >> "$GITHUB_ENV"
+          echo "NM_OLD=$PWD/lab/old/network-mesh$x" >> "$GITHUB_ENV"
+      - name: The released version
+        run: |
+          case $RUNNER_OS in
+            Linux) cp old/network-mesh-cli-linux-amd64 "$NM_OLD"; chmod +x "$NM_OLD" ;;
+            macOS)
+              pkgutil --expand-full old/*-macos.pkg expanded
+              cp "$(find expanded -type f -name network-mesh -path '*/MacOS/*' | head -1)" "$NM_OLD" ;;
+            Windows)
+              mv old/*-0.28.0.exe old-setup.exe
+              powershell -Command "Start-Process -Wait .\\old-setup.exe /S"
+              cp "/c/Program Files/Network_Mesh/network-mesh.exe" "$NM_OLD" ;;
+          esac
+          "$NM_OLD" version
+      - name: The keyring of the desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnome-keyring libsecret-tools dbus-x11 > /dev/null
+          cat > keyring.sh <<'EOF'
+          printf pw | gnome-keyring-daemon --unlock --components=secrets
+          export DISPLAY=:0
+          "$@"
+          EOF
+          VAULT_LAB=keyring dbus-run-session -- bash keyring.sh lab/vault.test -test.run '^TestRealKeyring$' -test.v
+          NM_SERVICE= dbus-run-session -- bash keyring.sh lab/real.test -test.run '^TestRealSecrets$' -test.v -test.timeout 10m
+      - name: The key of the computer, for the time before sign-in
+        if: runner.os == 'Linux'
+        run: |
+          VAULT_LAB=creds NETMOST=$NM_NEW lab/vault.test -test.run '^TestRealCreds$' -test.v
+          sudo loginctl enable-linger runner
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          NM_SERVICE=1 lab/real.test -test.run '^TestRealSecrets$' -test.v -test.timeout 10m
+      - name: The system's store, with and without the service
+        if: runner.os != 'Linux'
+        run: NM_SERVICE=1 lab/real.test -test.run '^TestRealSecrets$' -test.v -test.timeout 10m
+      - name: A data folder of the administrators
+        if: runner.os == 'Windows' && !cancelled()
+        run: VAULT_LAB=service lab/vault.test.exe -test.run '^TestRealAllowService$' -test.v
+      - name: Other accounts of the Mac
+        if: runner.os == 'macOS' && !cancelled()
+        run: VAULT_LAB=pipe NETMOST=$NM_NEW lab/vault.test -test.run '^TestRealPipe$' -test.v
 
   # The other computer of the ZeroTier network. It waits for linux and for
   # windows-2025, which may stand in GitHub's queue long before they start.
@@ -153,10 +258,13 @@ jobs:
           '@ | Set-Content C:\free.ps1
           Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
           Start-ScheduledTask nm-free
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Install an old version, then update it
         run: |
-          gh release download v0.7.3 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
-          Start-Process -Wait (Get-Item old\*.exe) /S
+          Start-Process -Wait (Get-Item old\*-0.7.3.exe) /S
           (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany).DisplayVersion
           Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
           $p = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TailscaleMany
@@ -220,11 +328,17 @@ jobs:
       - name: No internet without a VPN
         if: ${{ !cancelled() }}
         run: ./real.test.exe '-test.run=^TestRealLock$' '-test.v' '-test.timeout=9m'
+      - name: Two VPNs with the same settings
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealTogether$' '-test.v' '-test.timeout=8m'
       - name: A VPN for devices at home
         if: ${{ !cancelled() }}
         run: |
           Start-Sleep 25 # or the task that frees the internet counts on from the last test
           ./real.test.exe '-test.run=^TestRealHome$' '-test.v' '-test.timeout=9m'
+      - name: Devices at home without a VPN
+        if: ${{ !cancelled() }}
+        run: ./real.test.exe '-test.run=^TestRealHomeDirect$' '-test.v' '-test.timeout=5m'
       - name: OpenVPN
         if: ${{ !cancelled() }}
         run: |
@@ -437,37 +551,39 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           name: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Update from the old name
         run: |
-          gh release download v0.27.0 -R $env:GITHUB_REPOSITORY -p '*setup*.exe' -D old
           npm install --no-save --no-audit --no-fund playwright-core
           $key = New-Item -Force 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           $key | Set-ItemProperty -Name network-mesh.exe -Value '--remote-debugging-port=9333'
           Set-NetFirewallProfile -All -Enabled True
-          node packaging/windows/check-update.mjs (Get-Item old\*.exe).FullName (Get-Item network-mesh-setup-*.exe).FullName
+          node packaging/windows/check-update.mjs (Get-Item old\*-0.27.0.exe).FullName (Get-Item network-mesh-setup-*.exe).FullName
 
   update-linux:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v7
         with:
           name: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
       - name: Update from the old name
         run: |
           export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
           sudo loginctl enable-linger runner
-          gh release download v0.27.0 -R "$GITHUB_REPOSITORY" -p '*amd64.deb' -D old
           sudo apt-get update -q
           sudo apt-get install -yq ./old/*.deb
           network-mesh service install

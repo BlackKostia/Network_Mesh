@@ -261,6 +261,14 @@ function first(id) {
   return act('order', { ids: [id, ...ids] });
 }
 
+// The saved keys are encrypted, and Android holds the key to them.
+function secretsNote() {
+  const s = state.secrets;
+  if (!s || !s.kind || !s.used && !s.unsaved) return null;
+  return note(s.kind === 'lost' ? 'bad' : 'warn', t('vk_title'), t(!s.used ? 'vk_unsaved' : s.kind === 'lost' ? 'vk_lost' : 'vk_locked'),
+    s.kind === 'lost' && button(t('vk_renew'), () => confirmIt(t('vk_renew') + '?', t('vk_renew_text'), t('vk_renew'), () => ask('phone.newKey', {}).catch(oops)), 'first'));
+}
+
 function networks() {
   if (!state.nets.length) {
     return [h('.empty', {}, h('h3', {}, t('no_nets')), h('p', {}, t('no_nets_text')), h('.buttons', {}, button(t('add_title'), () => push(addPage()), 'first'))), ownLinks()];
@@ -269,6 +277,7 @@ function networks() {
     newVersion() || news(),
     mainSwitch(),
     state.on && state.privateDNS && note('warn', t('private_dns'), t('private_dns_text', { a: state.privateDNS }), button(t('to_settings'), () => ask('phone.settings', {}).catch(oops))),
+    secretsNote(),
     conflicts(),
     KINDS.map(([k, title]) => {
       const list = state.nets.filter((n) => kindOf(n) === k);
@@ -320,10 +329,11 @@ function linkPage(from) {
 
 function trouble(n) {
   if (!n.on || !state.on || n.state === 'on' || n.state === 'off') return null;
-  const why = n.code ? explain(n.code, n.error) : n.error;
+  const identity = n.code === 'secret_gone' && ['tailscale', 'zerotier'].includes(n.kind);
+  const why = identity ? t('vk_again') : n.code ? explain(n.code, n.error) : n.error;
   const open = n.url && button(n.state === 'login' ? t('sign_in') : t('open'), () => openURL(n.url), 'first');
   const buttons = open ? [open] : [];
-  if (['ovpn_login', 'ovpn_password'].includes(n.code)) buttons.push(button(t('edit'), () => editNet(n.id), 'first'));
+  if (['ovpn_login', 'ovpn_password', 'secret_gone'].includes(n.code) && !identity) buttons.push(button(t('edit'), () => editNet(n.id), 'first'));
   if (n.state === 'login') return note('warn', t('st_login'), why || t('login_text'), ...buttons);
   if (n.state === 'approval') return note('warn', t('st_approval'), why, ...buttons);
   if (n.state === 'starting') return note('', t('st_starting'), why, ...buttons);

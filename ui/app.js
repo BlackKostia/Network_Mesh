@@ -324,11 +324,16 @@ function attention() {
   for (const p of state.programs) if (["permit", "greedy", "error"].includes(p.state)) add(p.state === "error", t("t_program", p.name, t("gs_" + p.state)), t("t_show"), () => go("access"));
   if (!far && ["down", "part", "names", "error", "open"].includes(lockState())) add(lockState() !== "open", t("t_lock_" + lockState()), t("t_show"), () => go("access"));
   if (["down", "open", "moved", "greedy", "stopped", "failed"].includes(sharingState())) add(!["open", "moved"].includes(sharingState()), t("t_home_" + (sharingState() === "greedy" ? "failed" : sharingState())), t("t_show"), () => go("devices", () => { deviceView = "home"; }));
+  if (watchOn() && ["permit", "page", "error"].includes(state.visits.state)) add(true, t("t_sites"), t("t_show"), openSites);
   for (const v of state.invites) if (v.state === "error") add(true, t("t_invite", inviteName(v)), t("t_show"), () => go("bridges", () => { bridgeView = "invites"; }));
-  for (const c of state.conflicts.filter(conflictBad)) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
+  const together = clashes();
+  for (const l of together) if (l.some(conflictBad)) add(false, t("tg_notice", vpnNames(clashVPNs(l))), t("tg_choose"), () => togetherForm(clashVPNs(l)));
+  for (const c of state.conflicts.filter((c) => conflictBad(c) && !together.some((l) => l.includes(c)))) add(false, conflictText(c), t("x_solve"), () => conflictDialog(c));
   // A network that the user turned off is no trouble.
   const wanted = (w) => netOf(w.net)?.enabled ?? !(vpnOf(w.net) && !vpnOf(w.net).on);
   for (const x of state.reserves) if (x.enabled && (x.active > 0 ? wanted(x.ways[0]) : x.active < 0 && x.ways.some(wanted))) add(x.active < 0, x.active < 0 ? t("t_reserve_down", x.name) : t("t_reserve", x.name, sideOf(x.ways[x.active].net).name), t("t_show"), () => go("devices", () => { deviceView = "spare"; }));
+  for (const x of !far && state.secrets?.damaged || []) if (!damageSeen.has(x)) add(true, t("vk_damaged_" + x), t("t_seen"), () => { damageSeen.add(x); render(); });
+  if (secretsState()) add(secretsState() === "lost", t("vk_" + secretsState() + "_t", state.secrets.open || state.secrets.unsaved), t("t_show"), showSecrets);
   if (state.proxyErr && !far) add(true, t("proxy_err"), t("t_show"), () => go("settings"));
   return list;
 }
@@ -1082,7 +1087,7 @@ function whyHelp(w, s) {
     if (s.code === "off" && state.allApps.supported) add(t("w_apps"), () => again(setApps(true)));
     else if (s.code === "short") add(t("w_copy_name"), () => copy(s.detail));
     else if (s.code === "names") add(t("access"), () => go("access"));
-    else if (s.code === "taken") { const c = state.conflicts.find((x) => x.id === w.conflict); c && add(t("x_solve"), () => conflictDialog(c)); }
+    else if (s.code === "taken") { const c = state.conflicts.find((x) => x.id === w.conflict); c && add(t("x_solve"), () => solveConflict(c)); }
   } else if (s?.key === "web" && s.code === "nohttps") add(t("w_plain"), () => openURL(w.url.replace(/^https/, "http")));
   if (!s && w.url && !far) add(t("w_open"), () => openURL(w.url));
   const name = w.host.includes(":") ? `[${w.host}]` : w.host;
@@ -1496,6 +1501,7 @@ function settingsPage() {
           onclick: () => state.settings.quietQuit ? quitNow() : askQuit(),
         }, t("s_quit")), h("span", { className: "dim small" }, t(host.service ? "s_quit_srv" : "s_quit_h"))),
         h("p", { className: "dim small" }, t("s_data", state.dataDir))),
+      secretsSettings(),
       desktopSettings(),
       computersSettings(),
       h("section", {}, h("h2", {}, t("s_proxy")), h("p", { className: "dim" }, t("s_proxy_t")),
