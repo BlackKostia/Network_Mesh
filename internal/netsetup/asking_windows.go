@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -43,9 +42,11 @@ const (
 	// stuck is when an app that answers nothing counts as one that hangs.
 	stuck = 7 * time.Second
 	pause = time.Minute // after something has failed
-	// blind is after how many questions in a row whose origin Windows did not tell
-	// the reading of its notes counts as broken.
-	blind = 5
+	// The reading of Windows' notes counts as broken after so many questions in a
+	// row whose origin it did not tell, over so long a time: a page asks for dozens
+	// of names in one moment.
+	blind    = 5
+	blindFor = 5 * time.Second
 	// dohAlways is set for a server with "autoupgrade=yes" in netsh.
 	dohAlways = 8
 )
@@ -189,12 +190,12 @@ type naming struct {
 	toldAt time.Time
 	failed time.Time
 
-	unknown atomic.Int32 // questions in a row of unknown origin
-
 	mu      sync.Mutex
 	next    uint32
 	pending map[uint32]pendingName
 	heard   time.Time // the last answer
+	unknown int       // questions in a row of unknown origin
+	since   time.Time // the first of them
 }
 
 // origin tells which programs have asked for a name. It is false if that could
@@ -264,7 +265,7 @@ func (n *naming) lead(on bool) {
 		fail(errors.New("the app does not answer"))
 		return
 	}
-	if n.asked != nil && n.unknown.Load() >= blind {
+	if n.asked != nil && n.blinded() {
 		fail(errors.New("Windows does not tell who asks for names"))
 		return
 	}
@@ -303,7 +304,7 @@ func (n *naming) start() (err error) {
 	if n.tcp, err = alone.Listen(context.Background(), "tcp4", namingAddr+":53"); err != nil {
 		return err
 	}
-	n.unknown.Store(0)
+	n.known(true)
 	if n.asked, err = steer.Ask(); err != nil {
 		return err
 	}
@@ -330,6 +331,25 @@ func (n *naming) stop() {
 	n.mu.Lock()
 	clear(n.pending)
 	n.mu.Unlock()
+}
+
+// known counts the questions whose origin was not told.
+func (n *naming) known(ok bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if ok {
+		n.unknown = 0
+		return
+	}
+	if n.unknown++; n.unknown == 1 {
+		n.since = time.Now()
+	}
+}
+
+func (n *naming) blinded() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.unknown >= blind && time.Since(n.since) > blindFor
 }
 
 // hangs reports whether a question waits and nothing at all has come since.
@@ -415,10 +435,10 @@ func (n *naming) ask(q []byte, tcp bool, origin origin) []byte {
 	who, ok := origin(first.Name.String())
 	if !ok {
 		// It may be of a program with a rule. Windows asks again.
-		n.unknown.Add(1)
+		n.known(false)
 		return nil
 	}
-	n.unknown.Store(0)
+	n.known(true)
 	x := pendingName{time.Now(), make(chan []byte, 1)}
 	n.mu.Lock()
 	n.next++

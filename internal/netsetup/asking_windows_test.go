@@ -44,8 +44,16 @@ func TestUnknownOrigin(t *testing.T) {
 			t.Error("answered")
 		}
 	}
-	if sent != 0 || n.unknown.Load() != blind {
-		t.Error(sent, n.unknown.Load())
+	if sent != 0 || n.blinded() {
+		t.Error("one bad moment counts as broken", sent)
+	}
+	n.since = n.since.Add(-2 * blindFor)
+	if !n.blinded() {
+		t.Error("it does not count as broken")
+	}
+	n.known(true)
+	if n.blinded() {
+		t.Error("it still counts as broken")
 	}
 }
 
