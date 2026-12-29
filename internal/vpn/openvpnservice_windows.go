@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -124,7 +125,7 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 		case a.Status.Question != nil && a.Status.Question.Wrong:
 			return &config.Error{Code: "vpn_login"}
 		case a.Status.On:
-			if text, _ := os.ReadFile(o.log()); !ovpn.SameAddress(string(text)) { // or the service is about to end it
+			if text, _ := os.ReadFile(o.log()); !addressElsewhere(string(text)) { // or the service is about to end it
 				return nil
 			}
 		case a.Status.Question != nil:
@@ -142,6 +143,34 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 		}
 	}
 	return nil
+}
+
+// addressElsewhere reports whether the engine did not get its address because
+// another adapter has it. The engine calls itself connected then, but nothing
+// goes there, and its routes lead into the other adapter. If its own adapter
+// still has the address, as after a crash, all is well.
+func addressElsewhere(log string) bool {
+	taken := ovpn.Taken(log)
+	if len(taken) == 0 {
+		return false
+	}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return true // nobody knows whose it is
+	}
+	for _, i := range ifs {
+		addrs, err := i.Addrs()
+		if err != nil {
+			return true
+		}
+		for _, a := range addrs {
+			p, ok := a.(*net.IPNet)
+			if ok && slices.ContainsFunc(taken, func(t ovpn.Address) bool { return i.Index != t.Index && p.IP.Equal(net.ParseIP(t.IP)) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ForgetLogin drops the login that a connection remembers.
@@ -494,7 +523,7 @@ func (l *leader) once(old bool) error {
 			return nil
 		case <-time.After(250 * time.Millisecond):
 			if !same && !l.was && l.session.Status().On {
-				if text, _ := os.ReadFile(l.own.log()); ovpn.SameAddress(string(text)) {
+				if text, _ := os.ReadFile(l.own.log()); addressElsewhere(string(text)) {
 					same = true
 					l.session.Stop()
 				}
