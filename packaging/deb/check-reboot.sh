@@ -49,10 +49,10 @@ check() { # what, "open" or "closed"
 
 up none
 run cloud-init status --wait > /dev/null || true
-scp -q -i key -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$deb" tester@127.0.0.1:/tmp/netmost.deb
-run 'sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/netmost.deb wireguard-tools pkexec polkitd > /dev/null 2>&1; dpkg -s network-mesh | grep Status'
+scp -q -i key -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$deb" tester@127.0.0.1:netmost.deb # not in /tmp, which a restart clears
+run 'sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./netmost.deb wireguard-tools pkexec polkitd > /dev/null 2>&1; dpkg -s network-mesh | grep Status'
 check "at first" open
-run 'bash -e' <<'X'
+run 'bash -e -o pipefail' <<'X'
 printf '[Interface]\nPrivateKey = %s\nAddress = 10.74.0.1/24\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.1:51820\n' "$(wg genkey)" "$(wg genkey | wg pubkey)" | sudo install -m 600 /dev/stdin /etc/wireguard/nm-way.conf
 sudo network-mesh helper lock set wg:nm-way ''
 X
@@ -84,8 +84,8 @@ run 'netmost-restore-internet' | tee said.txt
 grep -q 'nothing to turn off' said.txt
 
 # Removing the broken program has to open the internet too.
-run 'bash -e' <<'X'
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall /tmp/netmost.deb > /dev/null 2>&1
+run 'bash -e -o pipefail' <<'X'
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall ./netmost.deb 2>&1 | tail -3
 sudo network-mesh helper lock set wg:nm-way ''
 X
 check "on again" closed
