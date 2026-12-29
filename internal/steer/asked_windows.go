@@ -117,11 +117,14 @@ type Asked struct {
 }
 
 func properties() *traceProperties {
-	p := &traceProperties{guid: askedSession, clock: 1, flags: 0x20000, bufferKB: 16, minBuffers: 8, maxBuffers: 64, mode: 0x100, flushSeconds: 1}
+	p := &traceProperties{guid: askedSession, clock: 1, flags: 0x20000, bufferKB: 16, minBuffers: 8, maxBuffers: 64, mode: labMode, flushSeconds: labFlush}
 	p.size = uint32(unsafe.Sizeof(*p))
 	p.nameOffset = uint32(unsafe.Offsetof(p.name))
 	return p
 }
+
+var labMode, labFlush, labSpin = uint32(0x100), uint32(1), false
+var labCodes = map[uintptr]int{}
 
 func failed(r uintptr) error {
 	if r == 0 {
@@ -274,7 +277,7 @@ func (a *Asked) catchUp(wait time.Duration) bool {
 	}{id: 1, level: 4}
 	eventWrite.Call(uintptr(a.marks), uintptr(unsafe.Pointer(&about)), 1, uintptr(unsafe.Pointer(&d)))
 	pin.Unpin()
-	controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3)
+	labCodes[first(controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3))]++
 	a.flushing.Unlock()
 	end := time.NewTimer(wait)
 	defer end.Stop()
@@ -291,8 +294,19 @@ func (a *Asked) catchUp(wait time.Duration) bool {
 			return false
 		case <-end.C:
 			return false
+		case <-spin(labSpin):
+			a.flushing.Lock()
+			labCodes[first(controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3))]++
+			a.flushing.Unlock()
 		}
 	}
+}
+
+func spin(on bool) <-chan time.Time {
+	if !on {
+		return nil
+	}
+	return time.After(2 * time.Millisecond)
 }
 
 // Who lists the questions for a name until now, the newest last. It is false if

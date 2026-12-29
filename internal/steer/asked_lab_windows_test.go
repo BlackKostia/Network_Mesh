@@ -52,6 +52,39 @@ Select-String -Path C:\asked\p.txt -Pattern '5355|5353|\.137' | ForEach-Object {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, v := range []struct {
+		mode, flush uint32
+		spin        bool
+	}{{0x100, 1, false}, {0x100, 1, true}, {0x110, 1, false}, {0x110, 5, false}, {0x10000100, 1, false}, {0x10000100, 1, true}, {0x10000110, 1, false}, {0x10000110, 5, false}} {
+		labMode, labFlush, labSpin = v.mode, v.flush, v.spin
+		clear(labCodes)
+		a, err := Ask()
+		if err != nil {
+			t.Logf("%x %d: %v", v.mode, v.flush, err)
+			continue
+		}
+		var l []time.Duration
+		bad, miss := 0, 0
+		for i := range 25 {
+			s := time.Now()
+			if !a.catchUp(400 * time.Millisecond) {
+				bad++
+			}
+			l = append(l, time.Since(s))
+			time.Sleep(20 * time.Millisecond)
+			if i < 5 {
+				n := fmt.Sprintf("v%x-%d-%d.example.com", v.mode, v.flush, i)
+				run("a", "name "+n)
+				if w, _ := a.Who(n, 400*time.Millisecond); len(w) == 0 || filepath.Base(w[0].Path) != "a.exe" {
+					miss++
+				}
+			}
+		}
+		slices.Sort(l)
+		t.Logf("mode %x, flush %d, spin %v: median %v, 90%% %v, most %v, %d of 25 late, %d of 5 missed, codes %v", v.mode, v.flush, v.spin, l[12], l[22], l[24], bad, miss, labCodes)
+		a.Close()
+	}
+	labMode, labFlush, labSpin = 0x10000110, 1, true
 	a, err := Ask()
 	if err != nil {
 		t.Fatal(err)
@@ -150,21 +183,38 @@ Select-String -Path C:\asked\p.txt -Pattern '5355|5353|\.137' | ForEach-Object {
 	}
 	times("plain")
 	const base = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`
-	const id = `\{6f1d4a52-90c3-4b7e-a15c-2e770b93d9aa}`
-	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, base+id, registry.SET_VALUE)
-	if err != nil {
-		t.Fatal(err)
+	const id = `\{6f1d4a52-90c3-4b7e-a15c-2e770b93e9%02x}`
+	tlds := strings.Fields(labTLDs)
+	n := 0
+	put := func(names []string, to string) {
+		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, base+fmt.Sprintf(id, n), registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n++
+		k.SetDWordValue("Version", 1)
+		k.SetStringsValue("Name", names)
+		k.SetStringValue("GenericDNSServers", to)
+		k.SetDWordValue("ConfigOptions", 8)
+		k.Close()
 	}
-	k.SetDWordValue("Version", 1)
-	k.SetStringsValue("Name", []string{"."})
-	k.SetStringValue("GenericDNSServers", at)
-	k.SetDWordValue("ConfigOptions", 8)
-	k.Close()
+	for c := range slices.Chunk(tlds, 50) {
+		var l []string
+		for _, x := range c {
+			l = append(l, "."+x)
+		}
+		put(l, at)
+	}
 	again := func() {
-		t.Log(ps(t, "sc.exe control Dnscache paramchange | Select-Object -Last 3 | Out-String; ipconfig /flushdns | Out-Null; Start-Sleep 2; Get-DnsClientNrptPolicy -Effective | Format-List Namespace,NameServers | Out-String"))
+		t.Log(ps(t, "sc.exe control Dnscache paramchange | Select-Object -Last 3 | Out-String; ipconfig /flushdns | Out-Null; Start-Sleep 2; (Get-DnsClientNrptPolicy -Effective).Count"))
 	}
 	again()
-	defer func() { registry.DeleteKey(registry.LOCAL_MACHINE, base+id); again() }()
+	defer func() {
+		for i := range n {
+			registry.DeleteKey(registry.LOCAL_MACHINE, base+fmt.Sprintf(id, i))
+		}
+		again()
+	}()
 	time.Sleep(time.Second)
 	t.Log(run("a", "name example.com"), run("b", "name example.org"), run("other", "name one.one.one.one"))
 	show("first")
@@ -175,7 +225,11 @@ Select-String -Path C:\asked\p.txt -Pattern '5355|5353|\.137' | ForEach-Object {
 	show("programs of Windows, and Chrome")
 	local("AFTER")
 	show("local names")
-	time.Sleep(5 * time.Second)
+	put([]string{".cloudapp.net"}, "")
+	again()
+	local("AFTER, WITHOUT THE COMPUTER'S OWN DOMAIN")
+	t.Log(run("a", "name www.cloudapp.net"), run("a", "name www.microsoft.net"), run("a", "name abc.def.local"), run("a", "name пошта.укр"))
+	show("own domain")
 	mu.Lock()
 	rcode = dnsmessage.RCodeServerFailure
 	mu.Unlock()
