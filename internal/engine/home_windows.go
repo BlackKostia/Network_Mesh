@@ -251,14 +251,28 @@ const systemPID = 4 // of Windows itself with its drivers
 // vpnPrograms carry a VPN, so what they send must not go through a VPN again.
 var vpnPrograms = []string{"openvpn.exe", "wireguard.exe", "tailscaled.exe", "zerotier-one_x64.exe", "zerotier-one_x86.exe", "zerotier-one.exe", "netbird.exe", "network-mesh.exe"}
 
+// isWireGuard reports whether a socket belongs to a WireGuard connection. It is
+// the driver's, but Windows may count it as one of the program that has turned the
+// connection on.
+func isWireGuard(pid uint32) bool {
+	if pid == systemPID {
+		return true
+	}
+	if pid == 0 || int(pid) == os.Getpid() {
+		return false
+	}
+	name := strings.ToLower(filepath.Base(steer.Path(pid)))
+	return name == "wireguard.exe" || name == "network-mesh.exe"
+}
+
 // ofOurs decides about a connection of this computer that has no rule of its own
 // and whose usual way is the adapter index. false means that nothing is special.
 func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, index int) (*steer.Way, bool) {
-	// The driver of WireGuard. Its own VPN is the usual way of everything once it
-	// takes the whole internet, so its packets would come back to it.
-	if pid == systemPID && network == "udp" {
+	// WireGuard itself. Its own VPN is the usual way of everything once it takes
+	// the whole internet, so its packets would come back to it.
+	if network == "udp" && isWireGuard(pid) {
 		w := s.pastUs(dst)
-		log.Printf("temporary: the driver sends %s to %s, %v", src, dst, w != nil)
+		log.Printf("temporary: WireGuard (%d) sends %s to %s, %v", pid, src, dst, w != nil)
 		return w, w != nil
 	}
 	l := s.link()

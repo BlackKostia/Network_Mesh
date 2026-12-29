@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os/exec"
@@ -241,6 +242,7 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		return w
 	}
 	pid := steer.Owner(network, src, dst)
+	log.Printf("temporary: %s %s > %s of %d %s", network, src, dst, pid, steer.Path(pid))
 	if w, special := m.steering.home.ofOurs(network, pid, src.Addr(), dst.Addr(), 0); special {
 		return w
 	}
