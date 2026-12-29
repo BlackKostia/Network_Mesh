@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -696,28 +695,6 @@ func (f *forwarder) lead(how string) {
 	if changed {
 		f.sync()
 	}
-}
-
-// atHome is the route to an address through the router at home.
-func (f *forwarder) atHome(a netip.Addr) (wayRoute, bool) {
-	if f.home == nil {
-		return wayRoute{}, false
-	}
-	luid, index, ok := adapter(f.home.Iface)
-	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
-	if !ok || err != nil {
-		return wayRoute{}, false
-	}
-	var router netip.Addr
-	best := uint32(math.MaxUint32)
-	for i := range table {
-		r := &table[i]
-		p, next := r.DestinationPrefix.Prefix(), r.NextHop.Addr()
-		if r.InterfaceIndex == index && p.IsValid() && p.Bits() <= 1 && p.Contains(a) && !next.IsUnspecified() && r.Metric < best {
-			router, best = next, r.Metric
-		}
-	}
-	return wayRoute{luid, netip.PrefixFrom(a, 32), router}, router.IsValid()
 }
 
 // allow lets packets from an adapter go to some of ours, and refuses all others

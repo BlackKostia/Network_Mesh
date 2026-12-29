@@ -240,7 +240,7 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		return w
 	}
 	pid := steer.Owner(network, src, dst)
-	if w, special := m.steering.home.ofOurs(pid, src.Addr(), dst.Addr(), 0); special {
+	if w, special := m.steering.home.ofOurs(network, pid, src.Addr(), dst.Addr(), 0); special {
 		return w
 	}
 	if pid == 0 && network == "udp" && !sharesInternet() {
@@ -258,7 +258,7 @@ func (m *Manager) wayOf(network string, src, dst netip.AddrPort) *steer.Way {
 		if index == 0 {
 			return nil
 		}
-		if w, special := m.steering.home.ofOurs(pid, src.Addr(), dst.Addr(), int(index)); special {
+		if w, special := m.steering.home.ofOurs(network, pid, src.Addr(), dst.Addr(), int(index)); special {
 			return w
 		}
 		w := wayThrough(int(index))

@@ -105,12 +105,13 @@ func onlyWay(t *testing.T, name, router string) {
 $old = Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1
 Get-NetTCPConnection -State Established | Where-Object { $_.RemoteAddress -match '^\d+\.' -and $_.RemoteAddress -notmatch '^(127|10)\.' } | Select-Object -ExpandProperty RemoteAddress -Unique | ForEach-Object {
   New-NetRoute -DestinationPrefix "$_/32" -InterfaceIndex $old.ifIndex -NextHop $old.NextHop -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Out-Null }
-foreach ($half in '0.0.0.0/1', '128.0.0.0/1') { New-NetRoute -DestinationPrefix $half -InterfaceAlias '%s' -NextHop %s -RouteMetric 500 -PolicyStore ActiveStore | Out-Null }`, name, router))
+New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias '%s' -NextHop %s -RouteMetric 1 -PolicyStore ActiveStore | Out-Null
+$old | Set-NetRoute -RouteMetric 5000`, name, router))
 	if strings.TrimSpace(out) != "" {
 		t.Fatal(out)
 	}
 	t.Cleanup(func() {
-		shell(fmt.Sprintf("Get-NetRoute -InterfaceAlias '%s' -DestinationPrefix '*/1' | Remove-NetRoute -Confirm:$false", name))
+		shell(fmt.Sprintf("Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Where-Object InterfaceAlias -ne '%s' | Set-NetRoute -RouteMetric 0", name))
 	})
 }
 

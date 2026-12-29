@@ -209,7 +209,7 @@ const homeOut = 512
 
 // pastUs asks for that route.
 func (s *homeState) pastUs(dst netip.Addr) *steer.Way {
-	if !dst.Is4() || !dst.IsGlobalUnicast() {
+	if !dst.Is4() || !dst.IsGlobalUnicast() || !netsetup.Leaves(dst) {
 		return nil
 	}
 	s.mu.Lock()
@@ -224,21 +224,29 @@ func (s *homeState) pastUs(dst netip.Addr) *steer.Way {
 	return steer.Later
 }
 
+const systemPID = 4 // of Windows itself with its drivers
+
 // vpnPrograms carry a VPN, so what they send must not go through a VPN again.
 var vpnPrograms = []string{"openvpn.exe", "wireguard.exe", "tailscaled.exe", "zerotier-one_x64.exe", "zerotier-one_x86.exe", "zerotier-one.exe", "netbird.exe", "network-mesh.exe"}
 
 // ofOurs decides about a connection of this computer that has no rule of its own
 // and whose usual way is the adapter index. false means that nothing is special.
-func (s *homeState) ofOurs(pid uint32, src, dst netip.Addr, index int) (*steer.Way, bool) {
+func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, index int) (*steer.Way, bool) {
+	// The driver of WireGuard. Its own VPN is the usual way of everything once it
+	// takes the whole internet, so its packets would come back to it.
+	if pid == systemPID && network == "udp" {
+		w := s.pastUs(dst)
+		return w, w != nil
+	}
 	l := s.link()
 	if l.how() == "" || !src.Is4() {
 		return nil, false
 	}
 	switch {
-	case src == l.self: // bound to the card, as the driver of WireGuard does
+	case src == l.self: // bound to the card
 	case index != l.card:
 		return nil, false
-	case l.vpn == 0, pid <= 4, int(pid) == os.Getpid(), slices.Contains(vpnPrograms, strings.ToLower(filepath.Base(steer.Path(pid)))):
+	case l.vpn == 0, int(pid) == os.Getpid(), slices.Contains(vpnPrograms, strings.ToLower(filepath.Base(steer.Path(pid)))):
 	default:
 		// The device may want the same address, and it must not get past the VPN.
 		// So the computer uses the VPN too, for as long as it is shared.

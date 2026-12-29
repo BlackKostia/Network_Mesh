@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"os"
@@ -77,7 +78,7 @@ type ProgramsOrder struct {
 	Idle bool `json:"idle"`
 	// Home is how the devices at home go on: HomeApp, HomeRouter or nothing.
 	Home string `json:"home,omitempty"`
-	// Out are addresses that this computer reaches through the router at home,
+	// Out are addresses that this computer reaches by its cable or Wi-Fi,
 	// whatever else goes to the adapter.
 	Out []netip.Addr `json:"out,omitempty"`
 }
@@ -463,7 +464,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 		}
 		added, since = want, seen
 		// Before anything goes to the adapter, or the VPNs would break off.
-		direct(waysOut(o, fw))
+		direct(waysOut(o))
 		fw.lead(o.Home)
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
@@ -474,19 +475,54 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 // waysOut are the routes of what must not go to the adapter, because it could not
 // leave from there: Windows does not care which adapter a socket is bound to, once
 // that one passes on packets of others.
-func waysOut(o ProgramsOrder, fw *forwarder) (out []wayRoute) {
-	if o.Idle || o.Home == "" {
+func waysOut(o ProgramsOrder) (out []wayRoute) {
+	if o.Idle {
 		return nil
 	}
 	for _, a := range o.Out[:min(len(o.Out), maxOut)] {
 		if !a.Is4() || !a.IsGlobalUnicast() {
 			continue
 		}
-		if r, ok := fw.atHome(a); ok {
+		if r, ok := byCard(a); ok {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// byCard is the route to an address through a cable or Wi-Fi, past all VPNs.
+func byCard(a netip.Addr) (way wayRoute, ok bool) {
+	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
+	if err != nil {
+		return way, false
+	}
+	best := uint64(math.MaxUint64)
+	for i := range table {
+		r := &table[i]
+		p, next := r.DestinationPrefix.Prefix(), r.NextHop.Addr()
+		// VPNs lead to nobody, or use two halves.
+		if !p.IsValid() || p.Bits() != 0 || !next.Is4() || next.IsUnspecified() || r.Metric >= lastResort {
+			continue
+		}
+		row, err := r.InterfaceLUID.Interface()
+		if err != nil || row.Type != winipcfg.IfTypeEthernetCSMACD && row.Type != winipcfg.IfTypeIEEE80211 || Ours(row.Alias()) {
+			continue
+		}
+		on, err := r.InterfaceLUID.IPInterface(windows.AF_INET)
+		if err != nil || !on.Connected {
+			continue
+		}
+		if m := uint64(r.Metric) + uint64(on.Metric); m < best {
+			best, way, ok = m, wayRoute{r.InterfaceLUID, netip.PrefixFrom(a, 32), next}, true
+		}
+	}
+	return way, ok
+}
+
+// Leaves reports whether an address can be reached past the adapter for programs.
+func Leaves(a netip.Addr) bool {
+	_, ok := byCard(a)
+	return ok
 }
 
 func hasV6() bool {
