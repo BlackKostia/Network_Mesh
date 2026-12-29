@@ -176,11 +176,11 @@ func HelperArg(arg string) error {
 		return err
 	}
 	resetForwarding() // if the service could not
-	guarded := a.Plan.Home
+	closed := a.Plan.Home
 	if !HomeWorks {
-		guarded = nil
+		closed = nil
 	}
-	if err := guardHome(guarded); err != nil {
+	if err := guardHome(closed); err != nil {
 		return err
 	}
 	setHosts(nil)
@@ -415,9 +415,9 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
-	if !HomeWorks && a.Plan.Home != nil { // from an earlier version
+	earlier := !HomeWorks && a.Plan.Home != nil
+	if earlier {
 		a.Plan.Home = nil
-		go retry(func() error { return guardHome(nil) })
 	}
 	to := map[string][]string{}
 	for _, f := range a.Plan.Forward {
@@ -434,6 +434,9 @@ func hold(stop <-chan struct{}) error {
 		return err
 	}
 	defer fw.close()
+	if earlier { // now that the forwarding of an earlier version is off
+		go retry(func() error { return guardHome(nil) })
+	}
 	var parts []func(applied, *forwarder, <-chan struct{}) error
 	if a.Plan.Addr != "" {
 		parts = append(parts, holdNetworks)

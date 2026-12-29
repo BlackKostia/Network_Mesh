@@ -90,6 +90,17 @@ func homeOff(t *testing.T) {
 	if got := shell("(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias '" + name + "').Forwarding"); got != "Disabled" {
 		t.Errorf("forwarding is %s", got)
 	}
+	// The rest of the program still gets its adapter while the home is in the plan.
+	a.must("allapps", map[string]bool{"Enabled": true}, nil)
+	a.run("permit")
+	eventually(t, "all programs reach the networks", func() error {
+		if s := a.state().AllApps; s.State != "on" {
+			return fmt.Errorf("%+v", s)
+		}
+		return nil
+	})
+	is("with the networks for all programs")
+	a.must("allapps", map[string]bool{"Enabled": false}, nil)
 	a.must("home/set", map[string]any{"home": nil}, nil)
 	a.run("permit")
 	is("at the end")
