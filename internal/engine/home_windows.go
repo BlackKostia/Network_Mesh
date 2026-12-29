@@ -230,7 +230,7 @@ const homeOut = 512
 
 // pastUs asks for that route.
 func (s *homeState) pastUs(dst netip.Addr) *steer.Way {
-	if !dst.Is4() || !dst.IsGlobalUnicast() || !netsetup.Leaves(dst) {
+	if !dst.Is4() || !dst.IsGlobalUnicast() || !netsetup.Leaves(dst, s.link().card) {
 		return nil
 	}
 	s.mu.Lock()

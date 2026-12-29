@@ -475,7 +475,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 		}
 		added, since = want, seen
 		// Before anything goes to the adapter, or the VPNs would break off.
-		direct(waysOut(o))
+		direct(waysOut(o, g.home()))
 		fw.lead(o.Home)
 		cp.lead(o.Home == HomeRouter, o.Copies)
 		lead(!o.Idle, wholeV4)
@@ -487,23 +487,28 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 // waysOut are the routes of what must not go to the adapter, because it could not
 // leave from there: Windows does not care which adapter a socket is bound to, once
 // that one passes on packets of others.
-func waysOut(o ProgramsOrder) (out []wayRoute) {
+func waysOut(o ProgramsOrder, home *Home) (out []wayRoute) {
 	if o.Idle {
 		return nil
+	}
+	var card winipcfg.LUID
+	if home != nil {
+		card, _, _ = adapter(home.Iface)
 	}
 	for _, a := range o.Out[:min(len(o.Out), maxOut)] {
 		if !a.Is4() || !a.IsGlobalUnicast() {
 			continue
 		}
-		if r, ok := byCard(a); ok {
+		if r, ok := byCard(a, card); ok {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// byCard is the route to an address through a cable or Wi-Fi, past all VPNs.
-func byCard(a netip.Addr) (way wayRoute, ok bool) {
+// byCard is the route to an address past all VPNs: through a cable, Wi-Fi or a
+// modem, or the card of the home network, whatever that is.
+func byCard(a netip.Addr, home winipcfg.LUID) (way wayRoute, ok bool) {
 	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
 	if err != nil {
 		return way, false
@@ -517,7 +522,7 @@ func byCard(a netip.Addr) (way wayRoute, ok bool) {
 			continue
 		}
 		row, err := r.InterfaceLUID.Interface()
-		if err != nil || row.Type != winipcfg.IfTypeEthernetCSMACD && row.Type != winipcfg.IfTypeIEEE80211 || Ours(row.Alias()) {
+		if err != nil || r.InterfaceLUID != home && !slices.Contains(cards, row.Type) || Ours(row.Alias()) {
 			continue
 		}
 		on, err := r.InterfaceLUID.IPInterface(windows.AF_INET)
@@ -531,9 +536,16 @@ func byCard(a netip.Addr) (way wayRoute, ok bool) {
 	return way, ok
 }
 
+var cards = []winipcfg.IfType{winipcfg.IfTypeEthernetCSMACD, winipcfg.IfTypeIEEE80211, winipcfg.IfTypeWwanpp, winipcfg.IfTypeWwanpp2}
+
 // Leaves reports whether an address can be reached past the adapter for programs.
-func Leaves(a netip.Addr) bool {
-	_, ok := byCard(a)
+// home is the index of the card of the home network, or 0.
+func Leaves(a netip.Addr, home int) bool {
+	luid, err := winipcfg.LUIDFromIndex(uint32(home))
+	if err != nil {
+		luid = 0
+	}
+	_, ok := byCard(a, luid)
 	return ok
 }
 
