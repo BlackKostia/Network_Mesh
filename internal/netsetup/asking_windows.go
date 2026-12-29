@@ -1,0 +1,454 @@
+package netsetup
+
+import (
+	_ "embed"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+
+	"network-mesh/internal/steer"
+)
+
+// Only names that exist in the internet come here: a rule for all names would
+// also stop the questions to devices around (mDNS, LLMNR, NetBIOS), so there is
+// one for each ending instead. The list is that of publicsuffix.org.
+//
+//go:embed tlds.txt
+var endings string
+
+const (
+	namingID = `{6f1d4a52-90c3-4b7e-a15c-2e770b93da%02x}`
+	// namingAddr is in this computer, and nobody else's.
+	namingAddr = "127.99.77.53"
+	// justNow is how long a question may be on its way, with all repetitions.
+	justNow = 15 * time.Second
+	// stuck is when an app that answers nothing counts as one that hangs.
+	stuck = 7 * time.Second
+	pause = time.Minute // after something has failed
+)
+
+// freeNaming takes the rules away. They also go by themselves when Windows
+// starts, so nothing can be left without names for good.
+func freeNaming() {
+	gone := false
+	for i := range maxRules {
+		if registry.DeleteKey(registry.LOCAL_MACHINE, rulesLocal+`\`+fmt.Sprintf(namingID, i)) == nil {
+			gone = true
+		}
+	}
+	if gone {
+		rereadNames()
+		FlushNames()
+	}
+}
+
+var createKeyEx = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegCreateKeyExW")
+
+// passingKey creates a key that is gone after a restart of Windows.
+func passingKey(path string) (registry.Key, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	const volatile = 1
+	var k windows.Handle
+	r, _, _ := createKeyEx.Call(uintptr(registry.LOCAL_MACHINE), uintptr(unsafe.Pointer(p)), 0, 0, volatile, registry.SET_VALUE, 0, uintptr(unsafe.Pointer(&k)), 0)
+	if r != 0 {
+		return 0, windows.Errno(r)
+	}
+	return registry.Key(k), nil
+}
+
+func ruleNaming(others []string) error {
+	parent, _, err := registry.CreateKey(registry.LOCAL_MACHINE, rulesLocal, registry.SET_VALUE) // this one stays
+	if err != nil {
+		return err
+	}
+	parent.Close()
+	i := 0
+	for some := range slices.Chunk(freeNames(strings.Fields(endings), others), 50) {
+		k, err := passingKey(rulesLocal + `\` + fmt.Sprintf(namingID, i))
+		if err != nil {
+			return err
+		}
+		i++
+		k.SetDWordValue("Version", 1)
+		k.SetStringsValue("Name", some)
+		k.SetStringValue("GenericDNSServers", namingAddr)
+		err = k.SetDWordValue("ConfigOptions", 8)
+		k.Close()
+		if err != nil {
+			return err
+		}
+	}
+	rereadNames()
+	FlushNames()
+	return nil
+}
+
+// whyNot says why questions must stay as they are.
+func whyNot(others []string) string {
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, rulesPolicy, registry.READ); err == nil {
+		ids, _ := k.ReadSubKeyNames(1)
+		k.Close()
+		if len(ids) > 0 {
+			return NamesPolicy // Windows ignores ours then
+		}
+	}
+	if slices.Contains(others, ".") {
+		return NamesOthers
+	}
+	if encryptedNames() {
+		return NamesEncrypted
+	}
+	return ""
+}
+
+// encryptedNames reports whether Windows has been told to ask with encryption.
+// The app could only ask without.
+func encryptedNames() bool {
+	const base = `SYSTEM\CurrentControlSet\Services\Dnscache\`
+	flags := func(path string) bool {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
+		if err != nil {
+			return false
+		}
+		defer k.Close()
+		n, _, err := k.GetIntegerValue("DohFlags")
+		return err == nil && n != 0
+	}
+	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeGateways)
+	if err != nil {
+		return false
+	}
+	for _, a := range list {
+		if a.OperStatus != winipcfg.IfOperStatusUp || Ours(a.FriendlyName()) {
+			continue
+		}
+		for d := a.FirstDNSServerAddress; d != nil; d = d.Next {
+			ip, ok := netip.AddrFromSlice(d.Address.IP())
+			if !ok {
+				continue
+			}
+			kind := "Doh"
+			if ip = ip.Unmap(); ip.Is6() {
+				kind = "Doh6"
+			}
+			if flags(base+`InterfaceSpecificParameters\`+a.AdapterName()+`\DohInterfaceSettings\`+kind+`\`+ip.String()) || flags(base+`Parameters\DohWellKnownServers\`+ip.String()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// naming is the part of the service that passes questions on.
+type naming struct {
+	send func([]byte)
+
+	// Only lead uses these.
+	udp    net.PacketConn
+	tcp    net.Listener
+	asked  *steer.Asked
+	others []string
+	told   string
+	toldAt time.Time
+	failed time.Time
+
+	mu      sync.Mutex
+	next    uint32
+	pending map[uint32]pendingName
+	heard   time.Time // the last answer
+}
+
+type pendingName struct {
+	at time.Time
+	to chan []byte
+}
+
+func newNaming(send func([]byte)) *naming {
+	return &naming{send: send, pending: map[uint32]pendingName{}}
+}
+
+func (n *naming) tell(state string) {
+	if state != n.told || time.Since(n.toldAt) > 30*time.Second {
+		n.told, n.toldAt = state, time.Now()
+		n.send(askingMessage{State: state}.pack())
+	}
+}
+
+// lead starts or ends it. The caller repeats that every few seconds.
+func (n *naming) lead(on bool) {
+	if !on {
+		n.stop()
+		n.told = ""
+		return
+	}
+	if time.Since(n.failed) < pause {
+		return
+	}
+	others := othersNames()
+	if why := whyNot(others); why != "" {
+		n.stop()
+		n.tell(why)
+		return
+	}
+	fail := func(err error) {
+		n.stop()
+		n.failed = time.Now()
+		n.tell("error: " + err.Error())
+	}
+	if n.asked != nil {
+		select {
+		case <-n.asked.Done():
+			n.stop()
+		default:
+		}
+	}
+	if n.asked != nil && n.hangs() {
+		fail(errors.New("the app does not answer"))
+		return
+	}
+	if n.asked == nil {
+		if err := n.start(); err != nil {
+			fail(err)
+			return
+		}
+		n.others = nil
+	}
+	if n.others == nil || !slices.Equal(n.others, others) {
+		freeNaming()
+		if err := ruleNaming(others); err != nil {
+			fail(err)
+			return
+		}
+		if n.others = others; others == nil {
+			n.others = []string{}
+		}
+	}
+	n.tell(NamesOn)
+}
+
+func (n *naming) start() (err error) {
+	if n.udp, err = net.ListenPacket("udp4", namingAddr+":53"); err != nil {
+		return err
+	}
+	if n.tcp, err = net.Listen("tcp4", namingAddr+":53"); err != nil {
+		return err
+	}
+	if n.asked, err = steer.Ask(); err != nil {
+		return err
+	}
+	go n.serveUDP(n.udp, n.asked)
+	go n.serveTCP(n.tcp, n.asked)
+	return nil
+}
+
+func (n *naming) stop() {
+	if n.udp == nil {
+		return
+	}
+	freeNaming() // first, so that nobody asks in vain
+	n.udp.Close()
+	if n.tcp != nil {
+		n.tcp.Close()
+	}
+	if n.asked != nil {
+		n.asked.Close()
+	}
+	n.udp, n.tcp, n.asked, n.others = nil, nil, nil, nil
+	n.mu.Lock()
+	clear(n.pending)
+	n.mu.Unlock()
+}
+
+// hangs reports whether a question waits and nothing at all has come since.
+func (n *naming) hangs() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, p := range n.pending {
+		if time.Since(p.at) > stuck && n.heard.Before(p.at) {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *naming) serveUDP(c net.PacketConn, a *steer.Asked) {
+	busy := make(chan struct{}, maxAsking)
+	b := make([]byte, 1<<16)
+	for {
+		size, from, err := c.ReadFrom(b)
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			continue // Windows reports closed ports of others here
+		}
+		q := slices.Clone(b[:size])
+		select {
+		case busy <- struct{}{}:
+		default:
+			continue
+		}
+		go func() {
+			defer func() { <-busy }()
+			if out := n.ask(q, false, a); out != nil {
+				c.WriteTo(out, from)
+			}
+		}()
+	}
+}
+
+func (n *naming) serveTCP(l net.Listener, a *steer.Asked) {
+	busy := make(chan struct{}, 32)
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		busy <- struct{}{}
+		go func() {
+			defer func() { c.Close(); <-busy }()
+			for {
+				c.SetDeadline(time.Now().Add(justNow))
+				var head [2]byte
+				if _, err := io.ReadFull(c, head[:]); err != nil {
+					return
+				}
+				q := make([]byte, binary.BigEndian.Uint16(head[:]))
+				if _, err := io.ReadFull(c, q); err != nil {
+					return
+				}
+				out := n.ask(q, true, a)
+				if out == nil {
+					return
+				}
+				if _, err := c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(out))), out...)); err != nil {
+					return
+				}
+			}
+		}()
+	}
+}
+
+// ask passes one question to the app and waits for the answer.
+func (n *naming) ask(q []byte, tcp bool, a *steer.Asked) []byte {
+	var p dnsmessage.Parser
+	if head, err := p.Start(q); err != nil || head.Response {
+		return nil
+	}
+	first, err := p.Question()
+	if err != nil {
+		return nil
+	}
+	who, _ := a.Who(first.Name.String(), justNow, 300*time.Millisecond)
+	x := pendingName{time.Now(), make(chan []byte, 1)}
+	n.mu.Lock()
+	n.next++
+	id := n.next
+	n.pending[id] = x
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		delete(n.pending, id)
+		n.mu.Unlock()
+	}()
+	m := askingMessage{Asking: Asking{ID: id, Query: q, TCP: tcp}}
+	for _, w := range who {
+		// Each once, where it has asked last.
+		m.Who = append(slices.DeleteFunc(m.Who, func(p string) bool { return p == w.Path }), w.Path)
+	}
+	b := m.pack()
+	if b == nil {
+		return nil
+	}
+	n.send(b)
+	select {
+	case out := <-x.to:
+		return out
+	case <-time.After(justNow):
+		return nil
+	}
+}
+
+// answer takes one from the app.
+func (n *naming) answer(b []byte) {
+	var m askingMessage
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	n.mu.Lock()
+	n.heard = time.Now()
+	p, ok := n.pending[m.ID]
+	n.mu.Unlock()
+	if ok {
+		select {
+		case p.to <- m.Answer:
+		default:
+		}
+	}
+}
+
+// Server is a name server and the adapter that it belongs to.
+type Server struct {
+	Index uint32
+	Addrs []netip.Addr
+}
+
+// ServersInOrder are the name servers of all adapters in the order in which
+// Windows prefers them.
+func ServersInOrder() []Server {
+	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeGateways)
+	if err != nil {
+		return nil
+	}
+	type entry struct {
+		Server
+		metric uint32
+	}
+	var all []entry
+	for _, a := range list {
+		if a.OperStatus != winipcfg.IfOperStatusUp || Ours(a.FriendlyName()) {
+			continue
+		}
+		e := entry{Server{Index: a.IfIndex}, a.Ipv4Metric}
+		if e.Index == 0 {
+			e.Index, e.metric = a.IPv6IfIndex, a.Ipv6Metric
+		}
+		for d := a.FirstDNSServerAddress; d != nil; d = d.Next {
+			ip, ok := netip.AddrFromSlice(d.Address.IP())
+			if ip = ip.Unmap(); !ok || strings.HasPrefix(ip.String(), "fec0:") || slices.Contains(e.Addrs, ip) || ip.String() == namingAddr {
+				continue
+			}
+			if ip.Is6() && ip.IsLinkLocalUnicast() {
+				ip = ip.WithZone(strconv.Itoa(int(a.IPv6IfIndex)))
+			}
+			e.Addrs = append(e.Addrs, ip)
+		}
+		if len(e.Addrs) > 0 {
+			all = append(all, e)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b entry) int { return int(a.metric) - int(b.metric) })
+	var out []Server
+	for _, e := range all {
+		out = append(out, e.Server)
+	}
+	return out
+}

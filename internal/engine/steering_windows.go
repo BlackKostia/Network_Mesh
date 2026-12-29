@@ -39,6 +39,7 @@ type steering struct {
 	home   homeState
 	looked time.Time
 	err    error
+	names  askedNames
 
 	mu    sync.RWMutex // rules are read for each connection
 	rules []steerRule
@@ -111,6 +112,9 @@ func (m *Manager) steeredLocked(p config.Program, s *ProgramState) {
 	}
 	have := netsetup.Applied().ProgramsOf(configID(m.dir))
 	want := steeredPrograms(config.Config{Programs: []config.Program{p}})
+	if _, system := config.SystemInterface(p.Net); s.State == "on" && (system || !p.Direct) {
+		s.Names = m.steering.names.get()
+	}
 	switch {
 	case len(want) == 0:
 		s.State = "unfit"
@@ -189,8 +193,8 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		g.steer.Recheck()
 	}
 	l, out, copies := g.home.leaving()
-	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 && l.vpn == 0 || len(g.greedy) > 0, Home: l.how(), Out: out, Copies: copies}
-	if time.Since(g.told) > 30*time.Second || o.Idle != g.order.Idle || o.Home != g.order.Home || !slices.Equal(o.Out, g.order.Out) || !slices.Equal(o.Copies, g.order.Copies) || !slices.Equal(o.Ways, g.order.Ways) || !slices.Equal(o.Programs, g.order.Programs) {
+	o := netsetup.ProgramsOrder{Ways: ways, Programs: wanted, Idle: len(rules) == 0 && l.vpn == 0 || len(g.greedy) > 0, Home: l.how(), Out: out, Copies: copies, Names: len(rules) > 0 && len(g.greedy) == 0}
+	if time.Since(g.told) > 30*time.Second || o.Idle != g.order.Idle || o.Names != g.order.Names || o.Home != g.order.Home || !slices.Equal(o.Out, g.order.Out) || !slices.Equal(o.Copies, g.order.Copies) || !slices.Equal(o.Ways, g.order.Ways) || !slices.Equal(o.Programs, g.order.Programs) {
 		if netsetup.OrderPrograms(g.tun, o) {
 			g.order, g.told = o, time.Now()
 		}
@@ -202,7 +206,7 @@ func (m *Manager) openSteerLocked() error {
 	if err != nil {
 		return err
 	}
-	tun = m.steering.home.passed().Apart(tun)
+	tun = netsetup.Answering(m.steering.home.passed().Apart(tun), m.answerAsking, m.steering.names.set)
 	s, err := steer.New(tun, netsetup.ProgramsMTU, m.wayOf, m.steering.ping)
 	if err != nil {
 		tun.Close()
@@ -210,6 +214,7 @@ func (m *Manager) openSteerLocked() error {
 	}
 	g := &m.steering
 	g.steer, g.tun, g.told = s, tun, time.Time{}
+	g.names.set("")
 	context.AfterFunc(m.ctx, s.Close)
 	return nil
 }

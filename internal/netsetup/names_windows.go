@@ -157,7 +157,7 @@ func othersNames() (out []string) {
 		ids, _ := k.ReadSubKeyNames(0)
 		k.Close()
 		for _, id := range ids {
-			if strings.HasPrefix(strings.ToLower(id), ruleID[:len(ruleID)-len("%02x}")]) {
+			if low := strings.ToLower(id); strings.HasPrefix(low, ruleID[:len(ruleID)-len("%02x}")]) || strings.HasPrefix(low, namingID[:len(namingID)-len("%02x}")]) {
 				continue
 			}
 			r, err := registry.OpenKey(registry.LOCAL_MACHINE, base+`\`+id, registry.QUERY_VALUE)

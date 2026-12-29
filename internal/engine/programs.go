@@ -97,7 +97,10 @@ type ProgramState struct {
 	State   string `json:"state"`
 	Detail  string `json:"detail,omitempty"`
 	Steered bool   `json:"steered,omitempty"` // it need not be started here
-	Running int    `json:"running"`           // how often it has been started and still runs
+	// Names tells for a steered program that is on whether its questions about
+	// names go through its network too: on, or why not, see package netsetup.
+	Names   string `json:"names,omitempty"`
+	Running int    `json:"running"` // how often it has been started and still runs
 	Active  int64  `json:"active"`
 	Bytes   int64  `json:"bytes"`
 	LastErr string `json:"lastErr,omitempty"`

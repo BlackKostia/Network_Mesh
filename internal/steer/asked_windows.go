@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/sys/windows"
 )
 
@@ -19,20 +20,20 @@ import (
 // tracing of the system before it does so. Asked reads those notes.
 
 var (
-	advapi32       = windows.NewLazySystemDLL("advapi32.dll")
-	startTrace     = advapi32.NewProc("StartTraceW")
-	controlTrace   = advapi32.NewProc("ControlTraceW")
-	enableTrace    = advapi32.NewProc("EnableTraceEx2")
-	openTrace      = advapi32.NewProc("OpenTraceW")
-	processTrace   = advapi32.NewProc("ProcessTrace")
-	closeTrace     = advapi32.NewProc("CloseTrace")
-	eventRegister  = advapi32.NewProc("EventRegister")
-	eventSetInfo   = advapi32.NewProc("EventUnregister")
-	eventWrite     = advapi32.NewProc("EventWrite")
-	dnsClient      = windows.GUID{Data1: 0x1c95126e, Data2: 0x7eea, Data3: 0x49a9, Data4: [8]byte{0xa3, 0xfe, 0xa3, 0x78, 0xb0, 0x3d, 0xdb, 0x4d}}
-	askedMarks     = windows.GUID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd9, 0x11}}
-	askedSession   = windows.GUID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd9, 0x12}}
-	askedCallbacks sync.Map // context number to *Asked
+	advapi32        = windows.NewLazySystemDLL("advapi32.dll")
+	startTrace      = advapi32.NewProc("StartTraceW")
+	controlTrace    = advapi32.NewProc("ControlTraceW")
+	enableTrace     = advapi32.NewProc("EnableTraceEx2")
+	openTrace       = advapi32.NewProc("OpenTraceW")
+	processTrace    = advapi32.NewProc("ProcessTrace")
+	closeTrace      = advapi32.NewProc("CloseTrace")
+	eventRegister   = advapi32.NewProc("EventRegister")
+	eventUnregister = advapi32.NewProc("EventUnregister")
+	eventWrite      = advapi32.NewProc("EventWrite")
+	dnsClient       = windows.GUID{Data1: 0x1c95126e, Data2: 0x7eea, Data3: 0x49a9, Data4: [8]byte{0xa3, 0xfe, 0xa3, 0x78, 0xb0, 0x3d, 0xdb, 0x4d}}
+	askedMarks      = windows.GUID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd9, 0x11}}
+	askedSession    = windows.GUID{Data1: 0x6f1d4a52, Data2: 0x90c3, Data3: 0x4b7e, Data4: [8]byte{0xa1, 0x5c, 0x2e, 0x77, 0x0b, 0x93, 0xd9, 0x12}}
+	askedCallbacks  sync.Map // context number to *Asked
 )
 
 const (
@@ -41,6 +42,10 @@ const (
 	askedKept    = 30 * time.Second
 	askedMost    = 4096
 	invalidTrace = ^uintptr(0)
+	// To this program at once, one buffer for all processors, and the time to empty
+	// it in milliseconds. Without the last two Windows holds notes back for half a
+	// second and more.
+	askedMode = 0x100 | 0x10000000 | 0x10
 )
 
 type traceProperties struct {
@@ -51,7 +56,7 @@ type traceProperties struct {
 	clock, flags   uint32
 
 	bufferKB, minBuffers, maxBuffers, maxFile uint32
-	mode, flushSeconds, enable                uint32
+	mode, flush, enable                       uint32
 	age                                       int32
 	buffers, free, lost, written              uint32
 	lostBuffers, lostReal                     uint32
@@ -95,7 +100,7 @@ type eventRecord struct {
 
 // Question is what a program has asked for.
 type Question struct {
-	Name string // small letters, no dot at the end
+	Name string // as Plain writes it
 	PID  uint32
 	Path string // of the program, as Path gives it
 	At   time.Time
@@ -117,14 +122,11 @@ type Asked struct {
 }
 
 func properties() *traceProperties {
-	p := &traceProperties{guid: askedSession, clock: 1, flags: 0x20000, bufferKB: 16, minBuffers: 8, maxBuffers: 64, mode: labMode, flushSeconds: labFlush}
+	p := &traceProperties{guid: askedSession, clock: 1, flags: 0x20000, bufferKB: 16, minBuffers: 8, maxBuffers: 64, mode: askedMode, flush: 1}
 	p.size = uint32(unsafe.Sizeof(*p))
 	p.nameOffset = uint32(unsafe.Offsetof(p.name))
 	return p
 }
-
-var labMode, labFlush, labSpin = uint32(0x100), uint32(1), false
-var labCodes = map[uintptr]int{}
 
 func failed(r uintptr) error {
 	if r == 0 {
@@ -212,7 +214,7 @@ func first(r, _ uintptr, _ error) uintptr { return r }
 
 func (a *Asked) stop() {
 	if a.marks != 0 {
-		eventSetInfo.Call(uintptr(a.marks))
+		eventUnregister.Call(uintptr(a.marks))
 	}
 	controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 1)
 }
@@ -247,7 +249,7 @@ func (a *Asked) event(r *eventRecord) {
 			}
 			u = append(u, c)
 		}
-		q := Question{Name: strings.ToLower(strings.TrimSuffix(string(utf16.Decode(u)), ".")), PID: r.process, Path: Path(r.process), At: time.Now()}
+		q := Question{Name: Plain(string(utf16.Decode(u))), PID: r.process, Path: Path(r.process), At: time.Now()}
 		a.mu.Lock()
 		old := 0
 		for old < len(a.list) && (time.Since(a.list[old].At) > askedKept || len(a.list)-old >= askedMost) {
@@ -277,7 +279,7 @@ func (a *Asked) catchUp(wait time.Duration) bool {
 	}{id: 1, level: 4}
 	eventWrite.Call(uintptr(a.marks), uintptr(unsafe.Pointer(&about)), 1, uintptr(unsafe.Pointer(&d)))
 	pin.Unpin()
-	labCodes[first(controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3))]++
+	controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3)
 	a.flushing.Unlock()
 	end := time.NewTimer(wait)
 	defer end.Stop()
@@ -294,32 +296,31 @@ func (a *Asked) catchUp(wait time.Duration) bool {
 			return false
 		case <-end.C:
 			return false
-		case <-spin(labSpin):
-			a.flushing.Lock()
-			labCodes[first(controlTrace.Call(a.session, 0, uintptr(unsafe.Pointer(properties())), 3))]++
-			a.flushing.Unlock()
 		}
 	}
 }
 
-func spin(on bool) <-chan time.Time {
-	if !on {
-		return nil
-	}
-	return time.After(2 * time.Millisecond)
-}
-
-// Who lists the questions for a name until now, the newest last. It is false if
-// Windows did not tell in time.
-func (a *Asked) Who(name string, wait time.Duration) (out []Question, ok bool) {
+// Who lists the questions for a name until now and not older than since, the
+// newest last. It is false if Windows did not tell in time.
+func (a *Asked) Who(name string, since, wait time.Duration) (out []Question, ok bool) {
 	ok = a.catchUp(wait)
-	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	name = Plain(name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, q := range a.list {
-		if q.Name == name || !strings.Contains(q.Name, ".") && strings.HasPrefix(name, q.Name+".") {
+		// Windows may add the domain of the computer to what a program has asked for.
+		if time.Since(q.At) < since && q.Name != "" && (q.Name == name || strings.HasPrefix(name, q.Name+".")) {
 			out = append(out, q)
 		}
 	}
 	return out, ok
+}
+
+// Plain writes a name in the one way in which names are compared here.
+func Plain(name string) string {
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	if s, err := idna.Punycode.ToASCII(name); err == nil {
+		return s
+	}
+	return name
 }

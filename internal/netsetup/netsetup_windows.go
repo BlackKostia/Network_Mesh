@@ -176,6 +176,7 @@ func HelperArg(arg string) error {
 		return err
 	}
 	resetForwarding() // if the service could not
+	freeNaming()
 	closed := a.Plan.Home
 	if !HomeWorks {
 		closed = nil

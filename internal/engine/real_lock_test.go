@@ -21,6 +21,8 @@ import (
 	"github.com/tailscale/wireguard-go/tun/netstack"
 	"tailscale.com/types/key"
 
+	"golang.org/x/net/dns/dnsmessage"
+
 	"network-mesh/internal/lock"
 	"network-mesh/internal/vpn"
 )
@@ -42,6 +44,13 @@ const dnsQuery = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x0
 
 // asProgram says who answers: a VPN by its name, a device, or the real server.
 func asProgram(network, addr string) string {
+	if network == "name" { // asks the system for one
+		ips, err := net.LookupHost(addr)
+		if err != nil {
+			return "nothing"
+		}
+		return ips[0]
+	}
 	c, err := net.DialTimeout(network, addr, 4*time.Second)
 	if err != nil {
 		return "nothing"
@@ -106,6 +115,13 @@ func peerAnswers(t *testing.T, stack listener4, ip netip.Addr, name string) {
 		}
 	})
 	serve(5002, func(c net.Conn) { io.Copy(c, c) })
+	peerNames(t, stack, ip, name, nil)
+}
+
+// peerNames has a peer answer questions with its own name, and those that Windows
+// passes on for programs with the address that names gives for them, if it is set.
+func peerNames(t *testing.T, stack listener4, ip netip.Addr, name string, names func(string) netip.Addr) {
+	t.Helper()
 	pc, err := stack.ListenUDPAddrPort(netip.AddrPortFrom(ip, 53))
 	if err != nil {
 		t.Fatal(err)
@@ -113,11 +129,25 @@ func peerAnswers(t *testing.T, stack listener4, ip netip.Addr, name string) {
 	go func() {
 		b := make([]byte, 2000)
 		for {
-			_, from, err := pc.ReadFrom(b)
+			n, from, err := pc.ReadFrom(b)
 			if err != nil {
 				return
 			}
-			pc.WriteTo([]byte(name), from)
+			var p dnsmessage.Parser
+			head, err := p.Start(b[:n])
+			q, qerr := p.Question()
+			if names == nil || err != nil || qerr != nil || string(b[:n]) == dnsQuery {
+				pc.WriteTo([]byte(name), from)
+				continue
+			}
+			head.Response, head.RecursionAvailable = true, true
+			var body dnsmessage.ResourceBody
+			if a := names(strings.TrimSuffix(q.Name.String(), ".")); !a.IsValid() {
+				head.RCode = dnsmessage.RCodeNameError
+			} else if q.Type == dnsmessage.TypeA {
+				body = &dnsmessage.AResource{A: a.As4()}
+			}
+			pc.WriteTo(pack(head, q, body, false), from)
 		}
 	}()
 }

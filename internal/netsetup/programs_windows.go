@@ -84,6 +84,8 @@ type ProgramsOrder struct {
 	// Copies are devices whose packets the app wants to see, although Windows
 	// itself passes them on. Only those for the ports of DNS and HTTPS are copied.
 	Copies []netip.Addr `json:"copies,omitempty"`
+	// Names has the service bring questions about names to the app, see Asking.
+	Names bool `json:"names,omitempty"`
 }
 
 const (
@@ -135,6 +137,7 @@ func holdPrograms(a applied, fw *forwarder, stop <-chan struct{}) error {
 		return err
 	}
 	defer ad.Close()
+	freeNaming() // of a service that did not end properly
 	luid := winipcfg.LUID(ad.LUID())
 	for _, p := range []netip.Prefix{programsV4, programsV6} {
 		err := retry(func() error {
@@ -325,7 +328,8 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwa
 	orders := make(chan []byte, 4)
 	var obeyed sync.WaitGroup
 	cp := &copier{home: g.home(), send: func(b []byte) { f.Write(b) }}
-	obeyed.Go(func() { leadPrograms(orders, luid, g, fw, cp) })
+	nm := newNaming(func(b []byte) { f.Write(b) })
+	obeyed.Go(func() { leadPrograms(orders, luid, g, fw, cp, nm) })
 	buf := make([]byte, 0xffff)
 	for {
 		n, err := f.Read(buf)
@@ -337,6 +341,10 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwa
 			case orders <- slices.Clone(buf[1:n]):
 			default: // the app tells it again
 			}
+			continue
+		}
+		if n > 1 && buf[0] == askMark {
+			nm.answer(buf[1:n])
 			continue
 		}
 		if n > ProgramsMTU || !answers(buf[:n], h.allowed) {
@@ -390,7 +398,7 @@ const settling = 3 * time.Second
 
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
-func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder, cp *copier) {
+func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder, cp *copier, nm *naming) {
 	on := map[netip.Prefix]bool{}
 	lead := func(want bool, l []netip.Prefix) {
 		for _, p := range l {
@@ -420,6 +428,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 	}
 	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
+		nm.lead(false)
 		cp.lead(false, nil)
 		fw.lead("")
 		direct(nil)
@@ -481,6 +490,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwa
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
+		nm.lead(o.Names && !o.Idle)
 	}
 }
 

@@ -1,3 +1,4 @@
+# Experiment only, will be removed.
 name: Lab names
 on:
   push:
@@ -8,18 +9,46 @@ concurrency:
   group: lab-names
   cancel-in-progress: true
 jobs:
-  lab:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-2022, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: |
+          CHECK_KEY=$(go run ./packaging/sign/check key "$RUNNER_TEMP/key") ./build.sh
+          GOOS=windows go test -c -tags headless -o dist/real.test.exe ./internal/engine
+      - uses: actions/upload-artifact@v7
         with:
-          go-version-file: go.mod
-      - run: go test -tags headless -c -o steer.test.exe ./internal/steer
-      - run: ./steer.test.exe '-test.run=^TestLabAsked$' '-test.v' '-test.timeout=10m'
-        env: { NM_LAB: 1 }
+          name: dist
+          path: |
+            dist/network-mesh-setup-*.exe
+            dist/*.test.exe
+          retention-days: 1
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    env: { NM_REAL_EXE: 'C:\Program Files\Network_Mesh\network-mesh.exe' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/download-artifact@v7
+        with: { name: dist, path: dist }
+      - run: go test -tags headless -run 'Asking|DecideNames|AskAll|Answering' ./internal/engine ./internal/netsetup
+      - run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+          Start-Process -Wait (Get-Item dist\network-mesh-setup-*.exe) /S
+          ./dist/real.test.exe '-test.run=^TestRealAsking$' '-test.v' '-test.timeout=12m'
