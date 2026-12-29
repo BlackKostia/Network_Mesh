@@ -223,6 +223,10 @@ func TestRealTogether(t *testing.T) {
 	both("a after b", "nm-a")
 
 	must("only", "wg:nm-a")
+	time.Sleep(4 * time.Second)
+	if err := past("8.8.8.8:53"); err != nil && strings.Contains(err.Error(), "forbidden") {
+		t.Errorf("both are for programs, and the computer finds no names: %v", err)
+	}
 	must("whole", "wg:nm-b")
 	way("nm-a")
 	both("a for programs", "nm-b")
