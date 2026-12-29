@@ -131,16 +131,13 @@ ip route add default via 10.99.0.1 dev tun0 table 77`)
 sysctl -qw net.ipv6.conf.all.forwarding=1; d=$(ip -n sta -o link | grep -o 'wlan[0-9]*' | head -1); ip -n sta addr add 2001:db8:77::2/64 dev $d nodad
 ip -n sta -6 route replace default via 2001:db8:77::1; ip -n sta -6 neigh replace 2001:db8:77::1 lladdr $(cat /sys/class/net/` + iface + `/address) dev $d`)
 	six := func() string { b, _ := do("sta", "tcp [2001:db8:99::1]:80").Output(); return string(b) }
-	if out, _ := exec.Command("sh", "-c", "nft list ruleset | grep -A20 nm-shared").Output(); len(out) > 0 {
-		t.Logf("%s", out)
-	}
 	if got := six(); got != "no" {
 		t.Errorf("IPv6: %q", got)
 	}
 	// Were it not for the setting of the network and the firewall of
 	// NetworkManager, the packet would pass.
 	sh("nft list tables | grep nm-shared | while read -r _ f t; do nft delete table $f $t; done")
-	sh("sysctl -qw net.ipv6.conf." + iface + ".disable_ipv6=0; ip addr add 2001:db8:77::1/64 dev " + iface + " nodad; sleep 1")
+	sh("sysctl -qw net.ipv6.conf." + iface + ".disable_ipv6=0; ip addr add 2001:db8:77::1/64 dev " + iface + " nodad; ip -6 neigh replace 2001:db8:77::2 lladdr $(ip netns exec sta cat /sys/class/net/wlan1/address) dev " + iface + "; sleep 1")
 	if got := six(); got != "vpn 2001:db8:77::2" {
 		t.Errorf("the test of IPv6 proves nothing: %q", got)
 		out, _ := exec.Command("sh", "-c", "nft list ruleset; ip -6 addr; ip -6 route; ip -6 neigh; sysctl net.ipv6.conf."+iface+"; ip -n sta -6 route; ip -n sta -6 neigh; ip -n nmw-vpn -6 route").CombinedOutput()

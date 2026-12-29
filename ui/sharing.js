@@ -35,7 +35,7 @@ function homeRouter() {
 }
 const sentNames = (r, v = r.sending) => v.all ? t("hv_all_home") : v.devices.map((mac) => { const c = r.clients.find((x) => x.mac === mac); return c?.name || c?.ip || mac; }).join(", ");
 // isSent tells a device that the router sends from one with typed numbers.
-const isSent = (r, ip) => r.sending.all || r.clients.some((c) => c.ip === ip && r.sending.devices.includes(c.mac));
+const isSent = (r, ip) => r.sending.set && (r.sending.all || r.clients.some((c) => c.ip === ip && r.sending.devices.includes(c.mac)));
 async function freeDevices(on) {
   sharingBusy = true;
   render();

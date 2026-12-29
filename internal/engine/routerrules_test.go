@@ -112,7 +112,7 @@ func TestRouterRuleWaits(t *testing.T) {
 
 // If a router that keeps a journal cannot be reached, it stays with everything
 // that was wanted of it.
-func TestRemoveRouterStays(t *testing.T) {
+func TestRemoveRouterKeepsRules(t *testing.T) {
 	l := newVisitsLab(t)
 	before := "before"
 	s := l.m.routers.saved[0]
