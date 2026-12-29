@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"os"
@@ -75,7 +76,24 @@ type ProgramsOrder struct {
 	Programs []Program `json:"programs"`
 	// Idle leaves everything on its usual way.
 	Idle bool `json:"idle"`
+	// Home is how the devices at home go on: HomeApp, HomeRouter or nothing.
+	Home string `json:"home,omitempty"`
+	// Out are addresses that this computer reaches by its cable or Wi-Fi,
+	// whatever else goes to the adapter.
+	Out []netip.Addr `json:"out,omitempty"`
+	// Copies are devices whose packets the app wants to see, although Windows
+	// itself passes them on. Only those for the ports of DNS and HTTPS are copied.
+	Copies []netip.Addr `json:"copies,omitempty"`
 }
+
+const (
+	// HomeApp brings their packets to the app.
+	HomeApp = "app"
+	// HomeRouter has Windows itself pass them on to the router.
+	HomeRouter = "router"
+	// maxOut is how many addresses go through the router.
+	maxOut = 512
+)
 
 // OrderPrograms passes an order to the service.
 func OrderPrograms(adapter io.Writer, o ProgramsOrder) bool {
@@ -168,7 +186,7 @@ func holdPrograms(a applied, fw *forwarder, stop <-chan struct{}) error {
 				c.Close()
 				continue
 			}
-			h.servePrograms(c, luid, g)
+			h.servePrograms(c, luid, g, fw)
 		}
 	})
 	for tick := time.NewTicker(3 * time.Second); ; {
@@ -215,6 +233,12 @@ type guards struct {
 	watch map[string]*steer.Watch
 	have  []steer.Guarded
 	done  bool
+}
+
+func (g *guards) home() *Home {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.plan.Plan.Home
 }
 
 // keep takes rules away that the user has removed.
@@ -293,14 +317,15 @@ func (g *guards) close() {
 
 // servePrograms handles the app until it goes away. The routes exist only
 // meanwhile, so that everything else goes the usual way without the app.
-func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards) {
+func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwarder) {
 	f := newFrames(c)
 	h.mu.Lock()
 	h.client = f
 	h.mu.Unlock()
 	orders := make(chan []byte, 4)
 	var obeyed sync.WaitGroup
-	obeyed.Go(func() { leadPrograms(orders, luid, g) })
+	cp := &copier{home: g.home(), send: func(b []byte) { f.Write(b) }}
+	obeyed.Go(func() { leadPrograms(orders, luid, g, fw, cp) })
 	buf := make([]byte, 0xffff)
 	for {
 		n, err := f.Read(buf)
@@ -365,7 +390,7 @@ const settling = 3 * time.Second
 
 // leadPrograms sends everything to the adapter from the first order until there
 // are no more.
-func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
+func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards, fw *forwarder, cp *copier) {
 	on := map[netip.Prefix]bool{}
 	lead := func(want bool, l []netip.Prefix) {
 		for _, p := range l {
@@ -378,8 +403,26 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 	}
+	out := map[wayRoute]bool{}
+	direct := func(want []wayRoute) {
+		for r := range out {
+			if !slices.Contains(want, r) {
+				r.luid.DeleteRoute(r.dst, r.next)
+				delete(out, r)
+			}
+		}
+		for _, r := range want {
+			// One that is there already belongs to somebody else and does the same.
+			if !out[r] && r.luid.AddRoute(r.dst, r.next, 0) == nil {
+				out[r] = true
+			}
+		}
+	}
 	added, since := map[wayRoute]bool{}, map[wayRoute]time.Time{}
 	defer func() {
+		cp.lead(false, nil)
+		fw.lead("")
+		direct(nil)
 		lead(false, wholeV4)
 		lead(false, wholeV6)
 		for r := range added {
@@ -393,7 +436,7 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 		select {
 		case <-tick.C:
 			if time.Since(heard) > silence {
-				o.Idle = true
+				o = ProgramsOrder{Idle: true}
 			}
 		case b, ok := <-orders:
 			if !ok {
@@ -431,10 +474,86 @@ func leadPrograms(orders <-chan []byte, luid winipcfg.LUID, g *guards) {
 			}
 		}
 		added, since = want, seen
+		// Before anything goes to the adapter, or the VPNs would break off.
+		direct(waysOut(o, g.home()))
+		fw.lead(o.Home)
+		cp.lead(o.Home == HomeRouter, o.Copies)
 		lead(!o.Idle, wholeV4)
 		// Without IPv6 on the computer, programs would try it in vain.
 		lead(!o.Idle && hasV6(), wholeV6)
 	}
+}
+
+// waysOut are the routes of what must not go to the adapter, because it could not
+// leave from there: Windows does not care which adapter a socket is bound to, once
+// that one passes on packets of others.
+func waysOut(o ProgramsOrder, home *Home) (out []wayRoute) {
+	if o.Idle {
+		return nil
+	}
+	var card winipcfg.LUID
+	if home != nil {
+		card, _, _ = adapter(home.Iface)
+	}
+	for _, a := range o.Out[:min(len(o.Out), maxOut)] {
+		if !Outside(a) {
+			continue
+		}
+		if r, ok := byCard(a, card); ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// byCard is the route to an address past all VPNs: through a cable, Wi-Fi or a
+// modem, or the card of the home network, whatever that is.
+func byCard(a netip.Addr, home winipcfg.LUID) (way wayRoute, ok bool) {
+	table, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
+	if err != nil {
+		return way, false
+	}
+	best := uint64(math.MaxUint64)
+	for i := range table {
+		r := &table[i]
+		p, next := r.DestinationPrefix.Prefix(), r.NextHop.Addr()
+		// VPNs lead to nobody, or use two halves.
+		if !p.IsValid() || p.Bits() != 0 || !next.Is4() || next.IsUnspecified() || r.Metric >= lastResort {
+			continue
+		}
+		row, err := r.InterfaceLUID.Interface()
+		if err != nil || r.InterfaceLUID != home && !slices.Contains(cards, row.Type) || Ours(row.Alias()) {
+			continue
+		}
+		on, err := r.InterfaceLUID.IPInterface(windows.AF_INET)
+		if err != nil || !on.Connected {
+			continue
+		}
+		if m := uint64(r.Metric) + uint64(on.Metric); m < best {
+			best, way, ok = m, wayRoute{r.InterfaceLUID, netip.PrefixFrom(a, 32), next}, true
+		}
+	}
+	return way, ok
+}
+
+var cards = []winipcfg.IfType{winipcfg.IfTypeEthernetCSMACD, winipcfg.IfTypeIEEE80211, winipcfg.IfTypeWwanpp, winipcfg.IfTypeWwanpp2}
+
+// CardTo is the index of the card by which an address can be reached past all VPNs,
+// or 0. home is the index of the card of the home network, or 0.
+func CardTo(a netip.Addr, home int) uint32 {
+	luid, err := winipcfg.LUIDFromIndex(uint32(home))
+	if err != nil {
+		luid = 0
+	}
+	way, ok := byCard(a, luid)
+	if !ok {
+		return 0
+	}
+	i, err := way.luid.Interface()
+	if err != nil {
+		return 0
+	}
+	return i.InterfaceIndex
 }
 
 func hasV6() bool {
@@ -523,6 +642,15 @@ func Usual(dst netip.Addr) uint32 { return UsualBut(dst) }
 
 // UsualBut does so as if some more adapters did not exist.
 func UsualBut(dst netip.Addr, but ...uint32) uint32 {
+	return usualWay(func(r usualRoute) bool { return !slices.Contains(but, r.index) && r.dst.Contains(dst) })
+}
+
+// UsualOut returns the index of the adapter that leads to the whole internet.
+func UsualOut() uint32 {
+	return usualWay(func(r usualRoute) bool { return r.dst.Addr().Is4() && r.dst.Bits() <= 1 })
+}
+
+func usualWay(fits func(usualRoute) bool) uint32 {
 	usual.Lock()
 	defer usual.Unlock()
 	if time.Since(usual.at) > time.Second {
@@ -558,7 +686,7 @@ func UsualBut(dst netip.Addr, but ...uint32) uint32 {
 		})
 	}
 	for _, r := range usual.routes {
-		if !slices.Contains(but, r.index) && r.dst.Contains(dst) {
+		if fits(r) {
 			return r.index
 		}
 	}

@@ -590,8 +590,10 @@ type forwarder struct {
 	home *Home
 
 	mu      sync.Mutex
+	how     string // the devices at home go on: HomeApp, HomeRouter or nothing
 	filter  *wf.Session
 	changed map[winipcfg.LUID]forwarding
+	on      map[string]bool // adapters whose forwarding is ours
 }
 
 type forwarding struct {
@@ -603,7 +605,7 @@ type forwarding struct {
 
 func newForwarder(to map[string][]string, home *Home) (*forwarder, error) {
 	resetForwarding()
-	f := &forwarder{to: to, home: home, changed: map[winipcfg.LUID]forwarding{}}
+	f := &forwarder{to: to, home: home, changed: map[winipcfg.LUID]forwarding{}, on: map[string]bool{}}
 	if len(to) == 0 {
 		return f, nil
 	}
@@ -644,6 +646,16 @@ func (f *forwarder) sync() {
 		}
 		home := f.home != nil && f.home.Iface == n
 		old, ours := f.changed[luid]
+		if home && f.how == "" && len(to) == 1 { // only for them
+			// First the rules: something else may have forwarding on, or it may not
+			// turn off, and then guardHome alone keeps the devices in.
+			f.drop(old.rules)
+			delete(f.changed, luid)
+			if f.on[n] && (!row.ForwardingEnabled || setForwarding(luid, false) == nil) {
+				f.forget(n)
+			}
+			continue
+		}
 		if !ours && row.ForwardingEnabled && !home {
 			continue // the computer already routes for this network
 		}
@@ -657,22 +669,46 @@ func (f *forwarder) sync() {
 				}
 			}
 		}
+		if home && f.how == HomeRouter {
+			ends = append(ends, index)
+		}
 		if ways := fmt.Sprint(ends); !ours || old.ways != ways {
+			if home && ours {
+				// The old ones may let the devices past the VPN, so they go even if the
+				// new ones fail.
+				f.drop(old.rules)
+				old.rules = nil
+				delete(f.changed, luid)
+			}
 			// What the computer lets through without us stays as it is.
-			rules, err := f.allow(index, ends, programs, home, ours || !row.ForwardingEnabled)
+			rules, err := f.allow(index, ends, programs, home, f.on[n] || !row.ForwardingEnabled)
 			if err != nil {
 				f.drop(rules)
+				if home && f.on[n] {
+					setForwarding(luid, false)
+				}
 				continue
 			}
 			f.drop(old.rules)
 			f.changed[luid] = forwarding{n, index, ways, rules}
-			if !row.ForwardingEnabled {
-				f.remember(n)
-			}
 		}
 		if !row.ForwardingEnabled {
+			if !f.on[n] {
+				f.remember(n)
+			}
 			setForwarding(luid, true) // if this fails, the next sync tries again
 		}
+	}
+}
+
+// lead says how the devices at home go on from now.
+func (f *forwarder) lead(how string) {
+	f.mu.Lock()
+	changed := f.how != how
+	f.how = how
+	f.mu.Unlock()
+	if changed {
+		f.sync()
 	}
 }
 
@@ -695,7 +731,7 @@ func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, home, on
 	from := same(wf.FieldSourceInterfaceIndex, index)
 	way := func(to uint32) []*wf.Match {
 		m := []*wf.Match{from, same(wf.FieldDestinationInterfaceIndex, to)}
-		if home && to == programs {
+		if home && (to == programs || to == index) {
 			m = append(m, same(wf.FieldIPSourceAddress, netip.MustParsePrefix(f.home.Prefix)))
 		}
 		return m
@@ -720,6 +756,7 @@ func (f *forwarder) allow(index uint32, ends []uint32, programs uint32, home, on
 
 // remember writes down that an adapter did not pass packets on before.
 func (f *forwarder) remember(name string) {
+	f.on[name] = true
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.QUERY_VALUE|registry.SET_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return
@@ -728,6 +765,18 @@ func (f *forwarder) remember(name string) {
 	if names, _, _ := k.GetStringsValue(forwardValue); !slices.Contains(names, name) {
 		k.SetStringsValue(forwardValue, append(names, name))
 	}
+}
+
+// forget: from now on, somebody else who turns forwarding on keeps it.
+func (f *forwarder) forget(name string) {
+	delete(f.on, name)
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, planKey, registry.QUERY_VALUE|registry.SET_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	names, _, _ := k.GetStringsValue(forwardValue)
+	k.SetStringsValue(forwardValue, slices.DeleteFunc(names, func(n string) bool { return n == name }))
 }
 
 func (f *forwarder) close() {

@@ -1,5 +1,11 @@
 # Changes
 
+## Next version
+
+- Windows: “VPN for home” works again. We found and repaired the fault that could take the internet away from the computer while it shared a VPN. While you share a VPN, the computer itself uses the internet through it too
+- Windows: if a single program has a VPN of its own, and another WireGuard takes the whole internet as two halves, that one no longer stops
+- Windows: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”. “Site history” through this computer now works on Windows as well, with a VPN or without it
+
 ## 0.30.0
 
 - Passwords of routers, sign-ins to networks and keys are now stored encrypted, and the system holds the key to them: Windows, the Keychain on a Mac, or the password store of Linux. The program encrypts what was saved before by itself. “Settings” show how things are, and the help says honestly what this protects from and what not
