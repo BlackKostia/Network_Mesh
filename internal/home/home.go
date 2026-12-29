@@ -22,6 +22,7 @@ const (
 	Stopped = "stopped" // nobody looks after the rules
 	Failed  = "failed"  // see State.Error
 	Greedy  = "greedy"  // the VPN closes every other adapter
+	Rules   = "rules"   // programs have VPNs of their own, so there is no way without one
 )
 
 // Direct in the place of a VPN means that the devices go through this computer

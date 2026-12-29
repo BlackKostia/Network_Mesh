@@ -68,7 +68,7 @@ func asProgram(network, addr string) string {
 
 // peerAnswers has a peer answer for an address with its name. On port 5001 it sends
 // as fast as it can, on port 5002 every byte comes back.
-func peerAnswers(t *testing.T, stack *netstack.Net, ip netip.Addr, name string) {
+func peerAnswers(t *testing.T, stack listener4, ip netip.Addr, name string) {
 	t.Helper()
 	serve := func(port uint16, do func(net.Conn)) {
 		t.Helper()
@@ -92,6 +92,10 @@ func peerAnswers(t *testing.T, stack *netstack.Net, ip netip.Addr, name string) 
 	serve(80, func(c net.Conn) {
 		c.Read(make([]byte, 1000))
 		io.WriteString(c, name)
+	})
+	serve(443, func(c net.Conn) { // takes what a browser says first
+		c.SetReadDeadline(time.Now().Add(time.Second))
+		c.Read(make([]byte, 4000))
 	})
 	serve(5001, func(c net.Conn) {
 		b := make([]byte, 64<<10)
@@ -123,6 +127,13 @@ func peerAnswers(t *testing.T, stack *netstack.Net, ip netip.Addr, name string) 
 // the end of its configuration.
 func wholeVPN(t *testing.T, name, network, more string) {
 	t.Helper()
+	wholeVPNAt(t, name, network, more, "")
+}
+
+// wholeVPNAt has its server at another address, from where something has to pass
+// the packets on to peer. They have to come from the address from.
+func wholeVPNAt(t *testing.T, name, network, more, server string) (from, peer string) {
+	t.Helper()
 	mine, theirs := key.NewNode(), key.NewNode()
 	ip := netip.MustParseAddr("1.1.1.1")
 	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(network + ".2"), ip}, nil, 1420)
@@ -132,8 +143,14 @@ func wholeVPN(t *testing.T, name, network, more string) {
 	myPort, port := freeUDPPort(t), freeUDPPort(t)
 	dev := device.NewDevice(tun, wgconn.NewDefaultBind(), device.NewLogger(device.LogLevelError, name+" peer: "))
 	t.Cleanup(dev.Close)
-	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=127.0.0.1:%d\n",
-		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), myPort)); err != nil {
+	from, peer = fmt.Sprintf("127.0.0.1:%d", myPort), fmt.Sprintf("127.0.0.1:%d", port)
+	if server == "" {
+		server = peer
+	} else {
+		from = fmt.Sprintf("127.0.0.1:%d", freeUDPPort(t))
+	}
+	if err := dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=%s\n",
+		hexKey(theirs.Raw32()), port, hexKey(mine.Public().Raw32()), from)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.Up(); err != nil {
@@ -141,8 +158,8 @@ func wholeVPN(t *testing.T, name, network, more string) {
 	}
 	peerAnswers(t, stack, ip, name)
 	file := filepath.Join(t.TempDir(), name+".conf")
-	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:%d\nPersistentKeepalive = 5\n%s",
-		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), port, more)
+	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nListenPort = %d\nAddress = %s.1/24\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = %s\nPersistentKeepalive = 5\n%s",
+		b64(mine.Raw32()), myPort, network, b64(theirs.Public().Raw32()), server, more)
 	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +167,7 @@ func wholeVPN(t *testing.T, name, network, more string) {
 		if out := shell("sudo install -m 600 " + file + " /etc/wireguard/"); out != "" {
 			t.Fatal(out)
 		}
-		return
+		return from, peer
 	}
 	helper := func(args ...string) {
 		t.Helper()
@@ -161,6 +178,7 @@ func wholeVPN(t *testing.T, name, network, more string) {
 	}
 	helper("add", file)
 	t.Cleanup(func() { helper("remove", "wg:"+name) })
+	return from, peer
 }
 
 // TestRealLock closes the internet of the computer without a VPN and tries to

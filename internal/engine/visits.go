@@ -233,6 +233,21 @@ func (v *visits) listens() {
 	}
 }
 
+// wanted are the addresses of the devices whose sites are written down now.
+func (v *visits) wanted() (out []netip.Addr) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.page == nil || v.saved.From != VisitsHome {
+		return nil
+	}
+	for ip, mac := range v.macs {
+		if slices.ContainsFunc(v.saved.Devices, func(d VisitDevice) bool { return d.MAC == mac }) {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
 // leave turns the list off if it comes from a router that is removed.
 func (v *visits) leave(from string) {
 	v.mu.Lock()
@@ -482,6 +497,7 @@ func (m *Manager) tendVisits() {
 	from, devices := v.saved.From, slices.Clone(v.saved.Devices)
 	v.mu.Unlock()
 	m.familyPage()
+	m.copyFrom(v.wanted())
 	if from == "" {
 		return
 	}

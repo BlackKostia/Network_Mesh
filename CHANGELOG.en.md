@@ -8,6 +8,9 @@
 - A bridge can open several ports, for example 5000-5010, 27015, and work until a chosen date and time. There is a button “Make a copy”
 - “At home”: rules for experienced users. A device can be blocked by MAC or IP even if it is not in the network now
 - The menu “⋯” next to a device is divided into groups, and the help explains the new places
+- Windows: “VPN for home” works again. We found and repaired the fault that could take the internet away from the computer while it shared a VPN. While you share a VPN, the computer itself uses the internet through it too
+- Windows: if a single program has a VPN of its own, and another WireGuard takes the whole internet as two halves, that one no longer stops
+- Windows: devices can go through your computer without a VPN too. This is the choice “Without the VPN” on the tab “VPN for home”. “Site history” through this computer now works on Windows as well, with a VPN or without it
 
 ## 0.30.0
 

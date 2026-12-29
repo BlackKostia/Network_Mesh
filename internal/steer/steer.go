@@ -42,6 +42,10 @@ type Way struct {
 
 func (w *Way) valid() bool { return w.Valid == nil || w.Valid() }
 
+// Later is a way for what will not come here again: the routes change, and the
+// next try of the program goes past the adapter. Until then nothing answers.
+var Later = &Way{}
+
 // Pick chooses the way of a new connection. Without one it is refused.
 type Pick func(network string, src, dst netip.AddrPort) *Way
 
@@ -188,6 +192,10 @@ func (s *Steer) serveTCP(req *tcp.ForwarderRequest) {
 		req.Complete(true)
 		return
 	}
+	if way == Later {
+		req.Complete(false)
+		return
+	}
 	// Dial first, so that a closed port looks closed to the program.
 	ctx, cancel := context.WithTimeout(s.ctx, dialTime)
 	out, err := way.Dial(ctx, dst)
@@ -262,6 +270,9 @@ func (s *Steer) serveUDP(id stack.TransportEndpointID, pkt *stack.PacketBuffer) 
 		way := s.pick("udp", src, dst)
 		if way == nil {
 			return false // the program learns that the port is closed
+		}
+		if way == Later {
+			return true
 		}
 		out, err := way.Listen(dst)
 		if err != nil {

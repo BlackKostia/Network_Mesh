@@ -42,6 +42,8 @@ func (m *Manager) steeredLocked(config.Program, *ProgramState) {}
 
 func (m *Manager) hear() {}
 
+func (m *Manager) copyFrom([]netip.Addr) {}
+
 // homeListens is a sign of life for the service, which reads only for a program
 // that is there.
 func homeListens() { home.Listens() }

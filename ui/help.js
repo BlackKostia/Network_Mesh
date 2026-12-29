@@ -207,7 +207,6 @@ const MANUAL = {
       ]],
       ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
         "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа.",
-        { warn: "Працює в Linux. У Windows тимчасово вимкнено, доки ми не виправимо помилку: інтернет комп'ютера міг зникнути. Якщо числа вже вписано в пристрій, виберіть на ньому «Автоматично»." },
         ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Вдома**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN, потім **Вписати в самому пристрої**, і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
         "**Чи можна автоматично?** На сторінці **Пристрої** відкрийте меню **⋯** біля пристрою й виберіть **Через цей комп'ютер…**. Програма скаже, чи впорається роутер сам, а якщо ні, то чому і які є інші способи.",
         "**Який роутер що вміє**",
@@ -228,7 +227,7 @@ const MANUAL = {
         "**Через роутер.** З роутером на OpenWrt числа не потрібні: виберіть **Через роутер і цей комп'ютер** і позначте пристрої. Комп'ютер має працювати завжди. Коли він вимикається або засинає, програма повертає роутер, як було, і пристрої йдуть напряму, без VPN.",
         "**VPN у самому роутері.** Роутер з OpenWrt може під'єднатися до VPN сам, з файлу WireGuard (.conf) від вашого VPN-сервісу. Тоді комп'ютер можна вимкнути. Візьміть для роутера окремий файл, не той, що на комп'ютері.",
         "**Окремий Wi-Fi від комп'ютера.** У Linux комп'ютер, під'єднаний до роутера кабелем, може створити ще одну мережу Wi-Fi. Хто до неї під'єднається, той іде через VPN.",
-        "**Без VPN.** Якщо у вікні вибрати **Без VPN**, пристрої йдуть через цей комп'ютер звичайним інтернетом. Це потрібно для **Спостереження**. Працює в Linux, а у Windows цього ще немає.",
+        "**Без VPN.** Якщо у вікні вибрати **Без VPN**, пристрої йдуть через цей комп'ютер звичайним інтернетом. Це потрібно для **Спостереження**. У Windows це не працює водночас із правилами, за якими окремі програми мають власний VPN: програма скаже про це.",
         "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
         "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
         "**IPv6 повз VPN.** Через роутер з OpenWrt і у Wi-Fi від комп'ютера IPv6 для вибраних пристроїв закрито, решти дому це не стосується. Якщо ж числа вписано в самому пристрої, роутер далі дає йому IPv6, і частина сайтів може відкриватися повз VPN.",
@@ -239,7 +238,7 @@ const MANUAL = {
         "Програма може записувати назви сайтів, які відкривають вибрані пристрої вдома, наприклад телефон дитини. Режим вимкнено, доки ви не ввімкнете його самі.",
         ["Відкрийте **Вдома**, вкладку **Спостереження**. Програма покаже, у яких мережах це можливо.", "Натисніть **Увімкнути…**, виберіть пристрої і скільки зберігати записи.", "Прочитайте, що написано у вікні, і підтвердьте це.", "Покажіть родині QR-код або посилання: на тій сторінці видно, що режим увімкнено."],
         { names: [
-          ["Через цей комп'ютер", "Спершу пустіть пристрої через комп'ютер у вкладці **VPN для дому**: з VPN або **Без VPN**. Годиться будь-який роутер. Комп'ютер має працювати. Це працює в Linux, а у Windows цього ще немає."],
+          ["Через цей комп'ютер", "Спершу пустіть пристрої через комп'ютер у вкладці **VPN для дому**: з VPN або **Без VPN**. Годиться будь-який роутер. Комп'ютер має працювати."],
           ["Через роутер", "OpenWrt, ASUS (не всі моделі) і MikroTik уміють записувати назви самі. Додайте роутер на сторінці **Вдома**. Роутер веде журнал для всіх пристроїв удома, а програма бере з нього лише вибрані. ASUS і MikroTik мають пробну підтримку."]], plain: true },
         { list: ["**Видно:** назву сайту, наприклад youtube.com, і час.", "**Не видно:** які саме сторінки чи відео відкривали, що шукали й писали, і паролів.", "Список неповний: власний VPN чи захищений DNS на пристрої приховує сайти, а реклама й програми відкривають адреси самі.", "Записи лежать лише на цьому комп'ютері й стираються через 1, 7 або 30 днів. У резервну копію вони не потрапляють. На відміну від паролів, записи не зашифровані: їх може прочитати той, хто ввійде у ваш обліковий запис на цьому комп'ютері. Коли вимикаєте режим, стираються одразу."] },
         "**Чому родина це бачить.** Прихованого режиму немає і не буде. Якщо сторінку для родини не вдається показати, програма нічого не записує. На сторінці є лише назви пристроїв, але не сайти.",
@@ -818,7 +817,6 @@ const MANUAL = {
       ]],
       ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
         "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once.",
-        { warn: "It works on Linux. On Windows it is turned off for now, until we repair a fault: the internet of the computer could stop. If the numbers are already typed into a device, choose “Automatic” on it." },
         ["Turn the VPN on in **Networks** and check that sites open.", "Open **At home**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN, then **Type it into the device**, and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
         "**Can it be automatic?** On the page **Devices** open the menu **⋯** next to the device and choose **Through this computer…**. The program says whether the router can do it by itself, and if not, why and which other ways there are.",
         "**What each router can do**",
@@ -839,7 +837,7 @@ const MANUAL = {
         "**Through the router.** With a router that runs OpenWrt you need no numbers: choose **Through the router and this computer** and tick the devices. The computer has to be on all the time. When it shuts down or goes to sleep, the program puts the router back as it was, and the devices go directly, without the VPN.",
         "**VPN in the router itself.** A router with OpenWrt can connect to the VPN by itself, with a WireGuard file (.conf) from your VPN service. Then the computer can be off. Take a separate file for the router, not the one on the computer.",
         "**A Wi-Fi network from the computer.** On Linux, a computer that is connected to the router with a cable can make one more Wi-Fi network. Whoever joins it goes through the VPN.",
-        "**Without a VPN.** If you choose **Without the VPN** in the window, the devices go through this computer over the usual internet. **Site history** needs this. It works on Linux and is not on Windows yet.",
+        "**Without a VPN.** If you choose **Without the VPN** in the window, the devices go through this computer over the usual internet. **Site history** needs this. On Windows this does not work together with rules that give single programs a VPN of their own: the program tells you so.",
         "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
         "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
         "**IPv6 past the VPN.** Through a router with OpenWrt and on the Wi-Fi of the computer IPv6 is closed for the chosen devices, and the rest of the home is not affected. But if the numbers are typed into the device itself, the router still gives it IPv6, and some sites can open past the VPN.",
@@ -850,7 +848,7 @@ const MANUAL = {
         "The program can write down the names of the sites that chosen devices at home open, such as a child's phone. This is off until you turn it on yourself.",
         ["Open **At home**, the tab **Site history**. The program shows in which networks this is possible.", "Press **Turn on…**, choose the devices and how long to keep the list.", "Read what the window says, and confirm it.", "Show the family the QR code or the link: that page says that this is on."],
         { names: [
-          ["Through this computer", "First let the devices go through the computer on the tab **VPN for home**: with a VPN or **Without the VPN**. Any router will do. The computer has to be on. This works on Linux and is not on Windows yet."],
+          ["Through this computer", "First let the devices go through the computer on the tab **VPN for home**: with a VPN or **Without the VPN**. Any router will do. The computer has to be on."],
           ["Through the router", "OpenWrt, ASUS (not every model) and MikroTik can write the names down themselves. Add the router on the page **At home**. The router keeps the journal for all devices at home, and the program takes only the chosen ones from it. ASUS and MikroTik have trial support."]], plain: true },
         { list: ["**Visible:** the name of the site, such as youtube.com, and the time.", "**Not visible:** which pages or videos were opened, what was searched for or written, and passwords.", "The list is incomplete: a VPN or encrypted DNS on the device hides sites, and advertising and programs open addresses by themselves.", "The list is only on this computer and is deleted after 1, 7 or 30 days. It is in no backup. Unlike passwords, it is not encrypted: whoever signs in to your account on this computer can read it. When you turn this off, it is deleted at once."] },
         "**Why the family can see it.** There is no hidden mode, and there will be none. If the page for the family can't be shown, the program writes nothing down. That page has only the names of the devices, not the sites.",

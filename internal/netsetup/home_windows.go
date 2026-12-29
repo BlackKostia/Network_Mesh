@@ -10,11 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// HomeWorks is false as long as devices at home cannot use this computer as their
-// gateway. With forwarding on, Windows ignores which adapter a socket is bound
-// to, so what has to leave by the network card of the home, such as the packets
-// of the VPN itself, came back to the app instead.
-const HomeWorks = false
+// HomeWorks says whether devices at home can use this computer as their gateway.
+const HomeWorks = true
 
 // Devices at home that use this computer as their gateway arrive on the adapter
 // for programs, and the app carries them on through the VPN. Without the app or
@@ -51,9 +48,9 @@ func guardHome(home *Home) error {
 		}
 		return err
 	}
-	const closed, open = 16, 17 // the first rule of each kind
+	const closed, open, shortcut = 16, 17, 32 // the first rule of each kind
 	if home == nil {
-		err := drop(closed)
+		err := errors.Join(drop(closed), drop(shortcut), drop(shortcut+1))
 		for i := range homePrivate {
 			err = errors.Join(err, drop(open+uint32(i)))
 		}
@@ -75,6 +72,23 @@ func guardHome(home *Home) error {
 	from := same(wf.FieldIPSourceAddress, netip.MustParsePrefix(home.Prefix))
 	if err := add(closed, 1, wf.ActionBlock, from); err != nil {
 		return err
+	}
+	// Windows sees that the router is in the same network, and would tell the
+	// devices to go there by themselves. They could keep to that when they have to
+	// use the VPN again.
+	kind := same(wf.FieldIPLocalPort, uint16(5))
+	for i, r := range []wf.Rule{
+		{Layer: wf.LayerOutboundICMPErrorV4, Conditions: []*wf.Match{kind}},
+		{Layer: wf.LayerOutboundTransportV4, Conditions: []*wf.Match{kind, same(wf.FieldIPProtocol, wf.IPProtoICMP)}},
+	} {
+		id := shortcut + uint32(i)
+		if err := drop(id); err != nil {
+			return err
+		}
+		r.ID, r.Name, r.Sublayer, r.Provider, r.Persistent, r.Weight, r.Action = wf.RuleID(homeID(id)), "Network_Mesh: devices at home keep their gateway", homeLayer, homeProvider, true, 1, wf.ActionBlock
+		if err := s.AddRule(&r); err != nil {
+			return err
+		}
 	}
 	routed := routedBefore(home.Iface)
 	for i, p := range homePrivate {

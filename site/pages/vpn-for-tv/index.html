@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A VPN for the television or console, without an app on it</title>
-<meta name="description" content="How to use a VPN on an LG, Samsung or other television, a PlayStation, Xbox or Switch when there is no VPN app for it: an app, the router or your Linux computer. Which way fits, and the steps.">
+<meta name="description" content="How to use a VPN on an LG, Samsung or other television, a PlayStation, Xbox or Switch when there is no VPN app for it: an app, the router or your Windows or Linux computer. Which way fits, and the steps.">
 <meta property="og:title" content="A VPN for the television or console, without an app on it">
 <meta property="og:description" content="Three ways to give a television or console a VPN, and the steps.">
 <meta property="og:type" content="article">
@@ -43,7 +43,7 @@
     <table class="facts">
       <tr><th>An app on the television</th><td>Look for the app of your VPN service in the television's app store. If it is there, use it: no computer has to be on. Consoles usually have no such apps.</td></tr>
       <tr><th>A VPN in the router</th><td>Some routers can connect to a VPN themselves. Then it works for the devices at home without a computer, but not every router can do it, and the setup is harder.</td></tr>
-      <tr><th>The VPN of your computer</th><td>Fits if the television has no app and the router cannot do it. You need a computer with Linux that is on while you watch. On Windows this is turned off for now. APP_NAME does this.</td></tr>
+      <tr><th>The VPN of your computer</th><td>Fits if the television has no app and the router cannot do it. You need a computer with Windows or Linux that is on while you watch. APP_NAME does this.</td></tr>
     </table>
   </section>
 
@@ -74,7 +74,7 @@
       <li><b>If the VPN drops</b>, the television has no internet instead of going directly. When the VPN is back, it works again by itself.</li>
       <li><b>Some video services refuse VPNs.</b> No program can promise that a certain service opens. Check the rules of the service as well.</li>
       <li><b>IPv6.</b> If your home network has it, and the numbers are typed into the television itself, it can get past the VPN. Open ipv6.google.com in its browser: if the page opens, turn IPv6 off in the network settings of the television. Through a router with OpenWrt, or on the Wi-Fi of the computer, IPv6 is closed for it.</li>
-      <li><b>This is new.</b> It has been tested on Linux with other computers in the place of a television, not yet on a real television. Please <a href="https://REPO/issues">tell us</a> how it went.</li>
+      <li><b>This is new.</b> It has been tested on Windows and Linux with other computers in the place of a television, not yet on a real television. Please <a href="https://REPO/issues">tell us</a> how it went.</li>
     </ul>
   </section>
 
@@ -83,8 +83,7 @@
     <details><summary>Does it slow the video down?</summary><p>It can, because everything goes through the computer and the VPN. A cable between the computer and the router helps most.</p></details>
     <details><summary>Can I give the VPN to several devices?</summary><p>Yes. Each one needs an IP address of its own: press “Add a device or show the numbers”.</p></details>
     <details><summary>How do I go back to the usual internet?</summary><p>Choose “Automatic” in the same place in the network settings of the television.</p></details>
-    <details><summary>Does it work from a Mac or a phone?</summary><p>Not yet. Sharing works on Linux.</p></details>
-    <details><summary>And from Windows?</summary><p>It is turned off for now, because the internet of the computer could stop. It comes back once we have repaired it. If numbers are typed into a device and your computer has Windows, choose “Automatic” on the device.</p></details>
+    <details><summary>Does it work from a Mac or a phone?</summary><p>Not yet. Sharing works on Windows and Linux.</p></details>
     <p>Does your computer need another VPN beside this one? See <a href="../several-vpns/">two VPNs at the same time</a>.</p>
   </section>
 </main>
