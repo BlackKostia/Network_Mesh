@@ -61,7 +61,9 @@ func shell(line string) string {
 // realLab is newLab for the installed program, which leaves the names of
 // Tailscale to Tailscale's own server.
 func realLab(t *testing.T) *lab {
+	realExe(t) // or a test that is skipped later leaves other names to those after it
 	labZone = "example.net"
+	t.Cleanup(func() { labZone = officialZone })
 	return newLab(t)
 }
 
