@@ -22,6 +22,8 @@ import (
 
 	"network-mesh/internal/config"
 	"network-mesh/internal/tsclose"
+	"network-mesh/internal/vault"
+	"network-mesh/internal/vault/tsstate"
 )
 
 // ErrNotInNetwork means that an address does not belong to the network it was
@@ -58,6 +60,7 @@ type conn struct {
 	status *ipnstate.Status
 	// statusAt is when status was read.
 	statusAt time.Time
+	store    *tsstate.Store
 	err      error     // why it could not start
 	failed   time.Time // when that was
 	// silent is since when a connected node has no link to its server.
@@ -75,7 +78,7 @@ type conn struct {
 	echoes []*echoRule // replaced, never changed
 }
 
-func startConn(dir string, p config.Profile, authKey string, routes []netip.Prefix, changed func()) *conn {
+func startConn(v *vault.Vault, dir string, p config.Profile, authKey string, routes []netip.Prefix, changed func()) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &conn{
 		profile: p, cancel: cancel, done: make(chan struct{}),
@@ -88,8 +91,27 @@ func startConn(dir string, p config.Profile, authKey string, routes []netip.Pref
 		AuthKey:    authKey,
 		UserLogf:   c.logf,
 	}
-	go c.run(ctx)
+	go c.run(ctx, v)
 	return c
+}
+
+// identity is the store of the node's keys, or nil if there is none open.
+func (c *conn) identity() *tsstate.Store {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.store
+}
+
+// waitsForKey reports whether the node could not start because its identity
+// can't be opened.
+func (c *conn) waitsForKey() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var e *config.Error
+	return errors.As(c.err, &e) && strings.HasPrefix(e.Code, "secret_")
 }
 
 func profileDir(dir, id string) string { return filepath.Join(dir, "networks", id) }
@@ -124,11 +146,21 @@ func (c *conn) logLines() []string {
 	return slices.Clone(c.logs)
 }
 
-func (c *conn) run(ctx context.Context) {
+func (c *conn) run(ctx context.Context, v *vault.Vault) {
 	defer close(c.done)
 	// Close must not run at the same time as Start, so one goroutine does both.
 	defer tsclose.Close(c.srv)
-	if err := c.srv.Start(); err != nil {
+	store, err := tsstate.Open(v, c.srv.Dir, c.profile.ID)
+	if err == nil {
+		c.mu.Lock()
+		c.store = store
+		c.mu.Unlock()
+		c.srv.Store = store
+		err = c.srv.Start()
+	} else {
+		err = secretError(err)
+	}
+	if err != nil {
 		c.logf("start failed: %v", err)
 		c.mu.Lock()
 		c.err, c.failed = err, time.Now()

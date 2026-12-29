@@ -302,3 +302,23 @@ func TestVisitsLostAnswer(t *testing.T) {
 		return nil
 	})
 }
+
+// If a router that keeps a journal cannot be reached, it stays with everything
+// that was wanted of it.
+func TestRemoveRouterStays(t *testing.T) {
+	l := newVisitsLab(t)
+	before := "before"
+	s := l.m.routers.saved[0]
+	s.Journal, s.Group.On = &before, true
+	if err := l.m.PauseDevices(t.Context(), l.id, []string{tab}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	l.j.stuck = errors.New("stuck")
+	if err := l.m.RemoveRouter(t.Context(), l.id, false); code(err) != "rt_left" {
+		t.Fatal(err)
+	}
+	l.m.tend(t.Context(), l.id, true, true)
+	if got := l.r.blocked(); !slices.Contains(got, tab) || !s.Group.On {
+		t.Errorf("blocked %v, timetable %v", got, s.Group.On)
+	}
+}

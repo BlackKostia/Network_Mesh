@@ -37,6 +37,7 @@ import (
 	"network-mesh/internal/notices"
 	"network-mesh/internal/programs"
 	"network-mesh/internal/update"
+	"network-mesh/internal/vault"
 	"network-mesh/internal/vpn"
 )
 
@@ -68,6 +69,9 @@ const usage = `Netmost %s
   network-mesh service remove       stop doing that
   network-mesh permit               set up the network for bridges that need
                                       administrator rights (asks for sudo)
+  network-mesh protect             let the system keep the key of the saved
+                                      passwords, also for the time before
+                                      sign-in (asks for sudo)
   network-mesh share NETWORK        let another computer control this one through
                                       a Tailscale network; prints the code for it
   network-mesh url                  print the address of a running "serve" or service
@@ -112,6 +116,8 @@ func main() {
 		}
 	case "permit":
 		err = permit(*dir)
+	case "protect":
+		err = protect(*dir)
 	case "helper": // started as root by the password prompt
 		switch flag.Arg(1) {
 		case "vpn":
@@ -128,6 +134,8 @@ func main() {
 			err = netsetup.HelperArg(flag.Arg(2))
 		case "reapply":
 			err = errors.Join(netsetup.Reapply(), lock.Reapply(), home.Reapply())
+		case "vault":
+			err = vault.Helper(flag.Args()[2:], os.Stdin)
 		case "lock":
 			err = lock.Helper(flag.Args()[2:])
 		case "home":
@@ -146,6 +154,8 @@ func main() {
 		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
+	case "namesservice": // started by systemd, see netsetup.NamesService
+		err = netsetup.NamesService(flag.Arg(1) == "clean")
 	case "lockservice": // started by the system, see lock.Set
 		err = lock.RunService()
 	case "homeservice": // started by the system, see home.Set
@@ -190,7 +200,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "namesservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)
@@ -275,12 +285,21 @@ func service(dir string, ui fs.FS, action string) error {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
+		vault.Terminal = true
+		if err := protectService(dir); err != nil {
+			fmt.Fprintln(os.Stderr, "Saved passwords can only be opened after sign-in:", err)
+			fmt.Fprintln(os.Stderr, "Run \"network-mesh protect\" to change that.")
+		}
 		return autostart.InstallService(t)
 	case "update": // used by the Windows installer
 		return autostart.UpdateService(exe)
 	case "remove":
-		return autostart.RemoveService(t)
+		if err := autostart.RemoveService(t); err != nil {
+			return err
+		}
+		return vault.ForgetService(dir)
 	case "run":
+		engine.InService = true
 		return autostart.RunService(func(stop <-chan struct{}) error {
 			ctx, cancel := context.WithCancel(context.Background())
 			go func() { <-stop; cancel() }()

@@ -19,6 +19,7 @@ import (
 	"network-mesh/internal/engine"
 	"network-mesh/internal/netsetup"
 	"network-mesh/internal/ovpn"
+	"network-mesh/internal/vault"
 	"network-mesh/internal/vpn"
 )
 
@@ -93,7 +94,7 @@ func (w *window) importVPN(dir, name, text, key string) (id string, err error) {
 	if key == "" {
 		return w.addVPN(name, text)
 	}
-	err = vpn.UseKey(dir, key, text, func(whole string) error {
+	err = vpn.UseKey(vault.Open(dir, false), dir, key, text, func(whole string) error {
 		id, err = w.addVPN(name, whole)
 		return err
 	})
@@ -265,4 +266,14 @@ func (w *window) netBird(server, key string) error {
 func (w *window) waitingFile() string {
 	path, _ := w.waiting.Load().(string)
 	return path
+}
+
+// askVault has the system give or take the key of the saved passwords, and
+// then tells the engine, which may be another process.
+func (w *window) askVault(action string) error {
+	if err := vaultAction(w.target.Dir, action); err != nil {
+		return err
+	}
+	var out struct{}
+	return w.call("POST", "secrets/look", struct{}{}, &out)
 }

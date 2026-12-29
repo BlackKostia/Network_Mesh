@@ -308,7 +308,7 @@
     <table class="facts">
       <tr><th>“Closed” next to a device</th><td>The VPN has dropped, and the program does not let the device go directly. Press “Connect the VPN” or “Let them go without the VPN for 1 hour”.</td></tr>
       <tr><th>The device does not appear</th><td>Compare the number “Gateway”, and turn Wi-Fi off and on again on the device. It has to be in the same network as the computer, not in the one for guests.</td></tr>
-      <tr><th>The program warns about IPv6</th><td>With IPv6 the device can get to the internet past the VPN. Turn IPv6 off on the device or in the router's settings.</td></tr>
+      <tr><th>The program warns about IPv6</th><td>This happens when the numbers are typed into the device itself: the router still gives it IPv6, and some sites can open past the VPN. Open <b>ipv6.google.com</b> on the device. It does not open? All is well. It opens? Turn IPv6 off in the network settings of the device. Phones usually have no such setting, so choose the <a href="#home-wifi">Wi-Fi from the computer</a> or a <a href="#home-router">router with OpenWrt</a>: IPv6 is closed there for the chosen devices. If you turn IPv6 off in the router, the whole home is without it.</td></tr>
       <tr><th>Slow video</th><td>Connect the computer to the router with a cable.</td></tr>
       <tr><th>A bank or a video service does not work</th><td>Some services refuse VPNs. Choose “Automatic” on the device again.</td></tr>
     </table>
@@ -484,7 +484,7 @@
           <li>The router does not turn off the mobile internet of a phone.</li>
           <li>Some routers, such as the TL-WR845N, let through what is already open: sites do not open, but a video goes on. Turn Wi-Fi off and on again on that device. <a href="../routers/#open">What your router does</a>.</li>
           <li>A phone can change its address and become new to the router. The switch “New devices have no internet then either” protects against that. Guests have no internet then either.</li>
-          <li>The password of the router is kept only on your computer.</li>
+          <li>The password of the router is kept only on your computer, encrypted.</li>
         </ul>
       </div>
       <img src="../img/manual/timetable.en.webp" width="1000" height="1384" loading="lazy" alt="The timetable of the group “Children”: from 22:00 to 07:00, Sunday to Thursday, with a phone, a tablet and a console marked">
@@ -570,7 +570,7 @@
     </ol>
     <p>The backup has the names and addresses of your networks in it, so do not put it where everybody can see it.</p>
     <h3>Remove</h3>
-    <p>Windows: “Settings”, “Apps”. Linux: <code>sudo apt remove network-mesh</code>, on Fedora <code>sudo dnf remove network-mesh</code>. Mac: run <code>sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh</code> in a terminal. Android: like any app. On a computer the settings stay, so everything is in place if you install the program again.</p>
+    <p>Windows: “Settings”, “Apps”. Linux: <code>sudo apt remove network-mesh</code>, on Fedora <code>sudo dnf remove network-mesh</code>. Mac: run <code>sh /Applications/Network_Mesh.app/Contents/Resources/uninstall.sh</code> in a terminal. Android: like any app. On a computer the settings stay, so everything is in place if you install the program again. On Fedora, and after <code>apt purge</code>, the system's own key to the saved passwords goes too: without a password store you will enter the passwords again.</p>
   </section>
 
   <section id="more">

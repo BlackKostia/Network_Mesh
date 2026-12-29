@@ -26,42 +26,35 @@ import (
 	"network-mesh/internal/vpn"
 )
 
-// homeOff makes sure that a computer that shared a VPN with an earlier version
-// has its internet, with its real network card as the one of the home.
-func homeOff(t *testing.T) {
-	lan, err := home.Find()
+// asDevice asks 1.1.1.1 with TCP and UDP from a device that has this computer
+// as its gateway.
+func asDevice(tv *netstack.Net) string {
+	ask := func(c net.Conn, err error, q string) string {
+		if err != nil {
+			return "nothing"
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(4 * time.Second))
+		io.WriteString(c, q)
+		b := make([]byte, 1500)
+		n, err := c.Read(b)
+		if err != nil {
+			return "nothing"
+		}
+		return strings.TrimSpace(string(b[:min(n, 20)]))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	c, err := tv.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort("1.1.1.1:80"))
+	one := "nothing"
+	if err == nil {
+		one = ask(c, nil, "GET / HTTP/1.0\r\n\r\n")
+	}
+	u, err := tv.DialUDPAddrPort(netip.AddrPort{}, netip.MustParseAddrPort("1.1.1.1:53"))
 	if err != nil {
-		t.Fatal(err)
+		return one + " nothing"
 	}
-	a := newApp(t, realLab(t))
-	defer a.kill()
-	is := func(when string) {
-		t.Helper()
-		eventually(t, when, func() error {
-			if got := asProgram("tcp", "1.1.1.1:80") + " " + asProgram("udp", "1.1.1.1:53"); got != "direct direct" {
-				return errors.New(got)
-			}
-			return nil
-		})
-	}
-	is("at first")
-	a.must("home/set", map[string]any{"home": config.Home{VPN: "wg:nm-home", Net: "if:nm-home", Iface: lan.Iface, Prefix: lan.Prefix.String(), Router: lan.Router.String()}}, nil)
-	a.run("permit")
-	var s home.State
-	if err := a.call("home", nil, &s); err != nil || s.Supported || s.On {
-		t.Errorf("%+v, %v", s, err)
-	}
-	for range 5 {
-		is("after it was turned on")
-		time.Sleep(2 * time.Second)
-	}
-	name := strings.ReplaceAll(lan.Iface, "'", "''")
-	if got := shell("(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias '" + name + "').Forwarding"); got != "Disabled" {
-		t.Errorf("forwarding is %s", got)
-	}
-	a.must("home/set", map[string]any{"home": nil}, nil)
-	a.run("permit")
-	is("at the end")
+	return one + " " + ask(u, nil, dnsQuery)
 }
 
 // homeOff makes sure that a computer that shared a VPN with an earlier version
@@ -390,9 +383,8 @@ func TestRealHomeDirect(t *testing.T) {
 	}
 	own := wayThrough(index)
 	// As at home, the router is the way to everything, but this machine keeps its
-	// own. A way to 1.1.1.1 alone would go past the app, and a WireGuard adapter
-	// with a lower number would count as a VPN that takes everything.
-	if out := shell("New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias nm-lan -RouteMetric 9500 -PolicyStore ActiveStore | Out-Null"); out != "" {
+	// own. A way to 1.1.1.1 alone would go past the app.
+	if out := shell("New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias nm-lan -RouteMetric 5000 -PolicyStore ActiveStore | Out-Null"); out != "" {
 		t.Fatal(out)
 	}
 	eventually(t, "the router answers the computer", func() error {

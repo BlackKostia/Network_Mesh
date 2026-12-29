@@ -17,6 +17,9 @@ networksetup -listallnetworkservices | sed '1d;s/^\*//' | while read -r service;
 done
 sudo "$exe" helper net remove
 sudo "$exe" service remove
+# The key of saved passwords that the system held for the service. The user's own
+# Keychain keeps it.
+sudo "$exe" helper vault clear
 rm -f "$HOME/Library/LaunchAgents/com.blackkostia.networkmesh.login.plist"
 rm -rf "$HOME/Library/Caches/network-mesh"
 [ "$(readlink /usr/local/bin/network-mesh)" = "$exe" ] && sudo rm -f /usr/local/bin/network-mesh

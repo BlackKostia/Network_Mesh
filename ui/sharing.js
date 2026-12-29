@@ -34,6 +34,8 @@ function homeRouter() {
   return sendingRouter() || (state.routers || []).find((r) => r.host.split(":")[0] === gate) || (state.routers || []).find((r) => r.traits.send && r.state !== "away");
 }
 const sentNames = (r, v = r.sending) => v.all ? t("hv_all_home") : v.devices.map((mac) => { const c = r.clients.find((x) => x.mac === mac); return c?.name || c?.ip || mac; }).join(", ");
+// isSent tells a device that the router sends from one with typed numbers.
+const isSent = (r, ip) => r.sending.set && (r.sending.all || r.clients.some((c) => c.ip === ip && r.sending.devices.includes(c.mac)));
 async function freeDevices(on) {
   sharingBusy = true;
   render();
@@ -105,7 +107,7 @@ function sharingView() {
     host.lock?.on && !host.lock.vpns.includes(x.vpn) && h("div", { className: "note bad" }, ht(isDirect(), "hv_locked", name), h("div", { className: "row" }, h("button", { onclick: () => go("access") }, t("t_show")))),
     shareChain(["down", "greedy", "stopped", "failed", "nowifi"].includes(s), x.wifi ? "wifi" : !!r, isDirect()),
     r && h("p", {}, t("hv_sends", sentNames(r)), " ", h("button", { className: "link", onclick: () => sendForm(r) }, t("hv_choose"))),
-    x.numbers?.v6 && !isDirect() && h("div", { className: "note warn" }, t("hv_v6")),
+    x.numbers?.v6 && !isDirect() && (r && !x.devices.some((d) => !isSent(r, d.ip)) ? h("p", { className: "dim small" }, t("hv_v6_shut")) : h("div", { className: "note warn" }, t("hv_v6"))),
     h("h2", {}, ht(isDirect(), "hv_who")),
     devices.length ? h("table", { className: "devices shared" },
       h("thead", {}, h("tr", {}, h("th", {}, t("device")), h("th", {}, t("address")), h("th", {}, t("hv_internet")))),

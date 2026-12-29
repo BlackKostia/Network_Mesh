@@ -47,7 +47,7 @@ func planet(public string, at netip.AddrPort) []byte {
 func newZeroTier(t *testing.T, self netip.Addr) (network, ip string, roots []byte) {
 	logf := func(string, ...any) {}
 	dir := t.TempDir()
-	root, err := zt.New(dir, logf) // makes its identity
+	root, err := zt.New(dir, nil, logf) // makes its identity
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func newZeroTier(t *testing.T, self netip.Addr) (network, ip string, roots []byt
 	}
 	network = "ff0a" + address + "01" // 10.0.0.0/8 with the root as its center
 	hub := &ztHub{dir: dir}
-	if hub.node, err = zt.NewOn(dir, port, logf); err != nil {
+	if hub.node, err = zt.NewOn(dir, port, nil, logf); err != nil {
 		t.Fatal(err)
 	}
 	hub.uses = 1

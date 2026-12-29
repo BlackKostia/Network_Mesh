@@ -39,7 +39,7 @@ class App : Application() {
         worker = Handler(HandlerThread("worker").apply { start() }.looper)
         val dir = filesDir.resolve("core").apply { mkdirs() }
         Core.app = this
-        Core.start(dir.path, TimeZone.getDefault().id)
+        Core.start(dir.path, TimeZone.getDefault().id, Vault.open(dir))
         connectivity = getSystemService(ConnectivityManager::class.java)
         tell()
         watchNetworks()

@@ -30,7 +30,7 @@ type Login struct {
 	Variant  string `json:"variant,omitempty"`
 	Host     string `json:"host"` // an address, with a port if it is unusual
 	User     string `json:"user,omitempty"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	// HostKey is the key that the router showed the first time, for SSH or for
 	// HTTPS. Nobody signs the certificates of routers.
 	HostKey string `json:"hostKey,omitempty"`

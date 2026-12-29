@@ -157,6 +157,9 @@ type Host struct {
 	// Permit asks for the administrator's password and sets up the network.
 	// With force, it does so again although nothing seems to be missing.
 	Permit func(force bool) error
+	// Vault gets the key of the saved passwords: unlock, protect or renew. The
+	// system can ask the user only in the process of the window.
+	Vault func(action string) error
 }
 
 // DesktopHost looks after the access to the Windows desktop of this computer.
@@ -457,6 +460,12 @@ func Shell(eng http.Handler, ui fs.FS, host Host) http.Handler {
 		path, err := host.PickFolder()
 		return map[string]string{"path": path}, err
 	})
+	post(mux, "host/vault", func(r *http.Request, in struct{ Action string }) (any, error) {
+		if host.Vault == nil {
+			return nil, errNotFound
+		}
+		return nil, host.Vault(in.Action)
+	})
 	post(mux, "host/permit", func(r *http.Request, in struct{ Force bool }) (any, error) {
 		if host.Permit == nil {
 			return nil, errNotFound
@@ -500,6 +509,10 @@ func Engine(m *engine.Manager) http.Handler {
 	})
 	post(mux, "stats/clear", func(r *http.Request, in struct{}) (any, error) {
 		m.ClearStats()
+		return nil, nil
+	})
+	post(mux, "secrets/look", func(r *http.Request, in struct{}) (any, error) {
+		m.LookForKey()
 		return nil, nil
 	})
 	post(mux, "refresh", func(r *http.Request, in struct{}) (any, error) {

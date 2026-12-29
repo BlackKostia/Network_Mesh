@@ -71,8 +71,8 @@ async function loadIcons(show) {
 }
 
 // appPicker shows the installed programs with a search. pick gets the chosen
-// one, or nothing for a command of one's own.
-function appPicker(apps, pick) {
+// one, or nothing for a command of one's own, unless listed is set.
+function appPicker(apps, pick, listed) {
   const words = (s) => s.toLowerCase().split(/\s+/).filter(Boolean);
   const sorted = [...apps].sort((a, b) => a.name.localeCompare(b.name, state.settings.language));
   const list = h("div", { className: "apps", role: "group", "aria-label": t("g_program") });
@@ -84,7 +84,7 @@ function appPicker(apps, pick) {
     const hits = sorted.filter((a) => { const all = `${a.name} ${a.find || ""} ${a.command}`.toLowerCase(); return q.every((w) => all.includes(w)); });
     const browsers = hits.filter((a) => a.browser), others = hits.filter((a) => !a.browser);
     list.replaceChildren(...[!hits.length && h("p", { className: "dim" }, t("g_not_found")),
-      part(t("g_browsers"), browsers, true), part(others.length ? t(browsers.length ? "g_others" : "g_program") : "", others, false, tile(null))].flat().filter(Boolean));
+      part(t("g_browsers"), browsers, true), part(others.length ? t(browsers.length ? "g_others" : "g_program") : "", others, false, ...listed ? [] : [tile(null)])].flat().filter(Boolean));
   };
   const box = h("div", { className: "chooser", onkeydown: (e) => {
     const all = [...list.querySelectorAll("button")], i = all.indexOf(document.activeElement);
