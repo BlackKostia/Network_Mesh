@@ -68,7 +68,7 @@ func asProgram(network, addr string) string {
 
 // peerAnswers has a peer answer for an address with its name. On port 5001 it sends
 // as fast as it can, on port 5002 every byte comes back.
-func peerAnswers(t *testing.T, stack *netstack.Net, ip netip.Addr, name string) {
+func peerAnswers(t *testing.T, stack listener4, ip netip.Addr, name string) {
 	t.Helper()
 	serve := func(port uint16, do func(net.Conn)) {
 		t.Helper()

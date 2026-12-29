@@ -26,37 +26,6 @@ import (
 	"network-mesh/internal/vpn"
 )
 
-// asDevice asks 1.1.1.1 with TCP and UDP from a device that has this computer
-// as its gateway.
-func asDevice(tv *netstack.Net) string {
-	ask := func(c net.Conn, err error, q string) string {
-		if err != nil {
-			return "nothing"
-		}
-		defer c.Close()
-		c.SetDeadline(time.Now().Add(4 * time.Second))
-		io.WriteString(c, q)
-		b := make([]byte, 1500)
-		n, err := c.Read(b)
-		if err != nil {
-			return "nothing"
-		}
-		return strings.TrimSpace(string(b[:min(n, 20)]))
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-	defer cancel()
-	c, err := tv.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort("1.1.1.1:80"))
-	one := "nothing"
-	if err == nil {
-		one = ask(c, nil, "GET / HTTP/1.0\r\n\r\n")
-	}
-	u, err := tv.DialUDPAddrPort(netip.AddrPort{}, netip.MustParseAddrPort("1.1.1.1:53"))
-	if err != nil {
-		return one + " nothing"
-	}
-	return one + " " + ask(u, nil, dnsQuery)
-}
-
 // homeOff makes sure that a computer that shared a VPN with an earlier version
 // has its internet, with its real network card as the one of the home.
 func homeOff(t *testing.T) {
