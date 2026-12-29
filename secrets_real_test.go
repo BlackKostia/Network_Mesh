@@ -198,7 +198,8 @@ func TestRealSecrets(t *testing.T) {
 
 	if service && runtime.GOOS == "linux" { // no keyring there, so all stays as it is until the user decides
 		r, stop = l.start(l.fresh)
-		if s := l.state(r); s.Secrets.Kind != "none" || s.Secrets.Open != 3 || !s.Secrets.CanBoot || len(s.Routers) != 1 {
+		// "locked" if a keyring is installed, which nobody has opened here.
+		if s := l.state(r); s.Secrets.Kind != "none" && s.Secrets.Kind != "locked" || s.Secrets.Open != 3 || !s.Secrets.CanBoot || len(s.Routers) != 1 {
 			t.Errorf("without a keyring: %+v", s.Secrets)
 		}
 		stop()
