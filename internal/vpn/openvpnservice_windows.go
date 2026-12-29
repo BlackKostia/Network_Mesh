@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -149,15 +150,22 @@ func (o ownOpenVPN) outcome(repair func() error) error {
 // goes there, and its routes lead into the other adapter. If its own adapter
 // still has the address, as after a crash, all is well.
 func addressElsewhere(log string) bool {
-	addr, own, ok := ovpn.Taken(log)
-	if !ok {
+	taken := ovpn.Taken(log)
+	if len(taken) == 0 {
 		return false
 	}
-	ifs, _ := net.Interfaces()
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return true // nobody knows whose it is
+	}
 	for _, i := range ifs {
-		addrs, _ := i.Addrs()
+		addrs, err := i.Addrs()
+		if err != nil {
+			return true
+		}
 		for _, a := range addrs {
-			if p, ok := a.(*net.IPNet); ok && i.Index != own && p.IP.Equal(net.ParseIP(addr)) {
+			p, ok := a.(*net.IPNet)
+			if ok && slices.ContainsFunc(taken, func(t ovpn.Address) bool { return i.Index != t.Index && p.IP.Equal(net.ParseIP(t.IP)) }) {
 				return true
 			}
 		}

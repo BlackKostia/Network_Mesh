@@ -478,21 +478,30 @@ func TooOld(log string) bool {
 	return strings.Contains(log, "failed to negotiate cipher with server") || strings.Contains(log, "Data channel cipher negotiation failed")
 }
 
-var takenRE = regexp.MustCompile(`address service: add ([0-9a-fA-F.:]+)/\d+\s[^\[]*adding address failed[^\[]*\[status=5010 if_index=(\d+)\]`)
+// Address is one that Windows did not give to the adapter with this index,
+// because it is there already.
+type Address struct {
+	IP    string
+	Index int
+}
 
-// Taken finds an address that Windows did not give to the adapter with this
-// index, because it is there already. The log holds earlier engines too, and
-// only what the last one says counts.
-func Taken(log string) (addr string, index int, ok bool) {
+var takenRE = regexp.MustCompile(`\[status=5010 if_index=(\d+)\]`)
+
+// Taken finds such addresses, of IPv4 and IPv6. The log holds earlier engines
+// too, and only what the last one says counts.
+func Taken(log string) (out []Address) {
 	if all := openedRE.FindAllStringIndex(log, -1); len(all) > 0 {
 		log = log[all[len(all)-1][1]:]
 	}
-	m := takenRE.FindStringSubmatch(log)
-	if m == nil {
-		return "", 0, false
+	// Each part begins with the address and holds what became of it.
+	for _, part := range strings.Split(log, " address service: add ")[1:] {
+		ip, _, _ := strings.Cut(part, "/")
+		if m := takenRE.FindStringSubmatch(part); m != nil {
+			index, _ := strconv.Atoi(m[1])
+			out = append(out, Address{ip, index})
+		}
 	}
-	index, err := strconv.Atoi(m[2])
-	return m[1], index, err == nil
+	return out
 }
 
 // NoDriver reports whether an engine has ended because it found no adapter or
