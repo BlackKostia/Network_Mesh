@@ -141,6 +141,8 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: |
+          # A new Mac of GitHub may have no names of hosts for some minutes.
+          for i in $(seq 15); do go mod download && break; sleep 20; done
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           PATH="$PATH:$(go env GOPATH)/bin" packaging/macos/build.sh
       - name: Publish
