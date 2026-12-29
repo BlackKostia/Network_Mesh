@@ -247,7 +247,23 @@ func TestRealHomeCard(t *testing.T) {
 	is("shared", "nm-home", "nm-home")
 	measure(t, "the computer, while it shares the VPN", new(net.Dialer).DialContext)
 	is("shared, after some traffic of the computer", "nm-home", "nm-home")
+	stats := "netstat -s -p ip; netstat -s -p tcp; netstat -s -p udp; Get-NetAdapterStatistics -IncludeHidden | Where-Object Name -match 'nm-|tsmany' | Format-List Name,Received*,Sent*,Outbound*"
+	before := shell(stats)
+	shell("pktmon stop; pktmon filter remove; Remove-Item C:\\w.* -ErrorAction SilentlyContinue; pktmon start --capture --comp all --pkt-size 100 --file-name C:\\w.etl")
 	measure(t, "a device, through the app and the VPN", tv.DialContext)
+	shell("pktmon stop")
+	after := strings.Split(shell(stats), "\n")
+	for i, l := range strings.Split(before, "\n") {
+		if i < len(after) && after[i] != l {
+			t.Logf("%s | %s", strings.TrimSpace(l), strings.TrimSpace(after[i]))
+		}
+	}
+	t.Log(shell("pktmon etl2txt C:\\w.etl --out C:\\w.txt | Out-Null; $l = Select-String -Path C:\\w.txt -Pattern 'drop' ; @($l).Count; $l | ForEach-Object { if ($_.Line -match 'dropReason[^,]*, *\\S+') { $matches[0] } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 8 Count,Name | Format-Table | Out-String -Width 200; $l | Select-Object -First 12 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(330, $_.Line.Length)) }; Get-Content C:\\w.txt | Select-Object -Skip 3000 -First 14 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }"))
+	if asDevice(tv) != "nm-home nm-home" {
+		shell("Set-NetIPInterface -InterfaceAlias tsmany1 -AddressFamily IPv4 -NlMtuBytes 1500")
+		is("with a small MTU", "nm-home", "nm-home")
+		measure(t, "a device with a small MTU", tv.DialContext)
+	}
 	is("still shared after some traffic", "nm-home", "nm-home")
 	on(false)
 	is("the VPN is off", "nothing", "router")
