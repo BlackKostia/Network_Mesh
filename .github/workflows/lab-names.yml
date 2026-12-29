@@ -1,0 +1,42 @@
+name: Lab names
+on:
+  push:
+    branches: [claude/project-thread-t12sct]
+permissions:
+  contents: read
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - run: |
+          mkdir box
+          CGO_ENABLED=0 go build -tags headless -o box/network-mesh .
+          cp lab-names.py box/
+          cat > box/Dockerfile <<'X'
+          FROM debian:13
+          RUN apt-get update && apt-get install -y systemd-sysv dbus iproute2 iptables procps python3 ca-certificates
+          COPY network-mesh /usr/bin/network-mesh
+          COPY lab-names.py /lab.py
+          CMD ["/sbin/init"]
+          X
+          docker build -q -t box box
+          docker run -d --name box --hostname box --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock box
+          docker exec -i box bash <<'X'
+          for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
+          systemctl --version | head -1; umount /etc/hosts; printf '127.0.0.1 localhost\n127.0.1.1 box' > /etc/hosts
+          echo '{"addr":"10.213.77.1/24","routes":["198.18.0.0/16"],"dns":"10.213.77.254","domains":["tsm"],"short":"tsm"}' | network-mesh helper
+          mkdir -p /etc/systemd/system/network-mesh-names.s{ocket,ervice}.d
+          printf '[Socket]\nTriggerLimitIntervalSec=0\n' > /etc/systemd/system/network-mesh-names.socket.d/x.conf
+          printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=no\n' > /etc/systemd/system/network-mesh-names.service.d/x.conf
+          systemctl daemon-reload; systemctl restart network-mesh-names.socket
+          systemctl log-level debug
+          python3 /lab.py all 120 without-restart
+          python3 /lab.py main 60 without-restart
+          printf '[Unit]\nStartLimitIntervalSec=0\n' > /etc/systemd/system/network-mesh-names.service.d/x.conf
+          systemctl daemon-reload
+          python3 /lab.py all 90 with-restart
+          X

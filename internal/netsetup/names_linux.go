@@ -211,6 +211,7 @@ Description=Network_Mesh: names of devices in /etc/hosts
 Environment=HOME=/root
 ExecStart=%s namesservice
 ExecStopPost=-%s namesservice clean
+Restart=on-failure
 ProtectSystem=strict
 ReadWritePaths=/etc
 ProtectHome=yes
@@ -306,6 +307,11 @@ func NamesService(clean bool) error {
 	l, err := net.FileListener(os.NewFile(3, "socket"))
 	if err != nil {
 		return err
+	}
+	// One that crashed may have left names: systemd starts this again at once, and
+	// it ends soon if the app does not come back.
+	if err := setHosts(nil); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 	}
 	return serveNames(l, 3*time.Second, func() Plan { a, _ := readApplied(); return a.Plan })
 }
