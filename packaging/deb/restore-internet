@@ -71,7 +71,7 @@ say() { # info|error text
 if command -v pkexec > /dev/null; then
     pkexec /usr/bin/netmost-restore-internet
 elif [ -t 0 ]; then
-    sudo /usr/bin/netmost-restore-internet
+    sudo -k /usr/bin/netmost-restore-internet
 else
     false
 fi

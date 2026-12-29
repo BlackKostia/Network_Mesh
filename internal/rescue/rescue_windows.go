@@ -96,7 +96,10 @@ func Free() (found bool, err error) {
 
 // forget deletes what would bring the rules back.
 func forget(programs bool) error {
-	errs := hosts()
+	// Old addresses there close nothing, so they are no reason to say that the
+	// internet may still be closed.
+	hosts()
+	var errs error
 	windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache").Call()
 	if err := registry.DeleteKey(registry.LOCAL_MACHINE, KnownKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		errs = errors.Join(errs, err)
@@ -177,11 +180,10 @@ func kill(pid uint32) error {
 // hosts takes the servers of VPNs out of the hosts file. The rest of the file,
 // and its rights, stay.
 func hosts() error {
-	dir, err := windows.GetSystemDirectory()
+	path, err := hostsFile()
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "drivers", "etc", "hosts")
 	old, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -194,6 +196,13 @@ func hosts() error {
 		return nil
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	for range 10 { // the DNS client reads it at times
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+		f, err = os.OpenFile(path, os.O_RDWR, 0)
+	}
 	if err != nil {
 		return err
 	}
@@ -202,6 +211,20 @@ func hosts() error {
 		return err
 	}
 	return f.Truncate(int64(len(b)))
+}
+
+func hostsFile() (string, error) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\Tcpip\Parameters`, registry.QUERY_VALUE)
+	if err == nil {
+		defer k.Close()
+		if dir, _, err := k.GetStringValue("DataBasePath"); err == nil {
+			if dir, err = registry.ExpandString(dir); err == nil && dir != "" {
+				return filepath.Join(dir, "hosts"), nil
+			}
+		}
+	}
+	dir, err := windows.GetSystemDirectory()
+	return filepath.Join(dir, "drivers", "etc", "hosts"), err
 }
 
 func without(b []byte) []byte {
@@ -243,6 +266,11 @@ type filterHead struct {
 
 type engine windows.Handle
 
+// call takes pointers as numbers. Without the next line Go could move what they
+// point to while Windows writes there: a list of filters would look empty and
+// the internet stay closed. go vet does not see that.
+//
+//go:uintptrescapes
 func call(p *windows.LazyProc, args ...uintptr) error {
 	if err := p.Find(); err != nil {
 		return err

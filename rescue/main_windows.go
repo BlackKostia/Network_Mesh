@@ -23,14 +23,14 @@ var texts = map[string]map[string]string{
 		"ask":     "Turn off the protection of Netmost and open the internet?\n\nUse this if Netmost does not open and the internet does not work. “No internet without a VPN” will be off for the whole computer and for single programs, also after a restart. Sites may see your real address.\n\nYour networks and their settings stay.",
 		"done":    "Done. Netmost no longer closes the internet.\n\nIf sites still do not open, the reason is another one: check the Wi-Fi or the cable, and whether a VPN is on that does not work.",
 		"nothing": "Netmost was not closing the internet, so there was nothing to turn off.\n\nCheck the Wi-Fi or the cable, and whether a VPN is on that does not work.",
-		"failed":  "Not everything could be turned off. Restart the computer and open “Restore the internet” once more.\n\nIf that does not help, remove Netmost in the settings of Windows: this turns off its protection too.\n\nDetails: %v",
+		"failed":  "Not everything could be turned off. Restart the computer and open “Restore the internet” once more.\n\nDetails: %v",
 	},
 	"uk": {
 		"title":   "Повернути інтернет (Netmost)",
 		"ask":     "Вимкнути захист Netmost і відкрити інтернет?\n\nЦе потрібно, якщо Netmost не відкривається, а інтернету немає. «Без VPN немає інтернету» буде вимкнено для всього комп'ютера й для окремих програм, також після перезавантаження. Сайти зможуть бачити вашу справжню адресу.\n\nВаші мережі та їхні налаштування залишаться.",
 		"done":    "Готово. Netmost більше не закриває інтернет.\n\nЯкщо сайти досі не відкриваються, причина інша: перевірте Wi-Fi чи кабель і чи не ввімкнено VPN, який не працює.",
 		"nothing": "Netmost не закривав інтернет, тож вимикати не було чого.\n\nПеревірте Wi-Fi чи кабель і чи не ввімкнено VPN, який не працює.",
-		"failed":  "Вимкнути вдалося не все. Перезавантажте комп'ютер і відкрийте «Повернути інтернет» ще раз.\n\nЯкщо не допоможе, видаліть Netmost у параметрах Windows: разом із ним зникне і його захист.\n\nПодробиці: %v",
+		"failed":  "Вимкнути вдалося не все. Перезавантажте комп'ютер і відкрийте «Повернути інтернет» ще раз.\n\nПодробиці: %v",
 	},
 }
 

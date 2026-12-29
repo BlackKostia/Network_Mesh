@@ -64,6 +64,8 @@ LangString Desktop ${LANG_ENGLISH} "Desktop shortcut"
 LangString Desktop ${LANG_UKRAINIAN} "Ярлик на робочому столі"
 LangString Rescue ${LANG_ENGLISH} "Restore the internet (${NAME})"
 LangString Rescue ${LANG_UKRAINIAN} "Повернути інтернет (${NAME})"
+LangString StillClosed ${LANG_ENGLISH} "${NAME} is removed, but its protection could not be turned off, so the internet may stay closed.$\r$\n$\r$\nRestart the computer and open “Restore the internet (${NAME})” in the Start menu."
+LangString StillClosed ${LANG_UKRAINIAN} "${NAME} видалено, але його захист вимкнути не вдалося, тож інтернет може лишитися закритим.$\r$\n$\r$\nПерезавантажте комп'ютер і відкрийте «Повернути інтернет (${NAME})» у меню «Пуск»."
 LangString DropNets ${LANG_ENGLISH} "Delete the WireGuard and OpenVPN networks added in ${NAME}, with their keys, too?$\r$\n$\r$\nIf you choose No, they are back after ${NAME} is installed again."
 LangString DropNets ${LANG_UKRAINIAN} "Видалити також мережі WireGuard і OpenVPN, додані в ${NAME}, разом із ключами?$\r$\n$\r$\nЯкщо вибрати «Ні», вони повернуться, коли ви знову встановите ${NAME}."
 LangString OldWindows ${LANG_ENGLISH} "${NAME} needs 64-bit Windows 10 or later."
@@ -108,7 +110,7 @@ FunctionEnd
   ; order and would wait for somebody to close a message, but has none of them.
   ${If} ${FileExists} "${NETS}\*.conf*"
   ${OrIf} ${FileExists} "${OVPN}\list\*.json"
-    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn pause'
+    nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper vpn pause'
     Pop $0
   ${EndIf}
   nsExec::ExecToLog '"$SYSDIR\net.exe" stop NetworkMeshDriver'
@@ -239,26 +241,28 @@ SectionEnd
 
 ; Networks and settings of the user stay, as the README says.
 Section "Uninstall"
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper quiet remove'
+  ; A program that hangs must not hold up the rest.
+  nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper quiet remove'
   Pop $0
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" service remove'
+  nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" service remove'
   Pop $0
   ; Nobody would open the internet again.
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
+  nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper lock set'
   Pop $0
   StrCpy $R8 $0
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper vpn clear'
+  nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper vpn clear'
   Pop $0
-  nsExec::ExecToLog '"$INSTDIR\${EXE}" helper net remove'
+  nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper net remove'
   Pop $0
   !insertmacro StopProgram
   ${If} $R8 != 0 ; once more, now that nothing of the program runs
-    nsExec::ExecToLog '"$INSTDIR\${EXE}" helper lock set'
+    nsExec::ExecToLog /TIMEOUT=120000 '"$INSTDIR\${EXE}" helper lock set'
     Pop $0
     ${If} $0 != 0 ; the program is broken
       nsExec::ExecToLog '"$INSTDIR\${RESCUE_EXE}" /S'
       Pop $0
     ${EndIf}
+    StrCpy $R8 $0
   ${EndIf}
   nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${EXE}"'
   Pop $0
@@ -277,8 +281,10 @@ Section "Uninstall"
   SetShellVarContext all
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$INSTDIR\${EXE}"
-  Delete "$INSTDIR\${RESCUE_EXE}"
-  !insertmacro DropRescue
+  ${If} $R8 == 0
+    Delete "$INSTDIR\${RESCUE_EXE}"
+    !insertmacro DropRescue
+  ${EndIf}
   Delete "$INSTDIR\wintun.dll*"
   Delete "$INSTDIR\wireguard.dll*"
   Delete "$INSTDIR\uninstall.exe"
@@ -295,5 +301,9 @@ Section "Uninstall"
   ${EndIf}
   RMDir "$INSTDIR" ; only if nothing else is there
   DeleteRegKey HKLM "${UNINST_KEY}"
-  DeleteRegKey HKLM "SOFTWARE\Network_Mesh"
+  ${If} $R8 == 0
+    DeleteRegKey HKLM "SOFTWARE\Network_Mesh"
+  ${Else} ; the internet may still be closed, so the way out stays
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(StillClosed)" /SD IDOK
+  ${EndIf}
 SectionEnd
