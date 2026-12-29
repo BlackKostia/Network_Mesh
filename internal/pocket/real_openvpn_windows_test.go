@@ -273,7 +273,15 @@ func TestRealOwnOpenVPN(t *testing.T) {
 
 	// The computer sleeps: the engine and the service stand still, and the
 	// server has given up long before they go on.
-	helpers := power(`(Get-CimInstance Win32_Service -Filter "Name LIKE 'NetworkMeshOpenVPN$%' AND State='Running'").ProcessId; (Get-Process openvpn).Id`)
+	// After the end of openvpnserv, openvpn itself may just be starting again.
+	var helpers string
+	until(t, "the engine and the service run", func() error {
+		helpers = power(`(Get-CimInstance Win32_Service -Filter "Name LIKE 'NetworkMeshOpenVPN$%' AND State='Running'").ProcessId; (Get-Process openvpn -ErrorAction SilentlyContinue).Id`)
+		if f := strings.Fields(helpers); len(f) < 2 || slices.ContainsFunc(f, func(s string) bool { _, err := strconv.Atoi(s); return err != nil }) {
+			return errors.New(helpers)
+		}
+		return nil
+	})
 	freeze(t, strings.Fields(helpers), true)
 	time.Sleep(75 * time.Second)
 	freeze(t, strings.Fields(helpers), false)
