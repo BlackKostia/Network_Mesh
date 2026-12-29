@@ -15,12 +15,12 @@ jobs:
       - run: |
           mkdir box
           CGO_ENABLED=0 go build -tags headless -o box/network-mesh .
-          cp lab-names.py box/
+          CGO_ENABLED=0 go test -c -tags headless -o box/real.test ./internal/engine
           cat > box/Dockerfile <<'X'
           FROM debian:13
-          RUN apt-get update && apt-get install -y systemd-sysv dbus iproute2 iptables procps python3 ca-certificates
+          RUN apt-get update && apt-get install -y systemd-sysv dbus iproute2 iptables procps sudo ca-certificates && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
           COPY network-mesh /usr/bin/network-mesh
-          COPY lab-names.py /lab.py
+          COPY real.test /real.test
           CMD ["/sbin/init"]
           X
           docker build -q -t box box
@@ -28,15 +28,5 @@ jobs:
           docker exec -i box bash <<'X'
           for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
           systemctl --version | head -1; umount /etc/hosts; printf '127.0.0.1 localhost\n127.0.1.1 box' > /etc/hosts
-          echo '{"addr":"10.213.77.1/24","routes":["198.18.0.0/16"],"dns":"10.213.77.254","domains":["tsm"],"short":"tsm"}' | network-mesh helper
-          mkdir -p /etc/systemd/system/network-mesh-names.s{ocket,ervice}.d
-          printf '[Socket]\nTriggerLimitIntervalSec=0\n' > /etc/systemd/system/network-mesh-names.socket.d/x.conf
-          printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=no\n' > /etc/systemd/system/network-mesh-names.service.d/x.conf
-          systemctl daemon-reload; systemctl restart network-mesh-names.socket
-          systemctl log-level debug
-          python3 /lab.py all 120 without-restart
-          python3 /lab.py main 60 without-restart
-          printf '[Unit]\nStartLimitIntervalSec=0\n' > /etc/systemd/system/network-mesh-names.service.d/x.conf
-          systemctl daemon-reload
-          python3 /lab.py all 90 with-restart
           X
+          docker exec -u runner -e LAB_NAMES=1 -e NM_REAL_EXE=/usr/bin/network-mesh box /real.test -test.run '^TestLabNames$' -test.v -test.timeout 14m
