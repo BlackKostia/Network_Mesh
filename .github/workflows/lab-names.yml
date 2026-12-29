@@ -8,6 +8,9 @@ jobs:
   names:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { test: [TestRealNamesFile, TestLabNames] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -18,7 +21,7 @@ jobs:
           CGO_ENABLED=0 go test -c -tags headless -o box/real.test ./internal/engine
           cat > box/Dockerfile <<'X'
           FROM debian:13
-          RUN apt-get update && apt-get install -y systemd-sysv dbus iproute2 iptables procps sudo ca-certificates && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
+          RUN apt-get update && apt-get install -y systemd-sysv dbus iproute2 iputils-ping iptables procps sudo ca-certificates && useradd -m runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
           COPY network-mesh /usr/bin/network-mesh
           COPY real.test /real.test
           CMD ["/sbin/init"]
@@ -29,5 +32,4 @@ jobs:
           for i in $(seq 30); do systemctl is-system-running | grep -E 'running|degraded' && break; sleep 1; done
           systemctl --version | head -1; umount /etc/hosts; printf '127.0.0.1 localhost\n127.0.1.1 box' > /etc/hosts
           X
-          docker exec -u runner -e NM_HOME_NAME=box -e NM_REAL=1 -e NM_REAL_EXE=/usr/bin/network-mesh box /real.test -test.run '^TestRealNamesFile$' -test.v -test.timeout 14m
-          docker exec -u runner -e LAB_NAMES=1 -e NM_REAL_EXE=/usr/bin/network-mesh box /real.test -test.run '^TestLabNames$' -test.v -test.timeout 14m
+          docker exec -u runner -e NM_HOME_NAME=box -e LAB_NAMES=1 -e NM_REAL_EXE=/usr/bin/network-mesh box /real.test -test.run '^${{ matrix.test }}$' -test.v -test.timeout 14m

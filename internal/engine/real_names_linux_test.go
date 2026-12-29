@@ -62,6 +62,13 @@ func TestRealNamesFile(t *testing.T) {
 	works := func(when string) {
 		t.Helper()
 		start := time.Now()
+		// Go remembers the file for 5 seconds, so look at the file itself.
+		eventuallyLong(t, 2*time.Minute, "names in the file "+when, func() error {
+			if now := read("/etc/hosts"); !strings.Contains(now, "nas.home.tsm") {
+				return fmt.Errorf("%s", now)
+			}
+			return nil
+		})
 		eventually(t, "names "+when, func() error {
 			var s State
 			if err := a.call("state", nil, &s); err != nil {
@@ -133,10 +140,6 @@ func TestRealNamesFile(t *testing.T) {
 		t.Helper()
 		t.Log(shell("sudo systemctl kill -s KILL network-mesh-names.service"))
 		clean(when)
-		eventuallyLong(t, 2*time.Minute, "the names come back", func() error {
-			_, err := net.LookupHost("nas.home.tsm")
-			return err
-		})
 		works(when)
 	}
 	crash("after a crash of the service")

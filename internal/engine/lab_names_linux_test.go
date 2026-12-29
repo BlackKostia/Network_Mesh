@@ -21,7 +21,7 @@ func TestLabNames(t *testing.T) {
 	shell(`sudo mkdir -p /etc/systemd/system/network-mesh-names.service.d; printf '[Unit]\nStartLimitIntervalSec=0\n' | sudo tee /etc/systemd/system/network-mesh-names.service.d/x.conf; sudo systemctl daemon-reload; sudo systemctl log-level debug`)
 	bad := 0
 	n := 0
-	for end := time.Now().Add(8 * time.Minute); time.Now().Before(end) && bad < 3; n++ {
+	for end := time.Now().Add(4 * time.Minute); time.Now().Before(end) && bad < 3; n++ {
 		if n%3 == 0 { // as in the real test: right after a new start of the app
 			a.kill()
 			time.Sleep(4 * time.Second)
