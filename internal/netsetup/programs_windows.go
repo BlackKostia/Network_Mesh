@@ -345,6 +345,9 @@ func (h *hub) servePrograms(c net.Conn, luid winipcfg.LUID, g *guards, fw *forwa
 		if p, err := h.session.AllocateSendPacket(n); err == nil {
 			copy(p, buf[:n])
 			h.session.SendPacket(p)
+			tmpOut.Add(1)
+		} else {
+			tmpFull.Add(1)
 		}
 	}
 	close(orders)

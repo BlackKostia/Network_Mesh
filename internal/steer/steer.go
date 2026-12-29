@@ -8,9 +8,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -103,6 +105,14 @@ func New(tun io.ReadWriteCloser, mtu uint32, pick Pick, ping Ping) (*Steer, erro
 	s.stack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(s.stack, 0, 4096, s.serveTCP).HandlePacket)
 	s.stack.SetTransportProtocolHandler(udp.ProtocolNumber, s.serveUDP)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	go func() {
+		for s.ctx.Err() == nil {
+			time.Sleep(3 * time.Second)
+			s.mu.Lock()
+			log.Printf("temporary: read %d, written %d of %d, queued %d, tcp %d, udp %d", tmpRead.Load(), tmpDone.Load(), tmpWritten.Load(), s.link.NumQueued(), len(s.tcp), len(s.udp))
+			s.mu.Unlock()
+		}
+	}()
 	go s.read()
 	go s.write()
 	return s, nil
@@ -142,6 +152,8 @@ func (s *Steer) Recheck() {
 	}
 }
 
+var tmpRead, tmpWritten, tmpDone atomic.Int64
+
 func (s *Steer) read() {
 	defer s.cancel()
 	buf := make([]byte, 1<<16)
@@ -157,6 +169,7 @@ func (s *Steer) read() {
 		if buf[0]>>4 == 6 {
 			proto = ipv6.ProtocolNumber
 		}
+		tmpRead.Add(1)
 		if s.echo(buf[:n]) {
 			continue
 		}
@@ -173,7 +186,9 @@ func (s *Steer) write() {
 			return
 		}
 		v := pkt.ToView()
+		tmpWritten.Add(1)
 		s.tun.Write(v.AsSlice())
+		tmpDone.Add(1)
 		v.Release()
 		pkt.DecRef()
 	}

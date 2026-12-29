@@ -148,6 +148,7 @@ func TestRealHomeCard(t *testing.T) {
 	w := &wire{}
 	// Windows must not tell the television about a shorter way.
 	var redirects, out, in atomic.Int32
+	var tvIn, tvOut, tvLarge atomic.Int32
 	var lastMu sync.Mutex
 	var last []string
 	w.join(&wirePort{in: func(b []byte) {
@@ -158,6 +159,14 @@ func TestRealHomeCard(t *testing.T) {
 		}
 		if len(b) > 34 && b[12] == 8 && b[13] == 0 && b[23] == 1 && b[34] == 5 {
 			redirects.Add(1)
+		}
+		if b[5] == 2 && b[0] == 2 {
+			if tvIn.Add(1); len(b) > 1000 {
+				tvLarge.Add(1)
+			}
+		}
+		if b[11] == 2 && b[6] == 2 {
+			tvOut.Add(1)
 		}
 		if len(b) > 38 && b[12] == 8 && b[13] == 0 && b[23] == 17 {
 			switch at := [2]byte{51820 >> 8, 51820 & 255}; at {
@@ -202,7 +211,12 @@ func TestRealHomeCard(t *testing.T) {
 			told = true
 			t.Logf("packets of WireGuard on the card: %d out, %d in", out.Load(), in.Load())
 			t.Log(shell("route print -4; Get-NetIPInterface -AddressFamily IPv4 | Format-Table ifIndex,InterfaceAlias,InterfaceMetric,Forwarding,ConnectionState | Out-String -Width 200"))
-			time.Sleep(8 * time.Second)
+			for range 3 {
+				t.Log(time.Now().Format("05.000"), relayed(), "to the television", tvIn.Load(), "large", tvLarge.Load(), "from it", tvOut.Load())
+				time.Sleep(3 * time.Second)
+			}
+			b, _ := os.ReadFile(`C:\Windows\Temp\nm-hub.log`)
+			t.Logf("the service:\n%s", b[max(0, len(b)-1500):])
 			lastMu.Lock()
 			t.Logf("%s now, the last ones:\n%s", time.Now().Format("05.000"), strings.Join(last, "\n"))
 			lastMu.Unlock()
