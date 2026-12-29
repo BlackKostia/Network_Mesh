@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [two, engine, all, two-quiet]
+        what: [engine, all, all-quiet, all-again]
     runs-on: windows-2025
     timeout-minutes: 40
     defaults:
@@ -21,7 +21,7 @@ jobs:
           go-version-file: go.mod
       - run: |
           ipconfig //all; netsh int ipv4 show excludedportrange protocol=udp; netsh int ipv4 show dynamicport udp; netsh int ipv4 show dynamicport tcp; powershell -c "Get-NetUDPEndpoint | Sort-Object LocalPort | Format-Table LocalAddress,LocalPort,OwningProcess; Get-NetFirewallProfile | Format-Table Name,Enabled"
-          if [ ${{ matrix.what }} != two-quiet ]; then
+          if [ ${{ matrix.what }} != all-quiet ]; then
             sed -i 's|UserLogf:   c.logf,|UserLogf: c.logf, Logf: func(f string, a ...any) { log.Printf("[ours] "+f, a...) },|' internal/engine/conn.go
             sed -i 's|UserLogf: logger.Discard}|UserLogf: logger.Discard, Logf: func(f string, a ...any) { log.Printf("["+name+"] "+f, a...) }}|; 0,/"net\/http\/httptest"/s||"log"\n\t"net/http/httptest"|' internal/engine/engine_test.go
             gofmt -w internal/engine; go vet ./internal/engine
@@ -30,8 +30,8 @@ jobs:
           case ${{ matrix.what }} in
             two*) go test -count=3 -tags headless -v -run '^(TestReserve|TestStatsOfNetworks)$' ./internal/engine > out.txt 2>&1 || true ;;
             engine) go test -count=1 -tags headless -v ./internal/engine > out.txt 2>&1 || true ;;
-            all) go test -count=1 -tags headless -v ./... > out.txt 2>&1 || true ;;
+            all*) go test -count=1 -tags headless -v ./... > out.txt 2>&1 || true ;;
           esac
-          grep -n -- '^--- ' out.txt
+          tail -n +1 out.txt | grep -a -n -- '^--- FAIL\|^FAIL\|^ok\|_test.go:.*: ' | cut -c1-250 | head -150
           # Only what belongs to the two tests, and without the noise.
-          awk '/^=== RUN  *(TestReserve|TestStatsOfNetworks)$/{p=1} p{print} /^--- .*(TestReserve|TestStatsOfNetworks) /{p=0}' out.txt | grep -v 'flushdns\|netmap diff' | cut -c1-260 | awk 'NR<6000'
+          awk '/^=== RUN  *(TestReserve|TestStatsOfNetworks)$/{p=1} p{print} /^--- .*(TestReserve|TestStatsOfNetworks) /{p=0}' out.txt | grep -a -v 'flushdns\|netmap diff' | cut -c1-260 | awk 'NR<9000'
