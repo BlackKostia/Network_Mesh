@@ -62,6 +62,7 @@ func TestAskAll(t *testing.T) {
 		"the first is slow":  {[]reply{{yes, 2 * time.Second}, {yes2, 0}}, yes2, 500 * time.Millisecond},
 		"no such name":       {[]reply{{nx, 0}, {fail, 0}}, nx, 50 * time.Millisecond},
 		"the better nothing": {[]reply{{fail, 0}, {none, 0}}, none, 50 * time.Millisecond},
+		"there, but no IPv6": {[]reply{{nx, 0}, {none, 0}}, none, 50 * time.Millisecond},
 		"silence":            {[]reply{{nil, 0}, {nil, 0}}, nil, 50 * time.Millisecond},
 	} {
 		var l []netsetup.Server

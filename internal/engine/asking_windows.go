@@ -192,10 +192,14 @@ func askAll(ctx context.Context, servers []netsetup.Server, query []byte, tcp bo
 		switch {
 		case !answered(b):
 			return 0
-		case b[6] == 0 && b[7] == 0: // nothing, or no such name
+		case dnsmessage.RCode(b[3]&15) == dnsmessage.RCodeNameError:
 			return 1
+		case b[6] == 0 && b[7] == 0:
+			// There is such a name, only without this. Windows asks for IPv4 and IPv6
+			// at once, and "no such name" to one would end both.
+			return 2
 		}
-		return 2
+		return 3
 	}
 	more()
 	bestOf := len(servers)
@@ -212,7 +216,7 @@ func askAll(ctx context.Context, servers []netsetup.Server, query []byte, tcp bo
 		case r := <-results:
 			waits--
 			switch have, now := rank(best), rank(r.out); {
-			case now == 2:
+			case now == 3:
 				return r.out
 			case now > have || now == have && r.of < bestOf && r.out != nil:
 				best, bestOf = slices.Clone(r.out), r.of

@@ -59,7 +59,7 @@ func namedVPN(t *testing.T, name, network, allowed string, names func(string) ne
 // sites does the usual provider see while programs have VPNs of their own?
 func TestRealAsking(t *testing.T) {
 	exe := realExe(t)
-	const internal = "wiki.nm-corp-check.com"
+	const internal = ".nm-corp-check.com"
 	always := func(ip string) func(string) netip.Addr {
 		return func(string) netip.Addr { return netip.MustParseAddr(ip) }
 	}
@@ -67,7 +67,7 @@ func TestRealAsking(t *testing.T) {
 	namedVPN(t, "nm-ask2", "10.74.2", "0.0.0.0/0", always("203.0.113.2"))
 	// A VPN of a company: only its own network, and names that only it knows.
 	namedVPN(t, "nm-corp", "10.74.3", "10.74.3.0/24", func(name string) netip.Addr {
-		if name == internal {
+		if strings.HasSuffix(name, internal) {
 			return netip.MustParseAddr("203.0.113.3")
 		}
 		return netip.Addr{}
@@ -209,7 +209,9 @@ func TestRealAsking(t *testing.T) {
 
 	set("wg:nm-corp", true)
 	time.Sleep(3 * time.Second)
-	is("with a VPN of a company", other, internal, "203.0.113.3")
+	for i := range 20 { // the answers to IPv4 and IPv6 come in any order
+		is("with a VPN of a company", other, fmt.Sprintf("wiki%d%s", i, internal), "203.0.113.3")
+	}
 	is("with a VPN of a company", other, fresh("open"), "direct")
 	is("with a VPN of a company", one, fresh("one"), "203.0.113.1")
 	set("wg:nm-corp", false)
