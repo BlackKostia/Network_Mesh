@@ -50,6 +50,17 @@ jobs:
         with: { name: dist, path: dist }
       - run: go test -tags headless -run '^(TestDecideNames|TestAskAll|TestAnswering)$' ./internal/engine ./internal/netsetup
       - run: |
+          $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DohWellKnownServers\1.1.1.1'
+          foreach ($a in 'yes','no') { foreach ($u in 'yes','no') {
+            netsh dns set encryption server=1.1.1.1 dohtemplate=https://cloudflare-dns.com/dns-query autoupgrade=$a udpfallback=$u
+            "FLAGS autoupgrade=$a udpfallback=$u : $((Get-ItemProperty $k).Flags)"
+          } }
+          netsh dns delete encryption server=1.1.1.1
+          netsh dns set global doh=yes; "FLAGS global yes: $((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters).EnableAutoDoh)"
+          netsh dns set global doh=auto; "FLAGS global auto: $((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters).EnableAutoDoh)"
+          netsh dns set global doh=default; netsh dns show global
+          exit 0
+      - run: |
           Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
           Start-Process -Wait (Get-Item dist\network-mesh-setup-*.exe) /S
           ./dist/real.test.exe '-test.run=^TestRealAsking$' '-test.v' '-test.timeout=12m'

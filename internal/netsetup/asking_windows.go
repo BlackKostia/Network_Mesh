@@ -40,6 +40,8 @@ const (
 	// stuck is when an app that answers nothing counts as one that hangs.
 	stuck = 7 * time.Second
 	pause = time.Minute // after something has failed
+	// dohAlways is set for a server with "autoupgrade=yes" in netsh.
+	dohAlways = 8
 )
 
 // freeNaming takes the rules away. They also go by themselves when Windows
@@ -123,15 +125,22 @@ func whyNot(others []string) string {
 // The app could only ask without.
 func encryptedNames() bool {
 	const base = `SYSTEM\CurrentControlSet\Services\Dnscache\`
-	flags := func(path string) bool {
+	value := func(path, name string) (n uint64, there bool) {
 		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
 		if err != nil {
-			return false
+			return 0, false
 		}
 		defer k.Close()
-		n, _, err := k.GetIntegerValue("DohFlags")
-		return err == nil && n != 0
+		n, _, _ = k.GetIntegerValue(name)
+		return n, true
 	}
+	// 2 allows encryption with every server that is known for it, and 3, which
+	// only a policy can say, forbids everything else.
+	policy, _ := value(`SOFTWARE\Policies\Microsoft\Windows NT\DNSClient`, "DoHPolicy")
+	if policy == 3 {
+		return true
+	}
+	auto, _ := value(base+"Parameters", "EnableAutoDoh")
 	list, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagIncludeGateways)
 	if err != nil {
 		return false
@@ -149,7 +158,9 @@ func encryptedNames() bool {
 			if ip = ip.Unmap(); ip.Is6() {
 				kind = "Doh6"
 			}
-			if flags(base+`InterfaceSpecificParameters\`+a.AdapterName()+`\DohInterfaceSettings\`+kind+`\`+ip.String()) || flags(base+`Parameters\DohWellKnownServers\`+ip.String()) {
+			here, _ := value(base+`InterfaceSpecificParameters\`+a.AdapterName()+`\DohInterfaceSettings\`+kind+`\`+ip.String(), "DohFlags")
+			always, known := value(base+`Parameters\DohWellKnownServers\`+ip.String(), "Flags")
+			if here != 0 || always&dohAlways != 0 || known && (auto == 2 || policy == 2) {
 				return true
 			}
 		}
@@ -408,6 +419,7 @@ func (n *naming) answer(b []byte) {
 // Server is a name server and the adapter that it belongs to.
 type Server struct {
 	Index uint32
+	Name  string // of the adapter
 	Addrs []netip.Addr
 }
 
@@ -427,7 +439,7 @@ func ServersInOrder() []Server {
 		if a.OperStatus != winipcfg.IfOperStatusUp || Ours(a.FriendlyName()) {
 			continue
 		}
-		e := entry{Server{Index: a.IfIndex}, a.Ipv4Metric}
+		e := entry{Server{Index: a.IfIndex, Name: a.FriendlyName()}, a.Ipv4Metric}
 		if e.Index == 0 {
 			e.Index, e.metric = a.IPv6IfIndex, a.Ipv6Metric
 		}

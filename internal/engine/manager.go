@@ -67,6 +67,7 @@ type Manager struct {
 	conflicts  []Conflict
 	vpnNames   map[string]string // by ID
 	vpnDevs    map[string]string // the adapters of those that are on
+	vpnApart   []string          // the adapters of those that only chosen programs use
 	nearby     nearby
 	cards      map[string]string // hardware addresses of peers, by their ID
 	routers    routers

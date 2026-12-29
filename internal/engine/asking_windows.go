@@ -41,13 +41,15 @@ func (a *askedNames) get() string {
 	return a.state
 }
 
-func (a *askedNames) list() []netsetup.Server {
+// list leaves out the adapters of VPNs that only chosen programs use: the others
+// have no business there, and a server that answers for everything would win.
+func (a *askedNames) list(apart []string) []netsetup.Server {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if time.Since(a.at) > 2*time.Second {
 		a.servers, a.at = netsetup.ServersInOrder(), time.Now()
 	}
-	return a.servers
+	return slices.DeleteFunc(slices.Clone(a.servers), func(s netsetup.Server) bool { return slices.Contains(apart, s.Name) })
 }
 
 // decide tells whose way a question goes, by the ID of the rule, and whether it may
@@ -105,7 +107,7 @@ func (m *Manager) answerAsking(q netsetup.Asking) []byte {
 	if usual && !answered(out) {
 		ctx, cancel := context.WithTimeout(m.ctx, dnsTimeout)
 		defer cancel()
-		if x := askAll(ctx, g.names.list(), q.Query, q.TCP, exchangeBy); x != nil {
+		if x := askAll(ctx, g.names.list(m.apart()), q.Query, q.TCP, exchangeBy); x != nil {
 			out = x
 		}
 	}
@@ -114,6 +116,13 @@ func (m *Manager) answerAsking(q netsetup.Asking) []byte {
 		return pack(head, first, nil, false)
 	}
 	return out
+}
+
+// apart lists the adapters of VPNs that are left to chosen programs.
+func (m *Manager) apart() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.vpnApart
 }
 
 func answered(out []byte) bool {

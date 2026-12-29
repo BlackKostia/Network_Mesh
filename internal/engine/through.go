@@ -270,18 +270,25 @@ func (m *Manager) watchVPNs() {
 
 func (m *Manager) noteVPNs(list []vpn.VPN) {
 	devs, names := map[string]string{}, map[string]string{}
+	var apart []string
 	for _, v := range list {
 		if !config.IsVPN(v.ID) {
 			continue
 		}
 		names[v.ID] = v.Name
+		if v.Only {
+			apart = append(apart, v.Devs...)
+			if name, ok := strings.CutPrefix(v.ID, "wg:"); ok {
+				apart = append(apart, name) // it may come on any moment
+			}
+		}
 		if v.On && len(v.Devs) > 0 {
 			devs[v.ID] = v.Devs[0]
 		}
 	}
 	m.mu.Lock()
 	changed := !maps.Equal(m.vpnDevs, devs)
-	m.vpnDevs, m.vpnNames = devs, names
+	m.vpnDevs, m.vpnNames, m.vpnApart = devs, names, apart
 	m.mu.Unlock()
 	if changed {
 		config.SetAdapters(devs)

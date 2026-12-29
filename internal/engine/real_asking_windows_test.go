@@ -230,12 +230,23 @@ func TestRealAsking(t *testing.T) {
 	})
 	sees("the VPN is off", seen, secret, false)
 	sees("the VPN is off", seen, both, false)
+	// Windows may remember for a moment that nobody has answered.
+	start := time.Now()
+	for !strings.HasPrefix(run(other, "name/"+both), "185.199.") && time.Since(start) < 10*time.Second {
+		time.Sleep(200 * time.Millisecond)
+	}
 	is("the VPN is off, another program wants the same", other, both, "direct")
+	t.Logf("that took %v", time.Since(start))
 	is("the VPN is off", two, fresh("two"), "203.0.113.2")
 	set("wg:nm-ask1", true)
 	state(first, netsetup.NamesOn)
 	is("the VPN is back", one, fresh("one"), "203.0.113.1")
 
+	// Without the app Windows asks by itself again, and it also asks the servers of
+	// VPNs that are only for chosen programs.
+	back := func(got string) bool {
+		return strings.HasPrefix(got, "185.199.") || strings.HasPrefix(got, "203.0.113.")
+	}
 	rules := func() string {
 		return shell("(Get-ChildItem HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters\\DnsPolicyConfig -ErrorAction SilentlyContinue | Measure-Object).Count")
 	}
@@ -246,9 +257,9 @@ func TestRealAsking(t *testing.T) {
 	if err := freeze(a.cmd.Process.Pid, true); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
+	start = time.Now()
 	for got := ""; ; {
-		if got = run(other, "name/"+fresh("hangs")); strings.HasPrefix(got, "185.199.") {
+		if got = run(other, "name/"+fresh("hangs")); back(got) {
 			t.Logf("the app hangs: names work again after %v", time.Since(start))
 			break
 		}
@@ -262,7 +273,9 @@ func TestRealAsking(t *testing.T) {
 	}
 	a.kill()
 	time.Sleep(time.Second)
-	is("the app is gone", other, fresh("gone"), "direct")
+	if got := run(other, "name/"+fresh("gone")); !back(got) {
+		t.Errorf("the app is gone: %q", got)
+	}
 	if r := rules(); r != "0" {
 		t.Errorf("%s rules are left without the app", r)
 	}
@@ -276,7 +289,7 @@ func TestRealAsking(t *testing.T) {
 	shell("Stop-Process -Force -Id (Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshNet'\").ProcessId")
 	start = time.Now()
 	for {
-		if strings.HasPrefix(run(other, "name/"+fresh("killed")), "185.199.") {
+		if back(run(other, "name/"+fresh("killed"))) {
 			t.Logf("the service was killed: names work again after %v", time.Since(start))
 			break
 		}
