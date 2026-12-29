@@ -180,3 +180,17 @@ func FuzzPrepare(f *testing.F) {
 		}
 	})
 }
+
+func TestTaken(t *testing.T) {
+	run := func(index, failed string) string {
+		return "2026-12-28 16:44:58 ovpn-dco device [OpenVPN Data Channel Offload] opened\r\n2026-12-28 16:44:58 MANAGEMENT: >STATE:1798505098,ASSIGN_IP,,10.8.0.2,,,,\r\n" +
+			"2026-12-28 16:44:58 INET address service: add 10.8.0.2/24\r\n" + failed + "2026-12-28 16:44:58 IPv4 MTU set to 1500 on interface " + index + " using service\r\n"
+	}
+	bad := run("23", "2026-12-28 16:44:58 TUN: adding address failed using service: The object already exists.   [status=5010 if_index=23]\r\n")
+	if addr, index, ok := Taken(run("20", "") + bad); addr != "10.8.0.2" || index != 23 || !ok {
+		t.Error(addr, index, ok)
+	}
+	if _, _, ok := Taken(bad + run("23", "")); ok {
+		t.Error("an earlier engine counts")
+	}
+}
