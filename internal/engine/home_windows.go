@@ -248,6 +248,9 @@ func (s *homeState) pastUs(dst netip.Addr) *steer.Way {
 
 const systemPID = 4 // of Windows itself with its drivers
 
+// ofWindows are the ports from which it asks for the names of devices.
+var ofWindows = []uint16{137, 138}
+
 // vpnPrograms carry a VPN, so what they send must not go through a VPN again.
 var vpnPrograms = []string{"openvpn.exe", "wireguard.exe", "tailscaled.exe", "zerotier-one_x64.exe", "zerotier-one_x86.exe", "zerotier-one.exe", "netbird.exe", "network-mesh.exe"}
 
@@ -267,10 +270,11 @@ func isWireGuard(pid uint32) bool {
 
 // ofOurs decides about a connection of this computer that has no rule of its own
 // and whose usual way is the adapter index. false means that nothing is special.
-func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, index int) (*steer.Way, bool) {
+func (s *homeState) ofOurs(network string, pid uint32, from, to netip.AddrPort, index int) (*steer.Way, bool) {
+	src, dst := from.Addr(), to.Addr()
 	// WireGuard itself. Its own VPN is the usual way of everything once it takes
 	// the whole internet, so its packets would come back to it.
-	if network == "udp" && isWireGuard(pid) {
+	if network == "udp" && isWireGuard(pid) && !(pid == systemPID && slices.Contains(ofWindows, from.Port())) {
 		w := s.pastUs(dst)
 		log.Printf("temporary: WireGuard (%d) sends %s to %s, %v", pid, src, dst, w != nil)
 		return w, w != nil
@@ -280,10 +284,11 @@ func (s *homeState) ofOurs(network string, pid uint32, src, dst netip.Addr, inde
 		return nil, false
 	}
 	switch {
-	case src == l.self: // bound to the card
-	case index != l.card:
+	case src != l.self && index != l.card: // neither bound to the card nor on its way there
 		return nil, false
 	case l.vpn == 0, int(pid) == os.Getpid(), slices.Contains(vpnPrograms, strings.ToLower(filepath.Base(steer.Path(pid)))):
+	case index == 0: // it may have a rule
+		return nil, false
 	default:
 		// The device may want the same address, and it must not get past the VPN.
 		// So the computer uses the VPN too, for as long as it is shared.
