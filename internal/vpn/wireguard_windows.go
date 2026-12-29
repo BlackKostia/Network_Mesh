@@ -414,7 +414,7 @@ func RunTunnel(name string) error {
 			if takesAll(c) && otherWhole(name) != "" {
 				return svc.Run(ownService+name, refusal(exitBoth))
 			}
-			if opened && takesAll(c) { // it may be for programs itself by now
+			if opened && (takesAll(c) || hasV6(c) && !c.Interface.TableOff) { // it may be for programs itself by now
 				// Rather no VPN than one with a hole that nobody knows of.
 				s, err := newScreen(!hasV6(c), false)
 				if err != nil {
