@@ -37,6 +37,9 @@ func packet(src, dst netip.Addr, proto byte, body []byte) []byte {
 	if proto != 1 {
 		sum = check(pseudo(src, dst, proto, len(body)), body)
 	}
+	if proto == 17 && sum == 0 {
+		sum = 0xffff // 0 says that there is no checksum
+	}
 	binary.BigEndian.PutUint16(body[at:], sum)
 	if src.Is4() {
 		h := make([]byte, 20)
