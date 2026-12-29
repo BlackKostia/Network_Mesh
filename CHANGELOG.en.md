@@ -15,6 +15,7 @@
 - If the clock of the computer was ahead and has been put right since, a WireGuard server may not answer for a long time. The program now notices that and says when the link comes back and how to avoid the wait
 - The icon by the clock explains its orange mark: point at it to see which network or bridge needs attention. Short breaks, for example right after the computer was asleep, no longer cause the mark
 - “VPN for home” with a router that runs OpenWrt: there is nothing to type into the devices. The router sends the chosen devices through the computer, or connects to the VPN by itself with your WireGuard file, and then the computer can be off
+- Windows: “VPN for home” is turned off for now. While the program shared a VPN, the VPN itself or the internet of the computer could stop working. After the update everything works as usual, and “VPN for home” comes back once we have repaired it. On Linux it works
 - The full list of routers that can pause the internet: in the help, in the window “Add a router” and on the site. It also tells what has been checked and what to do if your model is missing
 - “Add a router” for a FRITZ!Box: the hint under the field “User” was only an internal name
 - “Devices”, “Files”: a new button “Send to a device”. A file can be sent from here at once, without looking for the device in the whole list
