@@ -19,8 +19,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: af016624eeb909d7ee97273abb339b680de95167
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -111,4 +109,4 @@ jobs:
       - name: Direct
         run: |
           choco install wireguard -y --no-progress | Select-Object -Last 2
-          ./real.test.exe '-test.run=^TestRealHome$' '-test.v' '-test.timeout=5m'
+          ./real.test.exe '-test.run=^TestRealCard$' '-test.v' '-test.timeout=5m'

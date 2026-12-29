@@ -40,7 +40,7 @@ func TestRealCard(t *testing.T) {
 		if err := vpn.Set(exe, "wg:nm-far", true); err != nil {
 			t.Error(err)
 		}
-		shell("pktmon stop; pktmon filter remove; pktmon filter add far -i 192.0.2.77; Remove-Item C:\\w.* -ErrorAction SilentlyContinue; pktmon start --capture --comp nics --pkt-size 64 --file-name C:\\w.etl")
+		shell("pktmon stop; pktmon filter remove; pktmon filter add far -i 192.0.2.77; Remove-Item C:\\w.* -ErrorAction SilentlyContinue; pktmon start --capture --comp all --pkt-size 64 --file-name C:\\w.etl")
 		time.Sleep(14 * time.Second)
 		shell("pktmon stop")
 		vpn.Set(exe, "wg:nm-far", false)
@@ -48,34 +48,18 @@ func TestRealCard(t *testing.T) {
 	}
 	ask("before")
 	wire("before")
-	l := realLab(t)
-	a := newApp(t, l)
+	a := newApp(t, realLab(t))
 	defer a.kill()
-	share := config.Home{VPN: "wg:nm-far", Net: "if:nm-far", Iface: lan.Iface, Prefix: lan.Prefix.String(), Router: lan.Router.String()}
-	a.must("home/set", map[string]any{"home": share}, nil)
+	file = filepath.Join(t.TempDir(), "one.exe")
+	b, _ := os.ReadFile(`C:\Windows\System32\curl.exe`)
+	os.WriteFile(file, b, 0o700)
+	a.must("program/save", config.Program{Name: "one.exe", Command: `"` + file + `" x`, Net: "wg:nm-far"}, nil)
 	a.run("permit")
-	defer func() { a.start(); a.ready(); a.must("home/set", map[string]any{"home": nil}, nil); a.run("permit") }()
-	state := func() {
-		var s home.State
-		err := a.call("home", nil, &s)
-		t.Logf("status %s %s, %v", s.Status, s.Error, err)
-	}
-	time.Sleep(8 * time.Second)
-	state()
-	ask("shared, the VPN is off")
-	wire("shared")
-	state()
-	a.kill()
-	time.Sleep(5 * time.Second)
-	ask("without the app")
-	time.Sleep(15 * time.Second)
-	a.start()
-	a.ready()
-	share = config.Home{VPN: home.Direct, Iface: lan.Iface, Prefix: lan.Prefix.String(), Router: lan.Router.String()}
-	a.must("home/set", map[string]any{"home": share}, nil)
-	time.Sleep(8 * time.Second)
-	state()
-	ask("without a VPN")
+	time.Sleep(10 * time.Second)
+	t.Logf("%+v", a.state().Programs)
+	ask("a rule for a program, the VPN is off")
+	wire("a rule for a program")
+	t.Log(shell("Get-Content C:\\w.txt | Select-String -Pattern '51820' | Select-Object -First 12 | Out-String -Width 250"))
 	a.kill()
 	time.Sleep(3 * time.Second)
 	ask("at the end")
