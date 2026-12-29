@@ -171,6 +171,9 @@ jobs:
       - name: The system's store, with and without the service
         if: runner.os != 'Linux'
         run: NM_SERVICE=1 lab/real.test -test.run '^TestRealSecrets$' -test.v -test.timeout 10m
+      - name: A data folder of the administrators
+        if: runner.os == 'Windows' && !cancelled()
+        run: VAULT_LAB=service lab/vault.test.exe -test.run '^TestRealAllowService$' -test.v
       - name: Other accounts of the Mac
         if: runner.os == 'macOS' && !cancelled()
         run: VAULT_LAB=pipe NETMOST=$NM_NEW lab/vault.test -test.run '^TestRealPipe$' -test.v
