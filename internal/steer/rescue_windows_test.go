@@ -6,6 +6,7 @@ import (
 
 	"github.com/tailscale/wf"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"network-mesh/internal/rescue"
 )
@@ -49,8 +50,20 @@ func TestRescueFrees(t *testing.T) {
 	if ours() == 0 {
 		t.Fatal("no rules")
 	}
+	// A rule for names that leads to a service which is not there.
+	path := rescue.RulesLocal + `\` + rescue.SiteNames + "00}"
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+	defer registry.DeleteKey(registry.LOCAL_MACHINE, path)
 	if found, err := rescue.Free(); !found || err != nil {
 		t.Errorf("found %v, %v", found, err)
+	}
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE); err == nil {
+		k.Close()
+		t.Error("the rule for names is left")
 	}
 	if n := ours(); n > 0 {
 		t.Errorf("%d rules are left", n)

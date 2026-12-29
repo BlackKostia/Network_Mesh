@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -29,6 +30,15 @@ const (
 	HostsBegin  = "\r\n# Network_Mesh servers begin (removed when its protection is off)\r\n"
 	HostsEnd    = "# Network_Mesh servers end\r\n"
 	StartRules  = 64
+)
+
+// Rules of Windows for names (NRPT). They lead to NetService: those of SiteNames
+// all sites, those of DeviceNames only the devices of networks.
+const (
+	RulesLocal  = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`
+	RulesPolicy = `SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
+	SiteNames   = `{6f1d4a52-90c3-4b7e-a15c-2e770b93da`
+	DeviceNames = `{6f1d4a52-90c3-4b7e-a15c-2e770b93d8`
 )
 
 // LockValues are what the protection has in Key. The choice goes last: while it
@@ -58,7 +68,8 @@ func Free() (found bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	programs := len(guard) > 0
+	// Sites whose names lead to a service that is broken do not open either.
+	programs := len(guard) > 0 || len(names(SiteNames)) > 0
 	stopped, errs := stop(LockService)
 	found = stopped || programs || len(lock) > 0
 	if programs { // or it would close them again
@@ -88,10 +99,55 @@ func Free() (found bool, err error) {
 		}
 		time.Sleep(700 * time.Millisecond)
 	}
+	if programs {
+		errs = errors.Join(errs, dropNames())
+	}
 	if errs != nil { // a service is left and may close everything again
 		return found, errs
 	}
 	return found, forget(programs)
+}
+
+// names lists the rules for names whose ID begins so, with their whole paths.
+func names(prefix string) (out []string) {
+	for _, base := range []string{RulesLocal, RulesPolicy} {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, base, registry.READ|registry.WOW64_64KEY)
+		if err != nil {
+			continue
+		}
+		ids, _ := k.ReadSubKeyNames(0)
+		k.Close()
+		for _, id := range ids {
+			if strings.HasPrefix(strings.ToLower(id), prefix) {
+				out = append(out, base+`\`+id)
+			}
+		}
+	}
+	return out
+}
+
+// dropNames deletes these rules, once their service is gone, and tells the DNS
+// client.
+func dropNames() (errs error) {
+	for _, path := range slices.Concat(names(SiteNames), names(DeviceNames)) {
+		if err := registry.DeleteKey(registry.LOCAL_MACHINE, path); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			errs = errors.Join(errs, err)
+		}
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return errs
+	}
+	defer windows.CloseServiceHandle(m)
+	name, _ := windows.UTF16PtrFromString("Dnscache")
+	s, err := windows.OpenService(m, name, windows.SERVICE_PAUSE_CONTINUE)
+	if err != nil {
+		return errs
+	}
+	defer windows.CloseServiceHandle(s)
+	var st windows.SERVICE_STATUS
+	windows.ControlService(s, windows.SERVICE_CONTROL_PARAMCHANGE, &st)
+	return errs
 }
 
 // forget deletes what would bring the rules back.
