@@ -1,5 +1,10 @@
 # Changes
 
+## Next version
+
+- Windows and Linux: a new separate program “Restore the internet (Netmost)” in the menu of programs. It turns off “No internet without a VPN” even if Netmost itself is broken and does not open. It changes nothing without your permission, so the protection stays strict
+- Windows: if Netmost is damaged, removing it now opens the internet too
+
 ## 0.31.0
 
 - A new arrangement, with every function still here. After the update the program shows what is where now. Pauses of the internet, “VPN for home” and “Site history” are together on the new page “At home”. “Bridges” are now “Access for others”, “Diagnostics” is now “Why doesn't it work?”, and “For all programs” is now “Open devices by name”

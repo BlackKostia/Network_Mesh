@@ -34,7 +34,7 @@ async function freeInternet(on) {
 function lockDialog() {
   const l = lockVPNs();
   const boxes = l.map((x) => check(x.id, host.lock.whole.includes(x.id), x.name, x.kind + (x.on && !host.lock.whole.includes(x.id) ? ". " + t("k_part_one") : "")));
-  const f = dialog(t("k_t"), [h("p", {}, t("k_ask")), boxes, h("div", { className: "note" }, t("k_ask_h"))], async (d) => {
+  const f = dialog(t("k_t"), [h("p", {}, t("k_ask")), boxes, h("div", { className: "note" }, t("k_ask_h")), h("p", { className: "small dim" }, t("k_rescue"))], async (d) => {
     const chosen = l.filter((x) => d.has(x.id)).map((x) => x.id);
     if (!chosen.length) throw new Error(t("k_none"));
     await setLock(chosen);
@@ -79,5 +79,5 @@ function lockSection() {
         i.onchange = () => change(x.id, i.checked);
         return c;
       }),
-      h("p", { className: "small dim" }, t("k_home"))]);
+      h("p", { className: "small dim" }, t("k_home")), h("p", { className: "small dim" }, t("k_rescue"))]);
 }

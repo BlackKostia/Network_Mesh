@@ -63,6 +63,8 @@ A switch for Windows and Linux. You choose through which VPNs (WireGuard or Open
 
 The devices of the home network stay within reach. To sign in to the Wi-Fi of a hotel, you can open the internet for 10 minutes. On Linux, turning it on or off, and opening, needs the administrator's password. If you remove Netmost, the protection goes with it.
 
+If Netmost itself breaks, a separate program brings the internet back: “Restore the internet (Netmost)” in the menu of programs. It uses nothing of Netmost, asks for the administrator, and turns the protection off for good, on Windows also for single programs.
+
 ### Open devices by name
 
 The devices of all networks open by their names in any program: SSH, RDP, databases, file managers, browsers. Linux asks for the administrator's password once; after that the mode is turned on and off without it.
@@ -220,6 +222,7 @@ The workflow [Actions → Check](https://github.com/BlackKostia/Network_Mesh/act
 - `internal/programs` — programs with a network of their own
 - `internal/watch` — VPNs that break off, and their return
 - `internal/lock` — “No internet without a VPN”
+- `internal/rescue`, `rescue`, `packaging/deb/restore-internet` — “Restore the internet”, when Netmost itself is broken
 - `internal/home` — a VPN for devices at home
 - `internal/steer` — connections of single programs on Windows
 - `internal/ovpn` — OpenVPN built into the Windows version

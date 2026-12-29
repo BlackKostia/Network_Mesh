@@ -1,0 +1,84 @@
+#!/bin/sh
+# "Restore the internet" in the menu of programs: turns off "No internet without
+# a VPN" when Netmost itself does not open. It needs nothing of Netmost, so
+# nothing that breaks Netmost breaks it too. As root it does the work without a
+# word; for everybody else it asks for the administrator's password first.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+unit=network-mesh-lock.service
+table=network_mesh_lock
+
+if [ "$(id -u)" = 0 ]; then
+    # 0: done, 3: there was nothing to turn off, 4: something is left
+    found=3
+    if [ -e /etc/systemd/system/$unit ] || [ -e /etc/network-mesh/lock.json ]; then found=0; fi
+    if [ -e /etc/systemd/system/$unit ]; then
+        systemctl disable $unit
+        # It may hang, so it gets no time to end by itself.
+        systemctl stop --no-block $unit
+        systemctl kill -s KILL $unit
+        timeout 20 systemctl stop $unit
+        rm -f /etc/systemd/system/$unit
+        systemctl daemon-reload
+    fi 2> /dev/null
+    if nft list table inet $table > /dev/null 2>&1; then
+        found=0
+        nft delete table inet $table
+    fi
+    rm -f /etc/network-mesh/lock.json /etc/network-mesh/lock-known.json /etc/network-mesh/lock.nft /etc/network-mesh/lock*.new
+    rm -rf /run/network-mesh-lock
+    # Without nft nobody can look. Its rules end with the next start.
+    if ! command -v nft > /dev/null && [ $found = 0 ]; then exit 4; fi
+    if nft list table inet $table > /dev/null 2>&1; then exit 4; fi
+    if [ -e /etc/systemd/system/$unit ] || systemctl is-active -q $unit; then exit 4; fi
+    exit $found
+fi
+
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in
+uk*)
+    title="Повернути інтернет (Netmost)"
+    done="Готово. Netmost більше не закриває інтернет. Якщо сайти досі не відкриваються, причина інша: перевірте Wi-Fi чи кабель і чи не ввімкнено VPN, який не працює."
+    nothing="Netmost не закривав інтернет, тож вимикати не було чого. Перевірте Wi-Fi чи кабель і чи не ввімкнено VPN, який не працює."
+    left="Вимкнути вдалося не все. Перезавантажте комп'ютер. Якщо інтернету досі немає, відкрийте «Повернути інтернет» ще раз."
+    refused="Нічого не змінено: система не дала дозволу адміністратора."
+    ;;
+*)
+    title="Restore the internet (Netmost)"
+    done="Done. Netmost no longer closes the internet. If sites still do not open, the reason is another one: check the Wi-Fi or the cable, and whether a VPN is on that does not work."
+    nothing="Netmost was not closing the internet, so there was nothing to turn off. Check the Wi-Fi or the cable, and whether a VPN is on that does not work."
+    left="Not everything could be turned off. Restart the computer. If there is still no internet, open “Restore the internet” once more."
+    refused="Nothing has changed: the system did not give the administrator's permission."
+    ;;
+esac
+
+# Not every desktop has the same program for a message.
+say() { # info|error text
+    if command -v zenity > /dev/null; then
+        zenity "--$1" --no-markup --width=420 --title="$title" --text="$2" && return
+    fi
+    if command -v kdialog > /dev/null; then
+        if [ "$1" = error ]; then kdialog --title "$title" --error "$2"; else kdialog --title "$title" --msgbox "$2"; fi && return
+    fi
+    if command -v notify-send > /dev/null; then
+        notify-send -u critical -i network-mesh "$title" "$2" && return
+    fi
+    if command -v xmessage > /dev/null; then xmessage "$title: $2" && return; fi
+    printf '%s\n' "$2"
+}
+
+# The question for the password says what will happen, see the policy.
+if command -v pkexec > /dev/null; then
+    pkexec /usr/bin/netmost-restore-internet
+elif [ -t 0 ]; then
+    sudo /usr/bin/netmost-restore-internet
+else
+    false
+fi
+case $? in
+0) say info "$done" ;;
+3) say info "$nothing" ;;
+4) say error "$left"; exit 1 ;;
+126) ;; # the user has closed the question
+*) say error "$refused"; exit 1 ;;
+esac

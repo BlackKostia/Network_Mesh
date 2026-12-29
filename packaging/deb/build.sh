@@ -12,7 +12,8 @@ libc=$(objdump -T "$1" | grep -oP 'GLIBC_\K[0-9.]+' | sort -uV | tail -1)
 install -Dm755 "$1" "$root/usr/bin/network-mesh"
 # The first name of the program. SSH settings and services of users may have it.
 ln -s network-mesh "$root/usr/bin/tailscale-many"
-install -Dm644 "$here/network-mesh.desktop" -t "$root/usr/share/applications"
+install -Dm755 "$here/restore-internet" "$root/usr/bin/netmost-restore-internet"
+install -Dm644 "$here/network-mesh.desktop" "$here/netmost-restore-internet.desktop" -t "$root/usr/share/applications"
 install -Dm644 "$here/network-mesh.policy" "$root/usr/share/polkit-1/actions/net.network-mesh.policy"
 # No SVG: a desktop would prefer it, and show nothing if it cannot draw it.
 install -Dm644 "$here/../../icons/app.png" "$root/usr/share/icons/hicolor/256x256/apps/network-mesh.png"

@@ -1,0 +1,13 @@
+package netsetup
+
+import (
+	"testing"
+
+	"network-mesh/internal/rescue"
+)
+
+func TestRescueKnows(t *testing.T) {
+	if rescue.NetService != serviceName || rescue.Key != planKey || rescue.PlanValue != planValue || rescue.HostsBegin != serversBegin || rescue.HostsEnd != serversEnd {
+		t.Error("the names have changed")
+	}
+}
