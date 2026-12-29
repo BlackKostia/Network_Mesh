@@ -2,6 +2,6 @@
 # The published files. That of 0.27.0 is the one that is known to be blocked.
 set -eu
 mkdir -p "$1"
-for a in arm64 arm32; do gh release download v0.28.0 -p "*-android-$a.apk" -O "$1/published-0.28.0-$a.apk"; done
-gh release download v0.27.0 -p "*-android-arm64.apk" -O "$1/published-0.27.0-arm64.apk"
+for v in 0.27.0 0.28.0 0.29.0; do gh release download v$v -p "*-android-arm64.apk" -O "$1/published-$v-arm64.apk"; done
+gh release download v0.29.0 -p "*-android-arm32.apk" -O "$1/published-0.29.0-arm32.apk"
 sha256sum "$1"/*
