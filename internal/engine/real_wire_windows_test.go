@@ -229,6 +229,7 @@ func TestRealHomeCard(t *testing.T) {
 	a.must("home/set", map[string]any{"home": config.Home{VPN: home.Direct, Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)
 	is("without a VPN", "router", "router")
 	eventually(t, "the television is in the list", func() error {
+		asDevice(tv)
 		var s home.State
 		if err := a.call("home", nil, &s); err != nil || len(s.Devices) != 1 || s.Devices[0] != (home.Device{IP: "10.74.0.2", Works: true}) {
 			return fmt.Errorf("%+v, %v", s, err)
