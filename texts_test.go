@@ -139,8 +139,14 @@ func TestHelp(t *testing.T) {
 	part := regexp.MustCompile(`(?m)^      \["([a-z][\w-]*)", "|\{ (list|names|small|tip|warn|code|flow|go|table):`)
 	var first []string
 	for _, l := range lang.All {
-		var parts []string
+		var parts, topics []string
 		for _, m := range part.FindAllStringSubmatch(partOf(t, "ui/help.js", l), -1) {
+			if slices.Contains(topics, m[1]) {
+				t.Errorf("%s: two topics are called %s", l, m[1])
+			}
+			if m[1] != "" {
+				topics = append(topics, m[1])
+			}
 			parts = append(parts, m[1]+m[2])
 		}
 		if first == nil {

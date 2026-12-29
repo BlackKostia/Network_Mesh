@@ -129,11 +129,11 @@ func New(dir string) (*Manager, error) {
 		cancel()
 		return nil, err
 	}
+	m.settleSecrets() // before the networks start
 	if err := m.loadVisits(); err != nil {
 		cancel()
 		return nil, err
 	}
-	m.settleSecrets() // before the networks start
 	registerFiles()
 	managers.Store(m, true)
 	go m.loop()

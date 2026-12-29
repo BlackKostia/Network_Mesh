@@ -50,6 +50,10 @@ const (
 	portTaken = "another program uses the port of this network"
 )
 
+const sameAddress = "another VPN has the address of this one"
+
+var errSameAddress = errors.New(sameAddress)
+
 func coded(err error) error {
 	switch {
 	case err == nil:
@@ -67,6 +71,8 @@ func coded(err error) error {
 	case strings.Contains(err.Error(), bothWhole):
 		_, name, _ := strings.Cut(err.Error(), bothWhole+": ")
 		return &config.Error{Code: "vpn_both", Detail: "wg:" + name}
+	case strings.Contains(err.Error(), sameAddress):
+		return &config.Error{Code: "vpn_same_address"}
 	case strings.Contains(err.Error(), portTaken):
 		return &config.Error{Code: "vpn_port_used"}
 	case strings.Contains(err.Error(), taken):
@@ -162,6 +168,9 @@ func startWireGuard(name string) error {
 		return err
 	}
 	if err := installWireGuard(name); err != nil {
+		if errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) { // of no VPN that a cell helps with
+			return errSameAddress
+		}
 		return err
 	}
 	return makeWay(name)

@@ -100,7 +100,7 @@ func TestRealTogether(t *testing.T) {
 	// The app gives a VPN for programs such a route; see netsetup.missingWays.
 	way := func(name string) {
 		if out := shell("New-NetRoute -InterfaceAlias " + name + " -DestinationPrefix 0.0.0.0/0 -RouteMetric 9000 -PolicyStore ActiveStore -ErrorAction Stop | Out-Null"); strings.TrimSpace(out) != "" {
-			t.Fatal(out)
+			t.Error(out)
 		}
 	}
 	through := func(name, addr string) func() (string, error) {
@@ -161,15 +161,19 @@ func TestRealTogether(t *testing.T) {
 			t.Errorf("lock %v: %v %s", ids, err, out)
 		}
 	}
-	t.Cleanup(func() { lock() })
+	t.Cleanup(func() {
+		if _, err := os.Stat(exe); err == nil {
+			lock()
+		}
+	}) // or the machine stays without internet
 	lock("wg:nm-a", "wg:nm-b")
 	both("with the lock", "nm-a")
-	shell("Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshWireGuard$nm-b'\" | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }")
+	shell("Get-CimInstance Win32_Service -Filter \"Name='NetworkMeshWireGuard`$nm-b'\" | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }")
 	if got, err := through("nm-b", "1.1.1.1:80")(); err == nil {
 		t.Errorf("the cell is dead: %q", got)
 	}
 	expect("the cell is dead, the other one", "nm-a", osDial("tcp", "1.1.1.1:80"))
-	shell("Start-Service 'NetworkMeshWireGuard$nm-b'")
+	shell("Start-Service 'NetworkMeshWireGuard$nm-b'; Start-Sleep 2")
 	way("nm-b")
 	expect("the cell again", "nm-b", through("nm-b", "1.1.1.1:80"))
 	lock("wg:nm-a")
