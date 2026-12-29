@@ -31,5 +31,5 @@ jobs:
         if: always()
         run: |
           for f in console keep stream serve; do echo "== $f"; sudo tail -n 30 /tmp/wrt/$f.log || true; done
-          sudo cat /tmp/wrt/odd.log || true
-          sudo awk '/^(MARK|LOOK)/{print n " packets"; for (i=n>12?n-9:4;i<=n;i++) print l[i]; print; n=0; next} {n++; l[n]=$0; if (n<4) print}' /tmp/wrt/wan.txt | grep -v '^$'
+          sudo nft list table inet lab
+          sudo grep -B1 -A1 'Flags \[R' /tmp/wrt/wan.txt || true
