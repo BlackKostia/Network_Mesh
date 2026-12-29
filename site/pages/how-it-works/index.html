@@ -93,7 +93,7 @@
     <table class="facts">
       <tr><th>Linux</th><td>The connection in NetworkManager gets <code>never-default</code> and no routes to peers. Programs reach it by the name of the adapter. The WireGuard connections share the mark <code>0x4e4d</code>, so that encrypted packets of one do not go into the other.</td></tr>
       <tr><th>Windows</th><td>WireGuard gets <code>Table = off</code>. The one with the rest of the internet is written as <code>0.0.0.0/1</code> and <code>128.0.0.0/1</code>, because with <code>/0</code> it closes all other adapters. Filters then keep names and IPv6 from going past it.</td></tr>
-      <tr><th>The same own address</th><td>On Linux it does no harm between connections of NetworkManager. On Windows only one adapter can have an address, so the second connection runs with wireguard-go, its adapter has a stand-in address, and every packet is rewritten.</td></tr>
+      <tr><th>The same own address</th><td>On Linux it does no harm between connections of NetworkManager. On Windows only one adapter can have an address, so the second connection runs with wireguard-go, its adapter has a stand-in address, and every packet is rewritten. So far only two WireGuard networks added in APP_NAME can do this. OpenVPN with the address of another VPN does not turn on and says why.</td></tr>
       <tr><th>The same port</th><td>One connection gets another <code>ListenPort</code>, if this computer calls its peers and not the other way round.</td></tr>
     </table>
     <p>Both VPNs reach their servers directly, so this is not a chain. A <code>wg-quick</code> file, or a network of the official WireGuard program on Windows, can't be left to programs like this.</p>
