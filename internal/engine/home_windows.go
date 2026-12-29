@@ -186,6 +186,9 @@ func homeNet(c config.Config) *netsetup.Home {
 // administrator has set Windows up for that.
 func (m *Manager) homeLocked(agreed bool) {
 	h, s := m.cfg.Home, &m.steering.home
+	if !netsetup.HomeWorks {
+		h = nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Windows may still be set up for devices after they are gone from the
@@ -269,8 +272,8 @@ func (m *Manager) Home() home.State {
 	m.mu.Lock()
 	h, failed := m.cfg.Home, m.steering.err
 	m.mu.Unlock()
-	out := home.State{Supported: true, Devices: []home.Device{}}
-	if h == nil {
+	out := home.State{Supported: netsetup.HomeWorks, Devices: []home.Device{}}
+	if h == nil || !out.Supported {
 		return out
 	}
 	s := &m.steering.home
