@@ -69,6 +69,9 @@ gate() {
 // near is for the shell function "gate", which loads the table at once: with
 // the addresses that the router knows now, and without old ones. The fast path
 // itself is emptied by "fw4 reload", and that comes after it.
+//
+// The devices still have their addresses of IPv6 from the router. They get a
+// refusal at once and not silence, so that they turn to IPv4 without a wait.
 func wrtGateRules(table, lan string, out []string, who string, is func(mac string) bool, neigh string) (rules, near string) {
 	ways := `{ "` + strings.Join(append([]string{lan}, out...), `", "`) + `" }`
 	from := fmt.Sprintf(`iifname "%s" %s`, lan, who)
@@ -96,7 +99,8 @@ table inet %[1]s {
 		type filter hook forward priority filter - 5; policy accept;
 		iifname != %[2]s ip daddr @v4 counter drop
 		iifname != %[2]s ip6 daddr @v6 counter drop
-		%[3]soifname != %[2]s counter drop
+		%[3]soifname != %[2]s meta l4proto tcp counter reject with tcp reset
+		%[3]soifname != %[2]s counter reject with icmpx type admin-prohibited
 	}
 }
 `, table, ways, from, wrtKnown)

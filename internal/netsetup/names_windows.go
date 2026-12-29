@@ -74,6 +74,11 @@ func obey(orders <-chan []byte, luid winipcfg.LUID, plan Plan) {
 	}
 }
 
+// OnlyHosts and NamesWhy are for Linux.
+func OnlyHosts() bool { return false }
+
+func NamesWhy() string { return "" }
+
 func hostsFile() (string, error) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\Tcpip\Parameters`, registry.QUERY_VALUE)
 	if err == nil {
@@ -228,3 +233,6 @@ func Guards() (out []string) {
 	}
 	return out
 }
+
+// NamesService is only for Linux.
+func NamesService(bool) error { return errors.New("not used on this system") }

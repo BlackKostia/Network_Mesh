@@ -37,7 +37,7 @@ func remote(mux http.Handler, m *engine.Manager) http.Handler {
 		if path == "state" {
 			s := m.State()
 			s.Invites, s.Programs, s.Users = []engine.InviteState{}, []engine.ProgramState{}, map[string]string{}
-			s.Routers, s.Secrets = []engine.RouterState{}, engine.Secrets{}
+			s.Routers, s.Secrets, s.Visits = []engine.RouterState{}, engine.Secrets{}, engine.VisitsState{}
 			s.Computers = engine.ComputersState{Share: s.Computers.Share, Trusted: []engine.ComputerState{}, Computers: []engine.ComputerState{}}
 			reply(w, s, nil)
 			return

@@ -176,7 +176,11 @@ func HelperArg(arg string) error {
 		return err
 	}
 	resetForwarding() // if the service could not
-	if err := guardHome(a.Plan.Home); err != nil {
+	closed := a.Plan.Home
+	if !HomeWorks {
+		closed = nil
+	}
+	if err := guardHome(closed); err != nil {
 		return err
 	}
 	setHosts(nil)
@@ -196,7 +200,7 @@ func HelperArg(arg string) error {
 		}
 		return nil
 	}
-	if err := FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll", 90*time.Second); err != nil {
+	if err := FetchWintun(exe, 90*time.Second); err != nil {
 		return fmt.Errorf("network driver: %w", err)
 	}
 	b, err := json.Marshal(a)
@@ -274,6 +278,12 @@ func removeService(m *mgr.Mgr) error {
 	return err
 }
 
+// FetchWintun gets the driver for the adapters of this program, unless it is
+// there. exe is this program in its protected folder.
+func FetchWintun(exe string, wait time.Duration) error {
+	return FetchDriver(filepath.Join(filepath.Dir(exe), "wintun.dll"), pinned.URL, pinned.SHA256, "wintun/bin/%s/wintun.dll", wait)
+}
+
 // FetchDriver gets a signed driver from its author, unless it is there. The
 // checksum of the archive is part of this program. In member, %s stands for the
 // kind of processor.
@@ -334,7 +344,9 @@ func fetchDriver(path, url, sum, member string, wait time.Duration) error {
 	if b, err = io.ReadAll(f); err != nil {
 		return err
 	}
-	next := path + ".new" // or a power cut could leave half of it for good
+	// Or a power cut could leave half of it for good. Several services may do this
+	// at once, each with a file of its own.
+	next := fmt.Sprintf("%s.new%d", path, os.Getpid())
 	if err := os.WriteFile(next, b, 0o644); err != nil {
 		return err
 	}
@@ -403,6 +415,10 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
+	earlier := !HomeWorks && a.Plan.Home != nil
+	if earlier {
+		a.Plan.Home = nil
+	}
 	to := map[string][]string{}
 	for _, f := range a.Plan.Forward {
 		to[f] = []string{Device}
@@ -418,6 +434,9 @@ func hold(stop <-chan struct{}) error {
 		return err
 	}
 	defer fw.close()
+	if earlier { // now that the forwarding of an earlier version is off
+		go retry(func() error { return guardHome(nil) })
+	}
 	var parts []func(applied, *forwarder, <-chan struct{}) error
 	if a.Plan.Addr != "" {
 		parts = append(parts, holdNetworks)
@@ -446,7 +465,7 @@ func hold(stop <-chan struct{}) error {
 }
 
 // steers reports whether the plan needs the adapter for programs.
-func (p Plan) steers() bool { return len(p.Programs) > 0 || p.Home != nil }
+func (p Plan) steers() bool { return len(p.Programs) > 0 || HomeWorks && p.Home != nil }
 
 func holdNetworks(a applied, fw *forwarder, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(Device, "Network_Mesh", &adapterID)

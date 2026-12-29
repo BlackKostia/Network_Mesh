@@ -16,7 +16,7 @@ type NamesOrder struct {
 	Again bool `json:"again,omitempty"`
 	// Hosts are names with their addresses for the hosts file of the system,
 	// where Windows also finds them when another program keeps the questions
-	// from arriving. None removes those of before.
+	// from arriving, and Linux when it cannot ask. None removes those of before.
 	Hosts map[string]string `json:"hosts,omitempty"`
 }
 
@@ -117,13 +117,14 @@ func withPart(file []byte, hosts map[string]string, begin, last string) ([]byte,
 			}
 		}
 	}
+	eol := last[len(strings.TrimRight(last, "\r\n")):]
 	var lines []string
 	for name, ips := range hosts {
 		if theirs[name] {
 			continue
 		}
 		for ip := range strings.FieldsSeq(ips) {
-			lines = append(lines, fmt.Sprintf("%s %s\r\n", ip, name))
+			lines = append(lines, fmt.Sprintf("%s %s%s", ip, name, eol))
 		}
 	}
 	if len(lines) == 0 {

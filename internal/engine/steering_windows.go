@@ -138,7 +138,7 @@ func (m *Manager) steerLocked(have netsetup.Plan) {
 		default:
 		}
 	}
-	programs, shared := have.ProgramsOf(configID(m.dir)), have.HomeOf(configID(m.dir)) != nil
+	programs, shared := have.ProgramsOf(configID(m.dir)), have.HomeOf(configID(m.dir)) != nil && netsetup.HomeWorks
 	m.homeLocked(shared)
 	if len(programs) == 0 && !shared {
 		if g.steer != nil {

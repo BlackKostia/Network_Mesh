@@ -324,6 +324,8 @@ async function vpnAct(id, path, body) {
   render();
   try { await api(path, body); }
   catch (e) {
+    const other = e.code === "vpn_both" && vpnOf(e.detail), x = other && vpnOf(id);
+    if (x) { vpnBusy.delete(id); await refresh(true); await loadVPN(x); return togetherForm([other, x], x); }
     vpnError[id] = e.message;
     if (!host.vpn?.vpns?.some((x) => x.id === id)) toast(e.message);
     else { page = "networks"; selected = id; } // the details show it

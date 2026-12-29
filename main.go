@@ -154,6 +154,8 @@ func main() {
 		elevate.Report(err)
 	case "netservice": // started by Windows, holds the network adapter
 		err = netsetup.RunService()
+	case "namesservice": // started by systemd, see netsetup.NamesService
+		err = netsetup.NamesService(flag.Arg(1) == "clean")
 	case "lockservice": // started by the system, see lock.Set
 		err = lock.RunService()
 	case "homeservice": // started by the system, see home.Set
@@ -198,7 +200,7 @@ func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "network-mesh:", err)
 	// The window waits for a helper and shows the error itself. A service has
 	// nobody to show it to.
-	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
+	if a := flag.Arg(0); a != "helper" && a != "install-update" && a != "service" && a != "netservice" && a != "namesservice" && a != "vpnservice" && a != "lockservice" && a != "homeservice" && a != "quietservice" && a != "vpntunnel" && a != "vpnlead" {
 		showError(err.Error())
 	}
 	os.Exit(1)

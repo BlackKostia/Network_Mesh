@@ -115,13 +115,38 @@ func TestTexts(t *testing.T) {
 	}
 }
 
+// TestScope: the pages share one scope, where the last of two functions with the
+// same name silently takes the place of the other.
+func TestScope(t *testing.T) {
+	files, err := filepath.Glob("ui/*.js")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	name := regexp.MustCompile(`(?m)^(?:async )?(?:function\*?|const|let|var|class) +([\w$]+)`)
+	in := map[string]string{}
+	for _, f := range files {
+		for _, m := range name.FindAllStringSubmatch(readText(t, f), -1) {
+			if first, twice := in[m[1]]; twice {
+				t.Errorf("%s is declared in %s and in %s", m[1], first, f)
+			}
+			in[m[1]] = f
+		}
+	}
+}
+
 // The help has the same topics everywhere, built from the same parts.
 func TestHelp(t *testing.T) {
 	part := regexp.MustCompile(`(?m)^      \["([a-z][\w-]*)", "|\{ (list|names|small|tip|warn|code|flow|go|table):`)
 	var first []string
 	for _, l := range lang.All {
-		var parts []string
+		var parts, topics []string
 		for _, m := range part.FindAllStringSubmatch(partOf(t, "ui/help.js", l), -1) {
+			if slices.Contains(topics, m[1]) {
+				t.Errorf("%s: two topics are called %s", l, m[1])
+			}
+			if m[1] != "" {
+				topics = append(topics, m[1])
+			}
 			parts = append(parts, m[1]+m[2])
 		}
 		if first == nil {

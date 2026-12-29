@@ -37,6 +37,7 @@
     <li><a href="#desktop">Work on another computer</a></li>
     <li><a href="#programs">A program through its own VPN</a></li>
     <li><a href="#home-vpn">A VPN for the television and console</a></li>
+    <li><a href="#sites">Which sites the devices open</a></li>
     <li><a href="#lock">No internet without a VPN</a></li>
     <li><a href="#files">Send a file</a></li>
     <li><a href="#share">Give somebody access</a></li>
@@ -199,7 +200,8 @@
 
   <section id="home-vpn">
     <h2>A VPN for the television, console and phones</h2>
-    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them. This works on Windows and Linux.</p>
+    <p>Devices at home can use the internet through the VPN of your computer, even if there is no VPN app for them. You install nothing on them. This works on Linux.</p>
+    <p class="result"><b>Windows:</b> this is turned off for now, because the internet of the computer could stop. It comes back once we have repaired it. If numbers are typed into a device and your computer has Windows, choose “Automatic” on the device.</p>
     <h3 id="home-ways">Which way to choose</h3>
     <p>The program tells you what is possible at your home. On the page <b>“Devices”</b> open the menu <b>“⋯”</b> next to the television or phone and choose <b>“Through this computer…”</b>. If it can't be automatic, the reason and the other ways are there.</p>
     <div class="part">
@@ -306,10 +308,40 @@
     <table class="facts">
       <tr><th>“Closed” next to a device</th><td>The VPN has dropped, and the program does not let the device go directly. Press “Connect the VPN” or “Let them go without the VPN for 1 hour”.</td></tr>
       <tr><th>The device does not appear</th><td>Compare the number “Gateway”, and turn Wi-Fi off and on again on the device. It has to be in the same network as the computer, not in the one for guests.</td></tr>
-      <tr><th>The program warns about IPv6</th><td>With IPv6 the device can get to the internet past the VPN. Turn IPv6 off on the device or in the router's settings.</td></tr>
+      <tr><th>The program warns about IPv6</th><td>This happens when the numbers are typed into the device itself: the router still gives it IPv6, and some sites can open past the VPN. Open <b>ipv6.google.com</b> on the device. It does not open? All is well. It opens? Turn IPv6 off in the network settings of the device. Phones usually have no such setting, so choose the <a href="#home-wifi">Wi-Fi from the computer</a> or a <a href="#home-router">router with OpenWrt</a>: IPv6 is closed there for the chosen devices. If you turn IPv6 off in the router, the whole home is without it.</td></tr>
       <tr><th>Slow video</th><td>Connect the computer to the router with a cable.</td></tr>
       <tr><th>A bank or a video service does not work</th><td>Some services refuse VPNs. Choose “Automatic” on the device again.</td></tr>
     </table>
+  </section>
+
+  <section id="sites">
+    <h2>Which sites the devices open</h2>
+    <p>The tab <b>“Site history”</b> shows the names of the sites that chosen devices in your home network open, such as a child's phone. Nothing is written down until you turn it on yourself.</p>
+    <div class="part">
+      <div>
+        <ol>
+          <li>Open <b>“Devices”</b>, the tab <b>“Site history”</b>. The program shows in which networks this is possible.</li>
+          <li>If it says “In part”, press <b>“How to do it”</b> and let the device go through this computer: with a VPN or <b>“Without the VPN”</b>. Or add a router with OpenWrt, ASUS or MikroTik.</li>
+          <li>Press <b>“Turn on…”</b>, tick the devices and choose when to delete the list.</li>
+          <li>Read the notice, confirm it and press <b>“Turn on”</b>.</li>
+          <li>Show the family the QR code or the link. That page says that this is on and for which devices. It does not show the sites.</li>
+        </ol>
+        <p class="result"><b>What you should see.</b> Open any site on the device. Within a minute it is in the list, with the time.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li>Only the name of the site and the time are visible. Pages, searches, messages and passwords are not.</li>
+          <li>The list is incomplete: a VPN or encrypted DNS on the device hides sites. Advertising and programs open addresses by themselves, so an entry does not mean that a person opened the site.</li>
+          <li>The list is only on this computer and is deleted after 1, 7 or 30 days. When you turn this off, it is deleted at once.</li>
+          <li>A pause of the internet in the router does not act on a device that goes through the computer.</li>
+          <li>The router keeps the journal for all devices at home. The program takes only the chosen ones from it.</li>
+          <li>The support of ASUS and MikroTik is a trial: it has not been checked on real routers yet.</li>
+        </ul>
+        <h3>About the law</h3>
+        <p>Turn this on only in your own home network, and tell the people whose devices these are. Watching people without their knowledge can be a crime. The person who turns this on is responsible for using it lawfully. The program is provided “as is”, without warranty, under the GPL v3. This is an explanation, not legal advice.</p>
+      </div>
+      <img src="../img/manual/sites-on.en.webp" width="1240" height="1108" loading="lazy" alt="The window “Turn on site history”: a tablet is chosen, how long to keep the list, and the notice">
+    </div>
+    <a class="large" href="../img/manual/sites.en.webp"><img class="whole" src="../img/manual/sites.en.webp" width="2200" height="1280" loading="lazy" alt="The tab “Site history”: a list of sites, when they were last opened and how many times that day"></a>
   </section>
 
   <section id="lock">

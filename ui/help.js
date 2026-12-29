@@ -153,7 +153,9 @@ const MANUAL = {
       ["conflicts", "Коли мережі заважають одна одній", "Однакові адреси, весь інтернет, DNS", [
         { names: [
           ["Дві мережі з однаковими адресами", "Наприклад, удома й на роботі 192.168.1.0/24. Система може вибрати лише один шлях. Для Tailscale і Headscale допоможе адреса з коротким іменем мережі, наприклад 192.168.1.10.robota.tsm. Для WireGuard і OpenVPN залиште в параметрах лише потрібні адреси, наприклад 192.168.1.10/32."],
-          ["Два VPN хочуть весь інтернет", "Залиште це лише в одному. В іншому вимкніть **Увесь інтернет через VPN** або **Пускати через нього весь інтернет**."],
+          ["Два VPN із подібними налаштуваннями", "Netmost покаже повідомлення з кнопкою **Вибрати**. У вікні **Що через який VPN** скажіть, які програми ходять через кожен і куди йде решта інтернету. Обидва VPN працюватимуть разом. У Windows це вміють два WireGuard, додані в Netmost. Кожен з'єднується зі своїм сервером напряму, тож обидва сервери бачать вашу справжню адресу."],
+          ["Два VPN хочуть весь інтернет", "Залиште це одному, а іншому виберіть **Лише для вибраних програм** на його сторінці. Вікно **Що через який VPN** робить це саме. У Linux програми другого VPN запускайте з Netmost."],
+          ["Однаковий порт WireGuard", "Netmost сам дає другій мережі інший порт. Якщо до вашого комп'ютера підключаються інші, порт треба змінити вам: **Змінити**, **Додаткові параметри**, **Локальний порт**."],
           ["Після ввімкнення VPN не відкриваються сайти", "Можливо, він забрав DNS. Вимкніть у його параметрах **Усі DNS-запити через цей VPN** або **Брати DNS-сервери від VPN**."],
           ["Офіційний Tailscale поруч", "Не заважає. Якщо обидва в тій самій мережі, повні імена відкриває він."]], plain: true },
         "Програма сама помічає такі збіги. Вони з'являються в **Огляді** та внизу **Діагностики**, а кнопка **Вирішити** пропонує виправлення:",
@@ -195,6 +197,7 @@ const MANUAL = {
       ]],
       ["sharing", "Роздати VPN телевізору чи приставці", "Пристрої, для яких немає програми VPN", [
         "Телевізор, приставка чи телефон можуть виходити в інтернет через VPN цього комп'ютера. На них нічого не встановлюєте, лише один раз вписуєте чотири числа.",
+        { warn: "Працює в Linux. У Windows тимчасово вимкнено, доки ми не виправимо помилку: інтернет комп'ютера міг зникнути. Якщо числа вже вписано в пристрій, виберіть на ньому «Автоматично»." },
         ["Увімкніть VPN на сторінці **Мережі** і перевірте, що сайти відкриваються.", "Відкрийте **Пристрої**, вкладку **VPN для дому**, і натисніть **Роздати VPN**.", "Виберіть VPN, потім **Вписати в самому пристрої**, і підтвердьте дозвіл адміністратора.", "Впишіть на пристрої в налаштуваннях мережі IP-адресу, маску, шлюз і DNS із вікна програми.", "Відкрийте на пристрої щось з інтернету. Його назва з'явиться у вікні."],
         "**Чи можна автоматично?** На сторінці **Пристрої** відкрийте меню **⋯** біля пристрою й виберіть **Через цей комп'ютер…**. Програма скаже, чи впорається роутер сам, а якщо ні, то чому і які є інші способи.",
         "**Який роутер що вміє**",
@@ -215,9 +218,23 @@ const MANUAL = {
         "**Через роутер.** З роутером на OpenWrt числа не потрібні: виберіть **Через роутер і цей комп'ютер** і позначте пристрої. Комп'ютер має працювати завжди. Коли він вимикається або засинає, програма повертає роутер, як було, і пристрої йдуть напряму, без VPN.",
         "**VPN у самому роутері.** Роутер з OpenWrt може під'єднатися до VPN сам, з файлу WireGuard (.conf) від вашого VPN-сервісу. Тоді комп'ютер можна вимкнути. Візьміть для роутера окремий файл, не той, що на комп'ютері.",
         "**Окремий Wi-Fi від комп'ютера.** У Linux комп'ютер, під'єднаний до роутера кабелем, може створити ще одну мережу Wi-Fi. Хто до неї під'єднається, той іде через VPN.",
+        "**Без VPN.** Якщо у вікні вибрати **Без VPN**, пристрої йдуть через цей комп'ютер звичайним інтернетом. Це потрібно для **Спостереження**.",
         "**Пристрій не з'являється.** Звірте число «Шлюз», вимкніть і ввімкніть на пристрої Wi-Fi. Пристрій має бути в тій самій мережі, що й комп'ютер, а не в гостьовій.",
         "**Сайт чи відеосервіс не працює.** Деякі сервіси не пускають через VPN. Поверніть на пристрої **Автоматично**.",
-        { warn: "Якщо у вашій домашній мережі є IPv6, пристрій може вийти через нього повз VPN. Програма попередить про це. Вимкніть IPv6 на пристрої або в роутері." },
+        "**IPv6 повз VPN.** Через роутер з OpenWrt і у Wi-Fi від комп'ютера IPv6 для вибраних пристроїв закрито, решти дому це не стосується. Якщо ж числа вписано в самому пристрої, роутер далі дає йому IPv6, і частина сайтів може відкриватися повз VPN.",
+        ["Відкрийте на пристрої **ipv6.google.com**. Не відкривається? Усе гаразд.", "Якщо відкрилася, вимкніть IPv6 у налаштуваннях мережі пристрою. На телефонах цього налаштування зазвичай немає.", "Не вдається? Виберіть окремий Wi-Fi від комп'ютера з Linux або шлях через роутер з OpenWrt. Можна вимкнути IPv6 і в роутері, але тоді його не буде в усьому домі."],
+        { go: "devices" },
+      ]],
+      ["watching", "Побачити, які сайти відкривають пристрої", "Спостереження у вашій домашній мережі", [
+        "Програма може записувати назви сайтів, які відкривають вибрані пристрої вдома, наприклад телефон дитини. Режим вимкнено, доки ви не ввімкнете його самі.",
+        ["Відкрийте **Пристрої**, вкладку **Спостереження**. Програма покаже, у яких мережах це можливо.", "Натисніть **Увімкнути…**, виберіть пристрої і скільки зберігати записи.", "Прочитайте, що написано у вікні, і підтвердьте це.", "Покажіть родині QR-код або посилання: на тій сторінці видно, що режим увімкнено."],
+        { names: [
+          ["Через цей комп'ютер", "Спершу пустіть пристрої через комп'ютер у вкладці **VPN для дому**: з VPN або **Без VPN**. Годиться будь-який роутер. Комп'ютер має працювати."],
+          ["Через роутер", "OpenWrt, ASUS (не всі моделі) і MikroTik уміють записувати назви самі. Додайте роутер на сторінці **Пристрої**. Роутер веде журнал для всіх пристроїв удома, а програма бере з нього лише вибрані. ASUS і MikroTik мають пробну підтримку."]], plain: true },
+        { list: ["**Видно:** назву сайту, наприклад youtube.com, і час.", "**Не видно:** які саме сторінки чи відео відкривали, що шукали й писали, і паролів.", "Список неповний: власний VPN чи захищений DNS на пристрої приховує сайти, а реклама й програми відкривають адреси самі.", "Записи лежать лише на цьому комп'ютері й стираються через 1, 7 або 30 днів. У резервну копію вони не потрапляють. На відміну від паролів, записи не зашифровані: їх може прочитати той, хто ввійде у ваш обліковий запис на цьому комп'ютері. Коли вимикаєте режим, стираються одразу."] },
+        "**Чому родина це бачить.** Прихованого режиму немає і не буде. Якщо сторінку для родини не вдається показати, програма нічого не записує. На сторінці є лише назви пристроїв, але не сайти.",
+        "**Закон.** Користуйтеся режимом лише у власній домашній мережі й попередьте людей. Незаконно збирати відомості про людину може бути злочином, в Україні про це статті 163 і 182 Кримінального кодексу. За законне використання відповідає той, хто вмикає режим. Для роботи чи школи діють окремі правила захисту персональних даних.",
+        "**Ліцензія.** Netmost виходить під GPL v3: програма надається «як є», без гарантій, а автор не відповідає за збитки, наскільки це дозволяє закон. Це пояснення, а не порада юриста.",
         { go: "devices" },
       ]],
       ["devices", "Знайти пристрій і під'єднатися", "Пристрої з усіх мереж в одному списку", [
@@ -556,7 +573,7 @@ const MANUAL = {
       ["names", "Імена пристроїв не працюють", "Відкривається за адресою, але не за іменем", [
         "**Tailscale і Headscale**",
         ["Перевірте, чи ввімкнено **Для всіх програм** на сторінці **Програми й сайти**.", "Якщо там червоне повідомлення, натисніть **Налаштувати знову**.", "Спробуйте повне ім'я або коротке із закінченням .tsm, наприклад nas.tsm. У деяких системах Linux просто nas не працює, і програма про це скаже в **Діагностиці**."],
-        { list: ["У Linux імена працюють через службу systemd-resolved. Вона є в Ubuntu, Linux Mint і Fedora. Без неї діють лише адреси зі сторінки **Пристрої**.", "Якщо ви підключені до тієї самої мережі офіційним Tailscale, повні імена відкриває він."] },
+        { list: ["У Linux без служби systemd-resolved, наприклад у Debian, програма записує відомі імена в системний файл /etc/hosts. Там пишіть nas.tsm або повне ім'я. Адреса з назвою мережі, як-от 192.168.1.10.robota.tsm, у такій системі не працює: для неї зробіть міст.", "Файл /etc/hosts можуть прочитати всі користувачі цього комп'ютера, тож вони бачать імена ваших пристроїв. Podman копіює його й у нові контейнери. Рядки між позначками Network_Mesh не змінюйте: програма прибирає їх сама.", "Якщо ви підключені до тієї самої мережі офіційним Tailscale, повні імена відкриває він."] },
         "**WireGuard, OpenVPN, ZeroTier**",
         { names: [["WireGuard", "Впишіть DNS-сервер цієї мережі в поле **DNS-сервери**, а її домен у **Домени**."], ["OpenVPN", "Перевірте, чи ввімкнено **Брати DNS-сервери від VPN**. Якщо сервер не дає DNS, впишіть його самі."], ["ZeroTier", "У Linux DNS від мережі не підтримується. Звертайтеся за адресою."]], plain: true },
         "Браузер зі своїм «захищеним DNS» може не питати систему. Тоді вимкніть його. Натомість можна увімкнути **У браузерах**.",
@@ -732,7 +749,9 @@ const MANUAL = {
       ["conflicts", "When networks disturb each other", "Same addresses, whole internet, DNS", [
         { names: [
           ["Two networks with the same addresses", "For example, 192.168.1.0/24 at home and at work. The system can choose only one way. For Tailscale and Headscale, add the short name of the network to the address: 192.168.1.10.work.tsm. For WireGuard and OpenVPN, leave only the addresses you need in the options, for example 192.168.1.10/32."],
-          ["Two VPNs want the whole internet", "Leave it to one. In the other, turn off **All internet traffic through the VPN** or **Send all internet traffic through it**."],
+          ["Two VPNs with similar settings", "Netmost shows a message with the button **Choose**. In the window **What goes through which VPN**, say which programs use each of them and where the rest of the internet goes. Both VPNs will work together. In Windows two WireGuard networks added in Netmost can do it. Each connects to its server directly, so both servers see your real address."],
+          ["Two VPNs want the whole internet", "Leave it to one, and choose **Only for chosen programs** on the page of the other. The window **What goes through which VPN** does this for you. In Linux, start the programs of the second VPN from Netmost."],
+          ["The same WireGuard port", "Netmost gives the second network another port by itself. If others connect to your computer, you have to change the port: **Edit**, **More options**, **Local port**."],
           ["Sites don't open after you turn on a VPN", "It may have taken over DNS. Turn off **All DNS requests through this VPN** or **Take DNS servers from the VPN** in its options."],
           ["The official Tailscale next to it", "No harm. If both are in the same network, it opens the full names."]], plain: true },
         "The program notices such overlaps by itself. They appear in **Overview** and at the bottom of **Diagnostics**, and **Solve** offers a fix:",
@@ -774,6 +793,7 @@ const MANUAL = {
       ]],
       ["sharing", "Share a VPN with a television or a console", "Devices that have no VPN app", [
         "A television, console or phone can reach the internet through this computer's VPN. You install nothing on them and only type four numbers once.",
+        { warn: "It works on Linux. On Windows it is turned off for now, until we repair a fault: the internet of the computer could stop. If the numbers are already typed into a device, choose “Automatic” on it." },
         ["Turn the VPN on in **Networks** and check that sites open.", "Open **Devices**, the tab **VPN for home**, and press **Share a VPN**.", "Choose the VPN, then **Type it into the device**, and confirm as the administrator.", "In the network settings of the device, type the IP address, mask, gateway and DNS from the window.", "Open something from the internet on the device. Its name appears in the window."],
         "**Can it be automatic?** On the page **Devices** open the menu **⋯** next to the device and choose **Through this computer…**. The program says whether the router can do it by itself, and if not, why and which other ways there are.",
         "**What each router can do**",
@@ -794,9 +814,23 @@ const MANUAL = {
         "**Through the router.** With a router that runs OpenWrt you need no numbers: choose **Through the router and this computer** and tick the devices. The computer has to be on all the time. When it shuts down or goes to sleep, the program puts the router back as it was, and the devices go directly, without the VPN.",
         "**VPN in the router itself.** A router with OpenWrt can connect to the VPN by itself, with a WireGuard file (.conf) from your VPN service. Then the computer can be off. Take a separate file for the router, not the one on the computer.",
         "**A Wi-Fi network from the computer.** On Linux, a computer that is connected to the router with a cable can make one more Wi-Fi network. Whoever joins it goes through the VPN.",
+        "**Without a VPN.** If you choose **Without the VPN** in the window, the devices go through this computer over the usual internet. **Site history** needs this.",
         "**The device does not appear.** Compare the gateway, then turn Wi-Fi on the device off and on. The device has to be in the same network as the computer, not in the guest one.",
         "**A site or video service does not work.** Some services refuse VPNs. Go back to **Automatic** on the device.",
-        { warn: "If your home network has IPv6, a device can use it to get past the VPN. The program warns you about that. Turn IPv6 off on the device or in the router." },
+        "**IPv6 past the VPN.** Through a router with OpenWrt and on the Wi-Fi of the computer IPv6 is closed for the chosen devices, and the rest of the home is not affected. But if the numbers are typed into the device itself, the router still gives it IPv6, and some sites can open past the VPN.",
+        ["Open **ipv6.google.com** on the device. It does not open? All is well.", "If it does, turn IPv6 off in the network settings of the device. Phones usually have no such setting.", "It can't be done? Choose the separate Wi-Fi of a computer with Linux, or the way through a router with OpenWrt. You can also turn IPv6 off in the router, but then the whole home is without it."],
+        { go: "devices" },
+      ]],
+      ["watching", "See which sites the devices open", "Site history in your home network", [
+        "The program can write down the names of the sites that chosen devices at home open, such as a child's phone. This is off until you turn it on yourself.",
+        ["Open **Devices**, the tab **Site history**. The program shows in which networks this is possible.", "Press **Turn on…**, choose the devices and how long to keep the list.", "Read what the window says, and confirm it.", "Show the family the QR code or the link: that page says that this is on."],
+        { names: [
+          ["Through this computer", "First let the devices go through the computer on the tab **VPN for home**: with a VPN or **Without the VPN**. Any router will do. The computer has to be on."],
+          ["Through the router", "OpenWrt, ASUS (not every model) and MikroTik can write the names down themselves. Add the router on the page **Devices**. The router keeps the journal for all devices at home, and the program takes only the chosen ones from it. ASUS and MikroTik have trial support."]], plain: true },
+        { list: ["**Visible:** the name of the site, such as youtube.com, and the time.", "**Not visible:** which pages or videos were opened, what was searched for or written, and passwords.", "The list is incomplete: a VPN or encrypted DNS on the device hides sites, and advertising and programs open addresses by themselves.", "The list is only on this computer and is deleted after 1, 7 or 30 days. It is in no backup. Unlike passwords, it is not encrypted: whoever signs in to your account on this computer can read it. When you turn this off, it is deleted at once."] },
+        "**Why the family can see it.** There is no hidden mode, and there will be none. If the page for the family can't be shown, the program writes nothing down. That page has only the names of the devices, not the sites.",
+        "**The law.** Use this only in your own home network, and tell the people. Collecting information about a person unlawfully can be a crime; in Ukraine, see articles 163 and 182 of the Criminal Code. The person who turns this on is responsible for using it lawfully. Workplaces and schools have separate rules on personal data.",
+        "**The licence.** Netmost is released under the GPL v3: the program is provided “as is”, without warranty, and the author is not liable for damages, as far as the law allows. This is an explanation, not legal advice.",
         { go: "devices" },
       ]],
       ["devices", "Find a device and connect", "Devices of all networks in one list", [
@@ -1135,7 +1169,7 @@ const MANUAL = {
       ["names", "Device names don't work", "It opens by address but not by name", [
         "**Tailscale and Headscale**",
         ["Check that **For all programs** is on on the **Apps and sites** page.", "If there is a red message, press **Set up again**.", "Try the full name, or the short one with .tsm at the end, for example nas.tsm. On some Linux systems just nas does not work, and the program says so in **Diagnostics**."],
-        { list: ["On Linux, names work through the service systemd-resolved. Ubuntu, Linux Mint and Fedora have it. Without it only the addresses on the **Devices** page work.", "If the official Tailscale is connected to the same network, it opens the full names."] },
+        { list: ["On Linux without the service systemd-resolved, for example on Debian, the program writes the names that it knows into the file /etc/hosts of the system. Use nas.tsm or the full name there. An address with the name of a network, such as 192.168.1.10.work.tsm, does not work on such a system: make a bridge for it.", "Every user of this computer can read /etc/hosts, so they see the names of your devices. Podman copies it into new containers too. Leave the lines between the Network_Mesh marks as they are: the program removes them itself.", "If the official Tailscale is connected to the same network, it opens the full names."] },
         "**WireGuard, OpenVPN, ZeroTier**",
         { names: [["WireGuard", "Enter the DNS server of that network in **DNS servers** and its domain in **Domains**."], ["OpenVPN", "Check that **Take DNS servers from the VPN** is on. If the server gives no DNS, enter the servers yourself."], ["ZeroTier", "DNS from the network is not supported on Linux. Use the address."]], plain: true },
         "A browser with its own “secure DNS” may not ask the system. Turn that off. You can turn on **In browsers** instead.",

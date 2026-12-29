@@ -284,21 +284,7 @@ WantedBy=sysinit.target
 }
 
 // Protected reports whether only root can replace a file, and the folders above.
-func Protected(path string) bool {
-	for {
-		fi, err := os.Lstat(path)
-		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
-			return false
-		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != 0 || fi.Mode().Perm()&0o022 != 0 {
-			return false
-		}
-		if path == "/" {
-			return true
-		}
-		path = filepath.Dir(path)
-	}
-}
+func Protected(path string) bool { return netsetup.Protected(path) }
 
 func prepare() error {
 	if os.Geteuid() != 0 {
