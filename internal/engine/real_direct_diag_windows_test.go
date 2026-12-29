@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -47,16 +46,11 @@ func diagnose(t *testing.T, a *app, tv *netstack.Net, index int) {
 	}
 	all("now")
 	t.Log(shell("Get-NetIPInterface -AddressFamily IPv4 | Format-Table ifIndex,InterfaceAlias,Forwarding,WeakHostSend,WeakHostReceive,InterfaceMetric,ConnectionState -AutoSize | Out-String -Width 200; Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -in 'nm-lan','tsmany1' -or $_.DestinationPrefix -like '*/0' } | Format-Table ifIndex,InterfaceAlias,DestinationPrefix,NextHop,RouteMetric -AutoSize | Out-String -Width 200"))
-	t.Log(shell("pktmon stop; pktmon filter remove; Remove-Item C:\\d.etl -ErrorAction SilentlyContinue; pktmon start --capture --comp all --pkt-size 128 --file-name C:\\d.etl"))
-	device, bound := asDevice(tv), try(true, "")
-	shell("pktmon stop; pktmon etl2txt C:\\d.etl --out C:\\d.txt")
-	t.Log(device, "|", bound)
-	lines := strings.Split(shell("Select-String -Path C:\\d.txt -Pattern '10\\.74\\.0\\.|1\\.1\\.1\\.1[^0-9]' -Context 1,0 | Select-Object -First 150 | ForEach-Object { $_.Context.PreContext + $_.Line }"), "\n")
-	for _, l := range lines {
-		t.Log(strings.TrimSpace(l))
-	}
-	t.Log(shell("Get-Content C:\\d.txt | Select-String -Pattern 'drop' | Select-Object -First 40 | Out-String -Width 300"))
-	t.Log("weak off: ", shell("Set-NetIPInterface -InterfaceAlias nm-lan -AddressFamily IPv4 -WeakHostSend Disabled -WeakHostReceive Disabled; Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias nm-lan | Format-List Forwarding,WeakHostSend,WeakHostReceive"))
-	all("weak host off")
-	t.Log(shell("wg show nm-lan; & 'C:\\Program Files\\WireGuard\\wg.exe' show nm-lan transfer"))
+	time.Sleep(6 * time.Second)
+	all("later")
+	t.Log(shell(`Set-Location C:\\; netsh wfp show netevents file=C:\ev.xml | Out-Null; netsh wfp show filters file=C:\fi.xml verbose=on | Out-Null
+[xml]$e = Get-Content C:\ev.xml; [xml]$f = Get-Content C:\fi.xml
+$hit = $e.netEvents.item | Where-Object { $_.type -eq 'FWPM_NET_EVENT_TYPE_CLASSIFY_DROP' -and ($_.header.localAddrV4 -like '10.74.*' -or $_.header.remoteAddrV4 -like '10.74.*') } | Select-Object -Last 40
+foreach ($h in $hit) { "$($h.header.timeStamp) $($h.header.localAddrV4):$($h.header.localPort) $($h.header.remoteAddrV4):$($h.header.remotePort) app=$($h.header.appId.asString) filter=$($h.classifyDrop.filterId) layer=$($h.classifyDrop.layerId) dir=$($h.classifyDrop.msFwpDirection)" }
+foreach ($id in ($hit.classifyDrop.filterId | Sort-Object -Unique)) { ($f.SelectNodes("//item[filterId='$id']") | ForEach-Object { $_.OuterXml }) }`))
 }

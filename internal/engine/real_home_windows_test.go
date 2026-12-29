@@ -330,8 +330,9 @@ func TestRealHomeDirect(t *testing.T) {
 	}
 	own := wayThrough(index)
 	// As at home, the router is the way to everything, but this machine keeps its
-	// own. A way to 1.1.1.1 alone would go past the app.
-	if out := shell("New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias nm-lan -RouteMetric 5000 -PolicyStore ActiveStore | Out-Null"); out != "" {
+	// own. A way to 1.1.1.1 alone would go past the app, and a WireGuard adapter
+	// with a lower number would count as a VPN that takes everything.
+	if out := shell("New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceAlias nm-lan -RouteMetric 9500 -PolicyStore ActiveStore | Out-Null"); out != "" {
 		t.Fatal(out)
 	}
 	eventually(t, "the router answers the computer", func() error {
