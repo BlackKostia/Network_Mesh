@@ -407,9 +407,9 @@ func hold(stop <-chan struct{}) error {
 	if err := a.Plan.Check(); err != nil {
 		return err
 	}
-	if !HomeWorks && a.Plan.Home != nil { // from an earlier version
+	earlier := !HomeWorks && a.Plan.Home != nil
+	if earlier {
 		a.Plan.Home = nil
-		go retry(func() error { return guardHome(nil) })
 	}
 	to := map[string][]string{}
 	for _, f := range a.Plan.Forward {
