@@ -176,7 +176,11 @@ func HelperArg(arg string) error {
 		return err
 	}
 	resetForwarding() // if the service could not
-	if err := guardHome(a.Plan.Home); err != nil {
+	guarded := a.Plan.Home
+	if !HomeWorks {
+		guarded = nil
+	}
+	if err := guardHome(guarded); err != nil {
 		return err
 	}
 	setHosts(nil)
@@ -450,7 +454,7 @@ func hold(stop <-chan struct{}) error {
 }
 
 // steers reports whether the plan needs the adapter for programs.
-func (p Plan) steers() bool { return len(p.Programs) > 0 || p.Home != nil }
+func (p Plan) steers() bool { return len(p.Programs) > 0 || HomeWorks && p.Home != nil }
 
 func holdNetworks(a applied, fw *forwarder, stop <-chan struct{}) error {
 	ad, err := wintun.CreateAdapter(Device, "Network_Mesh", &adapterID)
