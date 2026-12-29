@@ -380,6 +380,7 @@ func TestRealHomeDirect(t *testing.T) {
 		}
 		return nil
 	})
+	diagnose(t, a, tv, index)
 	is("without a VPN", "router router")
 	if err := a.call("home", nil, &s); err != nil || s.Status != home.Works || len(s.Devices) != 1 || s.Devices[0] != (home.Device{IP: "10.74.0.2", Works: true}) {
 		t.Errorf("%+v, %v", s, err)
