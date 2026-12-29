@@ -304,16 +304,19 @@ func TestRealAsking(t *testing.T) {
 
 	// What Windows asks with encryption nobody can read, so it stays as it is.
 	alias := shell("(Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Where-Object RouteMetric -lt 9000 | Select-Object -First 1).InterfaceAlias")
+	const plain = "netsh dns delete encryption server=1.1.1.1; Set-DnsClientServerAddress -InterfaceAlias '%s' -ResetServerAddresses; Clear-DnsClientCache"
+	t.Cleanup(func() { shell(fmt.Sprintf(plain, alias)) }) // or the tests after this one have no names
 	t.Log(shell("Set-DnsClientServerAddress -InterfaceAlias '" + alias + "' -ServerAddresses 1.1.1.1; netsh dns add encryption server=1.1.1.1 dohtemplate=https://cloudflare-dns.com/dns-query autoupgrade=yes udpfallback=no; netsh dns show encryption server=1.1.1.1; Get-ChildItem -Recurse HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters\\DohWellKnownServers, HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\InterfaceSpecificParameters | Where-Object Name -match '1\\.1\\.1\\.1|Doh' | Out-String -Width 200"))
 	state(first, netsetup.NamesEncrypted)
 	secret = fresh("encrypted")
 	seen, _ = watch(func() { run(one, "name/"+secret) })
 	sees("with encryption", seen, secret, false)
-	t.Log(shell("netsh dns delete encryption server=1.1.1.1; Set-DnsClientServerAddress -InterfaceAlias '" + alias + "' -ResetServerAddresses; Clear-DnsClientCache"))
+	t.Log(shell(fmt.Sprintf(plain, alias)))
 	state(first, netsetup.NamesOn)
 
 	// Somebody else has a rule for all names.
 	const key = `'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{11111111-2222-3333-4444-555555555555}'`
+	t.Cleanup(func() { shell("Remove-Item -ErrorAction SilentlyContinue " + key) })
 	shell("New-Item -Force " + key + " | Out-Null; New-ItemProperty " + key + " -Name Version -PropertyType DWord -Value 1; New-ItemProperty " + key + " -Name Name -PropertyType MultiString -Value '.'; New-ItemProperty " + key + " -Name GenericDNSServers -PropertyType String -Value '" + server + "'; New-ItemProperty " + key + " -Name ConfigOptions -PropertyType DWord -Value 8")
 	state(first, netsetup.NamesOthers)
 	is("another program answers for all names", other, fresh("others"), "direct")
