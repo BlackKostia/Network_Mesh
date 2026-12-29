@@ -214,6 +214,10 @@ func TestRealHomeCard(t *testing.T) {
 	a = newApp(t, realLab(t))
 	defer a.kill()
 	is("at first", "nothing", "direct")
+	share := config.Home{VPN: id, Net: "if:nm-home", Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}
+	a.must("home/set", map[string]any{"home": share}, nil)
+	a.run("permit") // it may have to download a driver
+	a.must("home/set", map[string]any{"home": nil}, nil)
 	onlyWay(t, card, "10.74.0.254")
 	on(true)
 	if err := vpn.Share(exe, id, true); err != nil {
@@ -223,11 +227,12 @@ func TestRealHomeCard(t *testing.T) {
 	measure(t, "the computer through the VPN", new(net.Dialer).DialContext)
 	is("still there after some traffic", "nothing", "nm-home")
 	on(false)
-	a.must("home/set", map[string]any{"home": config.Home{VPN: id, Net: "if:nm-home", Iface: card, Prefix: "10.74.0.1/24", Router: "10.74.0.254"}}, nil)
-	a.run("permit") // it may have to download a driver
+	a.must("home/set", map[string]any{"home": share}, nil)
 	is("the VPN is not on yet", "nothing", "router")
 	on(true)
 	is("shared", "nm-home", "nm-home")
+	measure(t, "the computer, while it shares the VPN", new(net.Dialer).DialContext)
+	is("shared, after some traffic of the computer", "nm-home", "nm-home")
 	measure(t, "a device, through the app and the VPN", tv.DialContext)
 	is("still shared after some traffic", "nm-home", "nm-home")
 	on(false)
