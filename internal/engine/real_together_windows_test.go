@@ -188,7 +188,8 @@ func TestRealTogether(t *testing.T) {
 	if out := shell("(Get-NetRoute -InterfaceAlias nm-a -AddressFamily IPv4).DestinationPrefix"); !strings.Contains(out, "128.0.0.0/1") {
 		t.Errorf("a is not open: %s", out)
 	}
-	usual := strings.TrimSpace(shell("(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).InterfaceAlias"))
+	// Not with PowerShell: it fails while adapters come and go.
+	usual := adapterNames(t)[here]
 	past := func(addr string) error {
 		_, err := through(usual, addr)()
 		return err
@@ -283,4 +284,23 @@ func TestRealTogether(t *testing.T) {
 			c.Close()
 		}
 	}
+}
+
+// adapterNames lists the names of the network adapters by their addresses.
+func adapterNames(t *testing.T) map[string]string {
+	t.Helper()
+	l, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, i := range l {
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				out[n.IP.String()] = i.Name
+			}
+		}
+	}
+	return out
 }
