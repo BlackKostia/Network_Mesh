@@ -1,0 +1,57 @@
+name: Lab home card
+on:
+  push:
+    branches: [claude/lab-homecard]
+permissions: { actions: read, contents: read }
+jobs:
+  card:
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4] }
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults: { run: { shell: pwsh } }
+    env:
+      NM_REAL_EXE: C:\Program Files\Network_Mesh\network-mesh.exe
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: dist, run-id: 52643844784, github-token: "${{ github.token }}" }
+      - run: Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+      # GitHub ends a test when it does not hear from the machine for too long, and
+      # then nobody turns off the VPN that took the whole internet.
+      - name: Free the internet when a test cannot
+        run: |
+          @'
+          $closed = 0
+          while ($true) {
+            Start-Sleep 10
+            curl.exe -s -o NUL -m 5 --http0.9 http://1.1.1.1/ # a server of a test says only its name
+            if ($LASTEXITCODE -eq 0) { $closed = 0; continue }
+            if (++$closed -lt 36) { continue } # at least 6 minutes, longer than any test needs
+            $on = Get-Service 'WireGuardTunnel$nm-*', 'NetworkMeshWireGuard$nm-*', 'NetworkMesh*' -ErrorAction SilentlyContinue | Where-Object Status -eq Running
+            "$(Get-Date) no internet for 6 minutes, running: $($on.Name) $((Get-Process *.test -ErrorAction SilentlyContinue).Name)" | Add-Content C:\freed.log
+            Start-Process -Wait 'C:\Program Files\Network_Mesh\network-mesh.exe' @('helper', 'lock', 'set')
+            $on | Where-Object Name -like '*WireGuard*' | Stop-Service
+            $closed = 0
+          }
+          '@ | Set-Content C:\free.ps1
+          Register-ScheduledTask -TaskName nm-free -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\free.ps1') | Out-Null
+          Start-ScheduledTask nm-free
+      - run: |
+          Start-Process -Wait (Get-Item network-mesh-setup-*.exe) /S
+          choco install wireguard openvpn -y --no-progress | Select-Object -Last 5
+      - name: Asking first
+        if: matrix.n > 2
+        run: ./real.test.exe '-test.run=^TestRealAsking$' '-test.v' '-test.timeout=12m' > asking.log 2>&1; Get-Content asking.log -Tail 5
+      - name: Card again and again
+        run: |
+          foreach ($i in 1..14) {
+            $s = Get-Date
+            ./real.test.exe '-test.run=^TestRealHomeCard$' '-test.v' '-test.timeout=5m' > card$i.log 2>&1
+            $code = $LASTEXITCODE
+            "$i code $code after $(((Get-Date) - $s).TotalSeconds) s"
+            if ($code) { Start-Sleep 60; Get-Content card$i.log -Tail 700; exit 1 }
+            Start-Sleep 15
+          }
+      - if: always()
+        run: Get-Content C:\freed.log -ErrorAction SilentlyContinue; exit 0
