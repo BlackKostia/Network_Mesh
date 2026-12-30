@@ -27,6 +27,13 @@ func TestRealPipe(t *testing.T) {
 	if s := Open(dir, true).State(); s.Kind != "" || !s.Boot {
 		t.Errorf("%+v", s)
 	}
+	// The pipe is the user's from the first moment, also when the key is brought
+	// again. Protect reads it at once.
+	for range 10 {
+		if err := give(pipe{}, &Meta{ID: id}, key, true); err != nil {
+			t.Fatal("brought again:", err)
+		}
+	}
 	// Any other account must not get the key.
 	as := func(args ...string) string {
 		out, err := exec.Command("sudo", append([]string{"-u", "nobody"}, args...)...).CombinedOutput()

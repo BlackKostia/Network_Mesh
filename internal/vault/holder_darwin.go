@@ -266,6 +266,10 @@ func Helper(args []string, in io.Reader) error {
 			return errors.Join(err, WriteFile(share, before))
 		}
 		job := launchd.Job{Label: jobLabel(id), Keep: "always", Args: []string{"/bin/sh", "-c", jobScript(id, uid)}}
+		if err := launchd.Stop(job.Label); err != nil {
+			return err
+		}
+		os.Remove(filepath.Join(pipeDir, id)) // nobody writes into the old one any more
 		if err := job.Install(); err != nil {
 			return errors.Join(err, launchd.Remove(job.Label))
 		}
@@ -301,9 +305,11 @@ func joinHalves(line string) ([]byte, error) {
 }
 
 // jobScript has only Apple's tools, so nobody but root can change what runs.
-// The shell waits at the pipe until somebody reads.
+// The shell waits at the pipe until somebody reads. The pipe gets its name only
+// once it belongs to the user, who may look for it at any moment.
 func jobScript(id, uid string) string {
 	p := pipeDir + "/" + id
-	return "umask 077; /bin/mkdir -p " + pipeDir + " && /bin/chmod 711 " + pipeDir + " && /bin/rm -f " + p + " && /usr/bin/mkfifo -m 400 " + p + " && /usr/sbin/chown " + uid + " " + p +
+	made := p + ".new"
+	return "umask 077; /bin/mkdir -p " + pipeDir + " && /bin/chmod 711 " + pipeDir + " && /bin/rm -f " + made + " && /usr/bin/mkfifo -m 400 " + made + " && /usr/sbin/chown " + uid + " " + made + " && /bin/mv -f " + made + " " + p +
 		" || exit 1; while :; do printf '%s%s\\n' \"$(" + tool + " find-generic-password -s " + itemName + " -a " + id + " -w " + systemChain + ")\" \"$(/bin/cat " + shareDir + "/" + id + ")\" > " + p + "; /bin/sleep 0.2; done"
 }
