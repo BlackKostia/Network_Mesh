@@ -293,8 +293,9 @@ console.log(`::group::notice.jpg\n${ps(shot)}\n::endgroup::`);
 ps("Set-Content -Path C:\\nm-file.txt -Value 'file from Windows'");
 const sent = call("host/send", { via: "if:nm-window", once: false, expires: new Date(Date.now() + 36e5).toISOString() }).catch(e => ({ error: e.message }));
 await sleep(4000);
-// The window is behind others here, so its dialog gets the keys after a click.
-ps(win + "Add-Type -AssemblyName System.Windows.Forms; $h = [W]::FindWindowEx(0, 0, '#32770', 'Open'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); [W]::Click($r.L + 290, $r.B - 60); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
+// The window is behind others here, so its dialog gets the keys after a click,
+// and a slow machine loses the first one.
+ps(win + "Add-Type -AssemblyName System.Windows.Forms; $h = [W]::FindWindowEx(0, 0, '#32770', 'Open'); $r = New-Object R; [void][W]::GetWindowRect($h, [ref]$r); [W]::Click($r.L + 290, $r.B - 60); Start-Sleep 3; [System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('C:\\nm-file.txt{ENTER}')");
 const chosen = await Promise.race([sent, sleep(20000).then(() => ({ error: "the dialog is still open" }))]);
 check("a file is chosen in the dialog", !!chosen.id, JSON.stringify(chosen));
 if (chosen.error) console.log(`::group::dialog.jpg\n${ps(shot)}\n::endgroup::`);
