@@ -1,5 +1,9 @@
 # Changes
 
+## Next version
+
+- Windows: when a program has a VPN of its own, the names of sites that it opens go through that VPN too. Until now Windows itself looked them up, and your usual provider could see them. Names of devices at home and names in networks of other VPNs work as before. The window says honestly what your provider can still see
+
 ## 0.31.0
 
 - A new arrangement, with every function still here. After the update the program shows what is where now. Pauses of the internet, “VPN for home” and “Site history” are together on the new page “At home”. “Bridges” are now “Access for others”, “Diagnostics” is now “Why doesn't it work?”, and “For all programs” is now “Open devices by name”
