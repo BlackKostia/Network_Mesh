@@ -18,7 +18,7 @@ Netmost є українською та англійською. Обома мов
 4. `texts.go`: меню значка та сповіщення. `inviteText` у `internal/engine/invites.go`: сторінка, яку бачать гості.
 5. `CHANGELOG.pl.md`: список змін або принаймні версії відтепер. `main.go` додає його в програму, а `release.yml` у текст випуску під заголовком `## Polski`.
 6. Android: третій текст у кожному записі `android/app/src/main/assets/ui/text.js` і `'pl'` у `LANGS`, тека `res/values-pl`, рядок у `res/xml/languages.xml` і список змін у `build.gradle.kts`.
-7. Тексти системи: `packaging/windows/installer.nsi`, `packaging/deb/network-mesh.policy`, `packaging/deb/network-mesh.desktop`, `packaging/winget/build.sh`, `build/darwin/Info.plist`, `internal/elevate/elevate_darwin.go`.
+7. Тексти системи: `packaging/windows/installer.nsi`, `packaging/deb/network-mesh.policy`, `packaging/deb/network-mesh.desktop`, `packaging/deb/netmost-restore-internet.desktop`, `packaging/deb/restore-internet`, `rescue/main_windows.go`, `packaging/winget/build.sh`, `build/darwin/Info.plist`, `internal/elevate/elevate_darwin.go`.
 8. Сайт: сторінки з `site/pages` у теці `site/pages/pl`, посилання між мовами вгорі кожної сторінки та знімки, зроблені за допомогою `node site/video/manual.js <сайт> <тека> pl` і `shots.js`.
 9. Документи: `README.pl.md` та інші.
 

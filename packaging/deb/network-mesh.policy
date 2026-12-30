@@ -16,4 +16,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/network-mesh</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">helper</annotate>
   </action>
+  <!-- Asked for each time: nobody opens the internet with a password given for
+       something else a moment ago. -->
+  <action id="net.network-mesh.restore">
+    <description>Restore the internet</description>
+    <description xml:lang="uk">Повернути інтернет</description>
+    <message>Netmost will no longer close the internet without a VPN, also after a restart. Sites may see your real address.</message>
+    <message xml:lang="uk">Netmost більше не закриватиме інтернет без VPN, також після перезавантаження. Сайти зможуть бачити вашу справжню адресу.</message>
+    <icon_name>network-mesh</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/netmost-restore-internet</annotate>
+  </action>
 </policyconfig>

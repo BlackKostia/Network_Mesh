@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Restore the internet (Netmost)
+Name[uk]=Повернути інтернет (Netmost)
+Comment=If Netmost does not open and the internet stays closed
+Comment[uk]=Якщо Netmost не відкривається, а інтернет лишається закритим
+Exec=netmost-restore-internet
+Icon=network-mesh
+Terminal=false
+Categories=Network;
+Keywords=internet;vpn;netmost;інтернет;

@@ -91,6 +91,25 @@ jobs:
             dist/proof.txt
           retention-days: 3
 
+  # "No internet without a VPN" over real restarts, with a program that is broken
+  # meanwhile, and the way out of it.
+  restart:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+      - name: Restart a computer with a broken program
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo chmod 666 /dev/kvm
+          mkdir vm
+          packaging/deb/check-reboot.sh network-mesh_*.deb vm
+
   units-windows:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -445,6 +464,7 @@ jobs:
           "closed: $closed, after an update: $kept, free without the program: $(Test-Web)"
           if (-not $closed -or -not $kept -or -not (Test-Web)) { exit 1 }
           if (netsh wfp show filters file=- | Select-String 'Network_Mesh protection') { throw 'filters are left' }
+          if ((Get-ChildItem 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs' | Where-Object Name -like '*(Netmost)*') -or (Test-Path 'C:\Program Files\Network_Mesh\restore-internet.exe')) { throw 'the way out is left' }
           if (-not (Test-Path 'C:\Program Files\Network_Mesh\WireGuard\nm-last.conf.dpapi')) { throw 'the network is lost' }
           if (ipconfig | Select-String '10.75.0.1') { throw 'the adapter is left' }
           $left = @(Get-Service TailscaleMany,NetworkMeshDriver,NetworkMeshNet,NetworkMeshQuiet,NetworkMeshLock,NetworkMeshWireGuard*,NetworkMeshOpenVPN*,NetworkMeshEdit* -ErrorAction SilentlyContinue) + @(Get-DnsClientNrptRule) + @(Get-NetFirewallRule -DisplayName 'Network_Mesh*' -ErrorAction SilentlyContinue)

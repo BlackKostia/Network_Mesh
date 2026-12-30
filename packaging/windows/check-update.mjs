@@ -65,7 +65,8 @@ check("starts at login", was.run.includes("network-mesh.exe"), was.run);
 // The window is open, as it is when somebody clicks "Update".
 ps(`Start-Process -Wait '${after}' /S`);
 check("one program is installed, with the new name", ps(programs) === "Netmost", ps(programs));
-check("one shortcut on the desktop and one in the menu", ps(shortcuts) === `Netmost.lnk=${exe},Netmost.lnk=${exe}`, ps(shortcuts));
+const rescue = `Restore the internet (Netmost).lnk=${exe.replace("network-mesh", "restore-internet")}`;
+check("one shortcut on the desktop, one in the menu, and the way out", ps(shortcuts) === `Netmost.lnk=${exe},Netmost.lnk=${exe},${rescue}`, ps(shortcuts));
 check("the shortcuts of the user stay", ps(`Test-Path "$env:APPDATA\\Microsoft\\Windows\\${own}"`) === "True");
 check("it starts at login as before", ps(run) === was.run, ps(run));
 await until("the service runs as before", () => ps(service) === was.service);

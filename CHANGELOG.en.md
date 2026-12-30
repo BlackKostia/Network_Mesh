@@ -1,8 +1,10 @@
 # Changes
 
-## Next version
+## 0.32.0
 
+- Windows and Linux: a new separate program “Restore the internet (Netmost)” in the menu of programs. It turns off “No internet without a VPN” even if Netmost itself is broken and does not open. It changes nothing without your permission, so the protection stays strict
 - Windows: when a program has a VPN of its own, the names of sites that it opens go through that VPN too. Until now Windows itself looked them up, and your usual provider could see them. Names of devices at home and names in networks of other VPNs work as before. The window says honestly what your provider can still see
+- Windows: if Netmost is damaged, removing it now opens the internet too
 
 ## 0.31.0
 

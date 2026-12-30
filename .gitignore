@@ -1,3 +1,4 @@
 /dist/
 /network-mesh
 /build/bin/
+/rescue/*.syso

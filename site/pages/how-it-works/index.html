@@ -110,6 +110,7 @@
       <li>Closed: everything else, IPv6 included.</li>
     </ul>
     <p>Traffic of Tailscale and other networks outside the VPN is closed too. If the server of a VPN has changed, the new one stays closed until an administrator agrees. “Open the internet for 10 minutes” is timed by the part in the system, so it ends even if the program crashes.</p>
+    <p>If APP_NAME itself breaks, “Restore the internet (APP_NAME)” in the menu of programs turns the protection off. It is a separate program (<code>restore-internet.exe</code>, or the script <code>netmost-restore-internet</code>) that uses nothing of APP_NAME. It works only with the administrator's permission.</p>
   </section>
 
   <section id="bridges">

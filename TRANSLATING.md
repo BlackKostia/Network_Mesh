@@ -18,7 +18,7 @@ The examples are for Polish, `pl`. After each step the test above tells what is 
 4. `texts.go`: the menu of the icon and the notifications. `inviteText` in `internal/engine/invites.go`: the page that guests see.
 5. `CHANGELOG.pl.md`: the list of changes, or at least the versions from now on. `main.go` puts it into the program, `release.yml` into the text of a release under the heading `## Polski`.
 6. Android: a third text in every entry of `android/app/src/main/assets/ui/text.js` and `'pl'` in `LANGS`, the folder `res/values-pl`, a line in `res/xml/languages.xml`, and the list of changes in `build.gradle.kts`.
-7. Texts of the system: `packaging/windows/installer.nsi`, `packaging/deb/network-mesh.policy`, `packaging/deb/network-mesh.desktop`, `packaging/winget/build.sh`, `build/darwin/Info.plist`, `internal/elevate/elevate_darwin.go`.
+7. Texts of the system: `packaging/windows/installer.nsi`, `packaging/deb/network-mesh.policy`, `packaging/deb/network-mesh.desktop`, `packaging/deb/netmost-restore-internet.desktop`, `packaging/deb/restore-internet`, `rescue/main_windows.go`, `packaging/winget/build.sh`, `build/darwin/Info.plist`, `internal/elevate/elevate_darwin.go`.
 8. The site: the pages of `site/pages` in a folder `site/pages/pl`, links between the languages at the top of every page, and pictures made with `node site/video/manual.js <site> <folder> pl` and `shots.js`.
 9. Documents: `README.pl.md` and the others.
 

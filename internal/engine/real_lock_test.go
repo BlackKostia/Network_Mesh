@@ -473,4 +473,21 @@ func TestRealLock(t *testing.T) {
 	if out := left(); out != "" {
 		t.Errorf("left in the system: %s", out)
 	}
+
+	// The way out for when this program is broken uses nothing of it.
+	if err := lock.Set(exe, []string{id}); err != nil {
+		t.Fatal(err)
+	}
+	never("closed once more")
+	do(`& '`+filepath.Join(filepath.Dir(exe), "restore-internet.exe")+`' /S | Out-Null; "exit code $LASTEXITCODE"`, "sudo netmost-restore-internet")
+	is("after Restore the internet", "direct direct")
+	if s := lock.Get(); s.On || s.Error != "" {
+		t.Errorf("after Restore the internet: %+v", s)
+	}
+	if onWindows && strings.Contains(atStart(), startRule) {
+		t.Error("Restore the internet has left the rules for the start of Windows")
+	}
+	if out := left(); out != "" {
+		t.Errorf("Restore the internet has left: %s", out)
+	}
 }
