@@ -2,12 +2,16 @@
 # Builds everything into dist/. Runs on Linux and needs Go, the Wails CLI
 # (go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4) and, for the
 # Linux window, libgtk-3-dev and libwebkit2gtk-4.1-dev. The installers need
-# dpkg-deb, rpmbuild (package rpm) and makensis (package nsis).
+# dpkg-deb, rpmbuild (package rpm) and makensis 3.12 or later, see
+# packaging/windows/nsis.sh.
 set -eu
 cd "$(dirname "$0")"
 # CHECK_KEY makes a build for the checks, which also takes updates signed with that
 # key. A release must not have it.
 check=${CHECK_KEY:+-X network-mesh/internal/update.checkKey=$CHECK_KEY}
+# An installer takes parts of the NSIS that makes it.
+nsis=$(makensis -VERSION)
+[ "$(printf '%s\n' v3.12 "$nsis" | sort -V | head -n1)" = v3.12 ] || { echo "makensis $nsis is too old, see packaging/windows/nsis.sh" >&2; exit 1; }
 rm -rf dist build/bin
 mkdir -p dist
 wails build -s -skipbindings -tags webkit2_41 -ldflags "$check" -platform linux/amd64 -o network-mesh

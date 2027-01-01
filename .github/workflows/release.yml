@@ -88,9 +88,11 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev nsis rpm
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev scons zlib1g-dev rpm
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          packaging/windows/nsis.sh "$RUNNER_TEMP/nsis"
+          echo "$RUNNER_TEMP/nsis/Bin" >> "$GITHUB_PATH"
 
       - name: Test
         run: go test -tags headless ./...
