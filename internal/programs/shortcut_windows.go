@@ -185,6 +185,12 @@ func method(u *ole.IUnknown, i int) uintptr {
 	return unsafe.Slice((*uintptr)(unsafe.Pointer(u.RawVTable)), i+1)[i]
 }
 
+// invoke calls a method of a COM object. Go moves the stack of a goroutine at any
+// time, so what the addresses in args point to has to be on the heap: the
+// directive does that for conversions within the call, and go vet does not notice
+// when it is missing.
+//
+//go:uintptrescapes
 func invoke(u *ole.IUnknown, i int, args ...uintptr) error {
 	if hr, _, _ := syscall.SyscallN(method(u, i), append([]uintptr{uintptr(unsafe.Pointer(u))}, args...)...); hr != 0 {
 		return ole.NewError(hr)
@@ -228,10 +234,13 @@ func (l *link32) load(path string) error {
 	return invoke(l.file, fileLoad, uintptr(unsafe.Pointer(p)), 0)
 }
 
+//go:uintptrescapes
 func (l *link32) get(what int, more ...uintptr) (string, error) {
 	buf := make([]uint16, 4096)
+	var pin runtime.Pinner // the address below is not converted within the call itself
+	defer pin.Unpin()
+	pin.Pin(&buf[0])
 	err := invoke(l.link, what, append([]uintptr{uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))}, more...)...)
-	runtime.KeepAlive(buf)
 	return windows.UTF16ToString(buf), err
 }
 

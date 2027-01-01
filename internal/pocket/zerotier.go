@@ -216,6 +216,10 @@ func (z *ztNet) configure(c zt.Config) {
 		if via.IsUnspecified() || slices.ContainsFunc(c.Addrs, func(a netip.Prefix) bool { return a.Addr() == via }) {
 			via = netip.Addr{}
 		}
+		if !reachable(r.Dst, via) {
+			z.logf("the route to %v through %v is left out", r.Dst, via)
+			continue
+		}
 		nets = append(nets, r.Dst.Masked())
 		routes = append(routes, route{r.Dst.Masked(), via})
 	}

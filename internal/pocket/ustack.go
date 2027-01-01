@@ -107,6 +107,9 @@ func (u *ustack) setup(addrs []netip.Prefix, routes []route) error {
 	}
 	var table []tcpip.Route
 	for _, r := range routes {
+		if !reachable(r.dst, r.via) {
+			continue
+		}
 		s, err := tcpip.NewSubnet(tcpip.AddrFromSlice(r.dst.Masked().Addr().AsSlice()), tcpip.MaskFromBytes(net.CIDRMask(r.dst.Bits(), r.dst.Addr().BitLen())))
 		if err != nil {
 			return err
@@ -126,6 +129,12 @@ func (u *ustack) setup(addrs []netip.Prefix, routes []route) error {
 type route struct {
 	dst netip.Prefix
 	via netip.Addr
+}
+
+// reachable reports whether a network can be reached through via. The stack only
+// looks for gateways with addresses of the same kind as the destination.
+func reachable(dst netip.Prefix, via netip.Addr) bool {
+	return !via.IsValid() || via.Is4() == dst.Addr().Is4()
 }
 
 // inject takes a packet or a frame that has come from the network.
